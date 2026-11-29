@@ -1,6 +1,17 @@
 // Who a key belongs to, ported from FrameFairy's lib/keys.ts, the part
 // the report window needs.
 
+// A key the page takes for itself, the arrow keys and Escape on People,
+// / for the search field, is the page's only while nothing else has the
+// keyboard: no field, no list to pick from, no question or sheet, no ⌘,
+// Ctrl or Alt held, and no text being composed. So a / typed in a note
+// is a / in the note.
+export function pageKey(e: KeyboardEvent): boolean {
+  if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return false
+  const t = e.target
+  return !(t instanceof Element && t.closest('input, textarea, select, button.pick, [contenteditable], [role="dialog"], [role="listbox"]'))
+}
+
 // A field being typed in holds the keyboard.
 export function typing(): boolean {
   const on = document.activeElement as HTMLElement | null

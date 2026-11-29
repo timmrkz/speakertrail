@@ -59,7 +59,9 @@ important thing at the end is that they are younger."
 
 They first counted 25 each. Tim found people at the top who showed
 nothing beyond running a business and were not posting, there for being
-young, and asked for this order. The fifth part, **Like your picks**,
+young, and asked for this order. These are where the points start. A
+round with Claude can change them, see
+[Rounds with Claude](#rounds-with-claude). The fifth part, **Like your picks**,
 learns from Tim and grows as he connects with people.
 
 ### 1. Who they are
@@ -73,7 +75,8 @@ work and Builds on AI are against. Why names them all, those against
 with a minus in front of the points and no word more.
 
 Each signal for is a third of the part, each against takes a third
-away, from minus all of it to all of it. Below none it takes points
+away, from minus all of it to all of it, unless a round set the
+signal's points. Below none it takes points
 from the other parts, but never more than they give, so the fit stays
 0 or more. Runs their own business is not counted, since everyone kept
 has it.
@@ -386,13 +389,25 @@ A round never adds an exclusion, since one word can hide almost
 everyone. A search a round added counts as one Tim added, so its kind
 keeps spreading, see `Spread`.
 
-**Next, in the same pull request:** the points of the fit move from
-`internal/rubric/fit.go` into the file, so a round can change them with a
-line like `points: Works with people 5`, within limits and never out of
-the order of the parts Tim set. Rounds shows the points as they are,
-with one click back to where they began. The report keeps each person's
-fit and place in the list at the moment Tim connected, and Searches
-gets the line of [How we know it works](#how-we-know-it-works).
+**Points.** The points of the fit live in the file, `Data.Points`, not
+in the code, so a round changes them without a build. A line like
+`points: Works with people 5` sets what a signal of Who they are gives,
+for or against, and `points: Who they are 35` what a part gives at most,
+by the name Why shows. Only the signals Who they are counts have points
+of their own. After the round the four parts still add up to 100, each
+gives more than the next, in the order Tim set, and a signal gives at
+most what Who they are gives, or the round is refused whole, see
+`rubric.Points`. The round keeps the points before and after, so Take
+back puts them back, unless Tim set them back to the start since.
+
+Rounds shows what each points line changed, like Works with people
+13 → 5, and **Points now**: the four parts and every signal a round set.
+**Back to the start** puts them where they began, the numbers in the
+table above, and Undo in the Edit menu takes that back.
+
+**Next, in the same pull request:** the report keeps each person's fit
+and place in the list at the moment Tim connected, and Searches gets the
+line of [How we know it works](#how-we-know-it-works).
 
 ## How we know it works
 

@@ -224,11 +224,41 @@ function createState() {
       .map((phrase, i) => ({ id: i + 1, phrase })),
     nextId: { source: 200, exclusion: 100 },
     rounds: [] as MockRound[],
+    // The points of the fit, null where they start, see rubric.Points.
+    points: null as MockPoints | null,
   }
 }
 
 // A round of tuning from Claude, as the app keeps it, see store.Round.
-interface MockRound { n: number, at: string, text: string, added: number[], paused: number[], taken_back?: string }
+interface MockRound {
+  n: number, at: string, text: string, added: number[], paused: number[], taken_back?: string
+  points: { key: string, points: number }[], before: MockPoints | null, after: MockPoints | null
+}
+interface MockPoints { who: number, active: number, near: number, younger: number, signals: Record<string, number> }
+const START_POINTS: MockPoints = { who: 40, active: 30, near: 20, younger: 10, signals: {} }
+const PARTS: Record<string, string> = { who: 'Who they are', active: 'Active lately', near: 'Near you', younger: 'Younger' }
+// The signals Who they are counts, in the order of the rubric.
+const WHO_SIGNALS: Record<string, string> = {
+  works_with_people: 'Works with people', bootstrapped: 'Built it from own means', runs_events: 'Runs their own events',
+  author: 'Author', athlete: 'Athlete', career_switch: 'Switched careers towards people', funded: 'Raised money',
+  enterprise: 'Sells to companies', backed: 'Backed by a startup programme', studies: 'Studies or in training',
+  employed: 'Employed elsewhere', social_media: 'Social media work', ai: 'Builds on AI',
+}
+const pointsName = (k: string) => PARTS[k] ?? WHO_SIGNALS[k] ?? k
+const pointsKey = (name: string) => Object.entries({ ...PARTS, ...WHO_SIGNALS }).find(([, l]) => l.toLowerCase() === name.toLowerCase())?.[0]
+const samePoints = (a: MockPoints, b: MockPoints) => JSON.stringify({ ...a, signals: Object.entries(a.signals).sort() }) === JSON.stringify({ ...b, signals: Object.entries(b.signals).sort() })
+// What keeps points from being the fit's, as rubric.Points.Problem.
+function pointsProblem(p: MockPoints): string {
+  const keys = ['who', 'active', 'near', 'younger'] as const
+  for (const [i, k] of keys.entries()) {
+    if (p[k] < 0) return `${PARTS[k]} gives from 0 points`
+    if (i > 0 && p[keys[i - 1]] <= p[k]) return `${PARTS[keys[i - 1]]} has to give more than ${PARTS[k]}, as you set the order`
+  }
+  const total = keys.reduce((t, k) => t + p[k], 0)
+  if (total !== 100) return `The four parts add up to ${total}, not 100`
+  for (const [k, n] of Object.entries(p.signals)) if (n > p.who) return `${WHO_SIGNALS[k]} gives from 0 to ${p.who} points, what Who they are gives`
+  return ''
+}
 
 const ROUND_CITIES = ['Köln', 'Düsseldorf', 'Dortmund', 'Essen', 'Duisburg', 'Bochum', 'Wuppertal', 'Bielefeld', 'Bonn', 'Münster', 'Aachen', 'Gelsenkirchen', 'Mönchengladbach', 'Krefeld', 'Leverkusen', 'NRW']
 // The kind of person a search asks for, without its city, as place.Split.
@@ -237,19 +267,30 @@ function kindOfQuery(q: string): [string, string] {
   return [city ? q.slice(0, q.length - city.length).trim() : q, city]
 }
 // Reads a round as store.ReadRound does, with its words for what refuses it.
-function readRound(text: string): { n: number, add: string[], pause: string[] } | string {
+function readRound(text: string): { n: number, add: string[], pause: string[], points: { key: string, points: number }[] } | string {
   if (text.length > 4000) return 'A round has at most 4000 characters'
   const lines = text.split('\n').map((l, i) => [l.trim().split(/\s+/).join(' '), i + 1] as const).filter(([l]) => l)
   if (!lines.length || lines.length > 40) return lines.length ? 'A round has at most 40 lines' : 'A round starts with a line like Speaker Trail round 2'
   const head = /^speaker trail round ([1-9][0-9]{0,3})$/i.exec(lines[0][0])
   if (!head) return 'A round starts with a line like Speaker Trail round 2'
-  const out = { n: Number(head[1]), add: [] as string[], pause: [] as string[] }
+  const out = { n: Number(head[1]), add: [] as string[], pause: [] as string[], points: [] as { key: string, points: number }[] }
   for (const [l, n] of lines.slice(1)) {
     if (l.length > 120) return `Line ${n}: a line has at most 120 characters`
     const at = l.indexOf(':')
     const verb = at < 0 ? '' : l.slice(0, at).trim().toLowerCase()
     const value = at < 0 ? '' : l.slice(at + 1).trim()
-    if (!value || (verb !== 'add search' && verb !== 'pause')) return `Line ${n}: the app does not know this line`
+    if (!value || (verb !== 'add search' && verb !== 'pause' && verb !== 'points')) return `Line ${n}: the app does not know this line`
+    if (verb === 'points') {
+      const words = value.split(' ')
+      const num = Number(words.at(-1))
+      if (words.length < 2 || !/^-?\d+$/.test(words.at(-1) ?? '')) return `Line ${n}: a points line ends in a number, like points: Younger 15`
+      if (num < 0 || num > 100) return `Line ${n}: points are from 0 to 100`
+      const key = pointsKey(words.slice(0, -1).join(' '))
+      if (!key) return `Line ${n}: the fit has no part or signal of Who they are by that name`
+      if (out.points.some((p) => p.key === key)) return `Line ${n}: these points are in the round twice`
+      out.points.push({ key, points: num })
+      continue
+    }
     if (!/^[\p{L}\p{N} -]+$/u.test(value)) return `Line ${n}: only letters, digits, spaces and hyphens`
     if (value.toLowerCase().includes('linkedin')) return `Line ${n}: a search never names LinkedIn`
     if (verb === 'add search') {
@@ -260,17 +301,25 @@ function readRound(text: string): { n: number, add: string[], pause: string[] } 
     } else out.pause.push(value)
   }
   if (out.add.length > 10) return 'A round adds at most 10 searches'
-  if (!out.add.length && !out.pause.length) return 'This round changes nothing'
+  if (!out.add.length && !out.pause.length && !out.points.length) return 'This round changes nothing'
   return out
 }
 function roundsOf(s: State) {
   const newest = [...s.rounds].reverse().find((r) => !r.taken_back)
+  const now = s.points ?? START_POINTS
+  const of = (p: MockPoints, k: string) => (k in PARTS ? p[k as 'who'] : p.signals[k] ?? Math.round(p.who / 3))
   return {
     rounds: [...s.rounds].reverse().map((r) => {
       const t = readRound(r.text)
       return { n: r.n, at: r.at, text: r.text, adds: typeof t === 'string' ? [] : t.add, pauses: typeof t === 'string' ? [] : t.pause,
-        paused: r.paused.length, taken_back: r.taken_back, newest: r === newest }
+        paused: r.paused.length, taken_back: r.taken_back, newest: r === newest,
+        points: r.points.map((p) => ({ key: p.key, label: pointsName(p.key), points: p.points, before: of(r.before ?? START_POINTS, p.key) })) }
     }),
+    points_now: {
+      parts: Object.keys(PARTS).map((k) => ({ key: k, label: PARTS[k], points: of(now, k) })),
+      signals: Object.keys(WHO_SIGNALS).filter((k) => k in now.signals).map((k) => ({ key: k, label: WHO_SIGNALS[k], points: now.signals[k] })),
+      start: !s.points,
+    },
   }
 }
 
@@ -1174,7 +1223,17 @@ const ROUTES: [string, RegExp, Handler][] = [
     for (const q of t.add) if (s.sources.some((x) => x.query?.toLowerCase() === query(q).toLowerCase())) return err(400, `${query(q)} is a search already`)
     for (const k of t.pause) if (!s.sources.some((x) => x.query && kindOfQuery(x.query)[0].toLowerCase() === k.toLowerCase())) return err(400, `No search asks for ${k}`)
     const at = new Date(clockNow()).toISOString()
-    const r: MockRound = { n: t.n, at, text: String(b.text).trim(), added: [], paused: [] }
+    const r: MockRound = { n: t.n, at, text: String(b.text).trim(), added: [], paused: [], points: t.points, before: s.points, after: s.points }
+    if (t.points.length) {
+      const next: MockPoints = structuredClone(s.points ?? START_POINTS)
+      for (const p of t.points) {
+        if (p.key in PARTS) next[p.key as 'who'] = p.points
+        else next.signals[p.key] = p.points
+      }
+      const problem = pointsProblem(next)
+      if (problem) return err(400, problem)
+      r.after = samePoints(next, START_POINTS) ? null : next
+    }
     for (const q of t.add) {
       const m: MockSource = {
         id: s.nextId.source++, name: query(q), kind: 'profile_search', url: null, query: query(q), category: 'Profile search', city: kindOfQuery(q)[1],
@@ -1191,6 +1250,7 @@ const ROUTES: [string, RegExp, Handler][] = [
       }
     }
     s.rounds.push(r)
+    s.points = r.after
     return { status: 201, body: roundsOf(s) }
   }],
   ['POST', /^\/api\/rounds\/(\d+)\/take-back$/, (s, m) => {
@@ -1218,8 +1278,14 @@ const ROUTES: [string, RegExp, Handler][] = [
         resumed++
       }
     }
+    const points = newest.points.length > 0 && samePoints(s.points ?? START_POINTS, newest.after ?? START_POINTS)
+    if (points) s.points = newest.before
     newest.taken_back = new Date(clockNow()).toISOString()
-    return ok({ Removed: removed, Paused: paused, Resumed: resumed, ...roundsOf(s) })
+    return ok({ Removed: removed, Paused: paused, Resumed: resumed, Points: points, ...roundsOf(s) })
+  }],
+  ['POST', /^\/api\/points\/start$/, (s) => {
+    edit(s, { kind: 'points' }, () => { s.points = null })
+    return ok(roundsOf(s))
   }],
   ['GET', /^\/api\/exclusions$/, (s) => ok(exclusionsOf(s))],
   ['POST', /^\/api\/exclusions$/, (s, _m, _q, b) => {
@@ -1582,6 +1648,8 @@ function snap(s: State, t: UndoThing): Fields | undefined {
   switch (t.kind) {
     case 'template':
       return { parts: JSON.stringify(template) }
+    case 'points':
+      return { points: JSON.stringify(s.points) }
     case 'setting': {
       if (t.key === 'linkedin_opens') return { value: JSON.stringify(linkedin) }
       const row = s.settings.find((x: Setting) => x.key === t.key)
@@ -1600,6 +1668,10 @@ function place(s: State, t: UndoThing, now: Fields | undefined, put: Fields | un
   if (t.kind === 'people') return
   if (t.kind === 'template') {
     template = JSON.parse(put!.parts!)
+    return
+  }
+  if (t.kind === 'points') {
+    s.points = JSON.parse(put!.points!)
     return
   }
   if (t.kind === 'setting') {

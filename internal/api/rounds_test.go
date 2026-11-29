@@ -55,3 +55,38 @@ func TestARoundFromPasteToTakeBack(t *testing.T) {
 		t.Errorf("taking it back twice: %d", code)
 	}
 }
+
+// A round's points show in Points now, and Back to the start puts them
+// where they began, a step Undo takes back.
+func TestTheRoundsPointsAndBackToTheStart(t *testing.T) {
+	a, st, _ := newAPI(t)
+	if err := st.Update(func(d *store.Data) error { return d.Start(t0) }); err != nil {
+		t.Fatal(err)
+	}
+	var got roundsJSON
+	call(t, a, "GET", "/api/rounds", "", &got)
+	if !got.PointsNow.Start || len(got.PointsNow.Parts) != 4 || got.PointsNow.Parts[0] != (pointsJSON{Key: "who", Label: "Who they are", Points: 40}) || len(got.PointsNow.Signals) != 0 {
+		t.Fatalf("points at the start %+v", got.PointsNow)
+	}
+	text, _ := json.Marshal(map[string]string{"text": "Speaker Trail round 1\npoints: works with people 5\npoints: Who they are 35\npoints: Younger 15"})
+	if code := call(t, a, "POST", "/api/rounds", string(text), &got); code != http.StatusCreated {
+		t.Fatalf("apply: %d", code)
+	}
+	if p := got.PointsNow; p.Start || p.Parts[0].Points != 35 || p.Parts[3].Points != 15 || len(p.Signals) != 1 || p.Signals[0] != (pointsJSON{Key: "works_with_people", Label: "Works with people", Points: 5}) {
+		t.Errorf("points now %+v", p)
+	}
+	if r := got.Rounds[0]; len(r.Points) != 3 || r.Points[0].Label != "Works with people" || *r.Points[0].Before != 13 || *r.Points[1].Before != 40 {
+		t.Errorf("the round says %+v", r.Points)
+	}
+	if code := call(t, a, "POST", "/api/points/start", "{}", &got); code != http.StatusOK || !got.PointsNow.Start {
+		t.Fatalf("back to the start: %d %+v", code, got.PointsNow)
+	}
+	var undone store.Undone
+	if code := call(t, a, "POST", "/api/undo", "{}", &undone); code != http.StatusOK || undone.Shows == nil || undone.Shows.Kind != "points" {
+		t.Fatalf("undo: %d %+v", code, undone)
+	}
+	call(t, a, "GET", "/api/rounds", "", &got)
+	if got.PointsNow.Start || got.PointsNow.Parts[0].Points != 35 {
+		t.Errorf("after the undo %+v", got.PointsNow)
+	}
+}

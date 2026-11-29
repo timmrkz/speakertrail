@@ -209,6 +209,7 @@ export interface Undone {
 export type UndoThing =
   | { kind: 'person' | 'search' | 'exclusion'; id: number }
   | { kind: 'template' }
+  | { kind: 'points' }
   | { kind: 'people' }
   | { kind: 'setting'; key: string }
 
@@ -357,9 +358,6 @@ export interface Exclusion {
   people: number
 }
 
-// Every exclusion in the order Go sorts them, and how many people they
-// hide together. Adding and removing one answer it too, so the window
-// neither sorts nor counts, see docs/api.md.
 // A round of tuning from Claude, pasted into Rounds in Settings, see
 // docs/api.md. adds and pauses are what its text asks for, paused how
 // many searches it paused in all the cities, newest whether Take back
@@ -371,21 +369,39 @@ export interface Round {
   adds: string[]
   pauses: string[]
   paused: number
+  points: PointsOf[]
   taken_back?: string
   newest: boolean
 }
 
-export interface Rounds {
-  rounds: Round[]
+// The points of a part of the fit or a signal of Who they are, by its
+// name as Why shows it. before is what a round's points line found.
+export interface PointsOf {
+  key: string
+  label: string
+  points: number
+  before?: number
 }
 
-// What taking a round back did, with every round after it.
+// Every round, the newest first, and the points of the fit now: the four
+// parts, the signals a round set, and whether they are where they began.
+export interface Rounds {
+  rounds: Round[]
+  points_now: { parts: PointsOf[]; signals: PointsOf[]; start: boolean }
+}
+
+// What taking a round back did, with every round after it. Points says
+// the points of the fit are back as they were before the round.
 export interface TakenBack extends Rounds {
   Removed: number
   Paused: number
   Resumed: number
+  Points: boolean
 }
 
+// Every exclusion in the order Go sorts them, and how many people they
+// hide together. Adding and removing one answer it too, so the window
+// neither sorts nor counts, see docs/api.md.
 export interface Exclusions {
   exclusions: Exclusion[]
   hiding: number
@@ -864,6 +880,7 @@ export const api = {
   rounds: () => request<Rounds>('GET', '/api/rounds'),
   applyRound: (text: string) => request<Rounds>('POST', '/api/rounds', { text }),
   takeBackRound: (n: number) => request<TakenBack>('POST', `/api/rounds/${n}/take-back`, {}),
+  pointsToStart: () => request<Rounds>('POST', '/api/points/start', {}),
   addExclusion: (phrase: string) => request<Exclusions>('POST', '/api/exclusions', { phrase }),
   deleteExclusion: (id: number) => request<Exclusions>('DELETE', `/api/exclusions/${id}`, {}),
   startRun: () => request<{ run_id: number; started: boolean }>('POST', '/api/runs', {}),

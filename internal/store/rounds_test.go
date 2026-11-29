@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/rubric"
 )
 
 // roundData is a file with a few searches like Tim's and invented people
@@ -66,6 +68,11 @@ func TestReadRoundRefusesWhatItDoesNotKnow(t *testing.T) {
 		{"outside NRW", "Speaker Trail round 1\nadd search: Gründerin München", "line 2: a search ends in a city of NRW"},
 		{"twice", "Speaker Trail round 1\nadd search: Gründerin Köln\nadd search: gründerin köln", "line 3: this search is in the round twice"},
 		{"nothing", "Speaker Trail round 1", "changes nothing"},
+		{"points without a number", "Speaker Trail round 1\npoints: Younger", "line 2: a points line ends in a number"},
+		{"points of nothing", "Speaker Trail round 1\npoints: Charm 10", "line 2: the fit has no part or signal"},
+		{"points of a signal not counted", "Speaker Trail round 1\npoints: Corporate title 10", "line 2: the fit has no part or signal"},
+		{"points above 100", "Speaker Trail round 1\npoints: Who they are 140", "line 2: points are from 0 to 100"},
+		{"points twice", "Speaker Trail round 1\npoints: Author 5\npoints: author 6", "line 3: these points are in the round twice"},
 		{"long line", "Speaker Trail round 1\nadd search: " + strings.Repeat("a", 130) + " Köln", "line 2: a line has at most"},
 		{"too many", "Speaker Trail round 1\n" + strings.Repeat("pause: Gründer\n", 41), "at most 40 lines"},
 		{"too long", "Speaker Trail round 1\n" + strings.Repeat("x", 4001), "at most 4000 characters"},
@@ -241,6 +248,88 @@ func TestRoundsFromSeveralGoroutines(t *testing.T) {
 	again.Read(func(d *Data) {
 		if len(d.Rounds) != 8 || d.NewestRound() == nil {
 			t.Errorf("read back %d rounds", len(d.Rounds))
+		}
+	})
+}
+
+// A round sets the points of the fit, within the limits Tim set, and Take
+// back puts them back.
+func TestARoundSetsThePoints(t *testing.T) {
+	d := roundData(t)
+	if _, err := d.ApplyRound("Speaker Trail round 1\nadd search: Gründerin Köln\npoints: Who they are 35", t0); err == nil || !strings.Contains(err.Error(), "add up to 95, not 100") {
+		t.Errorf("points that add up to 95 gave %v", err)
+	}
+	if len(d.Searches) != 4 || d.Points != nil || len(d.Rounds) != 0 {
+		t.Fatalf("a refused round changed the file: %d searches, points %v", len(d.Searches), d.Points)
+	}
+	r, err := d.ApplyRound("Speaker Trail round 1\npoints: Works with people 5\npoints: Who they are 35\npoints: Younger 15", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := rubric.Points{Who: 35, Active: 30, Near: 20, Younger: 15, Signals: map[string]int{"works_with_people": 5}}
+	if d.Points == nil || !d.Points.Same(want) || r.PointsBefore != nil || !r.PointsAfter.Same(want) {
+		t.Fatalf("points %+v, round %+v", d.Points, r)
+	}
+	// The fit reads them: a person who works with people and shows nothing
+	// else gets 5 for Who they are.
+	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-points", Name: "Ada Probe", City: "Köln"}, d.Searches[0], 0, t0)
+	p.Signals = []Signal{{Key: "works_with_people", For: true}}
+	if _, parts := d.Fit(p, t0); parts[0].Points != 5 {
+		t.Errorf("Who they are gave %d, want 5", parts[0].Points)
+	}
+
+	// A second round builds on the first, and its take back leaves the
+	// first's points.
+	if _, err := d.ApplyRound("Speaker Trail round 2\npoints: Works with people 20", t0); err != nil {
+		t.Fatal(err)
+	}
+	if tb, err := d.TakeBackRound(2, t0); err != nil || !tb.Points || !d.Points.Same(want) {
+		t.Errorf("took back %+v, %v, points %+v", tb, err, d.Points)
+	}
+	if tb, err := d.TakeBackRound(1, t0); err != nil || !tb.Points || d.Points != nil {
+		t.Errorf("took back %+v, %v, points %+v", tb, err, d.Points)
+	}
+
+	// Back to the start after a round: Take back leaves the points alone.
+	if _, err := d.ApplyRound("Speaker Trail round 3\npoints: Author 30", t0); err != nil {
+		t.Fatal(err)
+	}
+	d.PointsToStart()
+	if tb, err := d.TakeBackRound(3, t0); err != nil || tb.Points || d.Points != nil {
+		t.Errorf("took back %+v, %v, points %+v", tb, err, d.Points)
+	}
+}
+
+// Back to the start is a step of Undo, so one click takes it back.
+func TestBackToTheStartIsUndone(t *testing.T) {
+	s := open(t, t.TempDir())
+	if err := s.Update(func(d *Data) error {
+		if err := d.Start(t0); err != nil {
+			return err
+		}
+		if _, err := d.AddSearch("Gründerin Köln", 0, t0); err != nil {
+			return err
+		}
+		_, err := d.ApplyRound("Speaker Trail round 1\npoints: Author 30", t0)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Edit(func(d *Data) error { d.PointsToStart(); return nil }, PointsThing()); err != nil {
+		t.Fatal(err)
+	}
+	s.Read(func(d *Data) {
+		if d.Points != nil {
+			t.Errorf("points %+v after Back to the start", d.Points)
+		}
+	})
+	u, err := s.Undo()
+	if err != nil || !u.Done || u.Shows == nil || u.Shows.Kind != "points" {
+		t.Fatalf("undo %+v, %v", u, err)
+	}
+	s.Read(func(d *Data) {
+		if n, set := d.pointsNow().Signal("author"); n != 30 || !set {
+			t.Errorf("author gives %d after the undo", n)
 		}
 	})
 }

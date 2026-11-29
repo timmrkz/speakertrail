@@ -3,9 +3,11 @@ package api
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
+	"github.com/timmrkz/speakertrail/internal/rubric"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
@@ -20,19 +22,58 @@ type roundJSON struct {
 	Adds   []string `json:"adds"`
 	Pauses []string `json:"pauses"`
 	// Paused is how many searches it paused in all the cities.
-	Paused    int        `json:"paused"`
-	TakenBack *time.Time `json:"taken_back,omitempty"`
+	Paused int `json:"paused"`
+	// Points are the points lines it set.
+	Points    []pointsJSON `json:"points"`
+	TakenBack *time.Time   `json:"taken_back,omitempty"`
 	// Newest says Take back undoes this round, the newest in place.
 	Newest bool `json:"newest"`
 }
 
-// roundsJSON is every round, the newest first.
+// pointsJSON is the points of a part of the fit or of a signal of Who
+// they are, by its name as Why shows it. Before is what a round's points
+// line found, so Rounds shows from what to what it changed them.
+type pointsJSON struct {
+	Key    string `json:"key"`
+	Label  string `json:"label"`
+	Points int    `json:"points"`
+	Before *int   `json:"before,omitempty"`
+}
+
+// pointsNowJSON are the points of the fit as they are now: the four
+// parts, and the signals a round set, which give something other than a
+// third of Who they are. Start says they are where they began.
+type pointsNowJSON struct {
+	Parts   []pointsJSON `json:"parts"`
+	Signals []pointsJSON `json:"signals"`
+	Start   bool         `json:"start"`
+}
+
+// roundsJSON is every round, the newest first, and the points now.
 type roundsJSON struct {
-	Rounds []roundJSON `json:"rounds"`
+	Rounds    []roundJSON   `json:"rounds"`
+	PointsNow pointsNowJSON `json:"points_now"`
+}
+
+func pointsNow(d *store.Data) pointsNowJSON {
+	pt := rubric.StartPoints()
+	if d.Points != nil {
+		pt = *d.Points
+	}
+	out := pointsNowJSON{Parts: []pointsJSON{}, Signals: []pointsJSON{}, Start: d.Points == nil}
+	for _, k := range rubric.PartKeys {
+		out.Parts = append(out.Parts, pointsJSON{Key: k, Label: rubric.PointsName(k), Points: pt.Part(k)})
+	}
+	for _, k := range rubric.WhoKeys() {
+		if n, set := pt.Signal(k); set {
+			out.Signals = append(out.Signals, pointsJSON{Key: k, Label: rubric.PointsName(k), Points: n})
+		}
+	}
+	return out
 }
 
 func listRounds(d *store.Data) roundsJSON {
-	out := roundsJSON{Rounds: []roundJSON{}}
+	out := roundsJSON{Rounds: []roundJSON{}, PointsNow: pointsNow(d)}
 	newest := d.NewestRound()
 	for i := len(d.Rounds) - 1; i >= 0; i-- {
 		r := d.Rounds[i]
@@ -44,6 +85,18 @@ func listRounds(d *store.Data) roundsJSON {
 		}
 		if j.Pauses == nil {
 			j.Pauses = []string{}
+		}
+		j.Points = []pointsJSON{}
+		before := rubric.StartPoints()
+		if r.PointsBefore != nil {
+			before = *r.PointsBefore
+		}
+		for _, pl := range r.Points {
+			was := before.Part(pl.Key)
+			if !slices.Contains(rubric.PartKeys, pl.Key) {
+				was, _ = before.Signal(pl.Key)
+			}
+			j.Points = append(j.Points, pointsJSON{Key: pl.Key, Label: rubric.PointsName(pl.Key), Points: pl.Points, Before: &was})
 		}
 		out.Rounds = append(out.Rounds, j)
 	}
@@ -116,5 +169,17 @@ func (a *API) takeBackRound(w http.ResponseWriter, r *http.Request) {
 		roundsJSON
 	}{TakenBack: did}
 	a.Store.Read(func(d *store.Data) { out.roundsJSON = listRounds(d) })
+	send(w, http.StatusOK, out)
+}
+
+// pointsToStart sets the points of the fit where they began, Back to the
+// start in Rounds, a step Undo takes back, and answers every round.
+func (a *API) pointsToStart(w http.ResponseWriter, r *http.Request) {
+	if err := a.Store.Edit(func(d *store.Data) error { d.PointsToStart(); return nil }, store.PointsThing()); err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	var out roundsJSON
+	a.Store.Read(func(d *store.Data) { out = listRounds(d) })
 	send(w, http.StatusOK, out)
 }

@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/timmrkz/speakertrail/internal/place"
+	"github.com/timmrkz/speakertrail/internal/rubric"
 )
 
 // ---------------------------------------------------------------------------
@@ -29,6 +30,11 @@ import (
 //	Speaker Trail round 2
 //	add search: Jungunternehmerin Köln
 //	pause: Fitnessstudio Inhaber
+//	points: Works with people 5
+//
+// A points line sets what a part of the fit gives at most, or what a
+// signal of Who they are gives, by its name as Why shows it. The points
+// live in the file, Data.Points, so a round changes them without a build.
 //
 // The text comes from Claude, who read profile texts anyone can write, so
 // the app takes only the lines it knows, within limits, and refuses the
@@ -51,6 +57,12 @@ type Round struct {
 	// by id, so Take back knows what to undo.
 	Added  []int64 `json:"added,omitempty"`
 	Paused []int64 `json:"paused,omitempty"`
+	// Points are the points lines it set, in its order, and PointsBefore
+	// and PointsAfter the points of the fit before and after, nil where
+	// they start, so Take back puts them back.
+	Points       []PointsLine   `json:"points,omitempty"`
+	PointsBefore *rubric.Points `json:"points_before,omitempty"`
+	PointsAfter  *rubric.Points `json:"points_after,omitempty"`
 	// TakenBack is when Tim took the round back, zero while it holds.
 	TakenBack time.Time `json:"taken_back,omitzero"`
 }
@@ -62,6 +74,15 @@ type RoundText struct {
 	// every city, as written.
 	Add   []string
 	Pause []string
+	// Points are the points lines, in their order.
+	Points []PointsLine
+}
+
+// PointsLine is one points line of a round: the key of a part of the fit
+// or a signal of Who they are, and the points it gives.
+type PointsLine struct {
+	Key    string `json:"key"`
+	Points int    `json:"points"`
 }
 
 // The limits on a block. A round is a few lines Claude wrote, so anything
@@ -140,6 +161,15 @@ func ReadRound(text string) (RoundText, error) {
 				return out, &LineError{n, err}
 			}
 			out.Pause = append(out.Pause, value)
+		case "points":
+			pl, msg := readPoints(value)
+			if msg == "" && slices.ContainsFunc(out.Points, func(o PointsLine) bool { return o.Key == pl.Key }) {
+				msg = "these points are in the round twice"
+			}
+			if msg != "" {
+				return out, &LineError{n, msg}
+			}
+			out.Points = append(out.Points, pl)
 		default:
 			return out, &LineError{n, "the app does not know this line"}
 		}
@@ -147,7 +177,7 @@ func ReadRound(text string) (RoundText, error) {
 	if len(out.Add) > RoundMaxAdd {
 		return out, fmt.Errorf("a round adds at most %d searches", RoundMaxAdd)
 	}
-	if len(out.Add)+len(out.Pause) == 0 {
+	if len(out.Add)+len(out.Pause)+len(out.Points) == 0 {
 		return out, errors.New("this round changes nothing")
 	}
 	return out, nil
@@ -181,6 +211,43 @@ func plainSearch(s string) string {
 	return ""
 }
 
+// readPoints reads the value of a points line, a name and a number, like
+// "Works with people 5", and says what is wrong with it, empty when
+// nothing is.
+func readPoints(value string) (PointsLine, string) {
+	words := strings.Fields(value)
+	n, err := strconv.Atoi(words[len(words)-1])
+	if len(words) < 2 || err != nil {
+		return PointsLine{}, "a points line ends in a number, like points: Younger 15"
+	}
+	if n < 0 || n > 100 {
+		return PointsLine{}, "points are from 0 to 100"
+	}
+	key, ok := rubric.PointsKey(strings.Join(words[:len(words)-1], " "))
+	if !ok {
+		return PointsLine{}, "the fit has no part or signal of Who they are by that name"
+	}
+	return PointsLine{Key: key, Points: n}, ""
+}
+
+// pointsNow are the points of the fit as they are now.
+func (d *Data) pointsNow() rubric.Points {
+	if d.Points == nil {
+		return rubric.StartPoints()
+	}
+	return d.Points.Copy()
+}
+
+// setPoints puts pt in place, nil when they are where they start.
+func (d *Data) setPoints(pt rubric.Points) {
+	if pt.Same(rubric.StartPoints()) {
+		d.Points = nil
+		return
+	}
+	pt = pt.Copy()
+	d.Points = &pt
+}
+
 // personKind is the kind of person a search asks for, in lower case, like
 // "gründer unter 30" of "Gründer unter 30 Köln".
 func personKind(query string) string {
@@ -211,7 +278,27 @@ func (d *Data) ApplyRound(text string, at time.Time) (*Round, error) {
 			return nil, fmt.Errorf("no search asks for %s", k)
 		}
 	}
-	r := &Round{N: rt.N, At: at, Text: strings.TrimSpace(text)}
+	r := &Round{N: rt.N, At: at, Text: strings.TrimSpace(text), Points: rt.Points}
+	if len(rt.Points) > 0 {
+		before := d.pointsNow()
+		next := before.Copy()
+		for _, pl := range rt.Points {
+			if slices.Contains(rubric.PartKeys, pl.Key) {
+				next.SetPart(pl.Key, pl.Points)
+				continue
+			}
+			if next.Signals == nil {
+				next.Signals = map[string]int{}
+			}
+			next.Signals[pl.Key] = pl.Points
+		}
+		if msg := next.Problem(); msg != "" {
+			return nil, errors.New(msg)
+		}
+		r.PointsBefore = d.Points
+		d.setPoints(next)
+		r.PointsAfter = d.Points
+	}
 	for _, q := range rt.Add {
 		s, err := d.AddSearch(q, 0, at)
 		if err != nil {
@@ -260,6 +347,9 @@ type TakenBack struct {
 	// Removed are the searches it added that had not run, Paused those
 	// that had found people, which stay, and Resumed those it paused.
 	Removed, Paused, Resumed int
+	// Points says the points of the fit are back as they were before
+	// the round.
+	Points bool
 }
 
 // ErrNotNewest refuses to take back a round a later one builds on.
@@ -298,6 +388,27 @@ func (d *Data) TakeBackRound(n int, at time.Time) (TakenBack, error) {
 			out.Resumed++
 		}
 	}
+	// The points go back unless Tim changed them since, with Back to the
+	// start.
+	if len(r.Points) > 0 && d.pointsNow().Same(orStart(r.PointsAfter)) {
+		d.Points = nil
+		if r.PointsBefore != nil {
+			d.setPoints(*r.PointsBefore)
+		}
+		out.Points = true
+	}
 	r.TakenBack = at
 	return out, nil
 }
+
+// orStart is pt, or the start points when pt is nil.
+func orStart(pt *rubric.Points) rubric.Points {
+	if pt == nil {
+		return rubric.StartPoints()
+	}
+	return *pt
+}
+
+// PointsToStart sets the points of the fit where they began, Back to the
+// start in Rounds. Undo takes it back, see PointsThing.
+func (d *Data) PointsToStart() { d.Points = nil }

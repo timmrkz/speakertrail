@@ -91,6 +91,7 @@ func New(st *store.Store, e *engine.Engine, keys Keys, log *slog.Logger) *API {
 	m.HandleFunc("GET /api/rounds", a.rounds)
 	m.HandleFunc("POST /api/rounds", a.applyRound)
 	m.HandleFunc("POST /api/rounds/{n}/take-back", a.takeBackRound)
+	m.HandleFunc("POST /api/points/start", a.pointsToStart)
 	m.HandleFunc("POST /api/undo", a.undo)
 	m.HandleFunc("POST /api/redo", a.redo)
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, http.StatusNotFound, "No such endpoint") })

@@ -253,6 +253,7 @@ func (d *Data) Fit(p *Person, now time.Time) (int, []rubric.Part) {
 	home := d.Text(HomeCity)
 	in := fitOf(p, home, now, nil)
 	in.Km, in.Near = place.Km(home, p.City)
+	in.Points = d.Points
 	return rubric.Fit(in)
 }
 
@@ -277,7 +278,7 @@ func (d *Data) Fitter(now time.Time) func(p *Person) int {
 			a.km, a.near = place.Km(home, p.City)
 			cities[p.City] = a
 		}
-		in.Home, in.Km, in.Near = home, a.km, a.near
+		in.Home, in.Km, in.Near, in.Points = home, a.km, a.near, d.Points
 		return rubric.FitPoints(in)
 	}
 }

@@ -95,6 +95,10 @@ type Data struct {
 	// Rounds are the rounds of tuning Tim pasted into Rounds in Settings,
 	// in the order they came, see rounds.go.
 	Rounds []*Round `json:"rounds,omitempty"`
+	// Points are what the parts of the fit and the signals of Who they
+	// are give, as rounds set them, nil while they are where they start,
+	// rubric.StartPoints.
+	Points *rubric.Points `json:"points,omitempty"`
 
 	// textsChanged says a profile text arrived since the texts were
 	// written, see SetProfileText.

@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { api, type Round } from '../api'
+  import { tick, untrack } from 'svelte'
+  import { api, type PointsOf, type Round, type Rounds } from '../api'
   import { fmtDateTime, plural } from '../format'
+  import { bringIntoView, undoHistory } from '../history.svelte'
   import { Load } from '../load.svelte'
   import { Problem } from '../problem.svelte'
   import { toast } from '../toast.svelte'
@@ -12,10 +14,23 @@
   // pastes the block Claude ends a round with, Apply puts it in place
   // whole, and every round stays listed with what it changed and the text
   // pasted, so the history of how the searches changed is in one place
-  // (Tim, 29 November 2026). Take back undoes the newest. The app reads
-  // and checks the text, the window only shows what it answers.
-  const rounds = new Load<Round[]>()
-  rounds.run(() => api.rounds().then((r) => r.rounds))
+  // (Tim, 29 November 2026). Take back undoes the newest. Points now
+  // shows the points of the fit the rounds set, and Back to the start
+  // puts them where they began, a step of Undo. The app reads and checks
+  // the text, the window only shows what it answers.
+  const rounds = new Load<Rounds>()
+  rounds.run(api.rounds)
+  // Undo and Redo in the Edit menu may change the points, so they read
+  // again, and come into view when they were what changed.
+  const undoneAt = undoHistory.changed
+  $effect(() => {
+    if (undoHistory.changed === undoneAt) return
+    untrack(() => void rounds.run(api.rounds, { quiet: true }))
+  })
+  let pointsRow: HTMLElement | undefined = $state()
+  $effect(() => {
+    if (undoHistory.reveal((t) => t.kind === 'points')) void tick().then(() => pointsRow && bringIntoView(pointsRow, 'nearest'))
+  })
 
   let text = $state('')
   // The round shown open: the one just applied.
@@ -31,8 +46,12 @@
     const parts: string[] = []
     if (r.adds.length) parts.push(`${plural(r.adds.length, 'search', 'searches')} added`)
     if (r.paused) parts.push(`${r.paused} paused`)
+    if (r.points.length) parts.push('points changed')
     return parts.join(', ') || 'Nothing to pause any more'
   }
+
+  // A part's points are what it gives at most, a signal's what it gives.
+  const named = (p: PointsOf) => (['who', 'active', 'near', 'younger'].includes(p.key) ? `${p.label}, at most` : p.label)
 
   async function apply(e: SubmitEvent) {
     e.preventDefault()
@@ -45,7 +64,7 @@
     problem.clear()
     try {
       const r = await api.applyRound(text)
-      rounds.data = r.rounds
+      rounds.data = r
       open = r.rounds[0]?.n ?? null
       text = ''
       toast.show(`Applied round ${r.rounds[0].n}: ${said(r.rounds[0])}`)
@@ -63,17 +82,33 @@
     backProblem.clear()
     try {
       const b = await api.takeBackRound(r.n)
-      rounds.data = b.rounds
+      rounds.data = b
       const parts = [
         b.Removed && `${plural(b.Removed, 'search', 'searches')} removed`,
         b.Paused && `${b.Paused} paused, since they found people`,
         b.Resumed && `${b.Resumed} running again`,
+        b.Points && 'points back as before',
       ].filter(Boolean)
       toast.show(`Took back round ${r.n}${parts.length ? `: ${parts.join(', ')}` : ''}`)
     } catch (err) {
       backProblem.failed(err)
     } finally {
       taking = false
+    }
+  }
+
+  let starting = $state(false)
+  const startProblem = new Problem()
+  async function toStart() {
+    starting = true
+    startProblem.clear()
+    try {
+      rounds.data = await api.pointsToStart()
+      toast.show('Points back to the start')
+    } catch (err) {
+      startProblem.failed(err)
+    } finally {
+      starting = false
     }
   }
 </script>
@@ -83,9 +118,9 @@
     <h2 id="rounds-head">Rounds</h2>
     <span class="ask">
       <Info label="About rounds" side="left">
-        A round is a pass of tuning the searches with Claude, from a report with People on. Paste the block
-        Claude ends it with and Apply. The whole round is put in place, or nothing when a line is not one the
-        app knows. Take back undoes the newest round.
+        A round is a pass of tuning the searches and the points of the fit with Claude, from a report with
+        People on. Paste the block Claude ends it with and Apply. The whole round is put in place, or nothing
+        when a line is not one the app knows. Take back undoes the newest round.
       </Info>
     </span>
   </div>
@@ -105,7 +140,7 @@
     {#if rounds.error && !rounds.data}
       <p class="field-error row">{rounds.error}</p>
     {/if}
-    {#each rounds.data ?? [] as r (r.n + r.at)}
+    {#each rounds.data?.rounds ?? [] as r (r.n + r.at)}
       <details class="round" class:back={!!r.taken_back} open={open === r.n && !r.taken_back} data-round={r.n}>
         <summary>
           <span class="turn" aria-hidden="true"><Icon name="chevron" size={14} /></span>
@@ -127,11 +162,28 @@
           {#if r.pauses.length}
             <p><span class="label">Paused</span> {r.pauses.join(', ')}, in every city</p>
           {/if}
+          {#each r.points as p (p.key)}
+            <p class="pts"><span>{named(p)}</span><span class="num">{p.before ?? ''} → {p.points}</span></p>
+          {/each}
           <pre class="text">{r.text}</pre>
         </div>
         {#if r.newest && backProblem.text}<div class="body"><ProblemNote of={backProblem} /></div>{/if}
       </details>
     {/each}
+    {#if rounds.data}
+      {@const now = rounds.data.points_now}
+      <div class="now" bind:this={pointsRow}>
+        <span class="what">
+          <b>Points now</b>
+          <span class="small sub">{[...now.parts, ...now.signals].map((p) => `${p.label} ${p.points}`).join(' · ')}</span>
+        </span>
+        <button class="btn sm" type="button" disabled={starting} aria-disabled={now.start ? 'true' : undefined}
+          onclick={() => !now.start && toStart()} title={now.start ? 'The points are where they began' : 'Set the points where they began, before any round'}>
+          {starting ? 'Going back' : 'Back to the start'}
+        </button>
+        {#if startProblem.text}<div class="full"><ProblemNote of={startProblem} /></div>{/if}
+      </div>
+    {/if}
   </div>
 </section>
 
@@ -157,6 +209,10 @@
   .body { display: grid; gap: 8px; padding: 0 16px 14px 38px; min-width: 0; font-size: 14px; }
   .body p { margin: 0; overflow-wrap: anywhere; }
   .body .label { margin-right: 6px; }
+  .pts { display: flex; justify-content: space-between; gap: 12px; }
+  .pts .num { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .now { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; min-width: 0; }
+  .now .full { flex-basis: 100%; }
   .text { margin: 0; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-sm, 8px); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   @media (prefers-reduced-motion: reduce) { .turn { transition: none; } }
 </style>

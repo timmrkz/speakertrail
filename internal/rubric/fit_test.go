@@ -315,3 +315,74 @@ func TestFitMarks(t *testing.T) {
 		}
 	}
 }
+
+// A round with Claude sets the points, docs/fit-score.md. The start
+// points give what the constants gave, and a round's points change only
+// what they name.
+func TestFitByTheRoundsPoints(t *testing.T) {
+	now := day("2026-11-29")
+	in := FitPerson{
+		Signals:    []Signal{{Key: "works_with_people", For: true}, {Key: "author", For: true}, {Key: "employed", For: false}},
+		BornAbout:  1998,
+		LastActive: day("2026-11-20"), LastWrote: day("2026-11-20"), Wrote: true,
+		City: "Köln", Home: "Köln", Near: true, Now: now,
+	}
+	start := StartPoints()
+	in.Points = &start
+	withStart, _ := Fit(in)
+	in.Points = nil
+	if fit, parts := Fit(in); fit != withStart || part(t, parts, "who").Points != 13 || part(t, parts, "near").Points != 20 {
+		t.Errorf("the start points gave %d, where none gave %d, with %v", withStart, fit, parts)
+	}
+
+	pt := Points{Who: 35, Active: 30, Near: 20, Younger: 15, Signals: map[string]int{"works_with_people": 5}}
+	in.Points = &pt
+	fit, parts := Fit(in)
+	// Works with people 5, Author a third of 35, Employed elsewhere a third
+	// of 35 against: 5.
+	if p := part(t, parts, "who").Points; p != 5 {
+		t.Errorf("Who they are gave %d, want 5", p)
+	}
+	if p := part(t, parts, "younger"); p.Points != 15 || p.Mark != 1 {
+		t.Errorf("Younger gave %+v, want 15 with a tick", p)
+	}
+	if fit != FitPoints(in) {
+		t.Errorf("Fit says %d, FitPoints %d", fit, FitPoints(in))
+	}
+	// A signal can give the whole of Who they are, never more.
+	pt.Signals = map[string]int{"works_with_people": 35, "author": 35}
+	if p := part(t, func() []Part { _, ps := Fit(in); return ps }(), "who").Points; p != 35 {
+		t.Errorf("two signals of 35 and one against gave %d, want 35", p)
+	}
+}
+
+func TestPointsKeepTheOrderAndAddUpTo100(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		pt   Points
+		says string
+	}{
+		{"start", StartPoints(), ""},
+		{"a round's", Points{Who: 35, Active: 30, Near: 20, Younger: 15, Signals: map[string]int{"works_with_people": 5}}, ""},
+		{"not 100", Points{Who: 40, Active: 30, Near: 20, Younger: 15}, "add up to 105, not 100"},
+		{"out of order", Points{Who: 30, Active: 40, Near: 20, Younger: 10}, "Who they are has to give more than Active lately"},
+		{"a tie", Points{Who: 40, Active: 25, Near: 25, Younger: 10}, "Active lately has to give more than Near you"},
+		{"below none", Points{Who: 60, Active: 30, Near: 20, Younger: -10}, "Younger gives from 0 points"},
+		{"a signal above Who", Points{Who: 40, Active: 30, Near: 20, Younger: 10, Signals: map[string]int{"author": 41}}, "Author gives from 0 to 40 points"},
+		{"a signal Who does not count", Points{Who: 40, Active: 30, Near: 20, Younger: 10, Signals: map[string]int{"corporate": 5}}, "does not count Corporate title"},
+	} {
+		if got := c.pt.Problem(); (c.says == "") != (got == "") || !strings.Contains(got, c.says) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.says)
+		}
+	}
+	for name, key := range map[string]string{"works with people": "works_with_people", "Who they are": "who", "YOUNGER": "younger"} {
+		if k, ok := PointsKey(name); !ok || k != key {
+			t.Errorf("%s is %q", name, k)
+		}
+	}
+	for _, name := range []string{"Likely under 30", "Corporate title", "Runs their own business", "Fit"} {
+		if k, ok := PointsKey(name); ok {
+			t.Errorf("%s gives points of its own, as %s", name, k)
+		}
+	}
+}

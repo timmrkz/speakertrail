@@ -113,7 +113,9 @@ the Go packages that build or test differently on a Mac: a file for
 darwin, by its name or its `//go:build` line, or a read of
 `runtime.GOOS` or `runtime.GOARCH`. `speakertrail-release mac-packages`
 finds them. A push to main tests every package there, so what no file
-marks is still tried on a Mac after every merge (#81). The walks need Playwright's
+marks is still tried on a Mac after every merge (#81). So does a run
+started by hand, Run workflow on the CI workflow's page on GitHub, on a
+branch, before it is called ready when it touches what no file marks. The walks need Playwright's
 headless shell of Chromium alone.
 
 The system packages the jobs need, GTK and WebKit for `go` and what

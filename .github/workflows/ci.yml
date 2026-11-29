@@ -2,8 +2,10 @@
 # when Go changed, the interface's job when the interface changed, and
 # the job that builds the whole app on a Mac, macos, when either did. What
 # counts as which is the filters of the job changes, below. A change to
-# the docs alone starts nothing. A push to main starts every job. Ported
-# from FrameFairy, which works the same way.
+# the docs alone starts nothing. A push to main starts every job, and so
+# does a run started by hand on a branch, Run workflow on GitHub, which
+# also tests every Go package on the Mac, see the job macos. Ported from
+# FrameFairy, which works the same way.
 #
 # No branch rule requires a check, so nothing waits on a job that was
 # never started.
@@ -13,6 +15,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,9 +35,9 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      go: ${{ github.event_name == 'push' || steps.filter.outputs.go == 'true' || steps.filter.outputs.goread == 'true' }}
-      interface: ${{ github.event_name == 'push' || steps.filter.outputs.interface == 'true' }}
-      app: ${{ github.event_name == 'push' || steps.filter.outputs.go == 'true' || steps.filter.outputs.goread == 'true' || steps.filter.outputs.interface == 'true' }}
+      go: ${{ github.event_name != 'pull_request' || steps.filter.outputs.go == 'true' || steps.filter.outputs.goread == 'true' }}
+      interface: ${{ github.event_name != 'pull_request' || steps.filter.outputs.interface == 'true' }}
+      app: ${{ github.event_name != 'pull_request' || steps.filter.outputs.go == 'true' || steps.filter.outputs.goread == 'true' || steps.filter.outputs.interface == 'true' }}
     steps:
       - id: filter
         if: github.event_name == 'pull_request'
@@ -260,8 +263,9 @@ jobs:
           APPLE_CAS=1
           go test -count=1 -run 'TestARealSignatureIsReadAsCodesignWroteIt|TestApplesRealAuthorityIsTaken' -v ./cmd/speakertrail-release/
       # A pull request tests here only the packages that build or test
-      # differently on a Mac, and a push to main every package, so what no
-      # file marks is still tried on a Mac after every merge. mac.go in
+      # differently on a Mac, and a push to main or a run by hand every
+      # package, so what no file marks is still tried on a Mac after
+      # every merge, and before one when it is asked for. mac.go in
       # cmd/speakertrail-release decides. See CI in docs/BUILD.md.
       - name: Tests
         env:

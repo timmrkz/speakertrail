@@ -237,10 +237,12 @@ interface: web/node_modules/.package-lock.json
 # side by side, each file in a process of its own with its own mock, Vite folder and
 # Chromium, as many at once as the machine has cores but one, in the
 # order of their names. A file that takes longer than WALK_LIMIT is
-# stopped and fails, well inside the limit of CI's web job.
+# stopped and fails, well inside the limit of CI's web job. The
+# interface's dependencies are bundled once first, walks/lib/seed.mjs,
+# and each file's Vite folder starts as a copy, see walks/lib/mock.mjs.
 WALK_LIMIT := 120000
 walks: web/node_modules/.package-lock.json
-	@cd web && node --test --test-reporter=spec --test-timeout=$(WALK_LIMIT) walks/*.mjs
+	@cd web && node walks/lib/seed.mjs && node --test --test-reporter=spec --test-timeout=$(WALK_LIMIT) walks/*.mjs
 
 check:
 	@$(GO) run ./cmd/speakertrail-release toolchain -all

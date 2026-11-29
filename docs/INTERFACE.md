@@ -83,7 +83,9 @@ and leave it as the next one expects. Each file's Vite server bundles
 the dependencies into a folder of its own, `node_modules/.vite-walks/`
 and the file's name, because a server that starts can empty Vite's
 shared folder under another and leave its page without Svelte (#134).
-A file the page cannot load is said on stderr at once. Run one file with
+`make walks` bundles them once first, `walks/lib/seed.mjs`, and each
+folder starts as a copy. A file the page cannot load ends the walk file
+at once, saying which, see `walks/harness.mjs`. Run one file with
 `cd web && node walks/look.mjs`.
 
 Look at every change at 390 by 844, the narrowest window, and at 1280 by 900, in

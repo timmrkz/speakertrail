@@ -100,6 +100,10 @@ with `dorny/paths-filter`. As in FrameFairy.
 | the interface: `web/`, the Makefile and `.github/workflows/` | `web`, `make interface` and `make walks`, and `macos` |
 | only the docs, `docs/`, any `.md`, `.claude/` | nothing |
 
+A new push stops the run of CI that the push before started, on a pull
+request and on main, since its answer is no longer wanted, as in
+FrameFairy.
+
 Every job has a limit, five minutes, and `macos` 30 for the time a new
 llama-server takes to build. Go's modules are kept in GitHub's cache by
 `go.sum`, and what Go built and tested, and what golangci-lint found, by

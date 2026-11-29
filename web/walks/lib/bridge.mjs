@@ -1,0 +1,71 @@
+// What a walk on the real Go side starts from: the bridge, TestBridge in
+// cmd/speakertrail-app/bridge_test.go, serving the app's routes and the
+// interface built for it, on a port of its own, so several walk files can
+// run side by side. `import { url, bridge } from '../lib/bridge.mjs'`
+// starts it, and the walk closes it with bridge.close() when done.
+//
+// `make bridge-walks` builds the interface for the bridge and the test
+// program once, and hands them over in SPEAKERTRAIL_BRIDGE_DIST and
+// SPEAKERTRAIL_BRIDGE_TEST. A walk file run alone, `node
+// walks/bridge/report.mjs`, builds both itself.
+import { execFileSync, spawn } from 'node:child_process'
+import { resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
+
+const web = fileURLToPath(new URL('../..', import.meta.url))
+const root = fileURLToPath(new URL('../../..', import.meta.url))
+
+let dist = process.env.SPEAKERTRAIL_BRIDGE_DIST && resolve(process.env.SPEAKERTRAIL_BRIDGE_DIST)
+let test = process.env.SPEAKERTRAIL_BRIDGE_TEST && resolve(process.env.SPEAKERTRAIL_BRIDGE_TEST)
+if (!dist) {
+  dist = `${web}node_modules/.bridge`
+  execFileSync('npx', ['vite', 'build', '--config', 'bridge/vite.config.ts', '--logLevel', 'error'], { cwd: web, stdio: 'inherit' })
+}
+if (!test) {
+  test = `${root}bin/bridge.test`
+  execFileSync('go', ['test', '-c', '-race', '-o', test, './cmd/speakertrail-app'], { cwd: root, stdio: 'inherit' })
+}
+
+// The bridge runs until its standard input closes, which is also what
+// happens when the walk ends without closing it, so none is left behind.
+const child = spawn(test, ['-test.run', '^TestBridge$', '-test.count', '1', '-test.timeout', '0'], {
+  cwd: `${root}cmd/speakertrail-app`,
+  env: { ...process.env, SPEAKERTRAIL_BRIDGE: '127.0.0.1:0', SPEAKERTRAIL_BRIDGE_DIST: dist },
+  stdio: ['pipe', 'pipe', 'inherit'],
+})
+const ended = new Promise((done) => child.on('exit', (code, signal) => done({ code, signal })))
+const lines = createInterface({ input: child.stdout })
+const said = []
+export const url = await new Promise((found, failed) => {
+  lines.on('line', (line) => {
+    const at = /^bridge on (http:\/\/\S+)/.exec(line)
+    if (at) found(at[1])
+    else said.push(line)
+  })
+  ended.then(({ code, signal }) => failed(new Error(`the bridge ended with ${signal ?? code} before it answered:\n${said.join('\n')}`)))
+})
+
+// What the bridge says after it started goes where the walk's own words
+// go, so a failure shows what the Go side said about it.
+lines.on('line', (line) => process.stderr.write(`bridge: ${line}\n`))
+
+export const bridge = {
+  // close stops the bridge, and says how it ended when it failed.
+  async close() {
+    child.stdin.end()
+    const { code, signal } = await ended
+    if (code !== 0) throw new Error(`the bridge ended with ${signal ?? code}:\n${said.join('\n')}`)
+  },
+  // reset starts the next walk from an empty report, with the report
+  // window closed, see reset in bridge_test.go.
+  async reset() {
+    const r = await fetch(`${url}/bridge/reset`, { method: 'POST' })
+    if (!r.ok) throw new Error(`the bridge did not reset: ${r.status}`)
+  },
+  // made is what the app made: the reports on the Desktop and what it
+  // showed in Finder.
+  async made() {
+    return (await fetch(`${url}/bridge/made`)).json()
+  },
+}

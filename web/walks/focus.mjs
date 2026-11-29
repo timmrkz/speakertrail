@@ -145,7 +145,7 @@ for (const theme of ['light', 'dark']) {
   walks.push({
     theme,
     // Report is where Tim lost it. Tab goes through the window in the
-    // order it is drawn, see report.mjs.
+    // order it is drawn, see bridge/report.mjs.
     name: `In ${theme}, every button of Report a Problem shows it has focus on its edge`,
     async run(page) {
       await page.setViewportSize({ width: 560, height: 640 })

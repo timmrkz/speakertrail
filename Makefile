@@ -19,11 +19,13 @@
 #   make update-key make the key builds are signed with, once, see
 #                   docs/UPDATES.md
 #   make mock       the interface alone in a browser, with invented data
-#   make test       all tests: lint, unit, interface and walks
+#   make test       all tests: lint, unit, interface, walks and bridge-walks
 #   make lint       gofmt, go vet and golangci-lint, see .golangci.yml
 #   make unit       the Go tests, under the race detector
 #   make interface  the interface type check
 #   make walks      the interface driven in Chromium, with invented data
+#   make bridge-walks  the interface driven in Chromium against the real
+#                   Go side, for Report a Problem so far
 #   make check      what this machine has and still needs
 #   make clean      remove what make built
 #
@@ -85,7 +87,7 @@ UI_BUILT := web/dist/index.html
 # key builds the app again.
 GO_SOURCES := $(shell find cmd internal web -name '*.go' -o -name '*.csv' -o -name '*.txt' 2>/dev/null) go.mod go.sum
 
-.PHONY: all app run install update-key tools toolchain llama mock test lint golangci-lint unit interface walks check clean help
+.PHONY: all app run install update-key tools toolchain llama mock test lint golangci-lint unit interface walks bridge-walks check clean help
 
 help:
 	@sed -n '1,30p' Makefile | sed 's/^# \{0,1\}//'
@@ -184,7 +186,7 @@ update-key: toolchain
 mock: web/node_modules/.package-lock.json
 	@cd web && MOCK=1 $(NPM) run dev
 
-test: lint unit interface walks
+test: lint unit interface walks bridge-walks
 
 # Everything that reads the Go code without running it, the same here and
 # in CI: gofmt, go vet and the rules in .golangci.yml.
@@ -243,6 +245,18 @@ interface: web/node_modules/.package-lock.json
 WALK_LIMIT := 120000
 walks: web/node_modules/.package-lock.json
 	@cd web && node walks/lib/seed.mjs && node --test --test-reporter=spec --test-timeout=$(WALK_LIMIT) walks/*.mjs
+
+# The walks on the real Go side, web/walks/bridge/, ported from
+# FrameFairy: the bridge, TestBridge in cmd/speakertrail-app/bridge_test.go,
+# serves the app's own routes to Chromium, with the interface built for
+# it by web/bridge/vite.config.ts into web/node_modules/.bridge. Both are
+# built once here, the test program under the race detector, and each
+# walk file starts a bridge of its own, see web/walks/lib/bridge.mjs.
+# Issue #11.
+bridge-walks: toolchain web/node_modules/.package-lock.json
+	@cd web && $(NPM) exec -- vite build --config bridge/vite.config.ts --logLevel error
+	@$(GO) test -c -race -o $(BIN)/bridge.test ./cmd/speakertrail-app
+	@cd web && SPEAKERTRAIL_BRIDGE_TEST=../$(BIN)/bridge.test SPEAKERTRAIL_BRIDGE_DIST=node_modules/.bridge node --test --test-reporter=spec --test-timeout=$(WALK_LIMIT) walks/bridge/*.mjs
 
 check:
 	@$(GO) run ./cmd/speakertrail-release toolchain -all

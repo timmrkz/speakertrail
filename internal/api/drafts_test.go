@@ -394,7 +394,7 @@ func TestOneLinkNotInTheIndexAsksExaOnce(t *testing.T) {
 }
 
 // Several links, or one new person with any other link, land on People
-// under New as before, and start no draft. Without the Exa key the one
+// under Connected as before, and start no draft. Without the Exa key the one
 // person still opens, and no draft starts, since their profile waits
 // for the next run.
 func TestManyLinksOpenNobodyAndDraftNothing(t *testing.T) {

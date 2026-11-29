@@ -111,7 +111,8 @@ FrameFairy's rules, without its styling:
   far it is shows the beam alone, never a fill stuck at a number it does
   not have. The fill never jumps back: count what the work will add, like
   links that join a run, before they are queued. A count says the same
-  in figures, like New's 3 of 12 while a run goes.
+  in figures, like New's 3 of 12 while a run goes, or Connected's while
+  a run reads the profiles of people added from links.
 - **Show time so far and about how long is left.** Time left is measured
   from how long the same kind of work took before, like the app's
   `seconds_left`, never guessed. It moves in steps of five seconds and in
@@ -141,7 +142,7 @@ FrameFairy's rules, without its styling:
 Check it in the mock: the mock's run checks two searches a second and
 reads profiles four at a time, about 4 s each, like the app's.
 `walks/links.mjs` adds people from links and watches the rows fill and
-New count. Probe the fill width and the time left over the whole run and
+Connected count. Probe the fill width and the time left over the whole run and
 see that the fill only grows and the time left only shrinks.
 
 ## The look

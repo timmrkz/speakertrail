@@ -57,12 +57,12 @@ await walk('Adding links shows them newest first, without losing Best fit', asyn
   await page.locator('main .search input').fill('https://www.linkedin.com/in/ordnung-probe-71')
   await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Add')
   await page.locator('main .search input').press('Enter')
-  await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('New'))
+  await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('Connected'))
   await page.waitForFunction(() => document.querySelector('main .sort button.pick')?.textContent.includes('Newest'))
   // Newest is shown, never kept.
   const kept = await page.evaluate(() => localStorage.getItem('people-sort-fit'))
   expect(`the order kept was ${kept}`, kept !== 'new')
-  // Leaving New brings Best fit back.
+  // Leaving Connected brings Best fit back.
   await page.locator('main .filters button', { hasText: 'All' }).click()
   await page.waitForFunction(() => document.querySelector('main .sort button.pick')?.textContent.includes('Best fit'))
   // And after a reload it is Best fit too.

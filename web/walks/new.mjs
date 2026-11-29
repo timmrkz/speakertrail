@@ -46,15 +46,15 @@ const walks0 = [
     name: 'New holds and says as many days as the setting gives',
     async run(page) {
       const week = await shown(page)
-      if (week.title !== 'Found or added in the last 7 days') return `with a week New says "${week.title}"`
+      if (week.title !== 'Found in the last 7 days, not yet connected or rejected') return `with a week New says "${week.title}"`
       try {
         await setDays(page, 1)
         const day = await shown(page)
-        if (day.title !== 'Found or added in the last day') return `with one day New says "${day.title}"`
+        if (day.title !== 'Found in the last day, not yet connected or rejected') return `with one day New says "${day.title}"`
         if (day.count >= week.count) return `New holds ${day.count} with one day and ${week.count} with 7`
         await setDays(page, 60)
         const longer = await shown(page)
-        if (longer.title !== 'Found or added in the last 60 days') return `with 60 days New says "${longer.title}"`
+        if (longer.title !== 'Found in the last 60 days, not yet connected or rejected') return `with 60 days New says "${longer.title}"`
         if (longer.count < week.count) return `New holds ${longer.count} with 60 days and ${week.count} with 7`
       } finally {
         // Put back as it was, for the walk after.
@@ -106,6 +106,38 @@ const walks0 = [
       await page.locator('.setting').filter({ has: field }).locator('.field-error', { hasText: '1 day or more' }).waitFor()
       if ((await field.inputValue()) !== '7') return `after 0 the field says ${await field.inputValue()}`
       return ''
+    },
+  },
+  {
+    // Tim, 29 November 2026: when I connect with somebody, they are not
+    // new anymore, so New should shrink as I go through it. Connected or
+    // rejected, a person leaves New, its count follows, and taking it
+    // back brings them back.
+    name: 'Connecting or rejecting a person under New takes them out of New, and taking it back brings them back',
+    async run(page) {
+      const count = () => newButton(page).locator('.n').innerText().then(Number)
+      await page.goto(`${url}/app/people`)
+      await page.locator('main .prow').first().waitFor()
+      await newButton(page).click()
+      await page.locator('main .filters button[aria-pressed="true"]').filter({ hasText: /^New/ }).waitFor()
+      await page.locator('main .prow').nth(1).waitFor()
+      const before = await count()
+      const pane = page.locator('.detail-pane')
+      for (const [what, button] of [['connected', pane.locator('button.connect')], ['rejected', pane.getByRole('button', { name: 'Not this person' })]]) {
+        const row = page.locator('main .prow').first()
+        const id = await row.getAttribute('id')
+        await row.click()
+        await button.click()
+        await page.locator(`#${id}`).waitFor({ state: 'detached' })
+        await newButton(page).locator('.n').filter({ hasText: new RegExp(`^${before - 1}$`) }).waitFor()
+        if (!(await pane.isVisible())) return `${what}, the person closed`
+        // The same button takes it back, and they are new again.
+        await button.click()
+        await page.locator(`#${id}`).waitFor()
+        await newButton(page).locator('.n').filter({ hasText: new RegExp(`^${before}$`) }).waitFor()
+        await page.keyboard.press('Escape')
+      }
+      return (await count()) === before ? '' : `New counts ${await count()} at the end, want ${before}`
     },
   },
 ]

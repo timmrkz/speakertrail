@@ -208,8 +208,23 @@ const walks0 = [
       // paste would have filled it.
       await box.fill(message)
       if ((await box.inputValue()) !== message) return `the field holds ${JSON.stringify(await box.inputValue())}`
+      // Enter twice while the first is on its way adds it once, or it
+      // would come twice as often as today's message.
+      let release
+      const held = new Promise((r) => (release = r))
+      let sent = 0
+      await page.route('**/api/template/parts/origin', async (route) => {
+        sent++
+        await held
+        await route.continue()
+      })
       await box.press('Enter')
+      await page.waitForFunction(() => document.querySelector('section.template form.add button[type=submit]')?.disabled)
+      await box.press('Enter')
+      release()
       await p.locator('li.variation textarea').nth(1).waitFor()
+      await page.unroute('**/api/template/parts/origin')
+      if (sent !== 1) return `two presses of Enter sent it ${sent} times`
       const kept = await saved(page, 'origin')
       if (kept?.length !== 2 || kept[1] !== message) return `the app kept ${JSON.stringify(kept)}`
       if ((await box.inputValue()) !== '') return 'the field still holds the variation'

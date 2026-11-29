@@ -395,7 +395,7 @@ func (a *API) pasteProfile(w http.ResponseWriter, r *http.Request) {
 	a.paste(w, r, id, body.Text, false)
 }
 
-// pastePage keeps a LinkedIn page Tim pasted anywhere in the window as
+// pastePage keeps a LinkedIn page Tim pasted anywhere on People as
 // the profile of the person it belongs to, see engine.Whose. links are
 // the links in the page's HTML, open the person open, or 0.
 func (a *API) pastePage(w http.ResponseWriter, r *http.Request) {

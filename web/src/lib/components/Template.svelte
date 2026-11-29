@@ -129,11 +129,21 @@
     const box = e.currentTarget as HTMLTextAreaElement
     box.form?.requestSubmit()
   }
+  // A part whose new variation is on its way takes no second one, so a
+  // second Enter while it saves never adds it twice, which would make it
+  // come twice as often.
+  const sending = new Set<string>()
   async function addVariation(name: string, e: SubmitEvent) {
     e.preventDefault()
-    const value = adding[name] ?? ''
-    await put(name, (was) => [...was, value])
-    if (!errors[name]) adding = { ...adding, [name]: '' }
+    if (sending.has(name)) return
+    sending.add(name)
+    try {
+      const value = adding[name] ?? ''
+      await put(name, (was) => [...was, value])
+      if (!errors[name]) adding = { ...adding, [name]: '' }
+    } finally {
+      sending.delete(name)
+    }
   }
 
   // The × of a part the app keeps says why instead.
@@ -289,7 +299,7 @@
                        a message for origin, keeps its line breaks. Enter
                        adds it, Shift and Enter starts a new line. -->
                   <textarea class="input text" rows="1" placeholder="A new variation" aria-label="New variation of {part.name}"
-                    spellcheck="false" use:grow={adding[part.name] ?? ''} onkeydown={enterAdds}
+                    title="Enter adds it. Shift and Enter starts a new line" spellcheck="false" use:grow={adding[part.name] ?? ''} onkeydown={enterAdds}
                     bind:value={() => adding[part.name] ?? '', (v) => (adding = { ...adding, [part.name]: v })}></textarea>
                   <button class="btn icon quiet" type="submit" disabled={working === part.name} aria-label="Add a variation to {part.name}"
                     title="Add it. Left empty, it leaves {part.name} out now and then">

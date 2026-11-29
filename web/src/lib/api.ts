@@ -374,6 +374,13 @@ export interface Round {
   newest: boolean
 }
 
+// Of the last connections Tim made from People, up to 20, how many were
+// in its top 20 by fit when he connected, see store.Data.TopByFit.
+export interface TopByFit {
+  last: number
+  top: number
+}
+
 // The points of a part of the fit or a signal of Who they are, by its
 // name as Why shows it. before is what a round's points line found.
 export interface PointsOf {
@@ -873,6 +880,9 @@ export const api = {
   patchPerson: (id: number, patch: { notes?: string; connected?: boolean; draft?: string }) => request<PersonDetail>('PATCH', `/api/people/${id}`, patch),
   patchProfile: (id: number, review: Review) => request<void>('PATCH', `/api/profiles/${id}`, { review }),
   sources: (q: { status?: string; q?: string; kind?: SourceKind } = {}) => request<{ sources: Source[] }>('GET', `/api/sources${qs(q)}`).then((r) => r.sources),
+  // The profile searches, and the line on Searches: of the last
+  // connections from People, how many were in its top 20 by fit then.
+  searches: () => request<{ sources: Source[]; top: TopByFit }>('GET', '/api/sources?kind=profile_search'),
   addProfileSearch: (query: string) => request<Source>('POST', '/api/sources', { query, kind: 'profile_search' }),
   patchSource: (id: number, patch: SourcePatch) => request<Source>('PATCH', `/api/sources/${id}`, patch),
   checkSource: (id: number) => request<void>('POST', `/api/sources/${id}/check`),

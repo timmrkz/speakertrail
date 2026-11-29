@@ -84,8 +84,15 @@ func (a *API) searches(w http.ResponseWriter, r *http.Request) {
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	var out struct {
 		Sources []searchJSON `json:"sources"`
+		// Top is the line on Searches: of the last connections from the
+		// order of open people, how many were in its top 20 then.
+		Top struct {
+			Last int `json:"last"`
+			Top  int `json:"top"`
+		} `json:"top"`
 	}
 	a.Store.Read(func(d *store.Data) {
+		out.Top.Last, out.Top.Top = d.TopByFit()
 		out.Sources = make([]searchJSON, 0, len(d.Searches))
 		for _, s := range d.Searches {
 			if q == "" || strings.Contains(strings.ToLower(s.Query), q) {

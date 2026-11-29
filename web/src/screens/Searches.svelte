@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { api, ApiError, type Source } from '../lib/api'
+  import { api, ApiError, type Source, type TopByFit } from '../lib/api'
   import { fmtAgo, fmtDay, plural } from '../lib/format'
   import { bringIntoView, undoHistory } from '../lib/history.svelte'
   import { Load } from '../lib/load.svelte'
@@ -16,10 +16,13 @@
   // Profile searches: a kind of person and a place, like "Yogalehrerin
   // Köln". Each is one call to Exa, and a run takes the ten that are due.
   const searches = new Load<Source[]>()
+  // How well the fit orders People, read with the searches.
+  let top = $state<TopByFit | null>(null)
+  const load = () => api.searches().then((r) => ((top = r.top), r.sources))
   let reload = $state(0)
   $effect(() => {
     void reload
-    searches.run(() => api.sources({ kind: 'profile_search' }))
+    searches.run(load)
   })
   $effect(() => {
     document.title = 'Searches · Speaker Trail'
@@ -29,7 +32,7 @@
   const undoneAt = undoHistory.changed
   $effect(() => {
     if (undoHistory.changed === undoneAt) return
-    untrack(() => searches.run(() => api.sources({ kind: 'profile_search' }), { quiet: true }))
+    untrack(() => searches.run(load, { quiet: true }))
   })
   // A search Undo or Redo changed comes into view once the list holds it.
   $effect(() => {
@@ -125,6 +128,12 @@
     if (s.status !== 'retired' && s.next_check_at && new Date(s.next_check_at) > new Date()) parts.push(`next ${fmtDay(s.next_check_at)}`)
     return parts.join(' · ')
   }
+
+  // The line of How we know it works in docs/fit-score.md.
+  function topLine(t: TopByFit): string {
+    if (t.last === 1) return `Your last connection was ${t.top ? '' : 'not '}in the top 20 by fit`
+    return `Of your last ${t.last} connections, ${t.top} ${t.top === 1 ? 'was' : 'were'} in the top 20 by fit`
+  }
 </script>
 
 <div class="page">
@@ -155,6 +164,9 @@
       <SearchInput bind:value={q} placeholder="Find a search" label="Find a search" />
     {/if}
     <p class="summary">{plural(all.length, 'search', 'searches')}{connecting ? `, ${connecting} led to connections` : ''}{paused ? `, ${paused} paused` : ''}</p>
+    {#if top?.last}
+      <p class="summary top" title="How well the fit orders People: where People showed whom you connected with, when you did. At least half is the aim">{topLine(top)}</p>
+    {/if}
     {#if !shown.length}
       <EmptyState icon="search" title="No search matches" text="Try another word." />
     {:else}

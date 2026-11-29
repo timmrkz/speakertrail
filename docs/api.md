@@ -217,7 +217,11 @@ a profile search.
 `GET /api/sources?kind=profile_search&q=köln` lists them, with how many
 people each found, `people`, and how many of those Tim connected with,
 `people_connected`. `made_from` is the search a run made this one from, in
-another city, and missing for a search Tim added.
+another city, and missing for a search Tim added. Beside `sources`,
+`top` is `{"last": 20, "top": 13}`, the line on Searches: of the last
+people Tim connected with from People, up to 20, how many were in its
+top 20 by fit when he did. Someone he connected with from a link or
+before 29 November 2026 has no place and is not counted.
 
 `POST /api/sources` with `{"query": "Yogalehrerin Bonn"}` adds a search and
 answers 201 with it. The same search again, in any case, gets 409.

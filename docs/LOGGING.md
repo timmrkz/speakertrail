@@ -257,7 +257,7 @@ the city, the roles, the age guess and why, when they were last active,
 the rubric's signals with their passages, the fit as People orders by it
 on the day of the report with each part's points and why, the newest
 post or comment the profile text shows, whether Tim connected with
-them, whether the profile is confirmed or rejected, the exclusion that
+them, and their fit and place in People when he did, whether the profile is confirmed or rejected, the exclusion that
 leaves them out, when they were found and by which searches, and whether
 a first message was drafted. Never the name, the profile link, the
 handle, the notes or the first message. Inside every text that goes,

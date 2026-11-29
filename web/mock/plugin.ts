@@ -94,6 +94,10 @@ interface PersonRow {
   profiles: Profile[]
   affiliations: PersonDetail['affiliations']
   connected?: boolean
+  // Where People showed them, best fit first, when Tim connected, and
+  // when, like store.Person.ConnectedPlace.
+  connected_place?: number
+  connected_at?: string
   // What the confirmed LinkedIn profile says, for people a profile search
   // found.
   linkedin?: Omit<NonNullable<Person['linkedin']>, 'url'>
@@ -951,7 +955,16 @@ const ROUTES: [string, RegExp, Handler][] = [
         // An emptied message was drafted at no time, as the app says.
         if (!b.draft) p.drafted_at = undefined
       }
-      if (typeof b.connected === 'boolean') p.connected = b.connected
+      if (typeof b.connected === 'boolean' && b.connected !== !!p.connected) {
+        // Like store.Data.Connect: the place among open people by fit.
+        const rejected = (x: PersonRow) => x.profiles.some((y) => y.platform === 'linkedin' && y.review === 'rejected')
+        const mine = personList(s, p).fit_score
+        p.connected_place = b.connected && !rejected(p)
+          ? 1 + s.people.filter((x) => x !== p && !x.connected && !rejected(x) && personList(s, x).fit_score > mine).length
+          : undefined
+        p.connected_at = b.connected ? new Date(clockNow()).toISOString() : undefined
+        p.connected = b.connected
+      }
     })
     return ok(personDetail(s, p))
   }],
@@ -978,7 +991,10 @@ const ROUTES: [string, RegExp, Handler][] = [
       .filter((x) => !needle || `${x.name} ${x.url ?? ''} ${x.query ?? ''} ${x.city}`.toLowerCase().includes(needle))
       .sort((a, b) => Number(a.status === 'retired') - Number(b.status === 'retired') || b.points - a.points || a.name.localeCompare(b.name))
       .map((x) => sourceOut(x, s))
-    return ok({ sources: list })
+    // The line on Searches, like store.Data.TopByFit.
+    const placed = s.people.filter((p) => p.connected && p.connected_place)
+      .sort((a, b) => (b.connected_at ?? '').localeCompare(a.connected_at ?? '')).slice(0, 20)
+    return ok({ sources: list, top: { last: placed.length, top: placed.filter((p) => p.connected_place! <= 20).length } })
   }],
   // The title bar, like chromeAPI in cmd/speakertrail-app/chrome.go, as
   // macOS answered on Tim's Mac in FrameFairy's walks: a title bar 30 high

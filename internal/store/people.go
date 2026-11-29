@@ -72,7 +72,11 @@ func (d *Data) AddLink(url, handle string, runID int64, at time.Time) (p *Person
 		p.ToRead = true
 	}
 	connected = !p.Connected
-	p.Connect(true, at)
+	if isNew {
+		p.Connect(true, at)
+	} else {
+		d.Connect(p, true, at)
+	}
 	p.UpdatedAt = at
 	return p, isNew, connected && !isNew
 }
@@ -226,10 +230,72 @@ func (p *Person) Connect(connected bool, at time.Time) {
 		return
 	}
 	p.Connected, p.UpdatedAt = connected, at
-	p.ConnectedAt = time.Time{}
+	p.ConnectedAt, p.ConnectedFit, p.ConnectedPlace = time.Time{}, 0, 0
 	if connected {
 		p.ConnectedAt = at
 	}
+}
+
+// TopOf is how many of the last connections the line on Searches reads,
+// and how near the top of People they count as top.
+const TopOf = 20
+
+// TopByFit says how well the fit orders People, the line on Searches:
+// of the last TopOf people Tim connected with from the order of open
+// people, last, how many were in its top TopOf then, top. See How we know
+// it works in docs/fit-score.md.
+func (d *Data) TopByFit() (last, top int) {
+	var placed []*Person
+	for _, p := range d.People {
+		if p.Connected && p.ConnectedPlace > 0 {
+			placed = append(placed, p)
+		}
+	}
+	slices.SortFunc(placed, func(a, b *Person) int {
+		return cmp.Or(b.ConnectedAt.Compare(a.ConnectedAt), cmp.Compare(b.ID, a.ID))
+	})
+	placed = placed[:min(len(placed), TopOf)]
+	for _, p := range placed {
+		if p.ConnectedPlace <= TopOf {
+			top++
+		}
+	}
+	return len(placed), top
+}
+
+// Connect is Person.Connect that keeps the person's fit and place in
+// the order of open people, as People shows them by fit, when Tim marks
+// someone open as connected. Someone an exclusion hides or whose profile
+// he rejected was in no such list, and keeps no place.
+func (d *Data) Connect(p *Person, connected bool, at time.Time) {
+	if !connected || p.Connected || p.Rejected() {
+		p.Connect(connected, at)
+		return
+	}
+	hidden := d.Hidden()
+	if _, out := hidden[p.ID]; out {
+		p.Connect(connected, at)
+		return
+	}
+	// The place as ListPeople sorts All by fit: the people before them
+	// have a better fit, or the same and came later.
+	fit := d.Fitter(at)
+	mine := fit(p)
+	place := 1
+	for _, o := range d.People {
+		if o == p || o.Connected || o.Rejected() {
+			continue
+		}
+		if _, out := hidden[o.ID]; out {
+			continue
+		}
+		f := fit(o)
+		if cmp.Or(cmp.Compare(f, mine), o.FirstSeen.Compare(p.FirstSeen), cmp.Compare(o.ID, p.ID)) > 0 {
+			place++
+		}
+	}
+	p.Connect(true, at)
+	p.ConnectedFit, p.ConnectedPlace = mine, place
 }
 
 // Rejected says whether Tim said the LinkedIn profile a search found is

@@ -1,7 +1,8 @@
 // Walks through Rounds in Settings against the mock, in Chromium: a round
 // from Claude pasted, refused for a line the app does not know, applied,
-// shown on Searches and taken back, and a round's points shown in Points
-// now, set back to the start and undone (#68). `make walks` runs them,
+// shown on Searches and taken back, a round's points shown in Points
+// now, set back to the start and undone, and the line on Searches after
+// connecting with the best fit (#68). `make walks` runs them,
 // and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
@@ -105,6 +106,29 @@ const walks = [
       await round.locator('summary button').click()
       await round.waitFor({ state: 'detached' })
       if (!(await now.innerText()).startsWith('Who they are 40')) return `after Take back, Points now says "${await now.innerText()}"`
+      return ''
+    },
+  },
+  {
+    name: 'Connecting with the best fit in People shows in the line on Searches',
+    async run(page) {
+      await page.goto(`${url}/app/searches`)
+      await page.locator('li.search').first().waitFor()
+      // The person at the top of People, connected as the button on them
+      // does.
+      const best = await page.evaluate(async () => {
+        const r = await fetch('/api/people?sort=fit&filter=all').then((r) => r.json())
+        const p = r.people[0]
+        await fetch(`/api/people/${p.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connected: true }) })
+        return p.id
+      })
+      if (!best) return 'People lists nobody'
+      await page.reload()
+      const line = page.locator('p.summary.top')
+      await line.waitFor()
+      const said = await line.innerText()
+      // The walks share a mock, so the other width connected one already.
+      if (said !== 'Your last connection was in the top 20 by fit' && !/^Of your last (\d+) connections, \1 were in the top 20 by fit$/.test(said)) return `the line says "${said}"`
       return ''
     },
   },

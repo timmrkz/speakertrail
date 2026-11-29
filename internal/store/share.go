@@ -45,8 +45,12 @@ type Shared struct {
 	// out of People, if one does.
 	Connected   bool       `json:"connected"`
 	ConnectedAt *time.Time `json:"connected_at,omitempty"`
-	Review      string     `json:"review"`
-	HiddenBy    string     `json:"hidden_by,omitempty"`
+	// ConnectedFit and ConnectedPlace are the fit and the place in the
+	// order of open people when Tim connected, see Person.
+	ConnectedFit   int    `json:"connected_fit,omitempty"`
+	ConnectedPlace int    `json:"connected_place,omitempty"`
+	Review         string `json:"review"`
+	HiddenBy       string `json:"hidden_by,omitempty"`
 	// Text is the whole profile as Exa's index had it at TextAt, empty
 	// while the app has none.
 	Text   string     `json:"text,omitempty"`
@@ -108,6 +112,7 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 			BornAbout: l.BornAbout, AgeReason: l.AgeReason, LastActive: when(l.LastActive),
 			Score: p.Score, Rubric: p.Rubric, Signals: append(make([]Signal, 0, len(p.Signals)), p.Signals...),
 			Connected: p.Connected, ConnectedAt: when(p.ConnectedAt), Review: l.Review, HiddenBy: hidden[p.ID],
+			ConnectedFit: p.ConnectedFit, ConnectedPlace: p.ConnectedPlace,
 			Text: l.Text, TextAt: when(l.TextAt), HasDraft: p.Draft != "",
 			FirstSeen: p.FirstSeen, FoundBy: make([]SharedFound, 0, len(p.FoundBy)),
 		}

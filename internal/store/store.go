@@ -147,6 +147,14 @@ type Person struct {
 	// since when. Whoever he did not connect with is simply open.
 	Connected   bool      `json:"connected"`
 	ConnectedAt time.Time `json:"connected_at,omitzero"`
+	// ConnectedFit and ConnectedPlace are the fit Tim saw and the place
+	// in the order of open people, best fit first, at the moment he
+	// connected, see Data.Connect. ConnectedPlace is 0 when they were in
+	// no such list, like someone added from a link, and for whom he
+	// connected with before 29 November 2026. They tell how well the fit
+	// orders, see How we know it works in docs/fit-score.md.
+	ConnectedFit   int `json:"connected_fit,omitempty"`
+	ConnectedPlace int `json:"connected_place,omitempty"`
 	// Decision and DecidedAt are what a file from before connections
 	// says: kept became connected, skipped open again. They are read
 	// once, then dropped.

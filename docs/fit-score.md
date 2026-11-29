@@ -405,15 +405,20 @@ Rounds shows what each points line changed, like Works with people
 **Back to the start** puts them where they began, the numbers in the
 table above, and Undo in the Edit menu takes that back.
 
-**Next, in the same pull request:** the report keeps each person's fit
-and place in the list at the moment Tim connected, and Searches gets the
+**The place at connecting.** When Tim marks someone open as connected,
+the app keeps their fit and their place in People, All by fit, at that
+moment, `Data.Connect`, and the report takes both along, so a round can
+see whether the people he picks come from the top. Searches shows the
 line of [How we know it works](#how-we-know-it-works).
 
 ## How we know it works
 
 When Tim connects with someone, the app keeps their fit and their place
 in the order of open people at that moment. Searches shows one line:
-"Of your last 20 connections, 13 were in the top 20 by fit." The aim
+"Of your last 20 connections, 13 were in the top 20 by fit," see
+`Data.TopByFit`. Someone added from a link was in no such order, and
+neither was whom he connected with before 29 November 2026, so they are
+not counted. The aim
 from [search-strategy.md](search-strategy.md) stands: at least half. If
 the line stays below that after 40 connections, the weights are
 revisited with the counts per part.
@@ -432,8 +437,10 @@ revisited with the counts per part.
   people that is about 150,000 counts, a few milliseconds, to be
   measured in the pull request. Nothing slow happens inside
   `Store.Update`.
-- New in the file: the setting Where you are, `home_city`, and later the
-  fit and place at connecting. What the profile text says, the newest
+- New in the file: the setting Where you are, `home_city`, the points
+  of the fit, `points`, the rounds, `rounds`, and each connected
+  person's fit and place at connecting, `connected_fit` and
+  `connected_place`. What the profile text says, the newest
   post or comment so far, is read from the text whenever it is set or
   the file is read, never kept beside it.
 - No language model, no paid service, no request to LinkedIn. Only

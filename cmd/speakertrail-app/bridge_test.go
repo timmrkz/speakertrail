@@ -1,0 +1,394 @@
+package main
+
+// The bridge: the interface in a browser, against the real Go side.
+// Ported from FrameFairy's cmd/framefairy-app/bridge_test.go, for the
+// walks of Report a Problem only so far, issue #11.
+//
+// The mock in web/mock answers the interface's requests with a stand-in
+// written in TypeScript. It is quick and it can be made to do anything,
+// but it is a second Go side, and it drifts from the first: a walk can
+// pass against it while the app breaks. The bridge answers them with the
+// routes the app serves, made by wire in routes.go, over an app's folder
+// of its own: the real store, Report a Problem, its draft and its zip,
+// Dictate and the log. Only what wire takes from the window around it
+// is a stand-in: the events, which go to the browser as server-sent
+// events, the open box, the report window, Finder, the microphone and
+// the speech model.
+//
+// The browser side is web/bridge/runtime.ts, which takes the place of
+// the Wails runtime, built into the interface by web/bridge/vite.config.ts.
+// web/walks/lib/bridge.mjs starts the bridge for a walk file. See The
+// bridge in docs/INTERFACE.md.
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+
+	"github.com/timmrkz/speakertrail/internal/speech"
+)
+
+// bus is what the Go side tells the interface, Wails's app.Event.Emit,
+// for every browser listening on /bridge/events.
+type bus struct {
+	mu   sync.Mutex
+	subs map[chan []byte]struct{}
+}
+
+func newBus() *bus { return &bus{subs: map[chan []byte]struct{}{}} }
+
+// emit sends what the app tells its windows, the way Wails carries it.
+func (b *bus) emit(name string, data any) {
+	body, err := json.Marshal(map[string]any{"name": name, "data": data})
+	if err != nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for c := range b.subs {
+		// A browser that does not keep up misses an event rather than
+		// holding up what sent it, which is what Wails does too. It is
+		// said, since a walk waiting on that event then waits for good,
+		// and the reason is in what the bridge printed.
+		select {
+		case c <- body:
+		default:
+			fmt.Fprintf(os.Stderr, "the bridge dropped %q for a page that did not keep up\n", name)
+		}
+	}
+}
+
+func (b *bus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "no streaming", http.StatusInternalServerError)
+		return
+	}
+	c := make(chan []byte, 256)
+	b.mu.Lock()
+	b.subs[c] = struct{}{}
+	b.mu.Unlock()
+	defer func() {
+		b.mu.Lock()
+		delete(b.subs, c)
+		b.mu.Unlock()
+	}()
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.WriteString(w, ": open\n\n")
+	flusher.Flush()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case body := <-c:
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", body)
+			flusher.Flush()
+		}
+	}
+}
+
+// bridge is the app's routes over a folder of its own, and what a walk
+// can ask of it besides what the interface asks, under /bridge/.
+type bridge struct {
+	home  string
+	bus   *bus
+	wired *wiring
+	mu    sync.Mutex
+	// picked counts the screenshots the open box handed over, so each
+	// has a name of its own.
+	picked int
+	// shown is every file shown in Finder, a report among them.
+	shown []string
+	// showFails is why the next file Finder is asked to show is not
+	// shown, when a walk asked for that, see /bridge/show-fails.
+	showFails string
+}
+
+// openBridge makes the app's folder, its log and its home in a folder of
+// the test's, puts in a speech model that is there for Dictate, and wires
+// the app's routes to stand-ins for the window.
+//
+// On the real disk: the app's file, the draft of a report, its pictures
+// and the zip on the Desktop are what the walks read the app by.
+func openBridge(t *testing.T) *bridge {
+	t.Helper()
+	home := t.TempDir()
+	// Every folder the app finds by itself is under home: the app's file,
+	// the Desktop a report goes to, and the log.
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+	t.Setenv("SPEAKERTRAIL_DIR", filepath.Join(home, "app"))
+	if err := os.MkdirAll(filepath.Join(home, "Desktop"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	theLog.open(filepath.Join(home, "logs", "app.log"))
+	t.Cleanup(theLog.close)
+	answers, e, dir, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The speech model Dictate hears with is there, with the file the
+	// app looks for, and the stand-in below hears in its place.
+	model := filepath.Join(speech.Dir(dir), speech.Models()[0].Name)
+	if err := os.MkdirAll(model, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(model, "tokens.txt"), []byte("x 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b := &bridge{home: home, bus: newBus()}
+	b.wired = wire(answers, e, dir, shell{
+		emit:      b.bus.emit,
+		openURL:   func(string) error { return nil },
+		pick:      b.pick,
+		clipboard: func(string) bool { return true },
+		show:      b.show,
+		speech:    func(string) (speech.Recognizer, error) { return sayingSpeech{}, nil },
+		mic:       func() microphone { return &playingMicrophone{samples: tone(2)} },
+		quit:      func() {},
+	})
+	// The report window is the page a walk opens at /report. It opens and
+	// closes as the app's does, and closing it is the walk's, /bridge/reset.
+	b.wired.report.make = func(closed func()) (front, shut func()) {
+		return func() {}, closed
+	}
+	t.Cleanup(func() {
+		b.wired.dictate.CancelListening()
+		b.wired.dictate.running.Wait()
+		b.wired.stop()
+	})
+	return b
+}
+
+// pick stands in for the open box: it hands over a screenshot made for
+// the walk, as large as the Mac makes one.
+func (b *bridge) pick() ([]string, error) {
+	b.mu.Lock()
+	b.picked++
+	n := b.picked
+	b.mu.Unlock()
+	img := image.NewRGBA(image.Rect(0, 0, 1440, 900))
+	for y := range 900 {
+		for x := range 1440 {
+			img.Set(x, y, color.RGBA{uint8(x), uint8(y), uint8(n * 40), 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(b.home, fmt.Sprintf("Screenshot 2026-11-16 at 10.12.%02d.png", n))
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		return nil, err
+	}
+	return []string{path}, nil
+}
+
+// show stands in for Finder. It fails once with the reason a walk gave,
+// so what the app answers then is the app's own.
+func (b *bridge) show(path string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if why := b.showFails; why != "" {
+		b.showFails = ""
+		return errors.New(why)
+	}
+	b.shown = append(b.shown, path)
+	return nil
+}
+
+// reset starts the next walk from an empty report: the report window
+// closed, as its red button closes it, the recording it had dropped, the
+// draft let go of, as a report made from it lets go, and Finder working.
+func (b *bridge) reset() {
+	b.mu.Lock()
+	b.showFails = ""
+	b.mu.Unlock()
+	b.wired.report.closeWindow("window")
+	b.wired.dictate.CancelListening()
+	ids, _ := b.wired.report.reportPictures()
+	b.wired.report.clear(ids)
+}
+
+// handler answers the browser: /bridge/ is the walk's, the rest is the
+// app's own handler, its routes and the interface built for the bridge in
+// dist.
+func (b *bridge) handler(dist string) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("GET /bridge/events", b.bus)
+	mux.HandleFunc("POST /bridge/reset", func(w http.ResponseWriter, _ *http.Request) {
+		b.reset()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// The next file Finder is asked to show is not shown, for why.
+	mux.HandleFunc("POST /bridge/show-fails", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Why string `json:"why"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Why == "" {
+			http.Error(w, `{"error":"say why"}`, http.StatusBadRequest)
+			return
+		}
+		b.mu.Lock()
+		b.showFails = body.Why
+		b.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// What the app has made of the walk so far: the reports on the
+	// Desktop and what was shown in Finder.
+	mux.HandleFunc("GET /bridge/made", func(w http.ResponseWriter, _ *http.Request) {
+		found, _ := filepath.Glob(filepath.Join(b.home, "Desktop", "*.zip"))
+		reports := []string{}
+		for _, r := range found {
+			reports = append(reports, filepath.Base(r))
+		}
+		b.mu.Lock()
+		shown := make([]string, len(b.shown))
+		for i, s := range b.shown {
+			shown[i] = strings.TrimPrefix(s, b.home)
+		}
+		b.mu.Unlock()
+		answer(w, http.StatusOK, map[string][]string{"reports": reports, "shown": shown})
+	})
+	mux.Handle("/", handler(os.DirFS(dist), b.wired.api))
+	return mux
+}
+
+// TestBridge serves the app's routes and the interface built for the
+// bridge on SPEAKERTRAIL_BRIDGE, 127.0.0.1:0 for any free port, until it
+// is stopped or its standard input closes, and says where on its first
+// line. web/walks/lib/bridge.mjs starts it for a walk file, with the
+// interface in SPEAKERTRAIL_BRIDGE_DIST.
+//
+// On the real disk: the interface is read from where the build wrote it.
+func TestBridge(t *testing.T) {
+	addr := os.Getenv("SPEAKERTRAIL_BRIDGE")
+	if addr == "" {
+		t.Skip("SPEAKERTRAIL_BRIDGE is not set, see web/walks/lib/bridge.mjs")
+	}
+	dist := os.Getenv("SPEAKERTRAIL_BRIDGE_DIST")
+	if _, err := os.Stat(filepath.Join(dist, "index.html")); err != nil {
+		t.Fatalf("the interface is not built for the bridge in %q: cd web && npx vite build --config bridge/vite.config.ts", dist)
+	}
+	b := openBridge(t)
+	server := &http.Server{Handler: b.handler(dist)}
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Stopped, or left by the walk that started it, it closes, so the
+	// test ends and takes its folder with it.
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-stop
+		_ = server.Close()
+	}()
+	go func() {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		_ = server.Close()
+	}()
+	fmt.Printf("bridge on http://%s\n", listener.Addr())
+	if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
+		t.Fatal(err)
+	}
+}
+
+// sayingSpeech stands in for the speech model in the bridge: whatever it
+// hears that is long enough, it writes down as one invented sentence,
+// spread over what it heard, the way the mock's Stop gives it.
+type sayingSpeech struct{}
+
+// sayingSentence is what sayingSpeech hears.
+var sayingSentence = []string{" The", " run", " stopped", " at", " the", " third", " search", "."}
+
+func (sayingSpeech) Recognize(samples []float32, rate int) []speech.Token {
+	length := float64(len(samples)) / float64(rate)
+	if length < 1 {
+		return nil
+	}
+	step := (length - 0.4) / float64(len(sayingSentence))
+	tokens := make([]speech.Token, len(sayingSentence))
+	for i, w := range sayingSentence {
+		tokens[i] = speech.Token{Text: w, Start: 0.1 + float64(i)*step, Duration: step / 2}
+	}
+	return tokens
+}
+
+func (sayingSpeech) Close() {}
+
+// Every page listening on the bridge hears every event the Go side sends,
+// sent from several goroutines at once, the way Dictate, a run and a
+// download send theirs side by side.
+func TestEveryPageHearsWhatTheBridgeIsTold(t *testing.T) {
+	t.Parallel()
+	b := newBus()
+	server := httptest.NewServer(b)
+	t.Cleanup(server.Close)
+	const pages, senders, each = 2, 4, 25
+	heard := make(chan map[string]int, pages)
+	for range pages {
+		res, err := http.Get(server.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := bufio.NewScanner(res.Body)
+		// The first line says the stream is open, which the bus writes once
+		// it holds the page, so from here the page hears every event.
+		if !lines.Scan() || lines.Text() != ": open" {
+			t.Fatalf("the events began with %q", lines.Text())
+		}
+		go func() {
+			defer res.Body.Close()
+			got := map[string]int{}
+			for n := 0; n < senders*each && lines.Scan(); {
+				if body, ok := strings.CutPrefix(lines.Text(), "data: "); ok {
+					var ev struct {
+						Name string `json:"name"`
+					}
+					if err := json.Unmarshal([]byte(body), &ev); err != nil {
+						t.Error(err)
+					}
+					got[ev.Name]++
+					n++
+				}
+			}
+			heard <- got
+		}()
+	}
+	var wg sync.WaitGroup
+	for s := range senders {
+		wg.Go(func() {
+			for range each {
+				b.emit(fmt.Sprintf("sender-%d", s), s)
+			}
+		})
+	}
+	wg.Wait()
+	for range pages {
+		got := <-heard
+		for s := range senders {
+			if n := got[fmt.Sprintf("sender-%d", s)]; n != each {
+				t.Errorf("a page heard sender %d %d times, want %d", s, n, each)
+			}
+		}
+	}
+}

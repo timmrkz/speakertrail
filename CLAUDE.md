@@ -35,6 +35,7 @@ Start with [README.md](README.md). In short:
 | Exa, whether a place is in NRW | `internal/search/`, `internal/place/` | |
 | opening LinkedIn in Tim's Chrome profile | `internal/browser/` | [docs/open-in-profile.md](docs/open-in-profile.md) |
 | interface, Svelte 5 | `web/` | [docs/INTERFACE.md](docs/INTERFACE.md) |
+| the walks on the real Go side, the bridge | `cmd/speakertrail-app/bridge_test.go`, `routes.go`, `web/bridge/`, `web/walks/bridge/` | [docs/INTERFACE.md](docs/INTERFACE.md#the-bridge) |
 | build, the .app bundle | `Makefile`, `cmd/speakertrail-release/`, `scripts/` | [docs/BUILD.md](docs/BUILD.md) |
 | who to look for, and where, the fit rubric | `internal/rubric/` | [docs/search-strategy.md](docs/search-strategy.md), [docs/fit-score.md](docs/fit-score.md) |
 | working with Claude, telling a pull request that conflicts with main | `.github/workflows/conflicts.yml`, `cmd/speakertrail-release/conflicts.go` | [docs/WORKFLOW.md](docs/WORKFLOW.md) |
@@ -268,8 +269,8 @@ messages, pull request text, code comments and chat replies.
   anything, unless a check is very fast and very important.
 - **Tests** need no network and never call Exa. Answers go in the test,
   with invented people. Run `make test` before every push that
-  touches Go. A change only to `web/` or `docs/` runs `make interface`
-  and `make walks`.
+  touches Go. A change only to `web/` or `docs/` runs `make interface`,
+  `make walks` and `make bridge-walks`.
 - **Short updates.** The file is written on every change, so nothing
   slow, above all no call to Exa, happens inside `Store.Update`.
 - `make lint` must pass: `gofmt`, `go vet` and `.golangci.yml`. Our code

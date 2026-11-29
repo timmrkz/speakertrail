@@ -1,22 +1,25 @@
-// Walks through Report a Problem against the mock, in Chromium, the way
-// walks/logs.mjs does: the report window at /report, Dictate, the
+// Walks through Report a Problem against the real Go side, through the
+// bridge, in Chromium: the report window at /report, Dictate, the
 // pictures, Clear and its undo, and Report on what went wrong in the app's
-// window. The mock hears nothing, so Stop gives one invented sentence, as
-// the app gives what the speech model wrote down. `make walks` runs
-// them, and so does CI.
+// window. The draft, its pictures, the zip and the log are the app's own,
+// see cmd/speakertrail-app/bridge_test.go. Only the microphone and the
+// speech model stand in: whatever is said is heard as one invented
+// sentence. `make bridge-walks` runs them, and so does CI. Issue #11.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
-import { asking, drawn } from './lib/settled.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
+import { asking, drawn } from '../lib/settled.mjs'
 
-// The report window, at its own size, with the draft the last walk left
-// sent off before it opens, so every walk starts from an empty report.
-// Not sent from the window: a window that goes keeps its words in the
-// draft, so a reload after the send put the last walk's words back.
+// The report window, at its own size, opened from Bugs the way the app
+// opens it, after the bridge closed the last walk's window and let go of
+// its draft, so every walk starts from an empty report. It waits until
+// the page hears the Go side, so no event of the walk is missed.
 async function openReport(page) {
   await page.setViewportSize({ width: 560, height: 640 })
-  await page.request.post(`${url}/api/report/send`, { data: {} })
+  await bridge.reset()
+  await page.request.post(`${url}/api/report/open`, { data: { how: 'bugs' } })
   await page.goto(`${url}/report`)
   await page.locator('textarea.telling').waitFor()
+  await page.evaluate(() => window.__listening)
 }
 
 // One promise and the hand that keeps it.
@@ -155,10 +158,12 @@ const walks = [
   {
     // Report says Making while it makes the report, as wide as those
     // words, and then the field is empty for the next one. A button is as
-    // wide as what it says now, Tim asked testing #46.
-    name: 'Report says Making while it makes the report',
+    // wide as what it says now, Tim asked testing #46. The report is a
+    // zip on the Desktop, shown in Finder.
+    name: 'Report says Making while it makes the report, a zip on the Desktop',
     async run(page) {
       await openReport(page)
+      const before = (await bridge.made()).reports.length
       await page.locator('textarea.telling').click()
       await page.keyboard.type('It froze.')
       const button = page.locator('button.make')
@@ -175,6 +180,10 @@ const walks = [
       await sent
       await page.waitForFunction(() => document.querySelector('textarea.telling').value === '')
       if (during !== 'Making…') return `Report says ${JSON.stringify(during)} while making`
+      const after = await bridge.made()
+      if (after.reports.length !== before + 1) return `the Desktop holds ${after.reports.length} reports, want ${before + 1}`
+      const shown = after.shown.at(-1) ?? ''
+      if (!shown.startsWith('/Desktop/Speaker Trail report ') || !shown.endsWith('.zip')) return `Finder showed ${JSON.stringify(shown)}, not the report`
       return ''
     },
   },
@@ -298,11 +307,15 @@ const walks = [
   {
     // What went wrong in the app's window says so at the control that
     // failed, with Report, which opens Report a Problem with its words in
-    // it (#72).
+    // it (#72). Here Finder cannot show the log.
     name: 'What went wrong at a control offers Report',
     async run(page) {
+      // While the report window is open its Report buttons are greyed
+      // out, so it is closed first.
+      await bridge.reset()
       await page.setViewportSize({ width: 390, height: 844 })
-      await page.route('**/api/log/show', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: '{"error":"The log could not be shown"}' }))
+      // Finder fails, and what the app answers is its own.
+      await page.request.post(`${url}/bridge/show-fails`, { data: { why: 'The log could not be shown' } })
       await page.goto(`${url}/app/settings`)
       await page.getByRole('button', { name: "Show the app's log in folder" }).click()
       const report = page.locator('section.group:has(h2:text-is("Logs")) .problem button', { hasText: 'Report' })
@@ -341,8 +354,13 @@ const walks = [
   {
     // A toast that ran out unread is in Settings, Logs, and Report beside
     // it opens Report a Problem with its words, as the toast's own does.
+    // The toast is told to the app's log the way the window tells it of
+    // one it showed.
     name: 'A toast in Settings, Logs offers Report',
     async run(page) {
+      await bridge.reset()
+      const told = await page.request.post(`${url}/api/log/said`, { data: [{ at: Date.now(), level: 'warn', toast: true, text: 'Could not reach the app. Try again.' }] })
+      if (!told.ok()) return `the log was not told of the toast: ${told.status()}`
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto(`${url}/app/settings`)
       const row = page.locator('.logged').first()
@@ -356,6 +374,34 @@ const walks = [
       if (body.text !== 'Could not reach the app. Try again.') return `Report sent ${JSON.stringify(body)}`
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
       if (wide > 0) return `the page is ${wide} px wider than the window`
+      return ''
+    },
+  },
+  {
+    // While Report a Problem is open, Bugs in the sidebar is lit and the
+    // Report button of every toast is greyed out, since there is one
+    // report at a time. The app's window hears the report window open and
+    // close only from the Go side, as the event report-window, so this is
+    // the walk that proves the events reach the page.
+    name: 'The app window hears Report a Problem open and close',
+    async run(page) {
+      await bridge.reset()
+      await page.request.post(`${url}/api/log/said`, { data: [{ at: Date.now(), level: 'warn', toast: true, text: 'Could not reach the app. Try again.' }] })
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.goto(`${url}/app/settings`)
+      await page.evaluate(() => window.__listening)
+      const bugs = page.locator('button.nav[title="Report a problem"]')
+      const report = page.locator('.logged').first().getByRole('button', { name: 'Report' })
+      await report.waitFor()
+      if ((await bugs.getAttribute('aria-pressed')) !== 'false' || (await report.isDisabled())) return 'Bugs is lit or Report greyed out with no report window open'
+      // The window opens as another window would open it, not from this
+      // page, so only the event can tell the page.
+      await page.request.post(`${url}/api/report/open`, { data: { how: 'bugs' } })
+      await page.waitForFunction(() => document.querySelector('button.nav[title="Report a problem"]')?.getAttribute('aria-pressed') === 'true')
+      if (!(await report.isDisabled())) return 'Report on the toast can be pressed while Report a Problem is open'
+      await bridge.reset()
+      await page.waitForFunction(() => document.querySelector('button.nav[title="Report a problem"]')?.getAttribute('aria-pressed') === 'false')
+      if (await report.isDisabled()) return 'Report on the toast stays greyed out once Report a Problem closed'
       return ''
     },
   },
@@ -379,5 +425,5 @@ for (const w of walks) {
   await page.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

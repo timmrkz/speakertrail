@@ -62,7 +62,7 @@ await walk('Snoozed for 6 months, a person leaves All and New and waits under Sn
   }, [before + 1, all - 1])
   expect(`${name} is still under All`, !(await page.locator('main .prow .who b', { hasText: name }).count()))
   await filter(page, 'Snoozed').click()
-  const row = page.locator('main .prow', { hasText: name })
+  const row = page.locator('main .prow', { hasText: name }).filter({ has: page.locator('.snoozed') })
   await row.waitFor()
   const line = (await row.locator('.sub').textContent()).trim()
   expect(`the row under Snoozed says "${line}"`, line.startsWith(`Until ${day} · `))
@@ -77,25 +77,28 @@ await walk('Snoozed for 6 months, a person leaves All and New and waits under Sn
 await walk('Brought back early, a person is under New on top of the newest, marked back from a snooze', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(`${url}/app/people`)
+  await page.locator('main .prow').first().waitFor()
+  // Whom Snoozed holds, as the app answers, rather than the rows of the
+  // list shown before it, which stay until the answer is in.
+  const answer = page.waitForResponse((r) => r.url().includes('/api/people?') && r.url().includes('filter=snoozed'))
   await filter(page, 'Snoozed').click()
-  const row = page.locator('main .prow').first()
-  await row.waitFor()
-  const name = (await row.locator('.who b').textContent()).trim()
-  await row.click()
-  await snooze(page).waitFor()
+  const snoozed = (await (await answer).json()).people
+  expect('nobody is snoozed', snoozed.length > 0)
+  const { name, id } = snoozed[0]
+  await page.locator(`#person-row-${id}`).click()
+  await snooze(page).filter({ hasText: /^Until / }).waitFor()
   await pick(page, 'Bring back now')
   await page.waitForFunction(() => document.querySelector('.person button.pick[aria-label="Snooze"]')?.textContent.trim() === 'Snooze')
+  const fresh = page.waitForResponse((r) => r.url().includes('/api/people?') && r.url().includes('filter=new'))
   await filter(page, 'New').click()
-  await page.locator('.sort button.pick, main button.pick').first().waitFor()
-  const back = page.locator('main .prow', { hasText: name })
-  await back.waitFor()
-  const line = (await back.locator('.sub').textContent()).trim()
-  expect(`the row under New says "${line}"`, line.startsWith('Back from snooze · '))
+  const shown = (await (await fresh).json()).people
+  expect(`${name} is not under New, or not marked back`, shown.some((p) => p.id === id && p.back))
+  await page.locator(`#person-row-${id} .back`, { hasText: 'Back from snooze' }).waitFor()
   expect('Snoozed still counts them', (await count(page, 'Snoozed')) === 0)
   // As if just found: the newest of all.
   const sorted = await page.request.get(`${url}/api/people?filter=new&sort=new`)
   const first = (await sorted.json()).people[0]
-  expect(`the newest under New is ${first.name}, not ${name}`, first.name === name && first.back)
+  expect(`the newest under New is ${first.name}, not ${name}`, first.id === id && first.back)
 })
 
 await walk('Someone connected has no Snooze, and a snooze outside 3, 6 and 12 months is refused', async (browser) => {

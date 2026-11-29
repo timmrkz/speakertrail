@@ -422,6 +422,37 @@ left, with 200. The people it hid come back, or count for another that
 matches them. The window neither sorts nor counts exclusions itself
 (#105).
 
+## Rounds
+
+A round is one pass of tuning the searches with Claude, pasted into
+Rounds in Settings, see [fit-score.md](fit-score.md#rounds-with-claude).
+
+`GET /api/rounds` answers `{"rounds": [...]}`, the newest first. Each is
+`{"n": 2, "at": "...", "text": "Speaker Trail round 2\n...", "adds":
+["Jungunternehmerin Köln"], "pauses": ["Fitnessstudio Inhaber"],
+"paused": 6, "taken_back": "...", "newest": true}`. `adds` and `pauses`
+are what its text asks for, `paused` how many searches it paused in all
+the cities, `taken_back` is there once Tim took it back, and `newest`
+says Take back undoes this one.
+
+`POST /api/rounds` with `{"text": "..."}` applies a round whole and
+answers every round with 201. A round the app cannot take changes
+nothing and answers 400 with what refused it, like `Line 2: the app does
+not know this line`. The first line is `Speaker Trail round N`. The
+lines after it are `add search: <a kind of person and a city of NRW>`
+and `pause: <a kind of person>`, which pauses every search for it.
+A search has only letters, digits, spaces and hyphens, never names
+LinkedIn, and is not there already. A round adds at most 10 searches, has
+at most 40 lines of 120 characters, and a kind it pauses is asked for by
+some search. A round with the number of one in place is refused.
+
+`POST /api/rounds/{n}/take-back` undoes the newest round and answers
+`{"Removed": 1, "Paused": 0, "Resumed": 6, "rounds": [...]}`. A search it
+added goes, unless a run found people with it or is taking it now, and
+then it is paused. A search it paused runs again, unless Tim changed it
+since. Another round answers 409, one not in place 404. A search a round
+added says `"round": 2` in `GET /api/sources`.
+
 ## Speech models
 
 `/api/speech` is answered by the app itself, not by `internal/api`. It is

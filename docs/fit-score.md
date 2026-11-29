@@ -4,8 +4,11 @@ A spec for issue #68, written on 21 November 2026 before any code. It
 says how People is ordered, what a person's **fit** is made of, how it
 learns from whom Tim connects with, and how that steers the searches.
 Tim agreed on it on 22 November 2026. The four fixed parts are built,
-with People sorted by the fit. Like your picks and the searches are not
-yet, see the Progress list of the issue.
+with People sorted by the fit. On 29 November 2026 Tim chose rounds with
+Claude over the app learning by itself, see
+[Rounds with Claude](#rounds-with-claude). Like your picks and the
+searches made from Tim's picks wait until rounds show which patterns
+hold.
 
 ## What Tim asked for
 
@@ -334,6 +337,63 @@ for new searches and exclusions. It adds nothing to the counting, which
 already finds those traits, and a draft already takes a while on the
 Mac. It waits until the counting has been tried.
 
+## Rounds with Claude
+
+Tim, 29 November 2026, after mockups of both ways: "I'm okay doing the
+rounds here in Claude with you." He did not want a pull request for each
+round, and asked for a place in Settings to paste into "so that we can
+also log over time what has been pasted and how did the algorithm get
+modified".
+
+Why not the app by itself. His report of 27 November held 367 people,
+50 connected and 17 rejected. The kind of person a search asks for
+mattered most: he connected with 11 of 41 found for "Gründerin direkt
+nach dem Studium", and with none of 49 found for Fitnessstudio Inhaber
+and Tanzschule Inhaberin. Like your picks, tried on his choices with each
+person left out of their own count, kept 8 of his 30 connections from
+searches in the top 20, as before. Counting cannot make up a new kind of
+person to look for, and it learns side effects, like the people Tim
+added by link, who mostly have no activity known.
+
+**A round:**
+
+1. Tim makes a report with People on and asks Claude, in the project at
+   claude.ai, to tune the searches.
+2. Claude reads `people.json`, says what the people he connected with
+   have in common, asks where what he said and whom he connected with
+   differ, and ends with a block:
+
+   ```
+   Speaker Trail round 2
+   add search: Jungunternehmerin Köln
+   pause: Fitnessstudio Inhaber
+   ```
+
+3. Tim pastes it into **Rounds** in Settings and presses Apply. The
+   whole round is in place at once, and a toast says what changed.
+4. Rounds lists every round, the newest first, with when it came, what
+   it changed and the text pasted. **Take back** undoes the newest,
+   also after a restart, since the file keeps what it changed. A search
+   it added goes, unless a run found people with it, and then it is
+   paused. A search it paused runs again, unless Tim changed it since.
+
+The app takes a round whole or not at all, see `ReadRound` in
+`internal/store/rounds.go` and [api.md](api.md#rounds). Claude read
+profile texts anyone can write, so a line the app does not know refuses
+the round, a search has only letters, digits, spaces and hyphens, never
+names LinkedIn and ends in a city of NRW, and a round adds at most 10.
+A round never adds an exclusion, since one word can hide almost
+everyone. A search a round added counts as one Tim added, so its kind
+keeps spreading, see `Spread`.
+
+**Next, in the same pull request:** the points of the fit move from
+`internal/rubric/fit.go` into the file, so a round can change them with a
+line like `points: Works with people 5`, within limits and never out of
+the order of the parts Tim set. Rounds shows the points as they are,
+with one click back to where they began. The report keeps each person's
+fit and place in the list at the moment Tim connected, and Searches
+gets the line of [How we know it works](#how-we-know-it-works).
+
 ## How we know it works
 
 When Tim connects with someone, the app keeps their fit and their place
@@ -371,10 +431,10 @@ One pull request each, as in the issue's Progress list:
 
 1. The fit from the four fixed parts, Where you are in Settings, People
    sorted by fit by default, the parts under Why.
-2. Like your picks, learning from connected and rejected people.
-3. Searches ordered by fit, new searches made from Tim's picks, and
-   exclusions suggested.
-4. The fit and place at connecting, and the line on Searches.
+2. Rounds with Claude in Settings, the points in the file, the fit and
+   place at connecting, and the line on Searches (29 November 2026).
+3. Later, if rounds show patterns that hold: Like your picks, searches
+   made from Tim's picks, and exclusions suggested.
 
 ## Not part of this
 

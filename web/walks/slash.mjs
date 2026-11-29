@@ -1,0 +1,119 @@
+// Walks / against the mock, in Chromium: it puts the cursor in the search
+// field of the page on screen, the way GitHub and Gmail do, with what the
+// field holds selected, and a / typed in a field stays in the field.
+// Tim asked for it on 27 November 2026, issue #117. `make walks` runs
+// it, and so does CI.
+import { chromium } from 'playwright'
+import { url, server } from './lib/mock.mjs'
+
+const browser = await chromium.launch()
+let failed = 0
+async function walk(name, fn) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  let wrong
+  try {
+    wrong = await fn(page)
+    if (!wrong && errors.length) wrong = `the page threw: ${errors[0]}`
+  } catch (e) {
+    wrong = String(e).split('\n')[0]
+  } finally {
+    await page.close()
+  }
+  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${name}${wrong ? `\n\t${wrong}` : ''}`)
+  if (wrong) failed++
+}
+
+// The label of the field that has the keyboard, and what of it is
+// selected.
+const focused = (page) => page.evaluate(() => {
+  const f = document.activeElement
+  return { label: f?.getAttribute('aria-label') ?? f?.tagName ?? '', value: f?.value ?? '', selected: f?.value?.slice(f.selectionStart, f.selectionEnd) ?? '' }
+})
+
+// Each page with a search field, where to wait for it, and its label.
+const pages = [
+  { path: '/app/people', label: 'Search people' },
+  { path: '/app/searches', label: 'Find a search' },
+  { path: '/app/settings', label: 'Search settings' },
+]
+
+for (const p of pages) {
+  await walk(`/ puts the cursor in ${p.label} and selects what it holds`, async (page) => {
+    await page.goto(`${url}${p.path}`)
+    const field = page.getByRole('searchbox', { name: p.label })
+    await field.waitFor()
+    // A word in the field, and the keyboard on the page, not the field.
+    await field.fill('ab')
+    await field.blur()
+    await page.keyboard.press('/')
+    let f = await focused(page)
+    if (f.label !== p.label) return `the keyboard went to ${f.label || 'nothing'}`
+    if (f.value !== 'ab' || f.selected !== 'ab') return `the field held ${JSON.stringify(f.value)} with ${JSON.stringify(f.selected)} selected, so / was typed or nothing was selected`
+    // Typing replaces what was there, and a / in the field is a /.
+    await page.keyboard.type('c/d')
+    f = await focused(page)
+    if (f.value !== 'c/d') return `typing after / left ${JSON.stringify(f.value)}`
+    return ''
+  })
+}
+
+// On a German keyboard / is Shift-7, so the key comes with Shift held.
+await walk('/ with Shift held, as on a German keyboard, puts the cursor in the search field', async (page) => {
+  await page.goto(`${url}/app/people`)
+  await page.getByRole('searchbox', { name: 'Search people' }).waitFor()
+  await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Digit7', shiftKey: true, bubbles: true, cancelable: true })))
+  const f = await focused(page)
+  return f.label === 'Search people' ? '' : `the keyboard went to ${f.label || 'nothing'}`
+})
+
+await walk('/ with ⌘, Ctrl or Alt held leaves the search field alone', async (page) => {
+  await page.goto(`${url}/app/people`)
+  await page.getByRole('searchbox', { name: 'Search people' }).waitFor()
+  for (const mod of ['metaKey', 'ctrlKey', 'altKey']) {
+    const taken = await page.evaluate((mod) => {
+      const e = new KeyboardEvent('keydown', { key: '/', [mod]: true, bubbles: true, cancelable: true })
+      document.body.dispatchEvent(e)
+      return e.defaultPrevented
+    }, mod)
+    const f = await focused(page)
+    if (taken || f.label === 'Search people') return `/ with ${mod} went to the search field`
+  }
+  return ''
+})
+
+await walk('A / typed in a note stays in the note', async (page) => {
+  await page.goto(`${url}/app/people/1003`)
+  const notes = page.locator('#notes-1003')
+  await notes.waitFor()
+  await notes.click()
+  await page.keyboard.press('End')
+  const before = await notes.inputValue()
+  await page.keyboard.type('a/b')
+  const f = await focused(page)
+  if (f.label === 'Search people') return 'the / went to the search field'
+  const after = await notes.inputValue()
+  return after === `${before}a/b` ? '' : `the note went from ${JSON.stringify(before)} to ${JSON.stringify(after)}`
+})
+
+// At 390 px a person opens in a sheet over the list, and the search
+// field under it is not the page's to give the keyboard to.
+await walk('/ leaves the search field alone while a person is open in a sheet over it', async (page) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${url}/app/people/1003`)
+  const sheet = page.locator('.sheet[role="dialog"]')
+  await sheet.waitFor()
+  // The keyboard on nothing, the way a click on the scrim's edge leaves it.
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('/')
+  const f = await focused(page)
+  return f.label === 'Search people' ? 'the keyboard went to the search field under the sheet' : ''
+})
+
+await browser.close()
+await server.close()
+if (failed) {
+  console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
+  process.exit(1)
+}

@@ -270,7 +270,7 @@ func (p *Person) Snoozed(now time.Time) bool {
 // Tim added them, or when their snooze ended, if later. Someone back
 // from a snooze is treated as if just found (Tim, 29 November 2026).
 func (p *Person) Seen(now time.Time) time.Time {
-	if p.SnoozedUntil.After(p.FirstSeen) && !p.SnoozedUntil.After(now) {
+	if !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) {
 		return p.SnoozedUntil
 	}
 	return p.FirstSeen
@@ -278,9 +278,10 @@ func (p *Person) Seen(now time.Time) time.Time {
 
 // BackFromSnooze says whether the person's snooze ended within the
 // duration before now, by its date or by Tim's hand, so People can mark
-// them as back.
+// them as back. Someone connected or rejected is under Connected or
+// Rejected, not back.
 func (p *Person) BackFromSnooze(now time.Time, within time.Duration) bool {
-	return !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) && now.Sub(p.SnoozedUntil) < within
+	return !p.Connected && !p.Rejected() && !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) && now.Sub(p.SnoozedUntil) < within
 }
 
 // TopOf is how many of the last connections the line on Searches reads,

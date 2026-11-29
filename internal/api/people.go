@@ -68,7 +68,7 @@ func (out *personJSON) snooze(p *store.Person, now time.Time, newFor time.Durati
 	if p.Snoozed(now) {
 		out.SnoozedUntil = ptrTime(p.SnoozedUntil)
 	}
-	out.Back = !p.Connected && !p.Rejected() && p.BackFromSnooze(now, newFor)
+	out.Back = p.BackFromSnooze(now, newFor)
 }
 
 type sightingJSON struct {

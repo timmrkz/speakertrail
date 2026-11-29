@@ -508,6 +508,49 @@ func TestSnooze(t *testing.T) {
 	}
 }
 
+// Someone back from a snooze is seen anew the day they came back: above
+// someone of the same fit found at the same time under Best fit, and
+// above them for the place of whom Tim connects with. Someone connected
+// or rejected is never marked back.
+func TestBackFromSnoozeIsSeenAnew(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Gründerin Köln", 0, t0)
+	add := func(name string) *Person {
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/" + name, Name: name, Headline: "Gründerin", City: "Köln", BornAbout: 2000}, s, 0, t0)
+		return p
+	}
+	back, same := add("Bea"), add("Cora")
+	if err := back.Snooze(3, t0); err != nil {
+		t.Fatal(err)
+	}
+	now := back.SnoozedUntil.Add(time.Hour)
+	if fit := d.Fitter(now); fit(back) != fit(same) {
+		t.Fatalf("fits %d and %d differ, so the order says nothing of when they were seen", fit(back), fit(same))
+	}
+	out, _, _ := d.ListPeople(PeopleQuery{Sort: "fit", Now: now})
+	if len(out) != 2 || out[0] != back {
+		t.Error("under Best fit, someone back stands below whom the same fit and an older day put there")
+	}
+	d.Connect(same, true, now)
+	if same.ConnectedPlace != 2 {
+		t.Errorf("the place at connecting is %d, want 2, below whom came back", same.ConnectedPlace)
+	}
+	week := 7 * 24 * time.Hour
+	if !back.BackFromSnooze(now, week) {
+		t.Fatal("not back")
+	}
+	back.LinkedIn.Review = "rejected"
+	if back.BackFromSnooze(now, week) {
+		t.Error("someone rejected is marked back")
+	}
+	back.LinkedIn.Review = "confirmed"
+	back.Connected = true
+	if back.BackFromSnooze(now, week) {
+		t.Error("someone connected is marked back")
+	}
+}
+
 // Someone Tim added from a link is connected and named by the handle
 // until their profile is read. A link to someone here already only marks
 // them connected.

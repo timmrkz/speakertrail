@@ -152,8 +152,9 @@
   // Someone too far out of reach for now is snoozed for 3 months, 6 or a
   // year, and waits under Snoozed until then (Tim, 29 November 2026). The
   // same list brings them back early, or snoozes them again from today.
-  // It shows at once and goes back if the app says no.
-  let snoozing = $state(false)
+  // While the app takes it the list says so, and then shows the date
+  // the app answers.
+  let snoozing = $state<'' | 'Snoozing' | 'Bringing back'>('')
   let snoozeOptions = $derived([
     ...(person.data?.snoozed_until ? [{ value: 'until', label: `Until ${fmtUntil(person.data.snoozed_until)}` }, { value: '0', label: 'Bring back now' }] : []),
     { value: '3', label: 'For 3 months' },
@@ -162,22 +163,17 @@
   ])
   async function snooze(months: number) {
     if (!person.data || snoozing) return
-    const before = { snoozed_until: person.data.snoozed_until, back: person.data.back }
-    snoozing = true
+    snoozing = months ? 'Snoozing' : 'Bringing back'
     rowProblem.clear()
     needsChoice = false
-    const until = new Date()
-    until.setMonth(until.getMonth() + months)
-    person.data = { ...person.data, snoozed_until: months ? until.toISOString() : null, back: !months }
     try {
       person.data = await api.patchPerson(id, { snooze_months: months })
       onupdate?.(person.data)
       onmoved?.()
     } catch (e) {
-      if (person.data) person.data = { ...person.data, ...before }
       rowProblem.failed(e)
     } finally {
-      snoozing = false
+      snoozing = ''
     }
   }
 
@@ -271,8 +267,11 @@
             </a>
           {/if}
           {#if !p.connected && profile?.review !== 'rejected'}
-            <Pick label="Snooze" placeholder="Snooze" value={p.snoozed_until ? 'until' : ''} options={snoozeOptions}
-              disabled={snoozing} onpick={(v) => { if (v !== 'until') void snooze(Number(v)) }}
+            <!-- Snooze is said in the ink of every button, not the grey of a
+                 list where nothing is picked yet, and Snoozing while the app
+                 takes it, a value the list holds no row for. -->
+            <Pick label="Snooze" value={snoozing || (p.snoozed_until ? 'until' : 'Snooze')} options={snoozeOptions}
+              refuse={() => !!snoozing} onpick={(v) => { if (/^\d+$/.test(v)) void snooze(Number(v)) }}
               title={p.snoozed_until ? `Snoozed until ${fmtUntil(p.snoozed_until, true)}, then back under All and New. Bring them back sooner here` : 'Out of reach for now? Snooze them until later. They wait under Snoozed and come back to All and New on their day'} />
           {/if}
           {#if profile}

@@ -149,7 +149,9 @@ messages, pull request text, code comments and chat replies.
   one pass over the due searches and the profiles of links Tim added,
   started by hand or by adding links. A **check** is one search asked once in a
   run. A **person** is connected or not, never kept or skipped: Tim marks
-  whom he connected with on LinkedIn, and the rest is simply open. A
+  whom he connected with on LinkedIn, and the rest is simply open. One
+  he **snoozes**, out of reach for now, waits under Snoozed for 3 months,
+  6 or a year, then comes back under New as if just found. A
   **profile** is confirmed or rejected. A **channel** is what the app
   updates from, main or one pull request, and a **build** is the app made
   from one commit of it. The API still says `sources` for

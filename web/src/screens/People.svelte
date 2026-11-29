@@ -597,6 +597,13 @@
      line, each segment as tall as in one. */
   .filters { display: flex; flex-wrap: wrap; width: 100%; height: auto; }
   .filters button { flex: 1 1 auto; height: calc(var(--control-h) - 2 * var(--gap-inset) - 2 * var(--line-w)); }
+  /* Where they wrap, they stand three and two, never one alone on the
+     second line: a line break after Connected, as tall as the gap. */
+  @media (max-width: 599px) {
+    .filters { row-gap: 0; }
+    .filters::after { content: ''; flex-basis: 100%; order: 1; height: var(--gap-inset); }
+    .filters button:nth-child(n + 4) { order: 2; }
+  }
   .filters .n { margin-left: 6px; color: var(--ink-3); font-weight: 500; font-variant-numeric: tabular-nums; }
   .sort { flex: none; }
   .controls .toolbar { flex-wrap: nowrap; }

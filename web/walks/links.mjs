@@ -127,6 +127,24 @@ await walk('Enter adds the people, shows them under Connected on top, fills each
   expect(`Connected counted "${settled}" once the run was done`, /^\d+$/.test(settled))
 })
 
+await walk('Links added while a search run goes show under Connected, which counts the run', async (browser) => {
+  const page = await people(browser)
+  await start(page).click()
+  await page.locator('main .filters button[title*="of this run"]', { hasText: 'New' }).waitFor()
+  await search(page).fill('https://www.linkedin.com/in/mitlauf-probe-74')
+  await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Add')
+  await search(page).press('Enter')
+  await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('Connected'))
+  await page.locator('main .prow b', { hasText: 'mitlauf-probe-74' }).waitFor()
+  // The count moves to Connected, where the list is, once the run reads
+  // the profile, and New counts nothing of the run.
+  await pressed(page).and(page.locator('[title*="of this run"]')).waitFor()
+  const fresh = await page.locator('main .filters button', { hasText: 'New' }).getAttribute('title')
+  expect(`New said "${fresh}"`, !fresh.includes('of this run'))
+  await moveOn(page, 60000)
+  await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Run')
+})
+
 await walk('Enter on a greyed Add adds nobody and marks nobody connected', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/example-1002 https://www.linkedin.com/in/example-1003')

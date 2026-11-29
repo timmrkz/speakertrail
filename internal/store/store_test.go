@@ -327,7 +327,7 @@ func TestListPeople(t *testing.T) {
 	days("1e30")
 	same("new for 1e30 days", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana, old)
 	if err := d.SetSetting(NewDays, json.RawMessage(`0`), t0); err == nil {
-		t.Error("new for no day was taken, which hides whom links just added")
+		t.Error("new for no day was taken, which leaves New always empty")
 	}
 	days("7")
 

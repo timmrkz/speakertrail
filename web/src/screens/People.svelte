@@ -178,9 +178,10 @@
   // profiles it reads, as the fill of Stop does, and whom it holds once
   // the run is done (Tim, 22 November 2026, #43). A run that reads the
   // profiles of people added from links is counted on Connected, where
-  // they are.
+  // they are and where People turned for them, also a search run they
+  // joined.
   let count = $derived(runCount(runWatch.run))
-  let counted = $derived<PeopleFilter>(runWatch.run?.kind === 'add' ? 'connected' : 'new')
+  let counted = $derived<PeopleFilter>(runWatch.run?.kind === 'add' || runWatch.run?.progress?.reads_expected ? 'connected' : 'new')
   let filters = $derived(
     ([
       { value: 'all', label: 'All' },

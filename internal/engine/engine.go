@@ -895,10 +895,10 @@ func (e *Engine) check(ctx context.Context, g *going, id int64) {
 		exclusions := d.Phrases()
 		for _, prof := range profiles {
 			profile := linkedIn(prof.URL)
-			if profile == "" || seen[profile] || !Guest(prof, c.At, c.At.Add(-active), exclusions) {
+			if profile == "" || seen[store.ProfileKey(profile)] || !Guest(prof, c.At, c.At.Add(-active), exclusions) {
 				continue
 			}
-			seen[profile] = true
+			seen[store.ProfileKey(profile)] = true
 			city, _ := place.PlaceInNRW(prof.Location)
 			born, reason, roles := careerOf(prof, c.At)
 			p, isNew := d.AddFound(store.Found{
@@ -1211,7 +1211,7 @@ func Links(text string) (profiles []string, other int) {
 			word = "https://" + word
 		}
 		if p := linkedIn(word); p != "" {
-			if !slices.Contains(profiles, p) {
+			if !slices.ContainsFunc(profiles, func(q string) bool { return store.ProfileKey(q) == store.ProfileKey(p) }) {
 				profiles = append(profiles, p)
 			}
 			continue
@@ -1233,6 +1233,11 @@ func linkedIn(raw string) string {
 		return ""
 	}
 	path := strings.TrimSuffix(u.Path, "/")
+	// A profile in a second language is under its language, like
+	// /in/lea-beispiel/de, and is the same profile.
+	if i := strings.LastIndex(path, "/"); strings.Count(path, "/") == 3 && len(path)-i == 3 {
+		path = path[:i]
+	}
 	if !strings.HasPrefix(path, "/in/") || strings.Count(path, "/") != 2 || len(path) == len("/in/") {
 		return ""
 	}

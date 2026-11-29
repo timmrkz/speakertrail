@@ -34,6 +34,21 @@ back. `new` is in the order
 Tim changes it in Settings, at least 1, and comes with the answer so the
 interface can say it.
 
+A person is one LinkedIn profile, whatever the spelling of its link.
+LinkedIn reads the name after `/in/` in either case, and Exa's index
+holds one profile under many spellings, like
+`de.linkedin.com/in/J%C3%B6rg-Probe/`, `www.linkedin.com/in/jörg-probe`
+with the ö in one code point or two, or `/in/jörg-probe/de` for a
+profile in a second language. All are one person, so a run that finds
+someone here under another spelling adds nobody and changes nothing Tim
+did. Builds before 29 November 2026 compared links letter for letter
+and kept such a profile as a new person, open and new, without Tim's
+connection, notes or message. Opening the file makes them one person
+again: the first of them, with their link, connected the earliest Tim
+did, with every note, the draft and a rejected profile, a second draft that differs added to
+the notes, and the profile read last. The app's log says how many it
+joined.
+
 When `q` holds links, like LinkedIn profile links pasted into the search,
 it is no search for words. `links` then says what adding them would do:
 `new` profiles nobody here has, `here` the ids of the people the links
@@ -144,7 +159,9 @@ LinkedIn's menu and buttons, and its blocks of other people, like
 also viewed", are left out, so are LinkedIn's footer, from Accessibility
 on, and the message window open over the page, with Tim's own name in
 it, and so are email addresses and phone numbers. A read of them Exa is still asked for loses to
-it, and a run that had not begun it drops it. It answers `{"person": {…},
+it, and a run that had not begun it drops it. A search that finds them
+later keeps the page and its headline, and takes only what Exa adds,
+like when they were last active, since Exa's copy is older. It answers `{"person": {…},
 "named": true, "drafting": true, "added": false}`: `person` as `GET
 /api/people/{id}` gives it, and `named` whether the name on the page is
 the one in their link, which makes sure the page is theirs. A page whose

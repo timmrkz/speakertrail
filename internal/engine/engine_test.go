@@ -463,6 +463,9 @@ func TestLinkedIn(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://de.linkedin.com/in/lea-beispiel/":     "https://www.linkedin.com/in/lea-beispiel",
 		"https://www.linkedin.com/in/lea?trk=x":        "https://www.linkedin.com/in/lea",
+		"https://www.linkedin.com/in/lea-beispiel/de/": "https://www.linkedin.com/in/lea-beispiel",
+		"https://www.linkedin.com/in/lea/details/x":    "",
+		"https://www.linkedin.com/in/lea/recent":       "",
 		"https://www.linkedin.com/company/beispiel":    "",
 		"https://www.xing.com/profile/Lea_Beispiel":    "",
 		"javascript:alert(1)//www.linkedin.com/in/lea": "",

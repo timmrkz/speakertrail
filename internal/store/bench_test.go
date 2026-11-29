@@ -80,3 +80,18 @@ func BenchmarkListPeople(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkPersonByProfile looks for someone new among 5000 people, as a
+// check does for each profile it keeps, under the lock of Store.Update.
+func BenchmarkPersonByProfile(b *testing.B) {
+	d := &Data{}
+	d.fill()
+	for i := range 5000 {
+		d.People = append(d.People, &Person{ID: int64(i), LinkedIn: LinkedIn{URL: fmt.Sprintf("https://www.linkedin.com/in/eva-beispiel-%d", i)}})
+	}
+	for b.Loop() {
+		if d.PersonByProfile("https://de.linkedin.com/in/Eva-Neu/") != nil {
+			b.Fatal("found someone")
+		}
+	}
+}

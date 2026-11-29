@@ -315,6 +315,8 @@ type Store struct {
 	now         func() time.Time
 	// hist is the undo and redo of Tim's changes, see history.go.
 	hist history
+	// joined is what Joined says.
+	joined int
 }
 
 // Open reads the file in dir, or starts a new one there. now is the clock,
@@ -347,9 +349,19 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	if err := s.readTexts(raw); err != nil {
 		return nil, err
 	}
+	if s.joined = s.data.joinSpellings(); s.joined > 0 {
+		if err := s.save(); err != nil {
+			return nil, err
+		}
+	}
 	s.data.readCutAgain()
 	return s, nil
 }
+
+// Joined is how many people opening the file took out, since they were
+// someone kept already under another spelling of their link, see
+// Data.joinSpellings.
+func (s *Store) Joined() int { return s.joined }
 
 // readTexts gives each person their profile text from TextsName. Builds
 // of pull request 38 before 20 November 2026 kept the texts in the one
@@ -609,10 +621,12 @@ func (d *Data) Person(id int64) *Person {
 	return nil
 }
 
-// PersonByProfile finds a person by their LinkedIn profile.
+// PersonByProfile finds a person by their LinkedIn profile, under any
+// spelling of its link, see ProfileKey.
 func (d *Data) PersonByProfile(url string) *Person {
+	key := ProfileKey(url)
 	for _, p := range d.People {
-		if p.LinkedIn.URL == url {
+		if p.LinkedIn.URL == url || key != "" && keyIs(p.LinkedIn.URL, key) {
 			return p
 		}
 	}

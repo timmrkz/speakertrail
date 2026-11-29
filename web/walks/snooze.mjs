@@ -112,17 +112,44 @@ await walk('Someone connected has no Snooze, and a snooze outside 3, 6 and 12 mo
   expect(`a snooze of 5 months was answered ${refused.status()}`, refused.status() === 400)
 })
 
-await walk('At 390 px the five filters fit on two lines with no sideways scrolling', async (browser) => {
+// Tim, 29 November 2026: Snoozed at the right end, the filters in one
+// even row, and where it runs out of room the row scrolls sideways and
+// Snoozed goes out of sight first, never a second line.
+await walk('At 390 px the filters stand in one row that scrolls sideways inside itself, Snoozed last', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
-  const fit = await page.evaluate(() => {
+  const bar = () => page.evaluate(() => {
     const f = document.querySelector('main .filters')
-    const tops = new Set([...f.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().top)))
-    const cut = [...f.querySelectorAll('button')].filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent)
-    return { lines: tops.size, cut, wide: document.documentElement.scrollWidth > window.innerWidth, right: f.getBoundingClientRect().right }
+    const all = [...f.querySelectorAll('button')]
+    const box = f.getBoundingClientRect()
+    return {
+      names: all.map((b) => b.textContent.replace(/\d+$/, '').trim()),
+      lines: new Set(all.map((b) => Math.round(b.getBoundingClientRect().top))).size,
+      cut: all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent),
+      scrolls: f.scrollWidth > f.clientWidth,
+      page: document.documentElement.scrollWidth > window.innerWidth,
+      right: box.right,
+      snoozedIn: all.at(-1).getBoundingClientRect().right <= box.right + 1,
+    }
   })
-  expect(`the filters ${JSON.stringify(fit)}`, fit.lines <= 2 && !fit.cut.length && !fit.wide && fit.right <= 390)
+  const at = await bar()
+  expect(`the filters read ${at.names}`, at.names.join(',') === 'All,New,Connected,Rejected,Snoozed')
+  expect(`the filters ${JSON.stringify(at)}`, at.lines === 1 && !at.cut.length && at.scrolls && !at.page && at.right <= 390 && !at.snoozedIn)
+  await filter(page, 'Snoozed').scrollIntoViewIfNeeded()
+  const after = await bar()
+  expect('Snoozed cannot be scrolled into sight', after.snoozedIn && !after.page)
+})
+
+await walk('With room the filters stand even in one row, with no scrolling', async (browser) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await page.goto(`${url}/app/people`)
+  await page.locator('main .prow').first().waitFor()
+  const row = await page.evaluate(() => {
+    const f = document.querySelector('main .filters')
+    return { scrolls: f.scrollWidth > f.clientWidth, widths: [...f.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().width)) }
+  })
+  expect(`the filters ${JSON.stringify(row)}`, !row.scrolls && Math.max(...row.widths) - Math.min(...row.widths) <= 1)
 })
 
 await server.close()

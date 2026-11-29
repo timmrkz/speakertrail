@@ -181,8 +181,8 @@
       { value: 'all', label: 'All' },
       { value: 'new', label: 'New' },
       { value: 'connected', label: 'Connected' },
-      { value: 'snoozed', label: 'Snoozed' },
       { value: 'rejected', label: 'Rejected' },
+      { value: 'snoozed', label: 'Snoozed' },
     ] as { value: PeopleFilter; label: string }[]).map((f) => ({
       ...f,
       count: f.value === 'new' && count ? `${count.done} of ${count.of}` : counts?.[f.value],
@@ -589,20 +589,17 @@
      only narrower when the list is, so nothing moves when one opens. */
   .list-pane { --x: max(var(--pad), calc((100% - var(--col-w)) / 2)); }
   .controls { display: grid; gap: var(--gap-control); padding: var(--gap-page) var(--x); }
-  /* Five filters with their counts need about 420 px, more as the
-     counts grow, and a narrow window has 306 at 390, the list beside a
-     person 440. Each filter is as wide as its words, and they share
-     what room is left. Where it is too little the rest wrap to a second
-     line, each segment as tall as in one. */
-  .filters { display: flex; flex-wrap: wrap; width: 100%; height: auto; }
-  .filters button { flex: 1 1 auto; height: calc(var(--control-h) - 2 * var(--gap-inset) - 2 * var(--line-w)); }
-  /* Where they wrap, they stand three and two, never one alone on the
-     second line: a line break after Connected, as tall as the gap. */
-  @media (max-width: 599px) {
-    .filters { row-gap: 0; }
-    .filters::after { content: ''; flex-basis: 100%; order: 1; height: var(--gap-inset); }
-    .filters button:nth-child(n + 4) { order: 2; }
+  /* The filters stand in one row, each at least as wide as its words
+     and as even as the room allows. Where the row runs out of room, as
+     beside a person open at half the window or at 390 px, it scrolls
+     sideways inside itself and Snoozed, at the right end, goes out of
+     sight first (Tim, 29 November 2026). The page never scrolls
+     sideways. */
+  .filters {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); width: 100%;
+    overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
   }
+  .filters::-webkit-scrollbar { display: none; }
   .filters .n { margin-left: 6px; color: var(--ink-3); font-weight: 500; font-variant-numeric: tabular-nums; }
   .sort { flex: none; }
   .controls .toolbar { flex-wrap: nowrap; }

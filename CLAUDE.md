@@ -165,7 +165,10 @@ messages, pull request text, code comments and chat replies.
 
 - **Narrow first.** The window goes down to 390 px wide. Every screen works
   there with no sideways scrolling, and the first view of every screen
-  answers its main question without scrolling.
+  answers its main question without scrolling. The one exception is the
+  row of filters on People, which scrolls sideways inside itself when it
+  runs out of room, Snoozed at its right end going first (Tim, 29
+  November 2026).
 - **The interface is the mechanism, not the machinery.** Every control has
   to earn its place by serving what the person is there to do. What the
   engine needs in order to work is not a feature. Whatever a person can do

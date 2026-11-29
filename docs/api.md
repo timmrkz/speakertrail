@@ -18,7 +18,7 @@ types.
 `GET /api/people?q=lea&sort=fit&filter=all`
 
 `sort` is `fit` (the default, the best fit first), `young`, `new` or `name`. `filter` is `all`,
-`new`, `connected`, `snoozed` or `rejected`. `q` looks in the name, the headline and the city.
+`new`, `connected`, `rejected` or `snoozed`. `q` looks in the name, the headline and the city.
 `counts` says how many people each filter would show.
 
 Someone Tim connected with is only under `connected`, someone whose

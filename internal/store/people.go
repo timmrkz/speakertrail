@@ -357,7 +357,7 @@ func (p *Person) Rejected() bool {
 // can be in, the best fit first by default, which Tim asked for on 21
 // November 2026, so he picks the best from the top.
 var (
-	Filters = []string{"all", "new", "connected", "snoozed", "rejected"}
+	Filters = []string{"all", "new", "connected", "rejected", "snoozed"}
 	Sorts   = []string{"fit", "young", "new", "name"}
 )
 

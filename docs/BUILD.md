@@ -108,7 +108,12 @@ and tests again only the packages it changed, and those with a test that
 reads a file of the repository, since Go knows a file by when it changed
 and a checkout makes every file new. Only main saves them. `macos` runs
 the test that moves the Exa key out of a keychain every time, because
-the cache cannot see the Mac's keychain. The walks need Playwright's
+the cache cannot see the Mac's keychain. On a pull request `macos` tests only
+the Go packages that build or test differently on a Mac: a file for
+darwin, by its name or its `//go:build` line, or a read of
+`runtime.GOOS` or `runtime.GOARCH`. `speakertrail-release mac-packages`
+finds them. A push to main tests every package there, so what no file
+marks is still tried on a Mac after every merge (#81). The walks need Playwright's
 headless shell of Chromium alone.
 
 The system packages the jobs need, GTK and WebKit for `go` and what

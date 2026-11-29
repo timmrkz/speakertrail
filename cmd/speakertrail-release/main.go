@@ -58,6 +58,9 @@
 //	    say what this machine is missing for a build, and fail when it
 //	    misses anything, or with -all say everything found and never
 //	    fail, see toolchain.go
+//	speakertrail-release mac-packages -event E
+//	    the Go packages CI's macos job tests, one a line: on a pull
+//	    request those that differ on a Mac, else ./..., see mac.go
 package main
 
 import (
@@ -136,6 +139,8 @@ func main() {
 		err = bundleCommand(os.Args[2:], os.Stdout)
 	case "toolchain":
 		err = toolchainCommand(os.Args[2:], os.Stdout)
+	case "mac-packages":
+		err = macPackagesCommand(os.Args[2:], os.Stdout)
 	default:
 		usage()
 	}
@@ -146,7 +151,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: speakertrail-release key | pack -zip FILE -out DIR [-list FILE -assets FILE] | check -zip FILE | signed-before -list FILE -assets FILE -channel C -out DIR | harden -zip FILE [-kept DIR] | sign ... | publish-plan -run R -event E -branch B -commit C | publish ... | not-published -commit C | channels | unstick | needs-build -channel C -commit C | self -out FILE [-goos S -goarch P] | fits | keep FILE... | conflicts [-branch B -pushed X] | build-plan -event E -commit C ... | carry-libs PROGRAM LIBDIR | bundle BINDIR VERSION | toolchain [-all]")
+	fmt.Fprintln(os.Stderr, "usage: speakertrail-release key | pack -zip FILE -out DIR [-list FILE -assets FILE] | check -zip FILE | signed-before -list FILE -assets FILE -channel C -out DIR | harden -zip FILE [-kept DIR] | sign ... | publish-plan -run R -event E -branch B -commit C | publish ... | not-published -commit C | channels | unstick | needs-build -channel C -commit C | self -out FILE [-goos S -goarch P] | fits | keep FILE... | conflicts [-branch B -pushed X] | build-plan -event E -commit C ... | carry-libs PROGRAM LIBDIR | bundle BINDIR VERSION | toolchain [-all] | mac-packages -event E")
 	os.Exit(2)
 }
 

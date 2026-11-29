@@ -259,8 +259,16 @@ jobs:
           ADHOC_APP="$PWD/bin/Speaker Trail.app"
           APPLE_CAS=1
           go test -count=1 -run 'TestARealSignatureIsReadAsCodesignWroteIt|TestApplesRealAuthorityIsTaken' -v ./cmd/speakertrail-release/
+      # A pull request tests here only the packages that build or test
+      # differently on a Mac, and a push to main every package, so what no
+      # file marks is still tried on a Mac after every merge. mac.go in
+      # cmd/speakertrail-release decides. See CI in docs/BUILD.md.
       - name: Tests
-        run: go test -timeout 2m ./...
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          packages=$(go run ./cmd/speakertrail-release mac-packages -event "$EVENT")
+          go test -timeout 2m $packages
       # The keychain is the Mac's own, which the test cache cannot see, so
       # its tests run every time.
       - name: The keychain, uncached

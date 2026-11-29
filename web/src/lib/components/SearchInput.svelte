@@ -40,6 +40,15 @@
   <input class="input" type="search" {placeholder} aria-label={label} title="{title ?? label} (/)" {value} oninput={input} autocomplete="off" spellcheck="false"
     bind:this={field}
     onkeydown={(e) => {
+      // Escape gives the keyboard back to the page, so the arrow keys go
+      // up and down People again, the way Gmail does. The words stay,
+      // and so does what they found. Not while text is being composed,
+      // since on a Mac Escape also ends Dictation. Tim, testing #139.
+      if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) {
+        e.preventDefault()
+        field?.blur()
+        return
+      }
       // Enter does what the search holds, see People, at once.
       if (e.key !== 'Enter' || !onenter || e.isComposing) return
       e.preventDefault()

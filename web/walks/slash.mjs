@@ -59,6 +59,24 @@ for (const p of pages) {
   })
 }
 
+// Escape gives the keyboard back to the page, with the words kept, so
+// the arrow keys go up and down People again. Tim, testing #139 on 29
+// November 2026.
+await walk('Escape in the search field gives the keyboard back, keeping its words', async (page) => {
+  await page.goto(`${url}/app/people`)
+  await page.locator('main .prow').first().waitFor()
+  await page.keyboard.press('/')
+  await page.keyboard.type('e')
+  await page.keyboard.press('Escape')
+  const f = await focused(page)
+  if (f.label === 'Search people') return 'the search field kept the keyboard'
+  const kept = await page.getByRole('searchbox', { name: 'Search people' }).inputValue()
+  if (kept !== 'e') return `the field held ${JSON.stringify(kept)} after Escape`
+  await page.keyboard.press('ArrowDown')
+  await page.waitForURL(/\/app\/people\/\d+$/)
+  return ''
+})
+
 // On a German keyboard / is Shift-7, so the key comes with Shift held.
 await walk('/ with Shift held, as on a German keyboard, puts the cursor in the search field', async (page) => {
   await page.goto(`${url}/app/people`)

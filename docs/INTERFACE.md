@@ -268,6 +268,8 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
 - **A key the page takes for itself waits for the keyboard to be free.**
   / puts the cursor in the page's search field, `SearchInput.svelte`,
   with what it holds selected, the way GitHub and Gmail do (Tim, #117).
+  Escape there gives the keyboard back to the page and keeps the words,
+  so the arrow keys go up and down People again (Tim, testing #139).
   The arrow keys go up and down People, and Escape puts the person away.
   Each asks `pageKey` in `lib/keys.ts` first, which lets the key through
   to a field, a list to pick from or a dialog, and while ⌘, Ctrl or Alt

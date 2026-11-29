@@ -385,6 +385,17 @@ added by link, who mostly have no activity known.
    `searches.json` and `rounds.json`, see `Store.ShareTuning`, so the
    next round builds on what is in place: the searches with what they
    found, the points now and the round numbers already used.
+   It takes Tim's notes on each person along too, names and links taken
+   out, since they say in his words why someone is not right.
+
+Tim, 29 November 2026, on the first round written from the counts
+alone: whom he connected with is biased, he looked for a first female
+guest, and a search whose people he passed over is not a wrong search,
+"I still am interested in owners of a dancing school." Not everyone who
+runs a business is on LinkedIn either. So a round never pauses a kind
+of person only because he connected with few of them. It reads his notes
+first, and what they say he does not want, like marketing and social
+media people, becomes an exclusion or a signal against.
 
 The app takes a round whole or not at all, see `ReadRound` in
 `internal/store/rounds.go` and [api.md](api.md#rounds). Claude read

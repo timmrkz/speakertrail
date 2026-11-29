@@ -24,8 +24,8 @@ import (
 // happened, the app's log and what is needed to read it. It never holds
 // the app's file or the names of the people in it, and paths under the
 // home folder are written as ~, so the Mac's user name does not travel.
-// With People switched on it holds people.json, every person without
-// name, link, notes or first message, see store.Shared, and the searches
+// With People switched on it holds people.json, every person with Tim's
+// notes and without name, link or first message, see store.Shared, and the searches
 // and the rounds, searches.json and rounds.json, see store.ShareTuning.
 // Bugs in the sidebar, bugs.go and docs/LOGGING.md. Ported from
 // FrameFairy's report.go.

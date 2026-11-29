@@ -17,15 +17,15 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 # The system packages the window builds against, for the go job and the
 # bridge job, named once for apt and for the key of the cache that keeps
 # them, so a package added here is a new key and fetched, never skipped
 # by an older hit.
 env:
   PACKAGES: '["libgtk-4-dev", "libwebkitgtk-6.0-dev"]'
+
+permissions:
+  contents: read
 
 jobs:
   # What the pull request changed, by the files GitHub lists for it. Go is

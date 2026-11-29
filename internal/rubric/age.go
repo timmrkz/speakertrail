@@ -108,11 +108,25 @@ var totalExperience = regexp.MustCompile(`(?i)total experience: (\d{1,2}) years?
 
 // yearsOfWork finds years of work a person states about themselves, like
 // "23 Jahre war ich bei IKEA", "seit 15 Jahren bei", "20 years at",
-// "über 20 Jahre Führungserfahrung" or "25-jährige Berufserfahrung". Not
-// "mit 20 Jahren", which is an age, and not "vor 10 Jahren" or "10 years
-// ago", which is when.
-var yearsOfWork = regexp.MustCompile(`(?i)(^|[^\pL\pN])(mit |vor )?(\d{1,2})\+?[ -]?(?:jahre|jahren|years?|-?jährige[rn]?)\b(?: lang)?` +
-	`(?: (?:war ich|habe ich|bei|at|with|in der|im|als|as|in leadership)\b| (?:\pL+ )?\pL*(?:erfahrung|experience)\b)`)
+// "über 20 Jahre Führungserfahrung", "mit 20 Jahren Erfahrung" or
+// "25-jährige Berufserfahrung". Its second group is a word before the
+// number that makes it something else: "mit 20 Jahren" alone is an age,
+// "vor 10 Jahren" is when, and "von 4 bis 12 Jahren" or "ab 10 Jahren"
+// are the ages of others. Its fourth group is the experience after it.
+var yearsOfWork = regexp.MustCompile(`(?i)(^|[^\pL\pN])((?:mit|vor|von|bis|ab|für|from|to|ages?|aged|under) )?(\d{1,2})\+?[ -]?(?:jahre|jahren|years?|-?jährige[rn]?)\b(?: lang)?` +
+	`(?: (?:war ich|habe ich|bei|at|with|in der|im|als|as|in leadership)\b| ((?:\pL+ )?\pL*(?:erfahrung|experience))\b)`)
+
+// notOwn finds a sentence whose years are not the person's own: those of
+// a team, a firm, its clients or children, like "Gemeinsam bringen wir
+// über 40 Jahre Erfahrung mit", "Unsere Agentur hat 30 Jahre" or
+// "Celebrating 25 years as a family business". Such a sentence counts for
+// nothing, since a young founder of an old family firm is still young
+// (the review of 29 November 2026).
+var notOwn = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:wir|uns|unser\w*|we|us|our|gemeinsam|together|team\w*|kunden|clients?|kinder\w*|kids|children|unternehmen|firma|company|business|betrieb|familienbetrieb|familienunternehmen|agentur|agency|generation)(?:[^\pL]|$)`)
+
+// sentence splits a text into its sentences, at a full stop, a question
+// or exclamation mark, or a line's end.
+var sentence = regexp.MustCompile(`[.!?\n]+`)
 
 // WorkedSince reads a profile text for how long the person has worked:
 // the years Exa's index sums, and the years they state in their About.
@@ -121,7 +135,8 @@ var yearsOfWork = regexp.MustCompile(`(?i)(^|[^\pL\pN])(mit |vor )?(\d{1,2})\+?[
 // fewer say little about age. A profile often lists only its latest
 // jobs, so a person 23 years at one company before them looked 25 (Tim's
 // report of 29 November 2026). Only the About counts of what they wrote,
-// since the activity quotes other people's posts.
+// since the activity quotes other people's posts, and in it only a
+// sentence about the person, see notOwn.
 func WorkedSince(text string, year int) (born int, reason string) {
 	most, why := 0, ""
 	if m := totalExperience.FindStringSubmatch(text); m != nil {
@@ -129,20 +144,30 @@ func WorkedSince(text string, year int) (born int, reason string) {
 		fmt.Sscan(m[1], &n)
 		most, why = n, fmt.Sprintf("%d years of jobs on the profile", n)
 	}
-	for _, m := range yearsOfWork.FindAllStringSubmatch(aboutOf(text), -1) {
-		if m[2] != "" {
+	for _, s := range sentence.Split(aboutOf(text), -1) {
+		if notOwn.MatchString(s) {
 			continue
 		}
-		n := 0
-		fmt.Sscan(m[3], &n)
-		if n > most && n <= 50 {
-			most, why = n, fmt.Sprintf("About says %d years of work", n)
+		for _, m := range yearsOfWork.FindAllStringSubmatch(s, -1) {
+			if before := strings.ToLower(strings.TrimSpace(m[2])); before != "" && (before != "mit" || m[4] == "") {
+				continue
+			}
+			n := 0
+			fmt.Sscan(m[3], &n)
+			if n > most && n <= 50 {
+				most, why = n, fmt.Sprintf("About says %d years of work", n)
+			}
 		}
 	}
 	if most < 10 {
 		return 0, ""
 	}
 	return year - most - WorkStart, why
+}
+
+// FromWork tells whether a reason for an age is one WorkedSince gave.
+func FromWork(reason string) bool {
+	return strings.HasSuffix(reason, " years of work") || strings.HasSuffix(reason, " years of jobs on the profile")
 }
 
 // aboutOf is the About of a profile text as Exa's index writes it, from

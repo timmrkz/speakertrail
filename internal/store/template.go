@@ -494,9 +494,10 @@ func must(b []byte, err error) []byte {
 // template he keeps, and a prompt that is still the default of before,
 // which asks the model for one, goes back to the default of now. A prompt
 // he wrote himself stays as it is, and the schema keeps the model from
-// writing a reaction anyway.
+// writing a reaction anyway. It runs on every read, so a part Tim names
+// reaction_part himself keeps what uses it.
 func (d *Data) dropReaction() {
-	if d.Template != nil {
+	if d.Template != nil && d.Template.index("reaction_part") < 0 {
 		t := d.Template.clone()
 		for i, p := range t.Parts {
 			for j, v := range p.Variations {

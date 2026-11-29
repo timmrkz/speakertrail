@@ -179,9 +179,14 @@ degree, a school, a student job, or a first job when there are two or
 more. A profile often lists only its latest jobs, so the years of work
 it states count too, from a start at 20: "Total Experience: 18 years"
 as Exa's index sums the jobs, or what the About says, like "23 Jahre
-war ich bei …" or "über 15 Jahre Führungserfahrung". Not "mit 20
-Jahren", which is an age, not "vor 12 Jahren", which is when, and
-nothing under 10 years. Tim's report of 29 November 2026 had someone
+war ich bei …", "mit 20 Jahren Erfahrung" or "über 15 Jahre
+Führungserfahrung". Not "mit 20 Jahren" alone, which is an age, not "vor
+12 Jahren", which is when, not "ab 10 Jahren", which is the age of
+others, and nothing under 10 years. A sentence about a team, a firm,
+clients or children counts for nothing, like "Gemeinsam bringen wir über
+40 Jahre Erfahrung mit", since a young founder of an old family firm is
+still young. A page Tim pasted is read the same way, and a newer rubric
+reads such an age again, so it can also get younger. Tim's report of 29 November 2026 had someone
 23 years at one company before guessed at 25. `rubric.WorkedSince`
 reads it, and rubric version 7 reads every profile again. Like Who they are, Younger takes away no more than the
 other parts give, so the fit stays 0 or more.

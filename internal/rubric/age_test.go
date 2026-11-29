@@ -202,6 +202,17 @@ func TestWorkedSinceReadsYearsOfWork(t *testing.T) {
 		{"when, not how long", "## About\nVor 12 Jahren bei Muster gegründet.\n## Experience", 0, ""},
 		{"few years say little", "## About\n3 Jahre Erfahrung im Marketing.\nTotal Experience: 3 years and 4 months", 0, ""},
 		{"someone else's post", "## About\nGründerin.\n## Social\n- [2026-11-06 · Liked] Nach 30 Jahren bei Muster gehe ich in Rente", 0, ""},
+		{"with years of experience", "## About\nMit 20 Jahren Erfahrung im Coaching.\n## Experience", 1986, "About says 20 years of work"},
+		// Years that are a firm's, a team's or an age of others, from the
+		// review of 29 November 2026.
+		{"a family firm", "## About\nSeit 30 Jahren im Handwerk tätig, als Familienbetrieb in dritter Generation.\n## Experience", 0, ""},
+		{"a team", "## About\nGemeinsam bringen wir über 40 Jahre Erfahrung mit.\n## Experience", 0, ""},
+		{"an agency", "## About\nUnsere Agentur hat 30 Jahre Branchenerfahrung.\n## Experience", 0, ""},
+		{"a family business", "## About\nCelebrating 25 years as a family business.\n## Experience", 0, ""},
+		{"children from 4 to 12", "## About\nTanz für Kinder von 4 bis 12 Jahren im Studio.\n## Experience", 0, ""},
+		{"children from 10", "## About\nKurse ab 10 Jahren bei mir im Studio.\n## Experience", 0, ""},
+		{"a firm in the next sentence", "## About\nIch bin Coach. Wir sind seit 25 Jahren am Markt.\n## Experience", 0, ""},
+		{"mine beside a firm's", "## About\n18 Jahre war ich bei Muster Möbel. Unser Studio gibt es seit 30 Jahren im Viertel.\n## Experience", 1988, "About says 18 years of work"},
 	} {
 		born, why := rubric.WorkedSince(c.text, 2026)
 		if born != c.born || why != c.why {

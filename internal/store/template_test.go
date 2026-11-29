@@ -358,3 +358,18 @@ func TestTheReactionLeaves(t *testing.T) {
 		})
 	}
 }
+
+// A part Tim names reaction_part himself, now that no field has the name,
+// keeps what uses it when the file is read again.
+func TestAPartNamedReactionPartStays(t *testing.T) {
+	dir := t.TempDir()
+	origin := "Hallo #first_name#, weil #reason##reaction_part# #portrait#"
+	open(t, dir).Update(func(d *Data) error {
+		return d.SetTemplate(Template{Parts: []Part{{"origin", []string{origin}}, {"reaction_part", []string{" Toll!", ""}}}})
+	})
+	open(t, dir).Read(func(d *Data) {
+		if got := d.FirstMessageTemplate().Parts[0].Variations[0]; got != origin {
+			t.Errorf("origin after reading again: %q", got)
+		}
+	})
+}

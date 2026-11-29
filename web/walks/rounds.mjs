@@ -132,7 +132,8 @@ const walks = [
           const r = await post('/api/rounds', { text: `Speaker Trail round ${n}\nadd search: Tanzschule Inhaberin ${n} Köln` })
           if (!r.ok) return `round ${n}: ${await r.text()}`
         }
-        for (let n = 44; n >= 41; n--) await post(`/api/rounds/${n}/take-back`)
+        // Round 41 stays in place, the newest in place, under All rounds.
+        for (let n = 44; n >= 42; n--) await post(`/api/rounds/${n}/take-back`)
         return (await fetch('/api/rounds').then((r) => r.json())).rounds.length
       })
       if (typeof total === 'string') return total
@@ -149,6 +150,19 @@ const walks = [
       if (all !== total) return `All rounds lists ${all} of ${total}`
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
       if (wide > 0) return `the page is ${wide} px wider than the window`
+      // Take back from the sheet asks first, and Escape answers the
+      // question, not the sheet under it.
+      const kept = sheet.locator('details.round[data-round="41"]:not(.back)')
+      await kept.locator('summary').click()
+      await kept.getByRole('button', { name: 'Take back' }).click()
+      const ask = page.locator('dialog[open]')
+      await ask.waitFor()
+      await page.keyboard.press('Escape')
+      await ask.waitFor({ state: 'detached' })
+      if (!(await sheet.isVisible())) return 'Escape on the question closed the sheet'
+      await kept.getByRole('button', { name: 'Take back' }).click()
+      await page.locator('dialog[open] button.danger').click()
+      await kept.waitFor({ state: 'detached' })
       await page.keyboard.press('Escape')
       await sheet.waitFor({ state: 'detached' })
       return ''

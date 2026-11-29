@@ -540,6 +540,10 @@ func (e *Engine) Paste(id int64, text string, added bool) (named bool, err error
 			f.City = city
 		}
 		d.Paste(p, f, now)
+		// The page's About may state years of work, which make them older
+		// than the jobs Exa read.
+		l := &p.LinkedIn
+		l.BornAbout, l.AgeReason = older(l.BornAbout, l.AgeReason, prof.Text, now.Year())
 		score(p, now)
 		// The going run no longer waits for them, nor counts them.
 		if run := d.Run(runID); run != nil && !p.ToRead && !slices.ContainsFunc(run.Reads, func(r store.Read) bool { return r.PersonID == id }) {
@@ -1072,10 +1076,15 @@ func careerOf(prof search.Profile, now time.Time) (born int, reason, roles strin
 
 // older is the year of birth the years of work in a profile text point
 // to, see rubric.WorkedSince, when it makes the person older than born,
-// or born as it is. An age the headline states is never changed.
+// or born as it is. An age the headline states is never changed. An age
+// the years of work gave before is read again, so it can also get younger
+// or not known, when a newer rubric reads the text better.
 func older(born int, reason, text string, year int) (int, string) {
 	if strings.HasPrefix(reason, "Headline says") {
 		return born, reason
+	}
+	if rubric.FromWork(reason) {
+		born, reason = 0, ""
 	}
 	if b, why := rubric.WorkedSince(text, year); b > 0 && (born == 0 || b < born) {
 		return b, why

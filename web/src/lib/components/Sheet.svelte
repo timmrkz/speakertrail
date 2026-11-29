@@ -38,7 +38,10 @@
   // Escape closes from anywhere, even when focus left the sheet, but not
   // while text is being composed: on a Mac Escape also ends Dictation,
   // and closing then would lose what was said, as Report.svelte knows.
+  // A question asked over the sheet, like Take back in All rounds, is
+  // a dialog of its own, and Escape answers it, not the sheet.
   function windowKeydown(e: KeyboardEvent) {
+    if (e.target instanceof Element && e.target.closest('dialog')) return
     if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) {
       e.preventDefault()
       onclose()

@@ -799,7 +799,7 @@ const ROUTES: [string, RegExp, Handler][] = [
     // with, less whom the exclusions hide.
     const hidden = hiddenBy(s)
     let list = s.people.filter((p) => !hidden.has(p.id) && (p.linkedin || p.connected)).map((p) => personList(s, p))
-    // Like the app: in the last new_days days.
+    // Like the app: whoever of All came in the last new_days days.
     const newDays = Number(setting(s, 'new_days') ?? 7)
     const fresh = (p: Person) => clockNow() - new Date(p.first_seen).getTime() < newDays * 86400e3
     // A search that holds links to profiles shows whom they lead to, under
@@ -813,7 +813,7 @@ const ROUTES: [string, RegExp, Handler][] = [
     const open = (p: Person) => !p.connected && !rejected(p)
     const counts = {
       all: list.filter(open).length,
-      new: list.filter((p) => !rejected(p) && fresh(p)).length,
+      new: list.filter((p) => open(p) && fresh(p)).length,
       connected: list.filter((p) => p.connected).length,
       rejected: list.filter(rejected).length,
       fits: list.filter((p) => p.fit_score > 0).length,
@@ -822,7 +822,7 @@ const ROUTES: [string, RegExp, Handler][] = [
       profile: list.filter((p) => p.profiles.some((x) => x.review !== 'rejected')).length,
     }
     if (filter === 'all') list = list.filter(open)
-    if (filter === 'new') list = list.filter((p) => !rejected(p) && fresh(p))
+    if (filter === 'new') list = list.filter((p) => open(p) && fresh(p))
     if (filter === 'connected') list = list.filter((p) => p.connected)
     if (filter === 'rejected') list = list.filter(rejected)
     if (filter === 'upcoming') list = list.filter((p) => p.next_appearance)

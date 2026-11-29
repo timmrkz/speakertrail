@@ -4,10 +4,11 @@
 // Exa lacks gets in, pasted from Chrome: links pasted into the search, or
 // anywhere on People, turn Run into Add, Add 2 or Open, Enter does the
 // same, links dropped on the window light all of it and are added too,
-// and the people added show under New at once, each row filled while
-// Exa reads its profile, with New counting how far the run is. One link
-// that adds one person opens them, with their first message drafted
-// (27 November 2026, #115). Every person and link here is invented.
+// and the people added show under Connected at once, newest on top, each
+// row filled while Exa reads its profile, with Connected counting how far
+// the run is (29 November 2026: added people are connected, so never
+// new). One link that adds one person opens them, with their first
+// message drafted (27 November 2026, #115). Every person and link here is invented.
 // `make walks` runs it.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
@@ -49,7 +50,7 @@ async function people(browser, width = 1280) {
 }
 
 // Enter adds the links in the search, and the walk goes on once the page
-// holds the run they started, which New counts. A run the page never saw
+// holds the run they started, which Connected counts. A run the page never saw
 // going ends with no Run done, so moving the clock on before then lost
 // the toast, #96. The app's answer to the add is not enough: the page
 // learns of the run from its next look, see poll in src/lib/run.svelte.ts.
@@ -94,11 +95,11 @@ await walk('Links in the search turn Run into Add 2, Open, or a greyed Add, and 
   await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Run')
 })
 
-await walk('Enter adds the people, shows them under New on top, fills each row while its profile is read, and New counts how far', async (browser) => {
+await walk('Enter adds the people, shows them under Connected on top, fills each row while its profile is read, and Connected counts how far', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/greta-probe-71 https://www.linkedin.com/in/neu-probe-73')
   await add(page)
-  await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('New'))
+  await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('Connected'))
   expect('the search was not emptied', (await search(page).inputValue()) === '')
   // The two come first, newest on top, named by their handles.
   await page.locator('main .prow b', { hasText: 'greta-probe-71' }).waitFor()
@@ -113,7 +114,7 @@ await walk('Enter adds the people, shows them under New on top, fills each row w
   const line = await page.locator('main .prow.reading .sub').first().textContent()
   expect(`a row being read said "${line}"`, /^Reading the profile from Exa · about \d+ s left$/.test(line))
   const count = await pressed(page).locator('.n').textContent()
-  expect(`New counted "${count}"`, /^\d+ of 2$/.test(count))
+  expect(`Connected counted "${count}"`, /^\d+ of 2$/.test(count))
   expect(`Run said "${await said(page)}" while the run went`, (await said(page)) === 'Stop')
   await done(page)
   // Read, the person has their name, and the one Exa has not indexed
@@ -123,7 +124,25 @@ await walk('Enter adds the people, shows them under New on top, fills each row w
   expect(`the one not indexed said "${await missing.textContent()}"`, (await missing.textContent()) === 'Paste their LinkedIn page')
   expect('the one not indexed is not in red', await missing.evaluate((e) => e.classList.contains('bad')))
   const settled = await pressed(page).locator('.n').textContent()
-  expect(`New counted "${settled}" once the run was done`, /^\d+$/.test(settled))
+  expect(`Connected counted "${settled}" once the run was done`, /^\d+$/.test(settled))
+})
+
+await walk('Links added while a search run goes show under Connected, which counts the run', async (browser) => {
+  const page = await people(browser)
+  await start(page).click()
+  await page.locator('main .filters button[title*="of this run"]', { hasText: 'New' }).waitFor()
+  await search(page).fill('https://www.linkedin.com/in/mitlauf-probe-74')
+  await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Add')
+  await search(page).press('Enter')
+  await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('Connected'))
+  await page.locator('main .prow b', { hasText: 'mitlauf-probe-74' }).waitFor()
+  // The count moves to Connected, where the list is, once the run reads
+  // the profile, and New counts nothing of the run.
+  await pressed(page).and(page.locator('[title*="of this run"]')).waitFor()
+  const fresh = await page.locator('main .filters button', { hasText: 'New' }).getAttribute('title')
+  expect(`New said "${fresh}"`, !fresh.includes('of this run'))
+  await moveOn(page, 60000)
+  await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Run')
 })
 
 await walk('Enter on a greyed Add adds nobody and marks nobody connected', async (browser) => {
@@ -141,16 +160,16 @@ await walk('Enter on a greyed Add adds nobody and marks nobody connected', async
   expect(`the filter moved to ${await pressed(page).textContent()}`, (await pressed(page).textContent()).startsWith('All'))
 })
 
-await walk('One link opens the person it adds, under New, with their first message drafted while Exa reads their profile', async (browser) => {
+await walk('One link opens the person it adds, under Connected, with their first message drafted while Exa reads their profile', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/pia-probe-82')
   await add(page)
   // Open at once, named by the handle until the profile is read, with the
-  // list beside them under New and the search emptied (Tim, 27 November
+  // list beside them under Connected and the search emptied (Tim, 27 November
   // 2026, #115).
   await page.waitForURL(/\/app\/people\/\d+$/)
   await page.locator('main article.person[aria-label="pia-probe-82"]').waitFor()
-  await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('New'))
+  await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('Connected'))
   expect('the search was not emptied', (await search(page).inputValue()) === '')
   await page.locator('.toast-region', { hasText: 'Added 1 person' }).waitFor()
   const toast = await page.locator('.toast-region').textContent()
@@ -379,10 +398,10 @@ await walk('Links dropped on the window light all of it and are added, from any 
     data.setData('text/uri-list', 'https://www.linkedin.com/in/jule-probe-75')
     document.querySelector('main').dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
   })
-  // The one person it adds opens, with the list under New beside them.
+  // The one person it adds opens, with the list under Connected beside them.
   await page.waitForURL(/\/app\/people\/\d+$/)
   await page.locator('main .prow b', { hasText: 'jule-probe-75' }).waitFor()
-  expect('New is not chosen', (await pressed(page).textContent()).startsWith('New'))
+  expect('Connected is not chosen', (await pressed(page).textContent()).startsWith('Connected'))
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.landing')).opacity === '0')
   await done(page)
 })

@@ -107,9 +107,9 @@ class RunWatch {
   // Adds the people behind the links in a text, from the search on
   // People or dropped on the window. Their profiles are read by the run
   // going, or by a run of their own that shows at once. People then
-  // shows them under New, or opens the one person the links lead to who
-  // was here already. One link that adds one person opens them under
-  // New, with their first message being drafted, so it is ready sooner
+  // shows them under Connected, or opens the one person the links lead
+  // to who was here already. One link that adds one person opens them
+  // under Connected, with their first message being drafted, so it is ready sooner
   // (Tim, 27 November 2026, #115). Links dropped while others are added
   // wait their turn rather than go lost. A toast says what was added, and
   // Undo in the Edit menu takes it back, and stops the draft, see
@@ -214,7 +214,8 @@ export function runSays(run: Run, now: number, answeredAt: number): string {
 }
 
 // How many of a run's searches and profiles are done, and of how many,
-// as New counts them while the run goes, see People.
+// as New, or Connected for a run of people added from links, counts them
+// while the run goes, see People.
 export function runCount(run: Run | null): { done: number; of: number } | null {
   const p = run?.progress
   if (!p || run!.id <= 0) return null

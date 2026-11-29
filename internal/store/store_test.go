@@ -288,9 +288,11 @@ func TestListPeople(t *testing.T) {
 		}
 	}
 	// Someone Tim connected with is only under Connected, so All holds
-	// whom he can still reach out to. New holds whoever came in during
-	// the last week, connected too, in the order asked for like every
-	// filter (Tim, 27 November 2026: Best fit did nothing under New).
+	// whom he can still reach out to. New holds whoever of them came in
+	// during the last week, never someone connected, so it shrinks as he
+	// goes through it (Tim, 29 November 2026), in the order asked for
+	// like every filter (Tim, 27 November 2026: Best fit did nothing
+	// under New).
 	// The best fit first: with nothing else known, the youngest, then
 	// whose age is not known.
 	same("best fit first", list(PeopleQuery{}), dana, unknown, old)
@@ -298,9 +300,9 @@ func TestListPeople(t *testing.T) {
 	same("new", list(PeopleQuery{Sort: "new"}), unknown, dana, old)
 	same("name", list(PeopleQuery{Sort: "name"}), unknown, old, dana)
 	same("fit", list(PeopleQuery{Sort: "fit"}), dana, unknown, old)
-	same("new, the best fit first", list(PeopleQuery{Filter: "new"}), dana, young, unknown)
-	same("new, the newest first", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana, young)
-	same("new, by name", list(PeopleQuery{Filter: "new", Sort: "name"}), unknown, young, dana)
+	same("new, the best fit first", list(PeopleQuery{Filter: "new"}), dana, unknown)
+	same("new, the newest first", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana)
+	same("new, by name", list(PeopleQuery{Filter: "new", Sort: "name"}), unknown, dana)
 	same("connected", list(PeopleQuery{Filter: "connected"}), young)
 	same("words", list(PeopleQuery{Q: "dana"}), dana)
 	same("words of someone connected", list(PeopleQuery{Q: "cem"}))
@@ -315,22 +317,22 @@ func TestListPeople(t *testing.T) {
 		}
 	}
 	days("30")
-	same("new for 30 days", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana, young, old)
+	same("new for 30 days", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana, old)
 	days("1")
-	same("new for a day", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana, young)
+	same("new for a day", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana)
 	// A number of days too large for a duration keeps everyone new,
 	// rather than turning negative and nobody.
 	days("1000000")
-	same("new for a million days", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana, young, old)
+	same("new for a million days", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana, old)
 	days("1e30")
-	same("new for 1e30 days", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana, young, old)
+	same("new for 1e30 days", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana, old)
 	if err := d.SetSetting(NewDays, json.RawMessage(`0`), t0); err == nil {
-		t.Error("new for no day was taken, which hides whom links just added")
+		t.Error("new for no day was taken, which leaves New always empty")
 	}
 	days("7")
 
 	_, counts, _ := d.ListPeople(PeopleQuery{Filter: "connected", Now: now})
-	if counts["all"] != 3 || counts["new"] != 3 || counts["connected"] != 1 {
+	if counts["all"] != 3 || counts["new"] != 2 || counts["connected"] != 1 {
 		t.Errorf("counts = %v", counts)
 	}
 	for _, f := range []string{"founder", "kept", "skipped", "young"} {
@@ -353,7 +355,7 @@ func TestListPeople(t *testing.T) {
 		t.Errorf("hidden = %v", h)
 	}
 	_, counts, _ = d.ListPeople(PeopleQuery{Now: now})
-	if counts["all"] != 2 || counts["new"] != 2 || counts["connected"] != 1 {
+	if counts["all"] != 2 || counts["new"] != 1 || counts["connected"] != 1 {
 		t.Errorf("counts with an exclusion = %v", counts)
 	}
 	if !d.DeleteExclusion(x.ID) || d.DeleteExclusion(x.ID) {
@@ -365,7 +367,7 @@ func TestListPeople(t *testing.T) {
 	// comes back on Undo. Someone connected stays under Connected.
 	dana.LinkedIn.Review = "rejected"
 	same("rejected leaves all", list(PeopleQuery{}), unknown, old)
-	same("rejected leaves new", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, young)
+	same("rejected leaves new", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown)
 	same("rejected", list(PeopleQuery{Filter: "rejected"}), dana)
 	same("words of someone rejected", list(PeopleQuery{Q: "dana"}))
 	same("words of someone rejected, under Rejected", list(PeopleQuery{Q: "dana", Filter: "rejected"}), dana)
@@ -373,11 +375,12 @@ func TestListPeople(t *testing.T) {
 	same("connected and rejected", list(PeopleQuery{Filter: "connected"}), young)
 	same("connected and rejected, not under Rejected", list(PeopleQuery{Filter: "rejected"}), dana)
 	_, counts, _ = d.ListPeople(PeopleQuery{Now: now})
-	if counts["all"] != 2 || counts["new"] != 2 || counts["connected"] != 1 || counts["rejected"] != 1 {
+	if counts["all"] != 2 || counts["new"] != 1 || counts["connected"] != 1 || counts["rejected"] != 1 {
 		t.Errorf("counts with someone rejected = %v", counts)
 	}
 	dana.LinkedIn.Review = "open"
 	same("undone", list(PeopleQuery{}), dana, unknown, old)
+	same("undone, new again", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana)
 	same("undone, not under Rejected", list(PeopleQuery{Filter: "rejected"}))
 }
 

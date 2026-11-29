@@ -373,10 +373,13 @@ type PeopleQuery struct {
 // Connected, and someone whose profile he rejected only under Rejected,
 // so All shrinks to whom he can still reach out to.
 // Connected comes first, since a person he connected with is real
-// whatever the profile. New is whoever came in during the days the
-// setting new_days gives, a week until Tim changes it, connected or not,
-// in the order Tim chose like every list, the best fit first unless he
-// picks another (Tim, 27 November 2026: Best fit did nothing under New).
+// whatever the profile. New is whoever of All came in during the days
+// the setting new_days gives, a week until Tim changes it, so New
+// shrinks as he connects with people or rejects their profiles too
+// (Tim, 29 November 2026: when I connect with somebody, they are not new
+// anymore). It is in the order Tim chose like every list, the best fit
+// first unless he picks another (Tim, 27 November 2026: Best fit did
+// nothing under New).
 // Whom an exclusion leaves out is in no list, unless Tim connected with
 // them. They stay in the file, so removing the exclusion brings them
 // back.
@@ -408,7 +411,7 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 		open := !p.Connected && !p.Rejected()
 		in := map[string]bool{
 			"all":       open,
-			"new":       !(p.Rejected() && !p.Connected) && q.Now.Sub(p.FirstSeen) < newFor,
+			"new":       open && q.Now.Sub(p.FirstSeen) < newFor,
 			"connected": p.Connected,
 			"rejected":  !p.Connected && p.Rejected(),
 		}

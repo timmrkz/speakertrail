@@ -102,6 +102,13 @@ func TestAPastedPageGivesALinkWithNoNameTheirs(t *testing.T) {
 	if _, err := e.Whose(page, links, 0); !errors.Is(err, ErrNobodyPasted) {
 		t.Errorf("with nobody open: %v", err)
 	}
+	// Someone else's page while she is open, once she has a name, is not
+	// hers.
+	_ = st.Update(func(d *store.Data) error { d.Person(id).Name = "Lea Beispiel"; return nil })
+	otto := "Home\n\nOtto Muster\n· 1st\n\nInhaber, Muster Bau\nAbout\nIch baue."
+	if _, err := e.Whose(otto, []string{"/in/otto-muster/", "/in/otto-muster/details/"}, id); !errors.Is(err, ErrNobodyPasted) {
+		t.Errorf("Otto's page while she is open: %v", err)
+	}
 	if _, err := e.Paste(id, page, links, false); err != nil {
 		t.Fatal(err)
 	}

@@ -707,15 +707,22 @@ func (e *Engine) Whose(text string, hrefs []string, open int64) (int64, error) {
 			id = open
 		// Someone added from a link with no name in it, like
 		// /in/ACoAAB12345, has no link the page holds, so a page whose
-		// own link is nobody's here is theirs when they are open.
-		case open != 0 && d.Person(open) != nil && linkedin.Words(d.Person(open).LinkedIn.URL) == "" &&
-			d.PersonByProfile(search.OwnLink(hrefs, name)) == nil:
+		// own link is nobody's here is theirs when they are open, and
+		// its name is theirs once a read or a paste gave them one.
+		case nameless(d.Person(open), name) && d.PersonByProfile(search.OwnLink(hrefs, name)) == nil:
 			id = open
 		default:
 			err = ErrNobodyPasted
 		}
 	})
 	return id, err
+}
+
+// nameless says p's link has no name in it, like /in/ACoAAB12345, and
+// a page of that name can be theirs: they have no name yet but the one
+// in their link, or the page's.
+func nameless(p *store.Person, page string) bool {
+	return p != nil && linkedin.Words(p.LinkedIn.URL) == "" && (p.Name == p.LinkedIn.Handle || search.SameName(page, p.Name, ""))
 }
 
 // Stop ends the going run. What it did not get to waits for the next

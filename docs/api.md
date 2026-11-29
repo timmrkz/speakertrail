@@ -47,23 +47,26 @@ A profile can also have two links. LinkedIn gives it a new one when the
 name in it changes, Exa's index can hold the old one for weeks, and a
 list of connections gives links with no name in them, like
 `/in/ACoAAB12345`. A run that finds a profile under a link nobody here
-has looks for the one person with the same work, the same roles or the
-same headline, in the same city when both name one and of about the
-same age, and the same first and family name, or the same first name
-with the same roles in the same city, as when a family name changes at
-a marriage. When exactly one person fits, the profile is theirs, and its
-link joins theirs in the file, so the next run knows them by it. When two
-fit, or the profile was rejected, it is someone new. Someone whose link
-has no name in it takes the one with their name as their own, which
-LinkedIn opens and Exa knows. Until a run reads or Tim pastes their
-profile, they have no name or work to be known by. A page Tim pastes
-with its links, see `POST /api/people/profile`, gives them their link
-at once.
+has looks for the one person who is as good as certainly the same: the
+same first and family name, in the same city, of about the same age,
+and the same work, the same roles at an organisation with a name or the
+same headline of three words or more. When exactly one person fits, the
+profile is theirs, and its link joins theirs in the file, so the next
+run knows them by it. When two fit, or the profile was rejected, it is
+someone new. So is one that only likely fits, like a family name that
+changed, or two who are both "Yogalehrerin, Selbstständig" in Köln,
+since a wrong match would put one person's profile under another's
+name, and Tim would not see it. Someone whose link has no name in it
+takes the one with their name as their own, which LinkedIn opens and
+Exa knows. Until a run reads or Tim pastes their profile, they have no
+name or work to be known by. A page Tim pastes with its links, see
+`POST /api/people/profile`, gives them their link at once.
 
 Builds before 30 November 2026 kept such a profile as a new person,
 open and new, without Tim's connection, notes or message. Opening the
 file makes them one person again: those under one link, and those with
-two links whose facts make each the other's one match. The first of them
+two links whose facts make each the other's one match, unless Tim
+worked on both, connected, wrote notes or has a draft. The first of them
 stays, with their link and keeps the others, connected the earliest
 Tim did, with every note, the draft and a rejected profile, a second
 draft that differs added to the notes, and a page Tim pasted, or else
@@ -206,7 +209,8 @@ has and the name in each link: the open person when it is theirs, else
 the one person of that name. Else a page without its own link is the
 open person's, as with the call above, and so is a page whose own link
 is nobody's here when the open person's link has no name in it, like
-`/in/ACoAAB12345`. The page's own link then joins the person's,
+`/in/ACoAAB12345` and they have no other name yet, or the page's. The
+page's own link then joins the person's,
 unless someone else has it, and a link with no name gives way
 to it.
 

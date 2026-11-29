@@ -169,9 +169,11 @@ func TestAddFoundKnowsSomeoneUnderAnotherLink(t *testing.T) {
 		same  bool
 	}{
 		{"a new link", Found{URL: "https://www.linkedin.com/in/mara-beispiel-koeln", Name: "Mara Beispiel", Roles: "Gründerin, Studio Beispiel", City: "Köln"}, true},
-		{"the same headline, a title", Found{URL: "https://www.linkedin.com/in/mb-1", Name: "Dr. Mara Beispiel", Headline: "Gründerin,  Studio Beispiel"}, true},
-		{"married", Found{URL: "https://www.linkedin.com/in/mara-muster", Name: "Mara Muster", Roles: "Gründerin, Studio Beispiel", City: "Köln", BornAbout: 1995}, true},
-		{"married, no city", Found{URL: "https://www.linkedin.com/in/mara-muster", Name: "Mara Muster", Roles: "Gründerin, Studio Beispiel"}, false},
+		{"the same headline, a title", Found{URL: "https://www.linkedin.com/in/mb-1", Name: "Dr. Mara Beispiel", Headline: "Gründerin,  Studio Beispiel", City: "Köln"}, true},
+		{"no city", Found{URL: "https://www.linkedin.com/in/mb-2", Name: "Mara Beispiel", Roles: "Gründerin, Studio Beispiel"}, false},
+		// Only likely, so none: a wrong match is a person lost under
+		// another's name.
+		{"married", Found{URL: "https://www.linkedin.com/in/mara-muster", Name: "Mara Muster", Roles: "Gründerin, Studio Beispiel", City: "Köln", BornAbout: 1995}, false},
 		{"a namesake", Found{URL: "https://www.linkedin.com/in/mara-beispiel-2", Name: "Mara Beispiel", Headline: "Yogalehrerin", Roles: "Inhaberin, Yoga Nord", City: "Köln"}, false},
 		{"a namesake elsewhere", Found{URL: "https://www.linkedin.com/in/mara-beispiel-3", Name: "Mara Beispiel", Roles: "Gründerin, Studio Beispiel", City: "Bonn"}, false},
 		{"a namesake older", Found{URL: "https://www.linkedin.com/in/mara-beispiel-4", Name: "Mara Beispiel", Roles: "Gründerin, Studio Beispiel", BornAbout: 1970}, false},
@@ -203,13 +205,34 @@ func TestAddFoundKnowsSomeoneUnderAnotherLink(t *testing.T) {
 
 // When two people here fit a profile, its facts do not tell whose it
 // is, and it is someone new. So is a profile Tim rejected.
+// Work many have, a role with no organisation or a headline of a word
+// or two, tells nobody apart, even under one name in one city.
+func TestCommonWorkTellsNobodyApart(t *testing.T) {
+	for _, c := range []struct{ name, roles, headline string }{
+		{"Anna Schmitz", "Yogalehrerin, Selbstständig", ""},
+		{"Anna Schmitz", "Yogalehrerin", ""},
+		{"Anna Schmitz", "", "Yogalehrerin"},
+		{"Anna Schmitz", "", "Yoga · Köln"},
+	} {
+		d := &Data{}
+		d.fill()
+		s, _ := d.AddSearch("Yogalehrerin Köln", 0, t0)
+		f := Found{URL: "https://www.linkedin.com/in/anna-schmitz-1", Name: c.name, Roles: c.roles, Headline: c.headline, City: "Köln"}
+		d.AddFound(f, s, 1, t0)
+		f.URL = "https://www.linkedin.com/in/anna-schmitz-2"
+		if _, isNew := d.AddFound(f, s, 2, t0); !isNew {
+			t.Errorf("%q, %q: two of one name were one", c.roles, c.headline)
+		}
+	}
+}
+
 func TestAProfileTwoFitIsSomeoneNew(t *testing.T) {
 	d := &Data{}
 	d.fill()
 	s, _ := d.AddSearch("Gründerin Köln", 0, t0)
-	f := Found{Name: "Mara Beispiel", Roles: "Gründerin, Studio Beispiel"}
+	f := Found{Name: "Mara Beispiel", Roles: "Gründerin, Studio Beispiel", City: "Köln"}
 	for i, link := range []string{"mara-beispiel-1", "mara-beispiel-2"} {
-		d.People = append(d.People, &Person{ID: int64(10 + i), Name: f.Name, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/" + link, Roles: f.Roles}})
+		d.People = append(d.People, &Person{ID: int64(10 + i), Name: f.Name, City: f.City, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/" + link, Roles: f.Roles}})
 	}
 	f.URL = "https://www.linkedin.com/in/mara-beispiel-3"
 	if _, isNew := d.AddFound(f, s, 2, t0); !isNew {
@@ -262,15 +285,49 @@ func TestOpeningJoinsCopiesUnderTwoLinks(t *testing.T) {
 	}
 	mara := add(1, "mara-beispiel", "Mara Beispiel", "Gründerin, Studio Beispiel", "Köln")
 	mara.Connected, mara.Notes = true, "Wrote her"
-	add(2, "mara-muster", "Mara Muster", "Gründerin, Studio Beispiel", "Köln")
+	add(2, "mara-beispiel-koeln", "Mara Beispiel", "Gründerin, Studio Beispiel", "Köln")
 	// Three namesakes with one role: none is told from the others.
-	add(3, "eva-probe-1", "Eva Probe", "Inhaberin, Probe Atelier", "")
-	add(4, "eva-probe-2", "Eva Probe", "Inhaberin, Probe Atelier", "")
-	add(5, "eva-probe-3", "Eva Probe", "Inhaberin, Probe Atelier", "")
-	if n := d.joinCopies(); n != 1 || len(d.People) != 4 {
+	add(3, "eva-probe-1", "Eva Probe", "Inhaberin, Probe Atelier", "Essen")
+	add(4, "eva-probe-2", "Eva Probe", "Inhaberin, Probe Atelier", "Essen")
+	add(5, "eva-probe-3", "Eva Probe", "Inhaberin, Probe Atelier", "Essen")
+	// Two Tim worked on both are two to him.
+	add(6, "ida-neu-1", "Ida Neu", "Inhaberin, Neu Keramik", "Bonn").Connected = true
+	add(7, "ida-neu-2", "Ida Neu", "Inhaberin, Neu Keramik", "Bonn").Notes = "Not her"
+	if n := d.joinCopies(); n != 1 || len(d.People) != 6 {
 		t.Fatalf("joined %d, %d people", n, len(d.People))
 	}
-	if !mara.Connected || mara.Notes != "Wrote her" || !slices.Equal(mara.LinkedIn.Also, []string{"https://www.linkedin.com/in/mara-muster"}) {
+	if !mara.Connected || mara.Notes != "Wrote her" || !slices.Equal(mara.LinkedIn.Also, []string{"https://www.linkedin.com/in/mara-beispiel-koeln"}) {
 		t.Errorf("Mara %+v", mara)
 	}
+}
+
+// The texts are kept by link, so Undo of a step that gave someone their
+// link keeps their text under the link it puts back.
+func TestUndoOfANewLinkKeepsTheText(t *testing.T) {
+	dir := t.TempDir()
+	st := open(t, dir)
+	nameless := "https://www.linkedin.com/in/ACoAAB12345"
+	var id int64
+	if err := st.Update(func(d *Data) error {
+		p, _, _ := d.AddLink(nameless, "ACoAAB12345", 0, t0)
+		d.Paste(p, Pasted{Text: "Mara Beispiel\nGründerin", Name: "Mara Beispiel"}, t0)
+		id = p.ID
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Edit(func(d *Data) error {
+		d.KnownAs(d.Person(id), "https://www.linkedin.com/in/mara-beispiel")
+		return nil
+	}, PersonThing(id)); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := st.Undo(); err != nil || !u.Done {
+		t.Fatalf("undo %+v, %v", u, err)
+	}
+	open(t, dir).Read(func(d *Data) {
+		if l := d.Person(id).LinkedIn; l.URL != nameless || l.Text != "Mara Beispiel\nGründerin" {
+			t.Errorf("after the undo, opened again: %q, %q", l.URL, l.Text)
+		}
+	})
 }

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/timmrkz/speakertrail/internal/linkedin"
 	"github.com/timmrkz/speakertrail/internal/names"
@@ -104,19 +105,22 @@ func (f *facts) named() {
 }
 
 // samePerson says two profiles under links with different names are one
-// person's: the same work, the same roles or the same headline, in the
-// same city and of about the same age, and the same name, or the same
-// first name with the same roles in a city both name, as when a family
-// name changes at a marriage. LinkedIn gives a profile a new link when
-// its name changes, and Exa's index can hold the old one for weeks.
-// What either does not say does not tell them apart, and a person
-// with no work on their profile is told only by their link.
+// person's, as when LinkedIn gave a profile a new link and Exa's index
+// still holds the old one. Only what makes two people as good as
+// certainly one counts: the same first and family name, in the same
+// city, of about the same age, and the same work, the same roles at an
+// organisation with a name, or the same headline of three words or more.
+// A wrong match would put one person's profile under another's name,
+// and a first message would be written from it, which Tim would not
+// see, so a match that is only likely is none: a family name that
+// changed, or two who are both "Yogalehrerin, Selbstständig" in Köln
+// (the review of #146, 30 November 2026). A person with no work or city
+// on their profile is told only by their link.
 func samePerson(a, b *facts) bool {
-	roles := sameText(a.roles, b.roles)
-	if !roles && !sameText(a.headline, b.headline) {
+	if !(sameText(a.roles, b.roles) && namedOrg(a.roles)) && !(sameText(a.headline, b.headline) && words(a.headline) >= 3) {
 		return false
 	}
-	if a.city != "" && b.city != "" && !strings.EqualFold(a.city, b.city) {
+	if a.city == "" || !strings.EqualFold(a.city, b.city) {
 		return false
 	}
 	if a.born != 0 && b.born != 0 && (a.born-b.born > 1 || b.born-a.born > 1) {
@@ -124,13 +128,43 @@ func samePerson(a, b *facts) bool {
 	}
 	a.named()
 	b.named()
-	if a.first == "" || a.first != b.first {
-		return false
+	return a.first != "" && a.first == b.first && a.family != "" && a.family == b.family
+}
+
+// words counts the words in a text, what has a letter in it, so a "·"
+// or "|" between them is none.
+func words(s string) int {
+	n := 0
+	for w := range strings.FieldsSeq(s) {
+		if strings.IndexFunc(w, unicode.IsLetter) >= 0 {
+			n++
+		}
 	}
-	if a.family != "" && a.family == b.family {
-		return true
+	return n
+}
+
+// namedOrg says roles name an organisation of their own, like
+// "inhaberin, studio beispiel", where many could have the same, like
+// "yogalehrerin, selbstständig".
+func namedOrg(roles string) bool {
+	for role := range strings.SplitSeq(roles, " · ") {
+		_, org, ok := strings.Cut(role, ", ")
+		org = strings.TrimSpace(org)
+		if ok && org != "" && !noOrg[org] {
+			return true
+		}
 	}
-	return roles && a.city != "" && b.city != ""
+	return false
+}
+
+// noOrg are what profiles write where an organisation would stand, in
+// small letters, which name none.
+var noOrg = map[string]bool{
+	"selbstständig": true, "selbständig": true, "selbststaendig": true, "selbstaendig": true,
+	"freiberuflich": true, "freiberuflerin": true, "freiberufler": true, "freelance": true,
+	"freelancer": true, "self-employed": true, "self employed": true, "selfemployed": true,
+	"eigenes unternehmen": true, "own business": true, "privat": true, "diverse": true,
+	"various": true, "verschiedene": true, "nebenberuflich": true,
 }
 
 // folded is a text in small letters with single spaces, as facts keep
@@ -151,7 +185,9 @@ func sameText(a, b string) bool {
 func (d *Data) personLike(f facts) *Person {
 	var like *Person
 	for _, p := range d.People {
-		if p.Rejected() {
+		// The city first, since most differ there, and nothing is read
+		// of those.
+		if p.Rejected() || f.city == "" || !strings.EqualFold(p.City, f.city) {
 			continue
 		}
 		if pf := factsOf(p); !samePerson(&pf, &f) {
@@ -169,7 +205,7 @@ func (d *Data) personLike(f facts) *Person {
 // November 2026 kept twice or more: under spellings of one link, see
 // linkedin.Key, or under two links of one profile, see samePerson, as
 // AddFound now knows them. Copies by their facts are joined only where
-// each is the other's one match. The first of them stays, with their id
+// each is the other's one match, and never two Tim worked on both. The first of them stays, with their id
 // and link, and keeps what Tim did on any of them, see Person.join. It
 // says how many people it took out.
 func (d *Data) joinCopies() int {
@@ -215,13 +251,13 @@ func (d *Data) joinCopies() int {
 			continue
 		}
 		f := &all[i]
-		if f.roles == "" && f.headline == "" {
+		if f.roles == "" && f.headline == "" || f.city == "" {
 			continue
 		}
 		f.named()
 		for _, w := range [][2]string{{"roles", f.roles}, {"headline", f.headline}} {
 			if w[1] != "" && f.first != "" {
-				k := [3]string{w[0], w[1], f.first}
+				k := [3]string{w[0], w[1], f.first + " " + f.family + " " + strings.ToLower(f.city)}
 				same[k] = append(same[k], i)
 			}
 		}
@@ -231,7 +267,9 @@ func (d *Data) joinCopies() int {
 		for x, i := range group {
 			for _, j := range group[x+1:] {
 				a, b := find(i), find(j)
-				if a == b || !samePerson(&all[i], &all[j]) {
+				// Two Tim worked on, connected, wrote notes on or drafted
+				// for, are two to him, whatever their facts say.
+				if a == b || worked(d.People[i]) && worked(d.People[j]) || !samePerson(&all[i], &all[j]) {
 					continue
 				}
 				for _, m := range [][2]int{{a, b}, {b, a}} {
@@ -277,6 +315,12 @@ func (d *Data) joinCopies() int {
 	}
 	d.textsChanged = true
 	return len(gone)
+}
+
+// worked says Tim did something on a person: connected with them, wrote
+// notes on them or has a draft for them.
+func worked(p *Person) bool {
+	return p.Connected || p.Notes != "" || p.Draft != ""
 }
 
 // dedupe keeps the first of each id, in order.

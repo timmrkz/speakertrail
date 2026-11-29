@@ -97,8 +97,8 @@ func BenchmarkPersonByProfile(b *testing.B) {
 }
 
 // BenchmarkJoinCopies is what opening the file costs to find copies, for
-// 5000 people with no copy, a quarter of them of one headline and each
-// first name a hundred times.
+// 5000 people in one city with no copy, a quarter of them of one
+// headline and each first name a hundred times.
 func BenchmarkJoinCopies(b *testing.B) {
 	heads := []string{"Inhaberin", "Gründerin", "Yogalehrerin", "Coach"}
 	var firsts, families []string
@@ -113,12 +113,31 @@ func BenchmarkJoinCopies(b *testing.B) {
 		d := &Data{}
 		d.fill()
 		for i := range 5000 {
-			d.People = append(d.People, &Person{ID: int64(i), Name: firsts[i%len(firsts)] + " " + families[i/len(firsts)], Headline: heads[i%len(heads)],
+			d.People = append(d.People, &Person{ID: int64(i), Name: firsts[i%len(firsts)] + " " + families[i/len(firsts)], Headline: heads[i%len(heads)], City: "Köln",
 				LinkedIn: LinkedIn{URL: fmt.Sprintf("https://www.linkedin.com/in/eva-beispiel-%d", i), Roles: fmt.Sprintf("Inhaberin, Studio %d", i)}})
 		}
 		b.StartTimer()
 		if d.joinCopies() != 0 {
 			b.Fatal("joined")
+		}
+	}
+}
+
+// BenchmarkPersonLike looks among 5000 people for someone a new profile
+// is under another link, as a check does for each profile nobody has.
+func BenchmarkPersonLike(b *testing.B) {
+	d := &Data{}
+	d.fill()
+	cities := []string{"Köln", "Bonn", "Essen", "Münster", "Düsseldorf", "Dortmund", "Aachen", "Bochum"}
+	for i := range 5000 {
+		d.People = append(d.People, &Person{ID: int64(i), Name: fmt.Sprintf("Eva Beispiel %d", i), Headline: "Inhaberin", City: cities[i%len(cities)],
+			LinkedIn: LinkedIn{URL: fmt.Sprintf("https://www.linkedin.com/in/eva-beispiel-%d", i), Roles: fmt.Sprintf("Inhaberin, Studio %d", i%300)}})
+	}
+	f := Found{Name: "Ida Neu", Headline: "Inhaberin", City: "Köln", Roles: "Inhaberin, Studio 8"}.facts()
+	for b.Loop() {
+		g := f
+		if d.personLike(g) != nil {
+			b.Fatal("found someone")
 		}
 	}
 }

@@ -1,0 +1,132 @@
+// Walks snoozing against the mock, in Chromium: someone out of Tim's
+// reach for now is snoozed from the person for 3 months, 6 or a year,
+// leaves All and New for Snoozed, says there when they come back, and
+// comes back under New as if just found when brought back early. Tim
+// asked for it on 29 November 2026. `make walks` runs it, and so does CI.
+import { chromium } from 'playwright'
+import { url, server } from './lib/mock.mjs'
+
+let failed = 0
+async function walk(name, fn) {
+  const browser = await chromium.launch()
+  try {
+    await fn(browser)
+    console.log(`ok    ${name}`)
+  } catch (err) {
+    failed++
+    console.log(`FAIL  ${name}\n      ${err.message.split('\n').join('\n      ')}`)
+  } finally {
+    await browser.close()
+  }
+}
+
+function expect(what, ok) {
+  if (!ok) throw new Error(what)
+}
+
+const filter = (page, name) => page.locator('main .filters button').filter({ hasText: new RegExp(`^${name}`) })
+const count = async (page, name) => Number(await filter(page, name).locator('.n').textContent())
+const snooze = (page) => page.locator('.person button.pick[aria-label="Snooze"]')
+
+// People at the width given, with the first person under All open.
+async function open(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 900 } })
+  await page.goto(`${url}/app/people`)
+  const row = page.locator('main .prow').first()
+  await row.waitFor()
+  const name = (await row.locator('.who b').textContent()).trim()
+  await row.click()
+  await snooze(page).waitFor()
+  return { page, name }
+}
+
+async function pick(page, label) {
+  await snooze(page).click()
+  await page.locator('.pick-row', { hasText: label }).click()
+}
+
+await walk('Snoozed for 6 months, a person leaves All and New and waits under Snoozed, saying when they come back', async (browser) => {
+  const { page, name } = await open(browser, 1280)
+  const all = await count(page, 'All')
+  const before = await count(page, 'Snoozed')
+  expect(`the list says "${await snooze(page).textContent()}" before a snooze`, (await snooze(page).textContent()).trim() === 'Snooze')
+  await pick(page, 'For 6 months')
+  const until = new Date()
+  until.setMonth(until.getMonth() + 6)
+  const day = until.toLocaleDateString('en-US', { timeZone: 'Europe/Berlin', month: 'short', year: 'numeric' })
+  await page.waitForFunction((d) => document.querySelector('.person button.pick[aria-label="Snooze"]')?.textContent.trim() === `Until ${d}`, day)
+  await page.waitForFunction(([n, a]) => {
+    const f = [...document.querySelectorAll('main .filters button')]
+    return f.find((b) => b.textContent.startsWith('Snoozed'))?.querySelector('.n')?.textContent === String(n) &&
+      f.find((b) => b.textContent.startsWith('All'))?.querySelector('.n')?.textContent === String(a)
+  }, [before + 1, all - 1])
+  expect(`${name} is still under All`, !(await page.locator('main .prow .who b', { hasText: name }).count()))
+  await filter(page, 'Snoozed').click()
+  const row = page.locator('main .prow', { hasText: name })
+  await row.waitFor()
+  const line = (await row.locator('.sub').textContent()).trim()
+  expect(`the row under Snoozed says "${line}"`, line.startsWith(`Until ${day} · `))
+  const answer = page.waitForResponse((r) => r.url().includes('/api/people?') && r.url().includes('filter=new'))
+  await filter(page, 'New').click()
+  const shown = (await (await answer).json()).people.map((p) => p.name)
+  expect(`${name} is in New's answer while snoozed`, !shown.includes(name))
+  await page.locator('main .prow .who b', { hasText: shown[0] }).waitFor()
+  expect(`${name} is under New while snoozed`, !(await page.locator('main .prow .who b', { hasText: name }).count()))
+})
+
+await walk('Brought back early, a person is under New on top of the newest, marked back from a snooze', async (browser) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await page.goto(`${url}/app/people`)
+  await filter(page, 'Snoozed').click()
+  const row = page.locator('main .prow').first()
+  await row.waitFor()
+  const name = (await row.locator('.who b').textContent()).trim()
+  await row.click()
+  await snooze(page).waitFor()
+  await pick(page, 'Bring back now')
+  await page.waitForFunction(() => document.querySelector('.person button.pick[aria-label="Snooze"]')?.textContent.trim() === 'Snooze')
+  await filter(page, 'New').click()
+  await page.locator('.sort button.pick, main button.pick').first().waitFor()
+  const back = page.locator('main .prow', { hasText: name })
+  await back.waitFor()
+  const line = (await back.locator('.sub').textContent()).trim()
+  expect(`the row under New says "${line}"`, line.startsWith('Back from snooze · '))
+  expect('Snoozed still counts them', (await count(page, 'Snoozed')) === 0)
+  // As if just found: the newest of all.
+  const sorted = await page.request.get(`${url}/api/people?filter=new&sort=new`)
+  const first = (await sorted.json()).people[0]
+  expect(`the newest under New is ${first.name}, not ${name}`, first.name === name && first.back)
+})
+
+await walk('Someone connected has no Snooze, and a snooze outside 3, 6 and 12 months is refused', async (browser) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await page.goto(`${url}/app/people`)
+  await filter(page, 'Connected').click()
+  const row = page.locator('main .prow').first()
+  await row.waitFor()
+  await row.click()
+  await page.locator('.person .connect').waitFor()
+  expect('someone connected can be snoozed', !(await snooze(page).count()))
+  const id = Number((await row.getAttribute('href')).split('/').pop())
+  const refused = await page.request.patch(`${url}/api/people/${id}`, { data: { snooze_months: 5 } })
+  expect(`a snooze of 5 months was answered ${refused.status()}`, refused.status() === 400)
+})
+
+await walk('At 390 px the five filters fit on two lines with no sideways scrolling', async (browser) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  await page.goto(`${url}/app/people`)
+  await page.locator('main .prow').first().waitFor()
+  const fit = await page.evaluate(() => {
+    const f = document.querySelector('main .filters')
+    const tops = new Set([...f.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().top)))
+    const cut = [...f.querySelectorAll('button')].filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent)
+    return { lines: tops.size, cut, wide: document.documentElement.scrollWidth > window.innerWidth, right: f.getBoundingClientRect().right }
+  })
+  expect(`the filters ${JSON.stringify(fit)}`, fit.lines <= 2 && !fit.cut.length && !fit.wide && fit.right <= 390)
+})
+
+await server.close()
+if (failed) {
+  console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
+  process.exit(1)
+}

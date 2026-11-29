@@ -50,7 +50,7 @@ const walks = [
     // Tim, 21 November 2026: no empty avatar, the name on the row of the
     // cross, and then one row of what he does, Draft between Connect and
     // LinkedIn.
-    name: 'A person starts with the name beside the cross, then Connect, Draft and LinkedIn in one row',
+    name: 'A person starts with the name beside the cross, then Connect, Draft, LinkedIn and Snooze in one row',
     async run(page) {
       await page.goto(`${url}/app/people/1003`)
       const name = page.locator('.detail-top .person-name')
@@ -63,7 +63,7 @@ const walks = [
       if (await page.locator('.person .avatar').count()) return 'the avatar is still there'
       const row = await page.locator('.person .actions > *').evaluateAll((all) => all.map((e) => [e.getAttribute('aria-label') ?? e.textContent.trim(), Math.round(e.getBoundingClientRect().top)]))
       const order = row.map(([what]) => what).join(', ')
-      if (order !== 'Connect, Draft, LinkedIn, Not this person') return `the row reads ${order}`
+      if (order !== 'Connect, Draft, LinkedIn, Snooze, Not this person') return `the row reads ${order}`
       if (new Set(row.map(([, top]) => top)).size !== 1) return 'the buttons are not in one row'
       return ''
     },

@@ -2,7 +2,7 @@
   import { cubicOut } from 'svelte/easing'
   import { untrack } from 'svelte'
   import { api, type LinksFound, type PeopleFilter, type PeopleSort, type Person, type PersonDetail as Detail } from '../lib/api'
-  import { fmtLeft, plural } from '../lib/format'
+  import { fmtLeft, fmtUntil, plural } from '../lib/format'
   import { typing } from '../lib/keys'
   import { Load } from '../lib/load.svelte'
   import { PASTE_HINT, PASTE_LINE, pasting } from '../lib/paste.svelte'
@@ -181,11 +181,13 @@
       { value: 'all', label: 'All' },
       { value: 'new', label: 'New' },
       { value: 'connected', label: 'Connected' },
+      { value: 'snoozed', label: 'Snoozed' },
       { value: 'rejected', label: 'Rejected' },
     ] as { value: PeopleFilter; label: string }[]).map((f) => ({
       ...f,
       count: f.value === 'new' && count ? `${count.done} of ${count.of}` : counts?.[f.value],
-      title: f.value === 'new' ? (count ? `${count.done} of ${count.of} searches and profiles of this run are done` : `Found or added in ${lastDays}`) : undefined,
+      title: f.value === 'new' ? (count ? `${count.done} of ${count.of} searches and profiles of this run are done` : `Found or added in ${lastDays}, or back from a snooze`)
+        : f.value === 'snoozed' ? 'People you snoozed until you are ready for them. Each comes back to All and New on its day' : undefined,
     })),
   )
 
@@ -396,15 +398,21 @@
     const open = counts?.all ?? 0
     const connected = counts?.connected ?? 0
     const rejected = counts?.rejected ?? 0
+    const snoozed = counts?.snoozed ?? 0
     const found = query ? 'match this search' : 'found so far'
     if (filter === 'connected') {
       return { title: 'Nobody connected yet', text: open ? `${plural(open, 'person', 'people')} ${found}, none of them connected yet.` : query ? 'Nobody matches this search.' : PRESS_RUN }
+    }
+    if (filter === 'snoozed') {
+      return { title: 'Nobody snoozed', text: query ? 'Nobody you snoozed matches this search.' : 'People you snoozed until you are ready for them wait here, each until its day.' }
     }
     if (filter === 'rejected') {
       return { title: 'Nobody rejected', text: query ? 'Nobody whose profile you rejected matches this search.' : 'People whose LinkedIn profile you said is not them show here.' }
     }
     if (filter === 'new' && open) return { title: nobodyNew, text: `${plural(open, 'person', 'people')} ${found}, none of them found or added in ${lastDays}.` }
     const matches = (n: number) => (n === 1 ? 'matches' : 'match')
+    if (snoozed && query && !connected && !rejected) return { title: 'Only under Snoozed', text: `${plural(snoozed, 'person', 'people')} you snoozed ${matches(snoozed)} this search.`, show: 'snoozed' }
+    if (snoozed && !query && !open) return { title: 'Nobody left to go through', text: `${plural(snoozed, 'person', 'people')} snoozed until later. Press Run to find more.`, show: 'snoozed' }
     if (connected && rejected && query) return { title: 'Only under Connected and Rejected', text: `${plural(connected, 'person', 'people')} you connected with and ${rejected} whose profile you rejected match this search.`, show: 'connected' }
     if (connected && query) return { title: 'Only under Connected', text: `${plural(connected, 'person', 'people')} you connected with ${matches(connected)} this search.`, show: 'connected' }
     if (rejected && query) return { title: 'Only under Rejected', text: `${plural(rejected, 'person', 'people')} whose profile you rejected ${matches(rejected)} this search.`, show: 'rejected' }
@@ -417,7 +425,7 @@
   // Keep the list in step with changes made in the sheet.
   function updated(p: Detail) {
     if (!people.data) return
-    people.data = people.data.map((x) => (x.id === p.id ? { ...x, profiles: p.profiles, headline: p.headline, connected: p.connected } : x))
+    people.data = people.data.map((x) => (x.id === p.id ? { ...x, profiles: p.profiles, headline: p.headline, connected: p.connected, snoozed_until: p.snoozed_until, back: p.back } : x))
   }
 
   // Someone connected is only under Connected, and someone whose profile
@@ -484,7 +492,7 @@
           text={empty.text}>
           {#if empty.show}
             {@const show = empty.show}
-            <button class="btn" type="button" onclick={() => (filter = show)}>Show under {show === 'connected' ? 'Connected' : 'Rejected'}</button>
+            <button class="btn" type="button" onclick={() => (filter = show)}>Show under {filters.find((f) => f.value === show)?.label}</button>
           {:else if query || filter !== 'all'}
             <button class="btn" type="button" onclick={() => ((q = ''), (query = ''), (filter = 'all'))}>Show everyone</button>
           {/if}
@@ -500,7 +508,7 @@
                   {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
                   {#if !p.read}<span class="fit num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
                 </span>
-                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{/if}{line(p)}</span>
+                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{line(p)}</span>
               </a>
             </li>
           {/each}
@@ -582,17 +590,13 @@
      only narrower when the list is, so nothing moves when one opens. */
   .list-pane { --x: max(var(--pad), calc((100% - var(--col-w)) / 2)); }
   .controls { display: grid; gap: var(--gap-control); padding: var(--gap-page) var(--x); }
-  .filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
-  /* Four filters with their counts need about 370 px, and a narrow
-     window has 306 at 390. There they stand two by two, each segment as
-     tall as in one row. The list keeps 480 px when a person is open, so
-     opening one never changes this. */
-  @media (max-width: 519px) {
-    .filters {
-      grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); height: auto;
-      grid-auto-rows: calc(var(--control-h) - 2 * var(--gap-inset) - 2 * var(--line-w));
-    }
-  }
+  /* Five filters with their counts need about 420 px, more as the
+     counts grow, and a narrow window has 306 at 390, the list beside a
+     person 440. Each filter is as wide as its words, and they share
+     what room is left. Where it is too little the rest wrap to a second
+     line, each segment as tall as in one. */
+  .filters { display: flex; flex-wrap: wrap; width: 100%; height: auto; }
+  .filters button { flex: 1 1 auto; height: calc(var(--control-h) - 2 * var(--gap-inset) - 2 * var(--line-w)); }
   .filters .n { margin-left: 6px; color: var(--ink-3); font-weight: 500; font-variant-numeric: tabular-nums; }
   .sort { flex: none; }
   .controls .toolbar { flex-wrap: nowrap; }
@@ -626,6 +630,10 @@
   .dot.new { width: 7px; height: 7px; background: var(--accent); }
   .sub { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .connected { color: var(--good); font-weight: 600; }
+  /* Whom Tim snoozed says when they come back, and once back says so in
+     the accent, like the dot of someone new. */
+  .snoozed { color: var(--ink); font-weight: 600; }
+  .back { color: var(--accent); font-weight: 600; }
   .sub.bad { color: var(--bad); }
   /* Over the fill the line takes the colour of the name, so it reads as
      well as the name does, see walks/look.mjs. */

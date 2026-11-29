@@ -81,7 +81,9 @@ kept, see [fit-score.md](fit-score.md).
 `snoozed_until` is when someone Tim snoozed comes back to `all` and
 `new`, null unless they are snoozed now. `back` says their snooze ended,
 by its date or by Tim's hand, during the last `new_days` days, and they
-are neither connected nor rejected.
+are neither connected nor rejected. Someone back is treated as if just
+found that day: `sort=new` puts them on top, and `first_seen` stays when
+a search first found them.
 
 `read` says where the profile of someone added from a link, or whose
 text Exa cut, stands:

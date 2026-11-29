@@ -266,6 +266,16 @@ func (p *Person) Snoozed(now time.Time) bool {
 	return !p.Connected && !p.Rejected() && p.SnoozedUntil.After(now)
 }
 
+// Seen is when the person came in as of now: when a search found them or
+// Tim added them, or when their snooze ended, if later. Someone back
+// from a snooze is treated as if just found (Tim, 29 November 2026).
+func (p *Person) Seen(now time.Time) time.Time {
+	if p.SnoozedUntil.After(p.FirstSeen) && !p.SnoozedUntil.After(now) {
+		return p.SnoozedUntil
+	}
+	return p.FirstSeen
+}
+
 // BackFromSnooze says whether the person's snooze ended within the
 // duration before now, by its date or by Tim's hand, so People can mark
 // them as back.
@@ -328,7 +338,7 @@ func (d *Data) Connect(p *Person, connected bool, at time.Time) {
 			continue
 		}
 		f := fit(o)
-		if cmp.Or(cmp.Compare(f, mine), o.FirstSeen.Compare(p.FirstSeen), cmp.Compare(o.ID, p.ID)) > 0 {
+		if cmp.Or(cmp.Compare(f, mine), o.Seen(at).Compare(p.Seen(at)), cmp.Compare(o.ID, p.ID)) > 0 {
 			place++
 		}
 	}
@@ -480,7 +490,7 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 			all[i] = fitted{p, fit(p)}
 		}
 		slices.SortStableFunc(all, func(a, b fitted) int {
-			return cmp.Or(cmp.Compare(b.fit, a.fit), b.p.FirstSeen.Compare(a.p.FirstSeen), cmp.Compare(b.p.ID, a.p.ID))
+			return cmp.Or(cmp.Compare(b.fit, a.fit), b.p.Seen(q.Now).Compare(a.p.Seen(q.Now)), cmp.Compare(b.p.ID, a.p.ID))
 		})
 		for i := range all {
 			out[i] = all[i].p
@@ -488,7 +498,7 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 		return out, counts, nil
 	}
 	newest := func(a, b *Person) int {
-		return cmp.Or(b.FirstSeen.Compare(a.FirstSeen), cmp.Compare(b.ID, a.ID))
+		return cmp.Or(b.Seen(q.Now).Compare(a.Seen(q.Now)), cmp.Compare(b.ID, a.ID))
 	}
 	slices.SortStableFunc(out, func(a, b *Person) int {
 		switch q.Sort {

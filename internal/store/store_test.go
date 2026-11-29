@@ -445,6 +445,15 @@ func TestSnooze(t *testing.T) {
 	want("back", "all", back, "Olga Stella")
 	want("back", "new", back, "Stella")
 	want("back", "snoozed", back, "")
+	// Back, they are treated as if just found: on top of the newest
+	// first, where Olga, found at the same time and added later, stood
+	// above her before.
+	if out, _, _ := d.ListPeople(PeopleQuery{Sort: "new", Now: back}); len(out) != 2 || out[0] != star {
+		t.Error("someone back from a snooze is not on top of the newest first")
+	}
+	if out, _, _ := d.ListPeople(PeopleQuery{Sort: "new", Now: soon}); len(out) != 1 || out[0] != other {
+		t.Error("Olga is not the newest while Stella is snoozed")
+	}
 	if !star.BackFromSnooze(back.Add(week-time.Second), week) || star.BackFromSnooze(back.Add(week), week) {
 		t.Error("back from a snooze for other than the days of new_days")
 	}

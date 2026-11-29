@@ -99,6 +99,8 @@ interface PersonRow {
   // when, like store.Person.ConnectedPlace.
   connected_place?: number
   connected_at?: string
+  // When someone Tim snoozed comes back, like store.Person.SnoozedUntil.
+  snoozed_until?: string
   // What the confirmed LinkedIn profile says, for people a profile search
   // found.
   linkedin?: Omit<NonNullable<Person['linkedin']>, 'url'>
@@ -507,6 +509,18 @@ function fitParts(s: State, p: Person): FitPart[] {
   ]
 }
 
+// Like store.Person.Snoozed and BackFromSnooze: snoozed while the date
+// is ahead, back for new_days once it passed, neither once connected or
+// rejected.
+function snoozeOf(s: State, p: PersonRow): { snoozed_until: string | null; back: boolean } {
+  const rejected = p.profiles.some((x) => x.platform === 'linkedin' && x.review === 'rejected')
+  if (!p.snoozed_until || p.connected || rejected) return { snoozed_until: null, back: false }
+  const until = new Date(p.snoozed_until).getTime()
+  const now = clockNow()
+  if (until > now) return { snoozed_until: p.snoozed_until, back: false }
+  return { snoozed_until: null, back: now - until < Number(setting(s, 'new_days') ?? 7) * 86400e3 }
+}
+
 function personList(s: State, p: PersonRow): Person {
   const apps = appearancesOf(s, p.id)
   const now = clockDate().toISOString()
@@ -533,6 +547,7 @@ function personList(s: State, p: PersonRow): Person {
       ? { ...MOCK_ACTIVITY[p.id % MOCK_ACTIVITY.length], company: p.affiliations[0]?.organisation ?? 'Beispiel GmbH' }
       : null,
     read: p.read ?? '',
+    ...snoozeOf(s, p),
     read_since: p.read === 'reading' ? p.read_since ?? null : null,
     read_ms: p.read === 'reading' ? READ_MS : null,
     read_error: p.read_error,
@@ -809,12 +824,17 @@ const ROUTES: [string, RegExp, Handler][] = [
     if (needle && !linked) list = list.filter((p) => `${p.name} ${p.headline} ${p.city}`.toLowerCase().includes(needle))
     // Like the app: someone Tim connected with is only under Connected,
     // and someone whose LinkedIn profile he rejected only under Rejected.
+    // Someone snoozed is only under Snoozed until the snooze ends, then
+    // under New again for new_days.
     const rejected = (p: Person) => !p.connected && p.profiles.some((x) => x.platform === 'linkedin' && x.review === 'rejected')
-    const open = (p: Person) => !p.connected && !rejected(p)
+    const snoozed = (p: Person) => p.snoozed_until !== null
+    const open = (p: Person) => !p.connected && !rejected(p) && !snoozed(p)
+    const isNew = (p: Person) => !rejected(p) && !snoozed(p) && (fresh(p) || p.back)
     const counts = {
       all: list.filter(open).length,
-      new: list.filter((p) => !rejected(p) && fresh(p)).length,
+      new: list.filter(isNew).length,
       connected: list.filter((p) => p.connected).length,
+      snoozed: list.filter(snoozed).length,
       rejected: list.filter(rejected).length,
       fits: list.filter((p) => p.fit_score > 0).length,
       founder: list.filter((p) => p.fit === 'founder').length,
@@ -822,17 +842,23 @@ const ROUTES: [string, RegExp, Handler][] = [
       profile: list.filter((p) => p.profiles.some((x) => x.review !== 'rejected')).length,
     }
     if (filter === 'all') list = list.filter(open)
-    if (filter === 'new') list = list.filter((p) => !rejected(p) && fresh(p))
+    if (filter === 'new') list = list.filter(isNew)
     if (filter === 'connected') list = list.filter((p) => p.connected)
+    if (filter === 'snoozed') list = list.filter(snoozed)
     if (filter === 'rejected') list = list.filter(rejected)
     if (filter === 'upcoming') list = list.filter((p) => p.next_appearance)
     if (filter === 'profile') list = list.filter((p) => p.profiles.some((x) => x.review !== 'rejected'))
     if (filter === 'founder') list = list.filter((p) => p.fit === 'founder')
     if (filter === 'fits') list = list.filter((p) => p.fit_score > 0)
+    // Like store.Person.Seen: someone back from a snooze as if just found.
+    const seen = (p: Person) => {
+      const until = s.people.find((x) => x.id === p.id)?.snoozed_until
+      return until && until > p.first_seen && new Date(until).getTime() <= clockNow() ? until : p.first_seen
+    }
     if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'de'))
-    else if (sort === 'fit') list.sort((a, b) => b.fit_score - a.fit_score || b.first_seen.localeCompare(a.first_seen))
+    else if (sort === 'fit') list.sort((a, b) => b.fit_score - a.fit_score || seen(b).localeCompare(seen(a)))
     else if (sort === 'young') list.sort((a, b) => (b.linkedin?.born_about ?? 0) - (a.linkedin?.born_about ?? 0) || b.fit_score - a.fit_score)
-    else if (sort === 'new') list.sort((a, b) => b.first_seen.localeCompare(a.first_seen) || a.name.localeCompare(b.name))
+    else if (sort === 'new') list.sort((a, b) => seen(b).localeCompare(seen(a)) || a.name.localeCompare(b.name))
     else {
       // Like the server: next appearance, then founders of startups that look alive.
       const rank = (p: Person) => ['active', 'unknown', 'quiet', 'dissolved', 'gone'].indexOf(p.activity?.state ?? 'unknown')
@@ -949,7 +975,17 @@ const ROUTES: [string, RegExp, Handler][] = [
     const p = s.people.find((x) => x.id === Number(m[1]))
     if (!p) return err(404, 'No such person')
     if (b.connected !== undefined && typeof b.connected !== 'boolean') return err(400, 'connected must be true or false')
+    if (b.snooze_months !== undefined && ![0, 3, 6, 12].includes(b.snooze_months as number)) return err(400, 'snooze for 3, 6 or 12 months, or 0 to bring them back')
     edit(s, { kind: 'person', id: p.id }, () => {
+      // Like store.Person.Snooze: months from now, or 0 to bring someone
+      // snoozed back now.
+      if (typeof b.snooze_months === 'number') {
+        const now = clockDate()
+        if (b.snooze_months > 0) {
+          now.setMonth(now.getMonth() + b.snooze_months)
+          p.snoozed_until = now.toISOString()
+        } else if (p.snoozed_until && new Date(p.snoozed_until).getTime() > now.getTime()) p.snoozed_until = now.toISOString()
+      }
       if (typeof b.notes === 'string') p.notes = b.notes
       if (typeof b.draft === 'string') {
         p.draft = b.draft
@@ -960,11 +996,15 @@ const ROUTES: [string, RegExp, Handler][] = [
         // Like store.Data.Connect: the place among open people by fit.
         const rejected = (x: PersonRow) => x.profiles.some((y) => y.platform === 'linkedin' && y.review === 'rejected')
         const mine = personList(s, p).fit_score
-        p.connected_place = b.connected && !rejected(p)
-          ? 1 + s.people.filter((x) => x !== p && !x.connected && !rejected(x) && personList(s, x).fit_score > mine).length
+        // Someone snoozed was in no such order, nor is anyone else snoozed.
+        const snoozed = (x: PersonRow) => snoozeOf(s, x).snoozed_until !== null
+        p.connected_place = b.connected && !rejected(p) && !snoozed(p)
+          ? 1 + s.people.filter((x) => x !== p && !x.connected && !rejected(x) && !snoozed(x) && personList(s, x).fit_score > mine).length
           : undefined
         p.connected_at = b.connected ? new Date(clockNow()).toISOString() : undefined
         p.connected = b.connected
+        // Someone connected waits for later no more.
+        if (b.connected) p.snoozed_until = undefined
       }
     })
     return ok(personDetail(s, p))

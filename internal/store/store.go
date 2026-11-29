@@ -461,6 +461,7 @@ func (d *Data) fill() {
 	// first_message_prompt. Since 21 November 2026 it writes the hook
 	// only, from hook_prompt, so a prompt kept under the old name goes.
 	delete(d.Settings, "first_message_prompt")
+	d.dropReaction()
 	if d.Calls == nil {
 		d.Calls = map[string]map[string]int{}
 	}

@@ -551,9 +551,12 @@ same shape as `GET /api/language`.
 
 A draft is a first message to a person, put together on the Mac from the
 template in Settings, with one variation of each part picked at random.
-The language model writes only its hook, the parts `portrait`, `reason`
-and `reaction_part`, from their profile and the prompt in Settings,
-`hook_prompt`. It answers in JSON held to `draft.HookSchema`, which
+The language model writes only its hook, the parts `portrait` and
+`reason`, from their profile and the prompt in Settings, `hook_prompt`.
+The reaction it also wrote went on 29 November 2026, since Tim never
+found it useful. Reading the file takes `#reaction_part#` out of his
+template, and a prompt that is still the default of before goes back
+to the default of now. It answers in JSON held to `draft.HookSchema`, which
 llama-server turns into a grammar and the app checks again. The
 grammar ends a part at its `maxLength`, so a part that long was cut
 off and does not fit. The app also checks that every part is written
@@ -614,8 +617,8 @@ each part has variations, a draft starts at `origin` and picks one
 variation of each part it meets at random, and `#name#` inside a
 variation stands for a variation of the part `name`. An empty variation
 leaves the part out now and then, a part with no variation at all leaves
-it out always, and a variation written twice is picked twice as often. The app fills `#first_name#`, the language model `#portrait#`,
-`#reason#` and `#reaction_part#`, a space and the reaction or nothing.
+it out always, and a variation written twice is picked twice as often. The app fills `#first_name#`, the language model `#portrait#` and
+`#reason#`.
 The first name is read from the name with the profile's link, skipping
 titles like "Dr. med." and leaving out degrees, pronouns and taglines,
 see [names.md](names.md). Where neither holds a first name for sure,
@@ -635,7 +638,7 @@ Tim's first template is `internal/store/first_message_template.json`.
 Each change answers with the template:
 
 ```json
-{ "parts": [{ "name": "origin", "variations": ["#greeting# #first_name#, ... #reason##reaction_part# ..."],
+{ "parts": [{ "name": "origin", "variations": ["#greeting# #first_name#, ... #reason# ..."],
              "kept": "Origin is where the message starts, so it stays." }],
   "fields": [{ "name": "reason", "by": "model", "about": "Why they caught Tim's eye, the part after \"weil\"" }],
   "changed": true }

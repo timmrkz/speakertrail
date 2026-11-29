@@ -184,3 +184,28 @@ func TestStatedAge(t *testing.T) {
 		}
 	}
 }
+
+// A profile often lists only its latest jobs, so years of work it states
+// make a person older than those jobs say (Tim's report of 29 November
+// 2026: 23 years at one company before, guessed at 25).
+func TestWorkedSinceReadsYearsOfWork(t *testing.T) {
+	for _, c := range []struct {
+		name, text string
+		born       int
+		why        string
+	}{
+		{"in the About", "# Probe\n\n## About\n\nFührung beginnt beim Menschen. 23 Jahre war ich bei Muster Möbel in Führungspositionen…\n\n## Experience\n\n### Coach (Current)", 1983, "About says 23 years of work"},
+		{"as experience", "## About\nÜber 15 Jahre Führungserfahrung im Handel.\n## Experience", 1991, "About says 15 years of work"},
+		{"in English", "## About\n20 years at a bank, now my own studio.\n## Social", 1986, "About says 20 years of work"},
+		{"summed by Exa", "## About\nYoga.\nTotal Experience: 18 years and 5 months\n## Experience", 1988, "18 years of jobs on the profile"},
+		{"an age, not years of work", "## About\nMit 20 Jahren bei einem Startup angefangen.\n## Experience", 0, ""},
+		{"when, not how long", "## About\nVor 12 Jahren bei Muster gegründet.\n## Experience", 0, ""},
+		{"few years say little", "## About\n3 Jahre Erfahrung im Marketing.\nTotal Experience: 3 years and 4 months", 0, ""},
+		{"someone else's post", "## About\nGründerin.\n## Social\n- [2026-11-06 · Liked] Nach 30 Jahren bei Muster gehe ich in Rente", 0, ""},
+	} {
+		born, why := rubric.WorkedSince(c.text, 2026)
+		if born != c.born || why != c.why {
+			t.Errorf("%s: %d %q, want %d %q", c.name, born, why, c.born, c.why)
+		}
+	}
+}

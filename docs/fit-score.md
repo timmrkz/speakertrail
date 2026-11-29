@@ -172,7 +172,18 @@ half, which showed +10 beside "City not known" (#91).
 An age not known gives no points, as a city not known does. Until 27
 November 2026 it gave half, and Tim saw +5 under Younger beside "Age not
 known" (#91). An age the headline gives beats the guess, as today. Nobody is left
-out for age. Like Who they are, Younger takes away no more than the
+out for age.
+
+The guess takes the oldest age any step on the profile points to: a
+degree, a school, a student job, or a first job when there are two or
+more. A profile often lists only its latest jobs, so the years of work
+it states count too, from a start at 20: "Total Experience: 18 years"
+as Exa's index sums the jobs, or what the About says, like "23 Jahre
+war ich bei …" or "über 15 Jahre Führungserfahrung". Not "mit 20
+Jahren", which is an age, not "vor 12 Jahren", which is when, and
+nothing under 10 years. Tim's report of 29 November 2026 had someone
+23 years at one company before guessed at 25. `rubric.WorkedSince`
+reads it, and rubric version 7 reads every profile again. Like Who they are, Younger takes away no more than the
 other parts give, so the fit stays 0 or more.
 
 Tim, 27 November 2026, from a report: people around 50 should not make
@@ -287,6 +298,11 @@ Tim, 21 November 2026: he either connects or rejects, and everyone else
 is still his to do. A reason is not needed, because the traits of the
 people he rejected, set against those he connected with, show what they
 have in common. Undo takes the no back.
+
+A rejected profile keeps its signals, its score and its fit. Until 29
+November 2026 the engine emptied them, so the people who said most about
+a no showed nothing in the report. Tim, that day: rejected is "not a
+good fit, so that we can learn from it".
 
 ## How the fit steers the searches
 

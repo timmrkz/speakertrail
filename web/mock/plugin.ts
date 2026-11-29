@@ -1099,7 +1099,7 @@ const ROUTES: [string, RegExp, Handler][] = [
   ['GET', /^\/api\/template$/, () => ok(templateJSON())],
   ['GET', /^\/api\/template\/example$/, (_s, _m, q) => {
     const seed = q.get('seed')
-    const fields = Object.fromEntries(TEMPLATE_FIELDS.map((f) => [f.name, f.name === 'reaction_part' ? ' [reaction]' : `[${f.name}]`]))
+    const fields = Object.fromEntries(TEMPLATE_FIELDS.map((f) => [f.name, `[${f.name}]`]))
     return ok({ text: expand(fields, 'origin', 0, seed ? seeded(Number(seed)) : Math.random) })
   }],
   ['DELETE', /^\/api\/template$/, (s) => {
@@ -1573,7 +1573,6 @@ const TEMPLATE_FIELDS: TemplateField[] = [
   { name: 'first_name', by: 'app', about: 'Their first name' },
   { name: 'portrait', by: 'model', about: 'What they are, the way they show themselves, like Coach or Gründerin' },
   { name: 'reason', by: 'model', about: 'Why they caught Tim\'s eye, the part after "weil"' },
-  { name: 'reaction_part', by: 'model', about: 'Nothing, or a space and a short reaction' },
 ]
 function startTemplate(): TemplatePart[] {
   return Object.entries(firstTemplate as Record<string, string[]>)
@@ -1910,7 +1909,7 @@ const draftTexts = new Map<string, string>()
 function draftText(id: string, name: string): string {
   let text = draftTexts.get(id)
   if (!text) {
-    text = expand({ first_name: name.split(' ')[0], portrait: 'Gründerin', reason: 'du dein eigenes Studio aufgebaut hast!', reaction_part: '' })
+    text = expand({ first_name: name.split(' ')[0], portrait: 'Gründerin', reason: 'du dein eigenes Studio aufgebaut hast!' })
     draftTexts.set(id, text)
   }
   return text

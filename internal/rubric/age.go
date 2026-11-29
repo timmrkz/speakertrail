@@ -3,6 +3,7 @@ package rubric
 import (
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 // Step is one job or one education on a person's profile, with its years,
@@ -95,6 +96,70 @@ func BornAbout(steps []Step) (year int, reason string) {
 		try(firstJob-22, fmt.Sprintf("First job from %d", firstJob))
 	}
 	return year, reason
+}
+
+// WorkStart is the age most people start working at, which years of
+// work a profile states are counted from.
+const WorkStart = 20
+
+// totalExperience is how long the profile's jobs span as Exa's index
+// sums them, like "Total Experience: 18 years and 5 months".
+var totalExperience = regexp.MustCompile(`(?i)total experience: (\d{1,2}) years?`)
+
+// yearsOfWork finds years of work a person states about themselves, like
+// "23 Jahre war ich bei IKEA", "seit 15 Jahren bei", "20 years at",
+// "über 20 Jahre Führungserfahrung" or "25-jährige Berufserfahrung". Not
+// "mit 20 Jahren", which is an age, and not "vor 10 Jahren" or "10 years
+// ago", which is when.
+var yearsOfWork = regexp.MustCompile(`(?i)(^|[^\pL\pN])(mit |vor )?(\d{1,2})\+?[ -]?(?:jahre|jahren|years?|-?jährige[rn]?)\b(?: lang)?` +
+	`(?: (?:war ich|habe ich|bei|at|with|in der|im|als|as|in leadership)\b| (?:\pL+ )?\pL*(?:erfahrung|experience)\b)`)
+
+// WorkedSince reads a profile text for how long the person has worked:
+// the years Exa's index sums, and the years they state in their About.
+// It gives the year they would have been born in had they started at
+// WorkStart, zero when the text says nothing of ten years or more, since
+// fewer say little about age. A profile often lists only its latest
+// jobs, so a person 23 years at one company before them looked 25 (Tim's
+// report of 29 November 2026). Only the About counts of what they wrote,
+// since the activity quotes other people's posts.
+func WorkedSince(text string, year int) (born int, reason string) {
+	most, why := 0, ""
+	if m := totalExperience.FindStringSubmatch(text); m != nil {
+		n := 0
+		fmt.Sscan(m[1], &n)
+		most, why = n, fmt.Sprintf("%d years of jobs on the profile", n)
+	}
+	for _, m := range yearsOfWork.FindAllStringSubmatch(aboutOf(text), -1) {
+		if m[2] != "" {
+			continue
+		}
+		n := 0
+		fmt.Sscan(m[3], &n)
+		if n > most && n <= 50 {
+			most, why = n, fmt.Sprintf("About says %d years of work", n)
+		}
+	}
+	if most < 10 {
+		return 0, ""
+	}
+	return year - most - WorkStart, why
+}
+
+// aboutOf is the About of a profile text as Exa's index writes it, from
+// its heading to the next, or the whole text of a profile written
+// otherwise, like a page Tim pasted, up to its activity.
+func aboutOf(text string) string {
+	if i := strings.Index(text, "## About"); i >= 0 {
+		text = text[i+len("## About"):]
+		if j := strings.Index(text, "\n## "); j >= 0 {
+			text = text[:j]
+		}
+		return text
+	}
+	if j := strings.Index(text, "\n## "); j >= 0 {
+		return text[:j]
+	}
+	return text
 }
 
 // agePassage says how old a person likely is and why.

@@ -120,6 +120,5 @@ func (a *API) templateExample(w http.ResponseWriter, r *http.Request) {
 	for _, f := range store.TemplateFields {
 		fields[f.Name] = "[" + f.Name + "]"
 	}
-	fields[store.ReactionField] = " [reaction]"
 	send(w, http.StatusOK, map[string]string{"text": t.Expand(fields, rand.New(rand.NewPCG(seed, 0)).IntN)})
 }

@@ -21,7 +21,7 @@ func TestTimEditsTheTemplate(t *testing.T) {
 	a, _, _ := newAPI(t)
 	var tj templateJSON
 	if code := call(t, a, "GET", "/api/template", "", &tj); code != http.StatusOK || tj.Changed ||
-		!strings.HasPrefix(names(tj), "origin greeting opener hook_frame") || len(tj.Fields) != 4 {
+		!strings.HasPrefix(names(tj), "origin greeting opener hook_frame") || len(tj.Fields) != 3 {
 		t.Fatalf("at first: %d %s %+v", code, names(tj), tj.Fields)
 	}
 	first := names(tj)

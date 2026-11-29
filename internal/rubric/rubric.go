@@ -21,7 +21,7 @@ import (
 
 // Version changes whenever the rubric does, its words or its labels, so
 // everyone is scored again.
-const Version = 6
+const Version = 7
 
 // Where a passage comes from.
 const (

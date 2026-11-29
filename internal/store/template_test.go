@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -24,9 +25,9 @@ func tmpl(t *testing.T, raw string) Template {
 func TestTimsTemplateMakesHisMessage(t *testing.T) {
 	got := DefaultTemplate().Expand(map[string]string{
 		FirstNameField: "Ada", PortraitField: "Inhaberin",
-		ReasonField: "du ein Studio führst.", ReactionField: " Das finde ich toll!",
+		ReasonField: "du ein Studio führst.",
 	}, first)
-	want := "Hallo Ada,\n\nsuper cool mit dir zu connecten. Du bist mir in meinem LinkedIn Feed aufgefallen, weil du ein Studio führst. Das finde ich toll!\n\n" +
+	want := "Hallo Ada,\n\nsuper cool mit dir zu connecten. Du bist mir in meinem LinkedIn Feed aufgefallen, weil du ein Studio führst.\n\n" +
 		"Ich würde dich total gern in meinen Podcast \"My First Memory\" einladen, um deine Geschichte als Inhaberin zu erzählen. Die erste Frage ist immer: was ist deine erste Erinnerung?\n\n" +
 		"Wenn du Lust hast, dann lass uns die Tage gern einen kurzen Video Call machen, um uns ein bisschen kennen zu lernen.\n\nLiebe Grüße, Tim"
 	if got != want {
@@ -309,4 +310,51 @@ func TestTheOldPromptGoes(t *testing.T) {
 			t.Error("the old prompt is still there")
 		}
 	})
+}
+
+// Tim dropped the reaction on 29 November 2026. His template loses
+// #reaction_part# when the file is read, and the default prompt of
+// before, which asks for one, gives way to the default of now. A prompt
+// he wrote stays.
+func TestTheReactionLeaves(t *testing.T) {
+	old, err := os.ReadFile("testdata/hook_prompt_21_november.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, prompt string
+		kept         bool
+	}{
+		{"the default of before", string(old), false},
+		{"his own", "Schreib kurz, mit Reaktion. {{profile}}", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			open(t, dir).Update(func(d *Data) error {
+				tp := DefaultTemplate()
+				tp.Parts[0].Variations = []string{"Hallo #first_name#, weil #reason##reaction_part# #portrait#", "Hi #first_name#, weil #reason#"}
+				d.Template = &tp
+				d.Settings[FirstMessagePrompt] = SettingValue{Value: json.RawMessage(mustJSON(c.prompt))}
+				return nil
+			})
+			open(t, dir).Read(func(d *Data) {
+				got := d.FirstMessageTemplate()
+				if err := got.Check(); err != nil {
+					t.Errorf("the template after: %v", err)
+				}
+				if v := got.Parts[0].Variations; v[0] != "Hallo #first_name#, weil #reason# #portrait#" || v[1] != "Hi #first_name#, weil #reason#" {
+					t.Errorf("origin after: %q", v)
+				}
+				s, _ := d.Setting(FirstMessagePrompt)
+				var prompt string
+				_ = json.Unmarshal(s.Value, &prompt)
+				if kept := prompt == c.prompt; kept != c.kept {
+					t.Errorf("prompt kept %v, want %v", kept, c.kept)
+				}
+				if !c.kept && prompt != DefaultFirstMessagePrompt {
+					t.Error("the prompt is not the default of now")
+				}
+			})
+		})
+	}
 }

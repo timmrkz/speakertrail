@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/timmrkz/speakertrail/internal/linkedin"
 	"github.com/timmrkz/speakertrail/internal/search"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
@@ -27,7 +28,7 @@ func TestARunKnowsSomeoneUnderAnotherSpellingOfTheirLink(t *testing.T) {
 			e, st := newEngine(t, &finder{profiles: []search.Profile{found}})
 			var id int64
 			if err := st.Update(func(d *store.Data) error {
-				p, _ := d.AddPage(linkedIn(c.tim), "Lea Beispiel", true, t0)
+				p, _ := d.AddPage(linkedin.Link(c.tim), "Lea Beispiel", true, t0)
 				p.Notes, p.Draft = "Wrote her on 20 November", "Hallo Lea, ..."
 				id = p.ID
 				return nil
@@ -52,5 +53,26 @@ func TestARunKnowsSomeoneUnderAnotherSpellingOfTheirLink(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// Two spellings of one profile in one answer of Exa are one person
+// found, and two in one paste are one person added.
+func TestTwoSpellingsAtOnceAreOnePerson(t *testing.T) {
+	a, b := invented[0], invented[0]
+	a.URL, b.URL = "https://www.linkedin.com/in/Lea-Beispiel", "https://de.linkedin.com/in/lea-beispiel/"
+	e, st := newEngine(t, &finder{profiles: []search.Profile{a, b}})
+	run, _, err := e.Start("manual", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Wait()
+	st.Read(func(d *store.Data) {
+		if c := d.Run(run).Checks[0]; len(d.People) != 1 || c.PeopleFound != 1 || c.PeopleNew != 1 {
+			t.Errorf("%d people, check %+v", len(d.People), c)
+		}
+	})
+	if links, _ := Links("linkedin.com/in/Ida-Probe https://de.linkedin.com/in/ida-probe/"); len(links) != 1 {
+		t.Errorf("Links = %q, want one", links)
 	}
 }

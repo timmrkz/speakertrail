@@ -2,40 +2,14 @@ package store
 
 import (
 	"cmp"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
 
-	"golang.org/x/text/unicode/norm"
+	"github.com/timmrkz/speakertrail/internal/linkedin"
 )
 
-// ProfileKey is who a LinkedIn profile link is of: the name after /in/,
-// with its escapes read, in small letters and with each letter in one
-// code point, so that every spelling of one profile has the same.
-// LinkedIn reads the name in either case, and Exa's index holds one
-// profile under many spellings of its link, like
-// de.linkedin.com/in/J%C3%B6rg-Probe/ and www.linkedin.com/in/jörg-probe
-// (Tim met someone he wrote to as new three times, 29 November 2026).
-// A link that is no LinkedIn profile has none.
-func ProfileKey(link string) string {
-	u, err := url.Parse(strings.TrimSpace(link))
-	if err != nil {
-		return ""
-	}
-	host := strings.ToLower(u.Hostname())
-	if host != "linkedin.com" && !strings.HasSuffix(host, ".linkedin.com") {
-		return ""
-	}
-	rest, ok := strings.CutPrefix(u.Path, "/in/")
-	if !ok {
-		return ""
-	}
-	name, _, _ := strings.Cut(rest, "/")
-	return norm.NFC.String(strings.ToLower(name))
-}
-
-// keyIs says whether a link's ProfileKey is key. A link the way the app
+// keyIs says whether a link's linkedin.Key is key. A link the way the app
 // keeps it, https://www.linkedin.com/in/ and a name of plain letters,
 // digits and dashes, is told without reading it as a link, since a check
 // asks this of everyone for each profile it keeps.
@@ -43,7 +17,7 @@ func keyIs(link, key string) bool {
 	if name, ok := strings.CutPrefix(link, "https://www.linkedin.com/in/"); ok && plainName(name) {
 		return strings.EqualFold(name, key)
 	}
-	return ProfileKey(link) == key
+	return linkedin.Key(link) == key
 }
 
 // plainName says a name has only letters a to z in either case, digits and
@@ -60,15 +34,16 @@ func plainName(name string) bool {
 
 // joinSpellings makes one person again of everyone a build before 29
 // November 2026 kept twice or more, under spellings of one link, see
-// ProfileKey. The first of them stays, with their id and link, and keeps
+// linkedin.Key. The first of them stays, with their id and link, and keeps
 // what Tim did on any of them: connected the earliest he did, every
-// note, the draft, a rejected profile. The profile is the one read last.
+// note, the draft, a rejected profile. The profile is a page Tim pasted,
+// or else the one read last.
 // It says how many people it took out.
 func (d *Data) joinSpellings() int {
 	first := map[string]*Person{}
 	gone := map[int64]int64{}
 	for _, p := range d.People {
-		k := ProfileKey(p.LinkedIn.URL)
+		k := linkedin.Key(p.LinkedIn.URL)
 		if k == "" {
 			continue
 		}
@@ -114,7 +89,7 @@ func dedupe(ids []int64) []int64 {
 }
 
 // join takes into p what Tim did on o, the same person kept a second
-// time, and o's profile when it was read later. Nothing of either is
+// time, and o's profile when it is the better, see betterText. Nothing of either is
 // lost: a second note is added below, and a second draft that differs
 // goes into the notes.
 func (p *Person) join(o *Person) {
@@ -143,11 +118,11 @@ func (p *Person) join(o *Person) {
 			p.FoundBy[i].At = s.At
 		}
 	}
-	if o.LinkedIn.Text != "" && (p.LinkedIn.Text == "" || o.LinkedIn.TextAt.After(p.LinkedIn.TextAt)) {
+	if betterText(o.LinkedIn, p.LinkedIn) {
 		if p.ToRead || p.Name == p.LinkedIn.Handle {
 			p.Name = o.Name
 		}
-		p.Headline, p.City = o.Headline, cmp.Or(o.City, p.City)
+		p.Headline, p.City = cmp.Or(o.Headline, p.Headline), cmp.Or(o.City, p.City)
 		url, handle, review, active := p.LinkedIn.URL, p.LinkedIn.Handle, p.LinkedIn.Review, p.LinkedIn.LastActive
 		p.LinkedIn = o.LinkedIn
 		p.LinkedIn.URL, p.LinkedIn.Handle, p.LinkedIn.Review = url, handle, review
@@ -157,6 +132,21 @@ func (p *Person) join(o *Person) {
 	}
 	p.LinkedIn.LastActive = later(p.LinkedIn.LastActive, o.LinkedIn.LastActive)
 	p.UpdatedAt = later(p.UpdatedAt, o.UpdatedAt)
+}
+
+// betterText says o's profile text is the one to keep over p's: a page
+// Tim pasted over one Exa wrote, which is older, see Person.take, and
+// else the one read last.
+func betterText(o, p LinkedIn) bool {
+	switch {
+	case o.Text == "":
+		return false
+	case p.Text == "":
+		return true
+	case fromExa(o.Text) != fromExa(p.Text):
+		return fromExa(p.Text)
+	}
+	return o.TextAt.After(p.TextAt)
 }
 
 // joinText adds b below a, unless a holds it already.

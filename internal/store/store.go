@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/timmrkz/speakertrail/internal/linkedin"
 	"github.com/timmrkz/speakertrail/internal/rubric"
 )
 
@@ -622,9 +623,9 @@ func (d *Data) Person(id int64) *Person {
 }
 
 // PersonByProfile finds a person by their LinkedIn profile, under any
-// spelling of its link, see ProfileKey.
+// spelling of its link, see linkedin.Key.
 func (d *Data) PersonByProfile(url string) *Person {
-	key := ProfileKey(url)
+	key := linkedin.Key(url)
 	for _, p := range d.People {
 		if p.LinkedIn.URL == url || key != "" && keyIs(p.LinkedIn.URL, key) {
 			return p

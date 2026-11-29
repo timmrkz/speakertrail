@@ -3,29 +3,12 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 )
-
-func TestProfileKey(t *testing.T) {
-	for in, want := range map[string]string{
-		"https://www.linkedin.com/in/lea-beispiel":         "lea-beispiel",
-		"https://de.linkedin.com/in/Lea-Beispiel/":         "lea-beispiel",
-		"https://LinkedIn.com/in/LEA-BEISPIEL?trk=x":       "lea-beispiel",
-		"https://www.linkedin.com/in/J%C3%B6rg-Probe":      "jörg-probe",
-		"https://www.linkedin.com/in/jörg-probe":          "jörg-probe",
-		"https://www.linkedin.com/in/j%C3%B6rg-probe/de":   "jörg-probe",
-		"https://www.linkedin.com/company/studio-beispiel": "",
-		"https://www.xing.com/in/lea-beispiel":             "",
-		"https://www.linkedin.com/in/%zz":                  "",
-	} {
-		if got := ProfileKey(in); got != want {
-			t.Errorf("ProfileKey(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
 
 // A file of a build before 29 November 2026 can hold one person two or
 // three times, under spellings of their link, a run's copy open and New
@@ -126,5 +109,49 @@ func TestARunKeepsAPastedProfile(t *testing.T) {
 	d.AddFound(Found{URL: "https://www.linkedin.com/in/udo-berater", Name: "Udo Berater", Text: "# Udo Berater\n\nNeu", Headline: "Neu"}, s, 2, later)
 	if q.LinkedIn.Text != "# Udo Berater\n\nNeu" || q.Headline != "Neu" {
 		t.Errorf("Exa's newer text %q, headline %q", q.LinkedIn.Text, q.Headline)
+	}
+}
+
+// join names every field of a person, so one a later change adds, like
+// when a person is snoozed until, is not lost when copies are joined.
+// A new field is added to join first, then here.
+func TestJoinNamesEveryField(t *testing.T) {
+	joined := []string{"ID", "Name", "Headline", "City", "Connected", "ConnectedAt", "ConnectedFit", "ConnectedPlace",
+		// Read and dropped when the file opens, before the join.
+		"Decision", "DecidedAt",
+		"Notes", "Evidence", "FirstSeen", "UpdatedAt", "FirstRunID", "LinkedIn", "Draft", "DraftedAt",
+		"Signals", "Score", "Rubric", "FoundBy", "ToRead", "ReadError"}
+	for f := range reflect.TypeFor[Person]().Fields() {
+		if !slices.Contains(joined, f.Name) {
+			t.Errorf("Person.%s is new: take it into Person.join, then name it here", f.Name)
+		}
+	}
+}
+
+// A page Tim pasted on one copy stays when the other copy has a profile
+// Exa gave later, headline and all.
+func TestOpeningKeepsAPastedPage(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	p := &Person{ID: 1, Name: "Eva Beispiel", Headline: "Gründerin, Studio Neu", LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/Eva-Beispiel"}}
+	d.SetProfileText(p, "Eva Beispiel\nGründerin, Studio Neu", t0)
+	o := &Person{ID: 2, Name: "Eva Beispiel", LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/eva-beispiel", Roles: "Angestellte"}}
+	d.SetProfileText(o, "# Eva Beispiel\n\nAngestellte", t0.Add(24*time.Hour))
+	d.People = []*Person{p, o}
+	if n := d.joinSpellings(); n != 1 || len(d.People) != 1 {
+		t.Fatalf("joined %d", n)
+	}
+	if p.LinkedIn.Text != "Eva Beispiel\nGründerin, Studio Neu" || p.Headline != "Gründerin, Studio Neu" {
+		t.Errorf("the pasted page went: %q, %q", p.LinkedIn.Text, p.Headline)
+	}
+	// The other way round, the pasted page comes over.
+	q := &Person{ID: 3, Headline: "Alt", LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/udo-berater"}}
+	d.SetProfileText(q, "# Udo Berater\n\nAlt", t0.Add(48*time.Hour))
+	r := &Person{ID: 4, Headline: "Neu", LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/Udo-Berater"}}
+	d.SetProfileText(r, "Udo Berater\nNeu", t0)
+	d.People = []*Person{q, r}
+	d.joinSpellings()
+	if q.LinkedIn.Text != "Udo Berater\nNeu" || q.Headline != "Neu" {
+		t.Errorf("the pasted page did not come over: %q, %q", q.LinkedIn.Text, q.Headline)
 	}
 }

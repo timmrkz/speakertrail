@@ -19,12 +19,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/timmrkz/speakertrail/internal/linkedin"
 	"github.com/timmrkz/speakertrail/internal/place"
 	"github.com/timmrkz/speakertrail/internal/rubric"
 	"github.com/timmrkz/speakertrail/internal/search"
@@ -643,7 +643,7 @@ func (e *Engine) linkByName(ctx context.Context, page search.Profile) (string, e
 		return "", fmt.Errorf("Exa was asked for the link to their profile, and %w", err)
 	}
 	for _, f := range found {
-		if l := linkedIn(f.URL); l != "" && search.SameName(page.Name, f.Name, l) {
+		if l := linkedin.Link(f.URL); l != "" && search.SameName(page.Name, f.Name, l) {
 			return l, nil
 		}
 	}
@@ -894,11 +894,11 @@ func (e *Engine) check(ctx context.Context, g *going, id int64) {
 		seen := map[string]bool{}
 		exclusions := d.Phrases()
 		for _, prof := range profiles {
-			profile := linkedIn(prof.URL)
-			if profile == "" || seen[store.ProfileKey(profile)] || !Guest(prof, c.At, c.At.Add(-active), exclusions) {
+			profile := linkedin.Link(prof.URL)
+			if profile == "" || seen[linkedin.Key(profile)] || !Guest(prof, c.At, c.At.Add(-active), exclusions) {
 				continue
 			}
-			seen[store.ProfileKey(profile)] = true
+			seen[linkedin.Key(profile)] = true
 			city, _ := place.PlaceInNRW(prof.Location)
 			born, reason, roles := careerOf(prof, c.At)
 			p, isNew := d.AddFound(store.Found{
@@ -1210,8 +1210,8 @@ func Links(text string) (profiles []string, other int) {
 		if !strings.Contains(lower, "://") {
 			word = "https://" + word
 		}
-		if p := linkedIn(word); p != "" {
-			if !slices.ContainsFunc(profiles, func(q string) bool { return store.ProfileKey(q) == store.ProfileKey(p) }) {
+		if p := linkedin.Link(word); p != "" {
+			if !slices.ContainsFunc(profiles, func(q string) bool { return linkedin.Key(q) == linkedin.Key(p) }) {
 				profiles = append(profiles, p)
 			}
 			continue
@@ -1219,29 +1219,6 @@ func Links(text string) (profiles []string, other int) {
 		other++
 	}
 	return profiles, other
-}
-
-// linkedIn gives a LinkedIn profile's link in one spelling, or nothing
-// for any other link.
-func linkedIn(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return ""
-	}
-	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
-	if host != "linkedin.com" && !strings.HasSuffix(host, ".linkedin.com") {
-		return ""
-	}
-	path := strings.TrimSuffix(u.Path, "/")
-	// A profile in a second language is under its language, like
-	// /in/lea-beispiel/de, and is the same profile.
-	if i := strings.LastIndex(path, "/"); strings.Count(path, "/") == 3 && len(path)-i == 3 {
-		path = path[:i]
-	}
-	if !strings.HasPrefix(path, "/in/") || strings.Count(path, "/") != 2 || len(path) == len("/in/") {
-		return ""
-	}
-	return "https://www.linkedin.com" + path
 }
 
 // cityOf is the city a profile's place gives, in German for one in NRW,

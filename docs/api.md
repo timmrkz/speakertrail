@@ -45,9 +45,10 @@ did. Builds before 29 November 2026 compared links letter for letter
 and kept such a profile as a new person, open and new, without Tim's
 connection, notes or message. Opening the file makes them one person
 again: the first of them, with their link, connected the earliest Tim
-did, with every note, the draft and a rejected profile, a second draft that differs added to
-the notes, and the profile read last. The app's log says how many it
-joined.
+did, with every note, the draft and a rejected profile, a second draft
+that differs added to the notes, and a page Tim pasted, or else the
+profile read last. The app's log says how many it joined. Whose profile
+a link is is said in one place, `internal/linkedin`.
 
 When `q` holds links, like LinkedIn profile links pasted into the search,
 it is no search for words. `links` then says what adding them would do:

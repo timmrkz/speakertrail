@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/timmrkz/speakertrail/internal/linkedin"
 )
 
 // Profile is a LinkedIn profile as a search index holds it. The engine
@@ -165,21 +167,11 @@ func NameIn(link string) string {
 	return strings.Join(words, " ")
 }
 
-// linkName is the name in a profile's link, the part after /in/, in
-// small letters and with its escapes read, so that
+// linkName is the name in a profile's link, see linkedin.Key, so that
 // de.linkedin.com/in/J%C3%B6rg-Probe/ and www.linkedin.com/in/jörg-probe
 // have the same.
 func linkName(link string) string {
-	u, err := url.Parse(strings.TrimSpace(link))
-	if err != nil {
-		return ""
-	}
-	path := strings.Trim(u.Path, "/")
-	name, ok := strings.CutPrefix(path, "in/")
-	if !ok || strings.Contains(name, "/") {
-		return ""
-	}
-	return strings.ToLower(name)
+	return linkedin.Key(link)
 }
 
 // ErrNotIndexed is a profile Exa's index does not hold yet, like one

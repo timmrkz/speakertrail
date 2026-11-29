@@ -20,7 +20,7 @@ let dist = process.env.SPEAKERTRAIL_BRIDGE_DIST && resolve(process.env.SPEAKERTR
 let test = process.env.SPEAKERTRAIL_BRIDGE_TEST && resolve(process.env.SPEAKERTRAIL_BRIDGE_TEST)
 if (!dist) {
   dist = `${web}node_modules/.bridge`
-  execFileSync('npx', ['vite', 'build', '--config', 'bridge/vite.config.ts', '--logLevel', 'error'], { cwd: web, stdio: 'inherit' })
+  execFileSync('npx', ['vite', 'build', '--config', 'bridge/vite.config.ts', '--logLevel', 'error'], { cwd: web, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'development' } })
 }
 if (!test) {
   test = `${root}bin/bridge.test`

@@ -249,12 +249,13 @@ walks: web/node_modules/.package-lock.json
 # The walks on the real Go side, web/walks/bridge/, ported from
 # FrameFairy: the bridge, TestBridge in cmd/speakertrail-app/bridge_test.go,
 # serves the app's own routes to Chromium, with the interface built for
-# it by web/bridge/vite.config.ts into web/node_modules/.bridge. Both are
-# built once here, the test program under the race detector, and each
-# walk file starts a bridge of its own, see web/walks/lib/bridge.mjs.
+# it by web/bridge/vite.config.ts into web/node_modules/.bridge, with
+# Svelte's checks for development. Both are built once here, the test
+# program under the race detector, and each walk file starts a bridge of
+# its own, see web/walks/lib/bridge.mjs.
 # Issue #11.
 bridge-walks: toolchain web/node_modules/.package-lock.json
-	@cd web && $(NPM) exec -- vite build --config bridge/vite.config.ts --logLevel error
+	@cd web && NODE_ENV=development $(NPM) exec -- vite build --config bridge/vite.config.ts --logLevel error
 	@$(GO) test -c -race -o $(BIN)/bridge.test ./cmd/speakertrail-app
 	@cd web && SPEAKERTRAIL_BRIDGE_TEST=../$(BIN)/bridge.test SPEAKERTRAIL_BRIDGE_DIST=node_modules/.bridge node --test --test-reporter=spec --test-timeout=$(WALK_LIMIT) walks/bridge/*.mjs
 

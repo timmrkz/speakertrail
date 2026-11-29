@@ -20,6 +20,13 @@ on:
 permissions:
   contents: read
 
+# The system packages the window builds against, for the go job and the
+# bridge job, named once for apt and for the key of the cache that keeps
+# them, so a package added here is a new key and fetched, never skipped
+# by an older hit.
+env:
+  PACKAGES: '["libgtk-4-dev", "libwebkitgtk-6.0-dev"]'
+
 jobs:
   # What the pull request changed, by the files GitHub lists for it. Go is
   # every file outside web/, the docs and .claude/, so a script, the
@@ -125,8 +132,6 @@ jobs:
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    env:
-      PACKAGES: '["libgtk-4-dev", "libwebkitgtk-6.0-dev"]'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -192,11 +197,6 @@ jobs:
     if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    # The system packages the window builds against, named once for apt
-    # and for the key of the cache that keeps them, so a package added
-    # here is a new key and fetched, never skipped by an older hit.
-    env:
-      PACKAGES: '["libgtk-4-dev", "libwebkitgtk-6.0-dev"]'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0

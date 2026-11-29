@@ -307,14 +307,15 @@ const walks = [
   {
     // What went wrong in the app's window says so at the control that
     // failed, with Report, which opens Report a Problem with its words in
-    // it (#72).
+    // it (#72). Here Finder cannot show the log.
     name: 'What went wrong at a control offers Report',
     async run(page) {
       // While the report window is open its Report buttons are greyed
       // out, so it is closed first.
       await bridge.reset()
       await page.setViewportSize({ width: 390, height: 844 })
-      await page.route('**/api/log/show', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: '{"error":"The log could not be shown"}' }))
+      // Finder fails, and what the app answers is its own.
+      await page.request.post(`${url}/bridge/show-fails`, { data: { why: 'The log could not be shown' } })
       await page.goto(`${url}/app/settings`)
       await page.getByRole('button', { name: "Show the app's log in folder" }).click()
       const report = page.locator('section.group:has(h2:text-is("Logs")) .problem button', { hasText: 'Report' })
@@ -373,6 +374,34 @@ const walks = [
       if (body.text !== 'Could not reach the app. Try again.') return `Report sent ${JSON.stringify(body)}`
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
       if (wide > 0) return `the page is ${wide} px wider than the window`
+      return ''
+    },
+  },
+  {
+    // While Report a Problem is open, Bugs in the sidebar is lit and the
+    // Report button of every toast is greyed out, since there is one
+    // report at a time. The app's window hears the report window open and
+    // close only from the Go side, as the event report-window, so this is
+    // the walk that proves the events reach the page.
+    name: 'The app window hears Report a Problem open and close',
+    async run(page) {
+      await bridge.reset()
+      await page.request.post(`${url}/api/log/said`, { data: [{ at: Date.now(), level: 'warn', toast: true, text: 'Could not reach the app. Try again.' }] })
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.goto(`${url}/app/settings`)
+      await page.evaluate(() => window.__listening)
+      const bugs = page.locator('button.nav[title="Report a problem"]')
+      const report = page.locator('.logged').first().getByRole('button', { name: 'Report' })
+      await report.waitFor()
+      if ((await bugs.getAttribute('aria-pressed')) !== 'false' || (await report.isDisabled())) return 'Bugs is lit or Report greyed out with no report window open'
+      // The window opens as another window would open it, not from this
+      // page, so only the event can tell the page.
+      await page.request.post(`${url}/api/report/open`, { data: { how: 'bugs' } })
+      await page.waitForFunction(() => document.querySelector('button.nav[title="Report a problem"]')?.getAttribute('aria-pressed') === 'true')
+      if (!(await report.isDisabled())) return 'Report on the toast can be pressed while Report a Problem is open'
+      await bridge.reset()
+      await page.waitForFunction(() => document.querySelector('button.nav[title="Report a problem"]')?.getAttribute('aria-pressed') === 'false')
+      if (await report.isDisabled()) return 'Report on the toast stays greyed out once Report a Problem closed'
       return ''
     },
   },

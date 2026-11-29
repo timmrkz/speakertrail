@@ -44,11 +44,11 @@ which is installed globally, and Chromium from `/opt/pw-browsers/chromium`.
 Never run `playwright install`. To see how WebKit draws something, run
 WebKitGTK's MiniBrowser under `xvfb-run`.
 
-To see a change against the real backend instead, serve `internal/api` over
-HTTP from a small program in the scratchpad, with the interface from
-`web/dist/`, a store in a temporary folder via `store.Open`, and a fake
-finder that returns invented profiles, the way `internal/api/api_test.go`
-does. Never real names, not even in a scratch file.
+To see a change against the real backend instead, use the bridge, see
+[The bridge](#the-bridge): it serves the app's own routes over an app's
+folder of its own, and a probe opens it the way a walk on it does,
+through `web/walks/lib/bridge.mjs`. Never real names, not even in a
+scratch file.
 
 What has to keep working is a walk in `web/walks/`, run by `make walks`
 and by CI: it starts the mock itself, drives Chromium, plays what macOS
@@ -112,12 +112,17 @@ walks can move there one file at a time, see #109.
   page as server-sent events on `/bridge/events`. `web/bridge/runtime.ts`
   takes the place of `@wailsio/runtime` in a build of the interface for
   the bridge, `web/bridge/vite.config.ts`, into `web/node_modules/.bridge`.
-  The page's `window.__listening` settles once it hears the Go side, and
-  `window.__heard` and `__last` count and keep what it heard.
+  It is built with `NODE_ENV=development` and not minified, so
+  Svelte's checks for development stay in, as for the walks on the mock.
+  The page's `window.__listening` settles once it hears the Go side.
+  "The app window hears Report a Problem open and close" is the walk
+  that needs the events: it fails when the bridge sends none.
 - **A walk asks the bridge** under `/bridge/`: `POST /bridge/reset`
   closes the report window and lets go of the draft, so the next walk
-  starts from an empty report, and `GET /bridge/made` gives the reports
-  on the Desktop and what was shown in Finder.
+  starts from an empty report, `POST /bridge/show-fails`, `{"why": "…"}`,
+  makes Finder fail once, so what the app answers then is its own, and
+  `GET /bridge/made` gives the reports on the Desktop and what was shown
+  in Finder.
 - **Each walk file starts a bridge of its own**, through
   `web/walks/lib/bridge.mjs`, on a free port. `make bridge-walks` builds
   the interface and the test program, under the race detector, once

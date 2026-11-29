@@ -24,6 +24,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -115,6 +116,9 @@ type bridge struct {
 	picked int
 	// shown is every file shown in Finder, a report among them.
 	shown []string
+	// showFails is why the next file Finder is asked to show is not
+	// shown, when a walk asked for that, see /bridge/show-fails.
+	showFails string
 }
 
 // openBridge makes the app's folder, its log and its home in a folder of
@@ -198,18 +202,26 @@ func (b *bridge) pick() ([]string, error) {
 	return []string{path}, nil
 }
 
-// show stands in for Finder.
+// show stands in for Finder. It fails once with the reason a walk gave,
+// so what the app answers then is the app's own.
 func (b *bridge) show(path string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if why := b.showFails; why != "" {
+		b.showFails = ""
+		return errors.New(why)
+	}
 	b.shown = append(b.shown, path)
 	return nil
 }
 
 // reset starts the next walk from an empty report: the report window
-// closed, as its red button closes it, the recording it had dropped, and
-// the draft let go of, as a report made from it lets go.
+// closed, as its red button closes it, the recording it had dropped, the
+// draft let go of, as a report made from it lets go, and Finder working.
 func (b *bridge) reset() {
+	b.mu.Lock()
+	b.showFails = ""
+	b.mu.Unlock()
 	b.wired.report.closeWindow("window")
 	b.wired.dictate.CancelListening()
 	ids, _ := b.wired.report.reportPictures()
@@ -224,6 +236,20 @@ func (b *bridge) handler(dist string) http.Handler {
 	mux.Handle("GET /bridge/events", b.bus)
 	mux.HandleFunc("POST /bridge/reset", func(w http.ResponseWriter, _ *http.Request) {
 		b.reset()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// The next file Finder is asked to show is not shown, for why.
+	mux.HandleFunc("POST /bridge/show-fails", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Why string `json:"why"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Why == "" {
+			http.Error(w, `{"error":"say why"}`, http.StatusBadRequest)
+			return
+		}
+		b.mu.Lock()
+		b.showFails = body.Why
+		b.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
 	// What the app has made of the walk so far: the reports on the

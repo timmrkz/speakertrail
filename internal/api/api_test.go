@@ -151,6 +151,23 @@ func TestARunFromStartToPeople(t *testing.T) {
 		t.Errorf("person = %+v", p)
 	}
 
+	// Not yet connected, New holds her for as many days as the setting
+	// new_days says, at least one.
+	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":0}`, nil); code != http.StatusBadRequest {
+		t.Errorf("new for no day: %d", code)
+	}
+	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":3}`, nil); code != http.StatusOK {
+		t.Fatalf("new for 3 days: %d", code)
+	}
+	call(t, a, "GET", "/api/people?filter=new", "", &people)
+	if len(people.People) != 1 || people.Counts["new"] != 1 || people.NewDays != 3 {
+		t.Errorf("new for 3 days = %+v", people)
+	}
+	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":2.5}`, nil); code != http.StatusBadRequest {
+		t.Errorf("a part of a day: %d", code)
+	}
+	call(t, a, "PATCH", "/api/settings/new_days", `{"value":7}`, nil)
+
 	var detail personDetail
 	if code := call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"connected":true,"notes":"Ask about the studio"}`, &detail); code != http.StatusOK {
 		t.Fatalf("connect: %d", code)
@@ -177,25 +194,9 @@ func TestARunFromStartToPeople(t *testing.T) {
 	if call(t, a, "GET", "/api/sources?kind=profile_search", "", &line); line.Top.Of != 20 || line.Top.Last != 1 || line.Top.Top != 1 {
 		t.Errorf("the line on Searches reads %+v", line.Top)
 	}
-	// New holds her for as many days as the setting new_days says, at
-	// least one.
-	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":0}`, nil); code != http.StatusBadRequest {
-		t.Errorf("new for no day: %d", code)
-	}
-	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":3}`, nil); code != http.StatusOK {
-		t.Fatalf("new for 3 days: %d", code)
-	}
-	call(t, a, "GET", "/api/people?filter=new", "", &people)
-	if len(people.People) != 1 || people.Counts["new"] != 1 || people.NewDays != 3 {
-		t.Errorf("new for 3 days = %+v", people)
-	}
-	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":2.5}`, nil); code != http.StatusBadRequest {
-		t.Errorf("a part of a day: %d", code)
-	}
-	call(t, a, "PATCH", "/api/settings/new_days", `{"value":7}`, nil)
-	// Connected, she leaves All for Connected.
+	// Connected, she leaves All and New for Connected.
 	call(t, a, "GET", "/api/people?filter=all", "", &people)
-	if len(people.People) != 0 || people.Counts["all"] != 0 || people.Counts["new"] != 1 || people.Counts["connected"] != 1 {
+	if len(people.People) != 0 || people.Counts["all"] != 0 || people.Counts["new"] != 0 || people.Counts["connected"] != 1 {
 		t.Errorf("people once connected = %+v", people)
 	}
 	call(t, a, "GET", "/api/people?filter=connected", "", &people)

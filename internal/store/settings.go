@@ -28,7 +28,7 @@ var Defaults = []Default{
 	{"probation_weeks", "3", "Weeks a new search may find nobody before runs leave it out"},
 	{"retire_after_empty_checks", "4", "Runs in a row without anyone new before a search is left out"},
 	{HomeCity, `""`, "Where you are, a city in NRW like Köln. People nearer to it come first"},
-	{NewDays, "7", "Days someone stays under New after a search found them or you added them"},
+	{NewDays, "7", "Days someone a search found stays under New, until you connect with them or reject the profile"},
 	{FirstMessagePrompt, mustJSON(DefaultFirstMessagePrompt), "What the language model is asked, to write the portrait and the reason of a first message. The rest comes from the template. {{profile}} is where the profile goes, {{notes}} your notes on them"},
 }
 
@@ -37,8 +37,9 @@ var Defaults = []Default{
 const HomeCity = "home_city"
 
 // NewDays is the setting that says how many days someone counts as new
-// under New after they came in, found by a search or added by hand. It was
-// a week, always, until Tim asked for a setting on 27 November 2026.
+// under New after they came in, while Tim has not connected with them or
+// rejected their profile. It was a week, always, until Tim asked for a
+// setting on 27 November 2026.
 const NewDays = "new_days"
 
 // FirstMessagePrompt is the setting that holds the prompt the language
@@ -258,8 +259,7 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 }
 
 // least is the least a number setting takes: 0, and 1 for NewDays, since
-// New for no day would hide whom Tim just added from links, as People
-// turns to New for them.
+// New for no day would always be empty.
 func least(key string) int {
 	if key == NewDays {
 		return 1

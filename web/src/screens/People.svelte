@@ -116,18 +116,20 @@
     untrack(() => people.run(fetchPeople({ q: query, sort, filter }), { quiet: true }))
   })
 
-  // People just added from links show under New, newest on top, the
-  // search emptied for them. They may have been dropped on another page.
-  // New follows the order like every list, so the order turns to Newest,
-  // where the picker shows it, until Tim picks one or leaves New, and
-  // then his own comes back. It is never kept, so Best fit is not lost.
+  // People just added from links are marked connected, so they show
+  // under Connected, newest on top, the search emptied for them (Tim, 29
+  // November 2026). They may have been dropped on another page.
+  // Connected follows the order like every list, so the order turns to
+  // Newest, where the picker shows it, until Tim picks one or leaves
+  // Connected, and then his own comes back. It is never kept, so Best fit
+  // is not lost.
   $effect(() => {
     if (!runWatch.added) return
     untrack(() => {
       runWatch.added = null
       q = ''
       query = ''
-      filter = 'new'
+      filter = 'connected'
       if (sort !== 'new') {
         picked ??= sort
         sort = 'new'
@@ -136,9 +138,9 @@
     })
   })
 
-  // Leaving New brings back the order Tim picked.
+  // Leaving Connected brings back the order Tim picked.
   $effect(() => {
-    if (filter === 'new') return
+    if (filter === 'connected') return
     untrack(() => {
       if (!picked) return
       sort = picked
@@ -174,8 +176,12 @@
 
   // New counts how far a going run is, 3 of 12, its searches and the
   // profiles it reads, as the fill of Stop does, and whom it holds once
-  // the run is done (Tim, 22 November 2026, #43).
+  // the run is done (Tim, 22 November 2026, #43). A run that reads the
+  // profiles of people added from links is counted on Connected, where
+  // they are and where People turned for them, also a search run they
+  // joined.
   let count = $derived(runCount(runWatch.run))
+  let counted = $derived<PeopleFilter>(runWatch.run?.kind === 'add' || runWatch.run?.progress?.reads_expected ? 'connected' : 'new')
   let filters = $derived(
     ([
       { value: 'all', label: 'All' },
@@ -185,8 +191,9 @@
       { value: 'snoozed', label: 'Snoozed' },
     ] as { value: PeopleFilter; label: string }[]).map((f) => ({
       ...f,
-      count: f.value === 'new' && count ? `${count.done} of ${count.of}` : counts?.[f.value],
-      title: f.value === 'new' ? (count ? `${count.done} of ${count.of} searches and profiles of this run are done` : `Found or added in ${lastDays}, or back from a snooze`)
+      count: f.value === counted && count ? `${count.done} of ${count.of}` : counts?.[f.value],
+      title: f.value === counted && count ? `${count.done} of ${count.of} searches and profiles of this run are done`
+        : f.value === 'new' ? `Found in ${lastDays} or back from a snooze, not yet connected or rejected`
         : f.value === 'snoozed' ? 'People you snoozed until you are ready for them. Each comes back to All and New on its day' : undefined,
     })),
   )
@@ -408,8 +415,10 @@
     if (filter === 'rejected') {
       return { title: 'Nobody rejected', text: query ? 'Nobody whose profile you rejected matches this search.' : 'People whose LinkedIn profile you said is not them show here.' }
     }
-    if (filter === 'new' && open) return { title: nobodyNew, text: `${plural(open, 'person', 'people')} ${found}, none of them found or added in ${lastDays}.` }
     const matches = (n: number) => (n === 1 ? 'matches' : 'match')
+    // New holds whoever of All came in lately, so who is left under All
+    // came in earlier.
+    if (filter === 'new' && open) return { title: nobodyNew, text: `${plural(open, 'person', 'people')} under All ${query ? `${matches(open)} this search` : 'still to go through'}, none of them found in ${lastDays}.`, show: 'all' }
     if (snoozed && query && !connected && !rejected) return { title: 'Only under Snoozed', text: `${plural(snoozed, 'person', 'people')} you snoozed ${matches(snoozed)} this search.`, show: 'snoozed' }
     if (snoozed && !query && !open) return { title: 'Nobody left to go through', text: `${plural(snoozed, 'person', 'people')} snoozed until later. Press Run to find more.`, show: 'snoozed' }
     if (connected && rejected && query) return { title: 'Only under Connected and Rejected', text: `${plural(connected, 'person', 'people')} you connected with and ${rejected} whose profile you rejected match this search.`, show: 'connected' }

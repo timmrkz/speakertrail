@@ -426,11 +426,13 @@ type PeopleQuery struct {
 // someone he snoozed only under Snoozed until the snooze ends, so All
 // shrinks to whom he can still reach out to now.
 // Connected comes first, since a person he connected with is real
-// whatever the profile. New is whoever came in, or came back from a
-// snooze, during the days the setting new_days gives, a week until Tim
-// changes it, connected or not, in the order Tim chose like every list,
-// the best fit first unless he picks another (Tim, 27 November 2026:
-// Best fit did nothing under New).
+// whatever the profile. New is whoever of All came in, or came back from
+// a snooze, during the days the setting new_days gives, a week until Tim
+// changes it, so New shrinks as he connects with people, rejects their
+// profiles or snoozes them too (Tim, 29 November 2026: when I connect
+// with somebody, they are not new anymore). It is in the order Tim chose
+// like every list, the best fit first unless he picks another (Tim, 27
+// November 2026: Best fit did nothing under New).
 // Whom an exclusion leaves out is in no list, unless Tim connected with
 // them. They stay in the file, so removing the exclusion brings them
 // back.
@@ -464,7 +466,7 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 		fresh := q.Now.Sub(p.FirstSeen) < newFor || p.BackFromSnooze(q.Now, newFor)
 		in := map[string]bool{
 			"all":       open,
-			"new":       !(p.Rejected() && !p.Connected) && !snoozed && fresh,
+			"new":       open && fresh,
 			"connected": p.Connected,
 			"snoozed":   snoozed,
 			"rejected":  !p.Connected && p.Rejected(),

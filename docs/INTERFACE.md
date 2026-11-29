@@ -17,7 +17,7 @@ and Interface rules in `CLAUDE.md`.
 | The skill says | Here it is |
 | --- | --- |
 | a harness that renders the real interface | the mock, `make mock`, see [The harness](#the-harness) |
-| the real back end, where it can be reached | `internal/api` served over HTTP from a small program in the scratchpad, see [The harness](#the-harness) |
+| the real back end, where it can be reached | the bridge, the app's own routes served to Chromium, `make bridge-walks`, see [The bridge](#the-bridge) |
 | the stub and its modes | `web/mock/`, which answers the API the way [api.md](api.md) describes |
 | test data that says what it is | invented people in `web/mock/fixtures.ts`, never a real name |
 | the end-to-end tests | the walks in `web/walks/`, `make walks`, in Chromium |
@@ -44,11 +44,11 @@ which is installed globally, and Chromium from `/opt/pw-browsers/chromium`.
 Never run `playwright install`. To see how WebKit draws something, run
 WebKitGTK's MiniBrowser under `xvfb-run`.
 
-To see a change against the real backend instead, serve `internal/api` over
-HTTP from a small program in the scratchpad, with the interface from
-`web/dist/`, a store in a temporary folder via `store.Open`, and a fake
-finder that returns invented profiles, the way `internal/api/api_test.go`
-does. Never real names, not even in a scratch file.
+To see a change against the real backend instead, use the bridge, see
+[The bridge](#the-bridge): it serves the app's own routes over an app's
+folder of its own, and a probe opens it the way a walk on it does,
+through `web/walks/lib/bridge.mjs`. Never real names, not even in a
+scratch file.
 
 What has to keep working is a walk in `web/walks/`, run by `make walks`
 and by CI: it starts the mock itself, drives Chromium, plays what macOS
@@ -98,6 +98,50 @@ Look at every change at 390 by 844, the narrowest window, and at 1280 by 900, in
 light and in dark. Probes and screenshots go in the scratchpad, not in the
 repository.
 
+## The bridge
+
+The mock is a second Go side written by hand, and it drifts from the
+first: a walk can pass against it while the app breaks. So the walks of
+Report a Problem, `web/walks/bridge/`, run against the real Go side
+instead, through the bridge, ported from FrameFairy for them (#11). More
+walks can move there one file at a time, see #109.
+
+- **The Go side** is `TestBridge` in `cmd/speakertrail-app/bridge_test.go`.
+  It serves the routes the app serves, made by `wire` in `routes.go` for
+  both, over an app's folder, home and log of its own in a temporary
+  folder. Only what `wire` takes from the window around it is a stand-in:
+  the open box hands over a screenshot it made, the report window is the
+  page the walk opens at `/report`, Finder only counts what it was
+  asked to show, and the microphone and the speech model hear whatever
+  is said as one invented sentence.
+- **The events** the app sends its windows, Wails's `Events`, reach the
+  page as server-sent events on `/bridge/events`. `web/bridge/runtime.ts`
+  takes the place of `@wailsio/runtime` in a build of the interface for
+  the bridge, `web/bridge/vite.config.ts`, into `web/node_modules/.bridge`.
+  It is built with `NODE_ENV=development` and not minified, so
+  Svelte's checks for development stay in, as for the walks on the mock.
+  The page's `window.__listening` settles once it hears the Go side.
+  "The app window hears Report a Problem open and close" is the walk
+  that needs the events: it fails when the bridge sends none.
+- **A walk asks the bridge** under `/bridge/`: `POST /bridge/reset`
+  closes the report window and lets go of the draft, so the next walk
+  starts from an empty report, `POST /bridge/show-fails`, `{"why": "…"}`,
+  makes Finder fail once, so what the app answers then is its own, and
+  `GET /bridge/made` gives the reports on the Desktop and what was shown
+  in Finder.
+- **Each walk file starts a bridge of its own**, through
+  `web/walks/lib/bridge.mjs`, on a free port. `make bridge-walks` builds
+  the interface and the test program, under the race detector, once
+  first. Run one file alone with `cd web && node walks/bridge/report.mjs`,
+  which builds both itself.
+
+A walk on the bridge is held to the same rules as one on the mock: it
+waits on no clock, and is proven by making it fail on the code before the
+fix, here the Go code too. With the pictures no longer removed by
+`ClearReport` in `bugs.go`, "A picture put back stays, and Undo after
+Clear brings it back" fails with "Clear left a picture", which the same
+walk on the mock never saw.
+
 ## Work in hand
 
 Tim wants to see at every moment what the engine does. Adopted from
@@ -117,7 +161,8 @@ FrameFairy's rules, without its styling:
   far it is shows the beam alone, never a fill stuck at a number it does
   not have. The fill never jumps back: count what the work will add, like
   links that join a run, before they are queued. A count says the same
-  in figures, like New's 3 of 12 while a run goes.
+  in figures, like New's 3 of 12 while a run goes, or Connected's while
+  a run reads the profiles of people added from links.
 - **Show time so far and about how long is left.** Time left is measured
   from how long the same kind of work took before, like the app's
   `seconds_left`, never guessed. It moves in steps of five seconds and in
@@ -147,7 +192,7 @@ FrameFairy's rules, without its styling:
 Check it in the mock: the mock's run checks two searches a second and
 reads profiles four at a time, about 4 s each, like the app's.
 `walks/links.mjs` adds people from links and watches the rows fill and
-New count. Probe the fill width and the time left over the whole run and
+Connected count. Probe the fill width and the time left over the whole run and
 see that the fill only grows and the time left only shrinks.
 
 ## The look

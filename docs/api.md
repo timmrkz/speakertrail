@@ -26,11 +26,13 @@ profile he rejected only under `rejected`, and someone he snoozed only
 under `snoozed` until the snooze ends. `all` holds the
 people he has neither connected with, rejected nor snoozed, so it shrinks as he
 goes through them. Someone connected stays under `connected` even when
-their profile is rejected or they were snoozed. `new` holds whoever came in during the last
-`new_days` days, found by a search or added from a link, connected or
-not, or whose snooze ended in those days, never someone whose profile he
-rejected or who is snoozed, in the order `sort` asks
-for like every filter. `new_days` is the setting of that name, 7 until
+their profile is rejected or they were snoozed. `new` holds whoever of
+`all` came in during the last `new_days` days, or came back from a
+snooze in those days, so it shrinks too as Tim connects with people,
+rejects profiles and snoozes them. Someone added from a link is marked
+connected, so they are under `connected`, and under `new` only once Tim
+takes that back. `new` is in the order
+`sort` asks for like every filter. `new_days` is the setting of that name, 7 until
 Tim changes it in Settings, at least 1, and comes with the answer so the
 interface can say it.
 

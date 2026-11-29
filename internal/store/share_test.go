@@ -8,9 +8,9 @@ import (
 )
 
 // What Report a Problem takes along of People holds what the person
-// screen shows, the profile text and Tim's notes, and never the name,
-// the profile link, the handle or the first message, not even inside a
-// headline, a passage, the text or a note.
+// screen shows, the profile text, Tim's notes and the draft of the first
+// message, and never the name, the profile link or the handle, not even
+// inside a headline, a passage, the text, a note or the draft.
 func TestSharedPeopleCarryNoNameOrLink(t *testing.T) {
 	st, err := Open(t.TempDir(), func() time.Time { return t0 })
 	if err != nil {
@@ -58,8 +58,8 @@ func check(t *testing.T, p *Person, shared []Shared) {
 	if got.Headline != "Inhaberin Yoga [name] | Yogalehrerin" || got.Roles != "Inhaberin, Yoga [name]" {
 		t.Errorf("headline %q, roles %q", got.Headline, got.Roles)
 	}
-	if got.Notes != "[name] is older than the app says, see [link]" {
-		t.Errorf("notes %q", got.Notes)
+	if got.Notes != "[name] is older than the app says, see [link]" || got.Draft != "Hallo [name]" {
+		t.Errorf("notes %q, draft %q", got.Notes, got.Draft)
 	}
 	if got.Signals[0].Label != "Runs Yoga [name]" || got.Signals[0].Passage != "[name] owns the studio" {
 		t.Errorf("signal %+v", got.Signals[0])
@@ -76,7 +76,7 @@ func check(t *testing.T, p *Person, shared []Shared) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, never := range []string{"Wiebke", "wiebke", "Quandtmann", "QUANDTMANN", "linkedin", "Hallo"} {
+	for _, never := range []string{"Wiebke", "wiebke", "Quandtmann", "QUANDTMANN", "linkedin"} {
 		if strings.Contains(string(body), never) {
 			t.Errorf("%q went along: %s", never, body)
 		}

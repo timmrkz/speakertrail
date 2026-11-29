@@ -14,14 +14,16 @@ import (
 // Shared is one person as Report a Problem takes them along when Tim
 // switches People on, so Claude can read the data behind what People
 // shows without screenshots, and score a profile again from its text.
-// Only what is listed here goes, never the name, the profile link, the
-// handle or the first message. The person's name and handle
+// Only what is listed here goes, never the name, the profile link or the
+// handle. The person's name and handle
 // are taken out of every text that goes, the profile text too, see
 // unnamed. Tim chose this on 22 November 2026, over the same without
 // the profile texts and over numbers alone, issue #73. Tim's notes on a
 // person go too, with names and links taken out, since they say in his
 // words why someone is not right, which a round with Claude needs (29
-// November 2026, issue #68).
+// November 2026, issue #68), and so does the draft of the first message,
+// since Tim puts the message he sent into his notes, and how they differ
+// can tune the template and the language model.
 type Shared struct {
 	ID       int64  `json:"id"`
 	Headline string `json:"headline"`
@@ -62,6 +64,9 @@ type Shared struct {
 	TextAt *time.Time `json:"text_at,omitempty"`
 	// Notes are what Tim wrote on the person, names and links taken out.
 	Notes string `json:"notes,omitempty"`
+	// Draft is the first message as the app drafted it and Tim changed it
+	// since, names and links taken out, empty when there is none.
+	Draft string `json:"draft,omitempty"`
 	// HasDraft says a first message was drafted for them.
 	HasDraft  bool          `json:"has_draft"`
 	FirstSeen time.Time     `json:"first_seen"`
@@ -96,6 +101,7 @@ func (s *Store) Share() []Shared {
 		clean := unnamed(names[i][0], names[i][1])
 		sh := &out[i]
 		sh.Headline, sh.Roles, sh.AgeReason, sh.Text, sh.Notes = clean(sh.Headline), clean(sh.Roles), clean(sh.AgeReason), clean(sh.Text), clean(sh.Notes)
+		sh.Draft = clean(sh.Draft)
 		for j := range sh.Signals {
 			sh.Signals[j].Label, sh.Signals[j].Passage = clean(sh.Signals[j].Label), clean(sh.Signals[j].Passage)
 		}
@@ -120,7 +126,7 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 			Score: p.Score, Rubric: p.Rubric, Signals: append(make([]Signal, 0, len(p.Signals)), p.Signals...),
 			Connected: p.Connected, ConnectedAt: when(p.ConnectedAt), Review: l.Review, HiddenBy: hidden[p.ID],
 			ConnectedFit: p.ConnectedFit, ConnectedPlace: p.ConnectedPlace,
-			Text: l.Text, TextAt: when(l.TextAt), Notes: p.Notes, HasDraft: p.Draft != "",
+			Text: l.Text, TextAt: when(l.TextAt), Notes: p.Notes, Draft: p.Draft, HasDraft: p.Draft != "",
 			FirstSeen: p.FirstSeen, FoundBy: make([]SharedFound, 0, len(p.FoundBy)),
 		}
 		fit, parts := d.Fit(p, now)

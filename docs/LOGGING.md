@@ -260,9 +260,11 @@ post or comment the profile text shows, whether Tim connected with
 them, and their fit and place in People when he did, whether the
 profile is confirmed or rejected, the exclusion that leaves them out,
 when they were found and by which searches, whether a first message was
-drafted, and Tim's notes on them, which say in his words why someone is
-not right (29 November 2026, #68). Never the name, the profile link,
-the handle or the first message. Inside every text that goes,
+drafted, Tim's notes on them, which say in his words why someone is not
+right, and the draft of the first message, which with the message he
+sent and keeps in his notes tunes the template and the language model
+(29 November 2026, #68). Never the name, the profile link or the
+handle. Inside every text that goes,
 each word of the person's own name of three letters or more that starts
 with a capital, also with an s after it and with its umlauts written
 out, and the handle are written `[name]`, and every link `[link]`. "von"

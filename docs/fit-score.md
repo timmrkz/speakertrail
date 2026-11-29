@@ -385,8 +385,10 @@ added by link, who mostly have no activity known.
    `searches.json` and `rounds.json`, see `Store.ShareTuning`, so the
    next round builds on what is in place: the searches with what they
    found, the points now and the round numbers already used.
-   It takes Tim's notes on each person along too, names and links taken
-   out, since they say in his words why someone is not right.
+   It takes Tim's notes on each person along too, and the draft of the
+   first message, names and links taken out. The notes say in his words
+   why someone is not right, and hold the message he sent, so how it
+   differs from the draft can tune the template and the language model.
 
 Tim, 29 November 2026, on the first round written from the counts
 alone: whom he connected with is biased, he looked for a first female

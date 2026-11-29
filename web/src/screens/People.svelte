@@ -3,7 +3,7 @@
   import { untrack } from 'svelte'
   import { api, type LinksFound, type PeopleFilter, type PeopleSort, type Person, type PersonDetail as Detail } from '../lib/api'
   import { fmtLeft, fmtUntil, plural } from '../lib/format'
-  import { typing } from '../lib/keys'
+  import { pageKey, typing } from '../lib/keys'
   import { Load } from '../lib/load.svelte'
   import { PASTE_HINT, PASTE_LINE, pasting } from '../lib/paste.svelte'
   import { undoHistory } from '../lib/history.svelte'
@@ -278,9 +278,8 @@
   // The arrow keys go up and down the list and Escape puts the person away,
   // the way Mail and Finder do, unless a field has the keyboard.
   function keydown(e: KeyboardEvent) {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+    if (!pageKey(e)) return
     const t = e.target as HTMLElement | null
-    if (t && (t.closest('input, textarea, select, button.pick, [contenteditable]') || t.closest('[role="dialog"]'))) return
     if (e.key === 'Escape' && wide && openId !== null) {
       e.preventDefault()
       navigate('/app/people')

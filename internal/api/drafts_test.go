@@ -36,7 +36,7 @@ func TestDraftAFirstMessage(t *testing.T) {
 	a.Drafts = &draft.Drafter{Store: st, Host: host,
 		Model: func() (language.Model, string, error) { return m, "/models/" + m.Name, nil },
 		Ask: func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
-			return language.Answer{Text: `{"reason":"du töpferst.","reaction":"","portrait":"Töpferin"}`, Finish: "stop"}, nil
+			return language.Answer{Text: `{"reason":"du töpferst.","portrait":"Töpferin"}`, Finish: "stop"}, nil
 		},
 		Pick: func(int) int { return 0 },
 	}
@@ -109,7 +109,7 @@ func TestAPastedPageFindsItsPersonAndDrafts(t *testing.T) {
 	a.Drafts = &draft.Drafter{Store: st, Host: host,
 		Model: func() (language.Model, string, error) { return m, "/models/" + m.Name, nil },
 		Ask: func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
-			return language.Answer{Text: `{"reason":"du töpferst.","reaction":"","portrait":"Töpferin"}`, Finish: "stop"}, nil
+			return language.Answer{Text: `{"reason":"du töpferst.","portrait":"Töpferin"}`, Finish: "stop"}, nil
 		},
 		Pick: func(int) int { return 0 },
 	}
@@ -316,7 +316,7 @@ func newDraftingAPI(t *testing.T) (*API, *engine.Engine, *countedFinder, chan dr
 		Model:  func() (language.Model, string, error) { return m, "/models/" + m.Name, nil },
 		Finder: func() (draft.Finder, error) { return f, nil },
 		Ask: func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
-			return language.Answer{Text: `{"reason":"du ein Studio hast.","reaction":"","portrait":"Inhaberin"}`, Finish: "stop"}, nil
+			return language.Answer{Text: `{"reason":"du ein Studio hast.","portrait":"Inhaberin"}`, Finish: "stop"}, nil
 		},
 		Pick: func(int) int { return 0 },
 		Told: func(j draft.Job) { states <- j },

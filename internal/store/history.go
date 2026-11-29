@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/rubric"
 )
 
 // ---------------------------------------------------------------------------
@@ -21,9 +23,9 @@ import (
 // Trail has no episodes.
 //
 // A change Tim makes goes through Edit, which reads what it can reach, a
-// person, a search, an exclusion, the template or a setting, before and
-// after it. What differs is one step. A change that changed nothing is no
-// step. A search or an exclusion Tim adds goes through Add, since it has
+// person, a search, an exclusion, the template, the points of the fit or
+// a setting, before and after it. What differs is one step. A change that
+// changed nothing is no step. A search or an exclusion Tim adds goes through Add, since it has
 // no id before it is added, and links or a page that bring people in go
 // through Bring. A check, a read and anything else the engine does on its
 // own goes through Update, and is no step.
@@ -56,7 +58,7 @@ var ErrChangedSince = errors.New("this has changed since, so it cannot be taken 
 
 // Thing is what one change reaches, and what an undo of it shows.
 type Thing struct {
-	// Kind is person, search, exclusion, template or setting.
+	// Kind is person, search, exclusion, template, points or setting.
 	Kind string `json:"kind"`
 	// ID is the person's, the search's or the exclusion's.
 	ID int64 `json:"id,omitempty"`
@@ -75,6 +77,10 @@ func ExclusionThing(id int64) Thing { return Thing{Kind: "exclusion", ID: id} }
 
 // TemplateThing is the template of a first message, all its parts.
 func TemplateThing() Thing { return Thing{Kind: "template"} }
+
+// PointsThing is the points of the fit, which Back to the start in
+// Rounds sets where they began.
+func PointsThing() Thing { return Thing{Kind: "points"} }
 
 // SettingThing is the setting with the key, one of Defaults or
 // LinkedInOpensKey.
@@ -552,6 +558,17 @@ func (d *Data) fieldsOf(t Thing) (fields, error) {
 			f["parts"] = raw
 		}
 		return f, nil
+	case "points":
+		// Like the template, one field, missing while they start.
+		f := fields{}
+		if d.Points != nil {
+			raw, err := json.Marshal(d.Points)
+			if err != nil {
+				return nil, err
+			}
+			f["points"] = raw
+		}
+		return f, nil
 	case "setting":
 		return d.settingFields(t.Key)
 	}
@@ -616,6 +633,18 @@ func (d *Data) setFields(t Thing, put fields, now time.Time) error {
 			return err
 		}
 		d.Template = &tpl
+		return nil
+	case "points":
+		raw := put["points"]
+		if raw == nil {
+			d.Points = nil
+			return nil
+		}
+		var pt rubric.Points
+		if err := json.Unmarshal(raw, &pt); err != nil {
+			return err
+		}
+		d.Points = &pt
 		return nil
 	case "setting":
 		raw := put["value"]

@@ -209,6 +209,7 @@ export interface Undone {
 export type UndoThing =
   | { kind: 'person' | 'search' | 'exclusion'; id: number }
   | { kind: 'template' }
+  | { kind: 'points' }
   | { kind: 'people' }
   | { kind: 'setting'; key: string }
 
@@ -339,6 +340,8 @@ export interface Source {
   // The search a run made this one from, in another city, when a run
   // made it.
   made_from?: string
+  // The round from Claude that added it, see Round.
+  round?: number
   // Everyone the source ever found, and how many of them Tim connected
   // with.
   people: number
@@ -353,6 +356,57 @@ export interface Exclusion {
   id: number
   phrase: string
   people: number
+}
+
+// A round of tuning from Claude, pasted into Rounds in Settings, see
+// docs/api.md. adds and pauses are what its text asks for, paused how
+// many searches it paused in all the cities, newest whether Take back
+// undoes it.
+export interface Round {
+  n: number
+  at: string
+  text: string
+  adds: string[]
+  pauses: string[]
+  paused: number
+  points: PointsOf[]
+  taken_back?: string
+  newest: boolean
+}
+
+// Of the last connections Tim made from People, up to 20, how many were
+// in its top 20 by fit when he connected, see store.Data.TopByFit.
+export interface TopByFit {
+  of: number
+  last: number
+  top: number
+}
+
+// The points of a part of the fit or a signal of Who they are, by its
+// name as Why shows it. part says it is a part, which gives its points at
+// most. before is what a round's points line found.
+export interface PointsOf {
+  key: string
+  label: string
+  part: boolean
+  points: number
+  before?: number
+}
+
+// Every round, the newest first, and the points of the fit now: the four
+// parts, the signals a round set, and whether they are where they began.
+export interface Rounds {
+  rounds: Round[]
+  points_now: { parts: PointsOf[]; signals: PointsOf[]; start: boolean }
+}
+
+// What taking a round back did, with every round after it. Points says
+// the points of the fit are back as they were before the round.
+export interface TakenBack extends Rounds {
+  Removed: number
+  Paused: number
+  Resumed: number
+  Points: boolean
 }
 
 // Every exclusion in the order Go sorts them, and how many people they
@@ -829,10 +883,17 @@ export const api = {
   patchPerson: (id: number, patch: { notes?: string; connected?: boolean; draft?: string }) => request<PersonDetail>('PATCH', `/api/people/${id}`, patch),
   patchProfile: (id: number, review: Review) => request<void>('PATCH', `/api/profiles/${id}`, { review }),
   sources: (q: { status?: string; q?: string; kind?: SourceKind } = {}) => request<{ sources: Source[] }>('GET', `/api/sources${qs(q)}`).then((r) => r.sources),
+  // The profile searches, and the line on Searches: of the last
+  // connections from People, how many were in its top 20 by fit then.
+  searches: () => request<{ sources: Source[]; top: TopByFit }>('GET', '/api/sources?kind=profile_search'),
   addProfileSearch: (query: string) => request<Source>('POST', '/api/sources', { query, kind: 'profile_search' }),
   patchSource: (id: number, patch: SourcePatch) => request<Source>('PATCH', `/api/sources/${id}`, patch),
   checkSource: (id: number) => request<void>('POST', `/api/sources/${id}/check`),
   exclusions: () => request<Exclusions>('GET', '/api/exclusions'),
+  rounds: () => request<Rounds>('GET', '/api/rounds'),
+  applyRound: (text: string) => request<Rounds>('POST', '/api/rounds', { text }),
+  takeBackRound: (n: number) => request<TakenBack>('POST', `/api/rounds/${n}/take-back`, {}),
+  pointsToStart: () => request<Rounds>('POST', '/api/points/start', {}),
   addExclusion: (phrase: string) => request<Exclusions>('POST', '/api/exclusions', { phrase }),
   deleteExclusion: (id: number) => request<Exclusions>('DELETE', `/api/exclusions/${id}`, {}),
   startRun: () => request<{ run_id: number; started: boolean }>('POST', '/api/runs', {}),

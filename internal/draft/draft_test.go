@@ -108,7 +108,7 @@ func newRig(t *testing.T) *rig {
 			heard(`{"reason":"du`)
 			r.clock.Add(10 * time.Second)
 			heard(`{"reason":"du in Köln töpferst.",`)
-			return language.Answer{Text: ` {"reason":"du in Köln töpferst.","reaction":"Toll!","portrait":"Töpferin"}` + "\n", Finish: "stop"}, nil
+			return language.Answer{Text: ` {"reason":"du in Köln töpferst.","portrait":"Töpferin"}` + "\n", Finish: "stop"}, nil
 		},
 		Told: func(j Job) {
 			r.mu.Lock()
@@ -121,7 +121,7 @@ func newRig(t *testing.T) *rig {
 		Pick: func(n int) int { return n - 1 },
 	}
 	err = st.Update(func(d *store.Data) error {
-		return d.SetTemplate(template(t, `{"origin":["#greeting# #first_name#, du bist mir aufgefallen, weil #reason##reaction_part#\n\nDeine Geschichte als #portrait#?"],"greeting":["Hi","Hallo"]}`))
+		return d.SetTemplate(template(t, `{"origin":["#greeting# #first_name#, du bist mir aufgefallen, weil #reason#\n\nDeine Geschichte als #portrait#?"],"greeting":["Hi","Hallo"]}`))
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func template(t *testing.T, raw string) store.Template {
 }
 
 // written is the message the rig's model makes for Mara.
-const written = "Hallo Mara, du bist mir aufgefallen, weil du in Köln töpferst. Toll!\n\nDeine Geschichte als Töpferin?"
+const written = "Hallo Mara, du bist mir aufgefallen, weil du in Köln töpferst.\n\nDeine Geschichte als Töpferin?"
 
 // person adds an invented person, with the profile text Exa gave or none.
 func (r *rig) person(t *testing.T, name, text string) int64 {
@@ -470,7 +470,7 @@ func TestAStalledModelIsLetGo(t *testing.T) {
 		t.Errorf("after a stall: %s, loaded %v", j.State, r.d.Host.Loaded(model))
 	}
 	r.d.Ask = func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
-		return language.Answer{Text: `{"reason":"du töpferst.","reaction":"","portrait":"Töpferin"}`, Finish: "stop"}, nil
+		return language.Answer{Text: `{"reason":"du töpferst.","portrait":"Töpferin"}`, Finish: "stop"}, nil
 	}
 	r.d.Start(id)
 	r.d.Wait()

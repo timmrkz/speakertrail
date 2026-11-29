@@ -4,8 +4,11 @@ A spec for issue #68, written on 21 November 2026 before any code. It
 says how People is ordered, what a person's **fit** is made of, how it
 learns from whom Tim connects with, and how that steers the searches.
 Tim agreed on it on 22 November 2026. The four fixed parts are built,
-with People sorted by the fit. Like your picks and the searches are not
-yet, see the Progress list of the issue.
+with People sorted by the fit. On 29 November 2026 Tim chose rounds with
+Claude over the app learning by itself, see
+[Rounds with Claude](#rounds-with-claude). Like your picks and the
+searches made from Tim's picks wait until rounds show which patterns
+hold.
 
 ## What Tim asked for
 
@@ -56,7 +59,9 @@ important thing at the end is that they are younger."
 
 They first counted 25 each. Tim found people at the top who showed
 nothing beyond running a business and were not posting, there for being
-young, and asked for this order. The fifth part, **Like your picks**,
+young, and asked for this order. These are where the points start. A
+round with Claude can change them, see
+[Rounds with Claude](#rounds-with-claude). The fifth part, **Like your picks**,
 learns from Tim and grows as he connects with people.
 
 ### 1. Who they are
@@ -70,7 +75,8 @@ work and Builds on AI are against. Why names them all, those against
 with a minus in front of the points and no word more.
 
 Each signal for is a third of the part, each against takes a third
-away, from minus all of it to all of it. Below none it takes points
+away, from minus all of it to all of it, unless a round set the
+signal's points. Below none it takes points
 from the other parts, but never more than they give, so the fit stays
 0 or more. Runs their own business is not counted, since everyone kept
 has it.
@@ -166,7 +172,23 @@ half, which showed +10 beside "City not known" (#91).
 An age not known gives no points, as a city not known does. Until 27
 November 2026 it gave half, and Tim saw +5 under Younger beside "Age not
 known" (#91). An age the headline gives beats the guess, as today. Nobody is left
-out for age. Like Who they are, Younger takes away no more than the
+out for age.
+
+The guess takes the oldest age any step on the profile points to: a
+degree, a school, a student job, or a first job when there are two or
+more. A profile often lists only its latest jobs, so the years of work
+it states count too, from a start at 20: "Total Experience: 18 years"
+as Exa's index sums the jobs, or what the About says, like "23 Jahre
+war ich bei …", "mit 20 Jahren Erfahrung" or "über 15 Jahre
+Führungserfahrung". Not "mit 20 Jahren" alone, which is an age, not "vor
+12 Jahren", which is when, not "ab 10 Jahren", which is the age of
+others, and nothing under 10 years. A sentence about a team, a firm,
+clients or children counts for nothing, like "Gemeinsam bringen wir über
+40 Jahre Erfahrung mit", since a young founder of an old family firm is
+still young. A page Tim pasted is read the same way, and a newer rubric
+reads such an age again, so it can also get younger. Tim's report of 29 November 2026 had someone
+23 years at one company before guessed at 25. `rubric.WorkedSince`
+reads it, and rubric version 7 reads every profile again. Like Who they are, Younger takes away no more than the
 other parts give, so the fit stays 0 or more.
 
 Tim, 27 November 2026, from a report: people around 50 should not make
@@ -282,6 +304,11 @@ is still his to do. A reason is not needed, because the traits of the
 people he rejected, set against those he connected with, show what they
 have in common. Undo takes the no back.
 
+A rejected profile keeps its signals, its score and its fit. Until 29
+November 2026 the engine emptied them, so the people who said most about
+a no showed nothing in the report. Tim, that day: rejected is "not a
+good fit, so that we can learn from it".
+
 ## How the fit steers the searches
 
 **The order of the due searches.** Searches that never ran still come
@@ -334,11 +361,108 @@ for new searches and exclusions. It adds nothing to the counting, which
 already finds those traits, and a draft already takes a while on the
 Mac. It waits until the counting has been tried.
 
+## Rounds with Claude
+
+Tim, 29 November 2026, after mockups of both ways: "I'm okay doing the
+rounds here in Claude with you." He did not want a pull request for each
+round, and asked for a place in Settings to paste into "so that we can
+also log over time what has been pasted and how did the algorithm get
+modified".
+
+Why not the app by itself. His report of 27 November held 367 people,
+50 connected and 17 rejected. The kind of person a search asks for
+mattered most: he connected with 11 of 41 found for "Gründerin direkt
+nach dem Studium", and with none of 49 found for Fitnessstudio Inhaber
+and Tanzschule Inhaberin. Like your picks, tried on his choices with each
+person left out of their own count, kept 8 of his 30 connections from
+searches in the top 20, as before. Counting cannot make up a new kind of
+person to look for, and it learns side effects, like the people Tim
+added by link, who mostly have no activity known.
+
+**A round:**
+
+1. Tim makes a report with People on and asks Claude, in the project at
+   claude.ai, to tune the searches.
+2. Claude reads `people.json`, says what the people he connected with
+   have in common, asks where what he said and whom he connected with
+   differ, and ends with a block:
+
+   ```
+   Speaker Trail round 2
+   add search: Jungunternehmerin Köln
+   pause: Fitnessstudio Inhaber
+   ```
+
+3. Tim pastes it into **Rounds** in Settings and presses Apply, which
+   shows once something is pasted. The whole round is in place at
+   once, and a toast says what changed.
+4. Rounds shows the newest three rounds, one line each, and **All
+   rounds** opens every round in a sheet, so a long history never
+   takes over Settings (Tim, 29 November 2026: simple, not a page of
+   buttons). A round opens to what it changed and the text pasted. The
+   newest one in place opens to **Take back**, which undoes it,
+   also after a restart, since the file keeps what it changed. A search
+   it added goes, unless a run found people with it, and then it is
+   paused, and so do the searches Spread made from it in other cities.
+   A search it paused runs again, unless Tim changed it since. Undo
+   cannot bring a round back, so Take back asks first.
+5. A report with People on takes the searches and the rounds along,
+   `searches.json` and `rounds.json`, see `Store.ShareTuning`, so the
+   next round builds on what is in place: the searches with what they
+   found, the points now and the round numbers already used.
+   It takes Tim's notes on each person along too, and the draft of the
+   first message, names and links taken out. The notes say in his words
+   why someone is not right, and hold the message he sent, so how it
+   differs from the draft can tune the template and the language model.
+
+Tim, 29 November 2026, on the first round written from the counts
+alone: whom he connected with is biased, he looked for a first female
+guest, and a search whose people he passed over is not a wrong search,
+"I still am interested in owners of a dancing school." Not everyone who
+runs a business is on LinkedIn either. So a round never pauses a kind
+of person only because he connected with few of them. It reads his notes
+first, and what they say he does not want, like marketing and social
+media people, becomes an exclusion or a signal against.
+
+The app takes a round whole or not at all, see `ReadRound` in
+`internal/store/rounds.go` and [api.md](api.md#rounds). Claude read
+profile texts anyone can write, so a line the app does not know refuses
+the round, a search has only letters, digits, spaces and hyphens, never
+names LinkedIn and ends in a city of NRW, and a round adds at most 10.
+A round never adds an exclusion, since one word can hide almost
+everyone. A search a round added counts as one Tim added, so its kind
+keeps spreading, see `Spread`.
+
+**Points.** The points of the fit live in the file, `Data.Points`, not
+in the code, so a round changes them without a build. A line like
+`points: Works with people 5` sets what a signal of Who they are gives,
+for or against, and `points: Who they are 35` what a part gives at most,
+by the name Why shows. Only the signals Who they are counts have points
+of their own. After the round the four parts still add up to 100, each
+gives more than the next, in the order Tim set, and a signal gives at
+most what Who they are gives, or the round is refused whole, see
+`rubric.Points`. The round keeps the points before and after, so Take
+back puts them back, unless Tim set them back to the start since.
+
+Rounds shows what each points line changed, like Works with people
+13 → 5, and **Points** closes the card: the four parts and every signal
+a round set. Once they moved, **Back to the start** puts them where they began, the numbers in the
+table above, and Undo in the Edit menu takes that back.
+
+**The place at connecting.** When Tim marks someone open as connected,
+the app keeps their fit and their place in People, All by fit, at that
+moment, `Data.Connect`, and the report takes both along, so a round can
+see whether the people he picks come from the top. Searches shows the
+line of [How we know it works](#how-we-know-it-works).
+
 ## How we know it works
 
 When Tim connects with someone, the app keeps their fit and their place
 in the order of open people at that moment. Searches shows one line:
-"Of your last 20 connections, 13 were in the top 20 by fit." The aim
+"Of your last 20 connections, 13 were in the top 20 by fit," see
+`Data.TopByFit`. Someone added from a link was in no such order, and
+neither was whom he connected with before 29 November 2026, so they are
+not counted. The aim
 from [search-strategy.md](search-strategy.md) stands: at least half. If
 the line stays below that after 40 connections, the weights are
 revisited with the counts per part.
@@ -357,8 +481,10 @@ revisited with the counts per part.
   people that is about 150,000 counts, a few milliseconds, to be
   measured in the pull request. Nothing slow happens inside
   `Store.Update`.
-- New in the file: the setting Where you are, `home_city`, and later the
-  fit and place at connecting. What the profile text says, the newest
+- New in the file: the setting Where you are, `home_city`, the points
+  of the fit, `points`, the rounds, `rounds`, and each connected
+  person's fit and place at connecting, `connected_fit` and
+  `connected_place`. What the profile text says, the newest
   post or comment so far, is read from the text whenever it is set or
   the file is read, never kept beside it.
 - No language model, no paid service, no request to LinkedIn. Only
@@ -371,10 +497,10 @@ One pull request each, as in the issue's Progress list:
 
 1. The fit from the four fixed parts, Where you are in Settings, People
    sorted by fit by default, the parts under Why.
-2. Like your picks, learning from connected and rejected people.
-3. Searches ordered by fit, new searches made from Tim's picks, and
-   exclusions suggested.
-4. The fit and place at connecting, and the line on Searches.
+2. Rounds with Claude in Settings, the points in the file, the fit and
+   place at connecting, and the line on Searches (29 November 2026).
+3. Later, if rounds show patterns that hold: Like your picks, searches
+   made from Tim's picks, and exclusions suggested.
 
 ## Not part of this
 

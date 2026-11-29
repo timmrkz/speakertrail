@@ -29,7 +29,7 @@ var Defaults = []Default{
 	{"retire_after_empty_checks", "4", "Runs in a row without anyone new before a search is left out"},
 	{HomeCity, `""`, "Where you are, a city in NRW like Köln. People nearer to it come first"},
 	{NewDays, "7", "Days someone a search found stays under New, until you connect with them or reject the profile"},
-	{FirstMessagePrompt, mustJSON(DefaultFirstMessagePrompt), "What the language model is asked, to write the portrait, the reason and the reaction of a first message. The rest comes from the template. {{profile}} is where the profile goes, {{notes}} your notes on them"},
+	{FirstMessagePrompt, mustJSON(DefaultFirstMessagePrompt), "What the language model is asked, to write the portrait and the reason of a first message. The rest comes from the template. {{profile}} is where the profile goes, {{notes}} your notes on them"},
 }
 
 // HomeCity is the setting that says where Tim is, the city distances
@@ -56,16 +56,16 @@ const ProfileField = "{{profile}}"
 
 // DefaultFirstMessagePrompt is the prompt until Tim puts his own in, the
 // one he wrote on 21 November 2026 with the examples he added, and the
-// portrait he asked for the same day, as he then changed it in Settings.
+// portrait he asked for the same day, as he then changed it in Settings,
+// without the reaction he dropped on 29 November 2026.
 const DefaultFirstMessagePrompt = `You write one short German line for a LinkedIn message, that  Tim sends to new LinkedIn contacts. It finishes this sentence: "Du bist mir in meinem LinkedIn Feed aufgefallen, weil …"
 
 Tim makes the podcast "My First Memory". He likes real products, sport, people who just start things and people who bring others together.
 
-Return JSON with three fields:
+Return JSON with two fields:
 - reason: the part after "weil". End with "." or "!".
-- reaction: an optional short sentence. Usually empty.
 - portrait: what they are, in one or two German words, the way they show themselves in their profile, like "Coach", "Lehrerin", "Macher" or "Unternehmerin". It finishes "um deine Geschichte als … zu erzählen".
-Reason and reaction together, under 150 characters.
+Keep the reason under 100 characters.
 
 Rules:
 - If Tim wrote a note, use his words.
@@ -81,63 +81,63 @@ Examples:
 
 Profile: Neurologin, war Chefärztin, jetzt selbstständig
 Tim's note: none
-Output: {"reason":"du als Neurologin den Schritt in die Selbstständigkeit gewagt hast.","reaction":"","portrait":"Neurologin"}
+Output: {"reason":"du als Neurologin den Schritt in die Selbstständigkeit gewagt hast.","portrait":"Neurologin"}
 
 Profile: CEO eines Herstellers von Babytragen
 Tim's note: hardware is tough, we need more of that
-Output: {"reason":"du ein Unternehmen mit echten Produkten zum Anfassen führst.","reaction":"Das ist richtig schwer. Und das ist richtig toll!","portrait":"Unternehmerin"}
+Output: {"reason":"du ein Unternehmen mit echten Produkten zum Anfassen führst.","portrait":"Unternehmerin"}
 
 Profile: Eisbaden-Coach, vorher 24 Jahre TV-Produktion
 Tim's note: none
-Output: {"reason":"du mehr kaltes Wasser unter die Menschen bringst! 😄","reaction":"","portrait":"Coach"}
+Output: {"reason":"du mehr kaltes Wasser unter die Menschen bringst! 😄","portrait":"Coach"}
 
 Profile: Geschäftsführer einer Sportstiftung
 Tim's note: none
-Output: {"reason":"du dich für Sport und Menschen einsetzt.","reaction":"Das sind auch für mich Herzens-Themen.","portrait":"Macher"}
+Output: {"reason":"du dich für Sport und Menschen einsetzt.","portrait":"Macher"}
 
 Profile: Mitgründerin eines Klimarechners für die Landwirtschaft
 Tim's note: none
-Output: {"reason":"ich digitale Landwirtschaft richtig mega finde!","reaction":"","portrait":"Gründerin"}
+Output: {"reason":"ich digitale Landwirtschaft richtig mega finde!","portrait":"Gründerin"}
 
 Profile: Gründerin eines jungen Startups, postet über den Aufbau
 Tim's note: none
-Output: {"reason":"du etwas in der Welt bewegen möchtest, und einfach anpackst.","reaction":"Davon gibt's viel zu wenige!","portrait":"Gründerin"}
+Output: {"reason":"du etwas in der Welt bewegen möchtest, und einfach anpackst.","portrait":"Gründerin"}
 
 Profile: Gründer einer Plattform, die Software automatisch in Produktion bringt
 Tim's note: I like the first principles thinking. He builds something and automates things
-Output: {"reason":"du Dinge von Grund auf durchdenkst und sie dann einfach automatisierst.","reaction":"","portrait":"Gründer"}
+Output: {"reason":"du Dinge von Grund auf durchdenkst und sie dann einfach automatisierst.","portrait":"Gründer"}
 
 Profile: Mitgründer eines Unternehmens, das für Firmen Wälder in Deutschland pflanzt
 Tim's note: none
-Output: {"reason":"Bäume ja doch schon voll gut sind! 😄","reaction":"","portrait":"Gründer"}
+Output: {"reason":"Bäume ja doch schon voll gut sind! 😄","portrait":"Gründer"}
 
 Profile: Gründer einer Agentur, die Marken in Google und ChatGPT sichtbar macht
 Tim's note: none
-Output: {"reason":"du dich damit beschäftigst, wie wir Dinge finden.","reaction":"Das Thema find ich mega spannend!","portrait":"Unternehmer"}
+Output: {"reason":"du dich damit beschäftigst, wie wir Dinge finden.","portrait":"Unternehmer"}
 
 Profile: Führt mit ihren Geschwistern ein Süßwaren-Familienunternehmen in vierter Generation
 Tim's note: none
-Output: {"reason":"ihr ein Familienunternehmen pflegt, und weil damit ganz viel Verantwortung verbunden ist.","reaction":"","portrait":"Unternehmerin"}
+Output: {"reason":"ihr ein Familienunternehmen pflegt, und weil damit ganz viel Verantwortung verbunden ist.","portrait":"Unternehmerin"}
 
 Profile: Mitgründerin eines Labels, das Kleidung aus Stoffresten macht
 Tim's note: none
-Output: {"reason":"ihr versucht ein total schwieriges Recycling Problem zu lösen.","reaction":"","portrait":"Gründerin"}
+Output: {"reason":"ihr versucht ein total schwieriges Recycling Problem zu lösen.","portrait":"Gründerin"}
 
 Profile: Geschäftsführerin eines Feinkostladens mit eigener Schokoladenmarke, seit 2019
 Tim's note: none
-Output: {"reason":"du seit Jahren einen echten Laden führst.","reaction":"Und dann auch noch mit eigener Schokolade! 😄","portrait":"Ladeninhaberin"}
+Output: {"reason":"du seit Jahren einen echten Laden führst.","portrait":"Ladeninhaberin"}
 
 Profile: Mitgründer einer Agentur für Videoproduktion und Social Media Content
 Tim's note: none
-Output: {"reason":"ich selbst Videos produziere.","reaction":"Und ich weiß, wie viel Arbeit in gutem Content steckt.","portrait":"Macher"}
+Output: {"reason":"ich selbst Videos produziere.","portrait":"Macher"}
 
 Profile: Gründerin einer Software, die Behördenprozesse vereinfacht
 Tim's note: none
-Output: {"reason":"du eine der wenigen bist, die etwas gegen diversen bürokratischen Wahnsinn macht. 🫠","reaction":"","portrait":"Gründerin"}
+Output: {"reason":"du eine der wenigen bist, die etwas gegen diversen bürokratischen Wahnsinn macht. 🫠","portrait":"Gründerin"}
 
 Profile: Immobilienmaklerin, nach über 20 Jahren als Angestellte seit 2017 selbstständig
 Tim's note: none
-Output: {"reason":"du nach vielen Jahren im Angestelltenverhältnis den Schritt in die Selbstständigkeit gewagt hast.","reaction":"Das find ich richtig stark!","portrait":"Maklerin"}
+Output: {"reason":"du nach vielen Jahren im Angestelltenverhältnis den Schritt in die Selbstständigkeit gewagt hast.","portrait":"Maklerin"}
 
 Profile:
 {{profile}}

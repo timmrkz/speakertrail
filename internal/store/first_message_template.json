@@ -2,13 +2,12 @@
   "_about": [
     "Tracery-style grammar for My First Memory LinkedIn first messages.",
     "Each key is a slot. Pick one entry at random and expand every #slot# inside it.",
-    "The app sets first_name. portrait, reason and reaction_part come from the model.",
-    "reaction_part is empty, or a space followed by the model's reaction.",
+    "The app sets first_name. portrait and reason come from the model.",
     "Keys starting with an underscore are ignored. An empty string makes a slot optional. Repeat an entry to make it more likely."
   ],
 
   "origin": [
-    "#greeting# #first_name#,\n\n#opener#. #hook_frame# #reason##reaction_part#\n\n#invitation#, um deine Geschichte als #portrait# zu erzählen. #extra##question# was ist deine erste Erinnerung?\n\n#condition#, dann lass uns die Tage gern einen kurzen Video Call machen, #ending#\n\n#signoff#"
+    "#greeting# #first_name#,\n\n#opener#. #hook_frame# #reason#\n\n#invitation#, um deine Geschichte als #portrait# zu erzählen. #extra##question# was ist deine erste Erinnerung?\n\n#condition#, dann lass uns die Tage gern einen kurzen Video Call machen, #ending#\n\n#signoff#"
   ],
 
   "greeting": ["Hallo"],

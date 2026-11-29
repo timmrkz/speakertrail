@@ -257,10 +257,14 @@ the city, the roles, the age guess and why, when they were last active,
 the rubric's signals with their passages, the fit as People orders by it
 on the day of the report with each part's points and why, the newest
 post or comment the profile text shows, whether Tim connected with
-them, whether the profile is confirmed or rejected, the exclusion that
-leaves them out, when they were found and by which searches, and whether
-a first message was drafted. Never the name, the profile link, the
-handle, the notes or the first message. Inside every text that goes,
+them, and their fit and place in People when he did, whether the
+profile is confirmed or rejected, the exclusion that leaves them out,
+when they were found and by which searches, whether a first message was
+drafted, Tim's notes on them, which say in his words why someone is not
+right, and the draft of the first message, which with the message he
+sent and keeps in his notes tunes the template and the language model
+(29 November 2026, #68). Never the name, the profile link or the
+handle. Inside every text that goes,
 each word of the person's own name of three letters or more that starts
 with a capital, also with an s after it and with its umlauts written
 out, and the handle are written `[name]`, and every link `[link]`. "von"
@@ -268,6 +272,10 @@ and "der" stay. Other people's names in a profile text go along, which
 Tim accepted. The names are taken out after the store's lock is let go,
 since that reads every profile text, see `Store.Share`. `store.Shared` lists what
 goes, so a field added to a person goes only once it is added there.
+With People on, `searches.json` and `rounds.json` go too, every search
+with what it found and every round with the points of the fit now, so
+Claude writes the next round from what is in place, see
+`Store.ShareTuning`. Neither names a person, and a search's notes stay.
 
 People is off in every new draft and goes off again once a report is
 made, so it goes only in a report it was switched on for. The draft on

@@ -2,6 +2,7 @@ package rubric
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"strings"
@@ -41,10 +42,11 @@ func PartOf(key string) string {
 }
 
 // mark is a tick for half of a part or more, a cross for less than a
-// quarter, and neither between them or when it is not known.
+// quarter, and neither between them, when it is not known or when the
+// part gives nothing.
 func mark(pts, most int, known bool) int {
 	switch {
-	case !known:
+	case !known || most <= 0:
 		return 0
 	case 2*pts >= most:
 		return 1
@@ -54,18 +56,174 @@ func mark(pts, most int, known bool) int {
 	return 0
 }
 
-// What each part gives at most. Tim, 22 November 2026: "the most
-// important thing is that they are doing something. And then the next
-// most important thing is that they're actually active on doing that
-// thing and that they are talking about it. And then I think the next
-// important thing is that they are close to me. And then the next
-// important thing at the end is that they are younger."
+// What each part gives at most where the points start, before any round
+// changed them. Tim, 22 November 2026: "the most important thing is that
+// they are doing something. And then the next most important thing is
+// that they're actually active on doing that thing and that they are
+// talking about it. And then I think the next important thing is that
+// they are close to me. And then the next important thing at the end is
+// that they are younger."
 const (
 	WhoPoints     = 40
 	ActivePoints  = 30
 	NearPoints    = 20
 	YoungerPoints = 10
 )
+
+// Points are what each part of the fit gives at most, and what a signal
+// of Who they are gives, as rounds with Claude set them, see Rounds with
+// Claude in docs/fit-score.md. They live in the app's file, nil there
+// while they are where they start, StartPoints.
+type Points struct {
+	Who     int `json:"who"`
+	Active  int `json:"active"`
+	Near    int `json:"near"`
+	Younger int `json:"younger"`
+	// Signals are the points of a signal of Who they are, by its key,
+	// where a round set them. A signal not here gives a third of Who.
+	Signals map[string]int `json:"signals,omitempty"`
+}
+
+// StartPoints are the points before any round changed them.
+func StartPoints() Points {
+	return Points{Who: WhoPoints, Active: ActivePoints, Near: NearPoints, Younger: YoungerPoints}
+}
+
+// Same says whether two sets of points give the same.
+func (pt Points) Same(o Points) bool {
+	return pt.Who == o.Who && pt.Active == o.Active && pt.Near == o.Near && pt.Younger == o.Younger && maps.Equal(pt.Signals, o.Signals)
+}
+
+// Copy is pt with a map of its own.
+func (pt Points) Copy() Points {
+	pt.Signals = maps.Clone(pt.Signals)
+	return pt
+}
+
+// signal is what a signal of Who they are gives, for or against.
+func (pt Points) signal(key string) float64 {
+	if n, ok := pt.Signals[key]; ok {
+		return float64(n)
+	}
+	return float64(pt.Who) / 3
+}
+
+// Signal is what a signal of Who they are gives, rounded, and whether a
+// round set it.
+func (pt Points) Signal(key string) (int, bool) {
+	n, ok := pt.Signals[key]
+	if !ok {
+		n = int(math.Round(float64(pt.Who) / 3))
+	}
+	return n, ok
+}
+
+// Part is what the part with the key gives at most.
+func (pt Points) Part(key string) int {
+	switch key {
+	case "who":
+		return pt.Who
+	case "active":
+		return pt.Active
+	case "near":
+		return pt.Near
+	case "younger":
+		return pt.Younger
+	}
+	return 0
+}
+
+// SetPart sets what the part with the key gives at most.
+func (pt *Points) SetPart(key string, n int) {
+	switch key {
+	case "who":
+		pt.Who = n
+	case "active":
+		pt.Active = n
+	case "near":
+		pt.Near = n
+	case "younger":
+		pt.Younger = n
+	}
+}
+
+// PartKeys are the parts of the fit in the order Tim set, and partLabels
+// their names, as Why shows them.
+var (
+	PartKeys   = []string{"who", "active", "near", "younger"}
+	partLabels = map[string]string{"who": "Who they are", "active": "Active lately", "near": "Near you", "younger": "Younger"}
+)
+
+// WhoKeys are the signals Who they are counts, in the order of the
+// rubric, the ones a round can give points.
+func WhoKeys() []string {
+	var out []string
+	for _, d := range Defs {
+		if who[d.Key] {
+			out = append(out, d.Key)
+		}
+	}
+	return out
+}
+
+// PointsName is the name of a part or a signal of Who they are, by key.
+func PointsName(key string) string {
+	if l, ok := partLabels[key]; ok {
+		return l
+	}
+	if d := byKey[key]; d != nil {
+		return d.Label
+	}
+	return key
+}
+
+// PointsKey finds a part of the fit or a signal of Who they are by its
+// name, as Why shows it, in any case.
+func PointsKey(name string) (key string, ok bool) {
+	for _, k := range PartKeys {
+		if strings.EqualFold(partLabels[k], name) {
+			return k, true
+		}
+	}
+	for k := range who {
+		if strings.EqualFold(byKey[k].Label, name) {
+			return k, true
+		}
+	}
+	return "", false
+}
+
+// Problem says what keeps the points from being the fit's, empty when
+// nothing does. The parts add up to 100, so the fit stays from 0 to 100,
+// each gives more than the next, in the order Tim set, and a signal gives
+// at most what Who they are gives.
+func (pt Points) Problem() string {
+	total := 0
+	for i, k := range PartKeys {
+		n := pt.Part(k)
+		total += n
+		if n < 0 {
+			return fmt.Sprintf("%s gives from 0 points", partLabels[k])
+		}
+		if i > 0 && pt.Part(PartKeys[i-1]) <= n {
+			return fmt.Sprintf("%s has to give more than %s, as you set the order", partLabels[PartKeys[i-1]], partLabels[k])
+		}
+	}
+	if total != 100 {
+		return fmt.Sprintf("the four parts add up to %d, not 100", total)
+	}
+	for _, k := range WhoKeys() {
+		if n, ok := pt.Signals[k]; ok && (n < 0 || n > pt.Who) {
+			return fmt.Sprintf("%s gives from 0 to %d points, what Who they are gives", byKey[k].Label, pt.Who)
+		}
+	}
+	for k := range pt.Signals {
+		if !who[k] {
+			return fmt.Sprintf("Who they are does not count %s", PointsName(k))
+		}
+	}
+	return ""
+}
 
 // ActiveHalf is after how long the points for being active on LinkedIn
 // halve, and NearHalfKm after how many kilometres the points for being
@@ -101,6 +259,16 @@ type FitPerson struct {
 	Km         float64
 	Near       bool
 	Now        time.Time
+	// Points are what the parts and signals give, nil where they start.
+	Points *Points
+}
+
+// points are the points the fit gives this person by.
+func (p FitPerson) points() Points {
+	if p.Points == nil {
+		return StartPoints()
+	}
+	return *p.Points
 }
 
 // who counts the signals the part Who they are reads. Age, activity and
@@ -154,14 +322,11 @@ func points(most int, share float64) int {
 	return int(math.Round(float64(most) * math.Max(0, math.Min(1, share))))
 }
 
-// signed is a share of most from minus all of it to all of it.
-func signed(most int, share float64) int {
-	return int(math.Round(float64(most) * math.Max(-1, math.Min(1, share))))
-}
-
 // Each part says why only when say is true.
 func whoPart(p FitPerson, say bool) Part {
-	n := 0
+	pt := p.points()
+	// Each signal gives a third of the part, unless a round set its points.
+	total := 0.0
 	var pro, contra []string
 	for _, s := range p.Signals {
 		d := byKey[s.Key]
@@ -170,9 +335,9 @@ func whoPart(p FitPerson, say bool) Part {
 		}
 		switch {
 		case s.For:
-			n++
+			total += pt.signal(s.Key)
 		default:
-			n--
+			total -= pt.signal(s.Key)
 		}
 		if say && s.For {
 			pro = append(pro, d.Label)
@@ -180,11 +345,12 @@ func whoPart(p FitPerson, say bool) Part {
 			contra = append(contra, d.Label)
 		}
 	}
-	// Each signal against takes a third away, below none too, so a
+	// Each signal against takes its points away, below none too, so a
 	// student or someone employed elsewhere falls behind an owner who
 	// shows nothing more (Tim, 22 November 2026).
+	pts := int(math.Round(math.Max(-float64(pt.Who), math.Min(float64(pt.Who), total))))
 	if !say {
-		return Part{Points: signed(WhoPoints, float64(n)/3)}
+		return Part{Points: pts}
 	}
 	// What counts against says so by its name, like Employed elsewhere,
 	// and by the points, so it needs no "Against" (Tim, 22 November 2026).
@@ -192,11 +358,12 @@ func whoPart(p FitPerson, say bool) Part {
 	if why == "" {
 		why = "Nothing beyond running their own business"
 	}
-	return Part{Key: "who", Label: "Who they are", Points: signed(WhoPoints, float64(n)/3), Why: why}
+	return Part{Key: "who", Label: "Who they are", Points: pts, Why: why}
 }
 
 func youngerPart(p FitPerson, say bool) Part {
 	part := Part{Key: "younger", Label: "Younger"}
+	most := p.points().Younger
 	if p.BornAbout == 0 {
 		// An unknown gives nothing, so every point has a reason Tim can
 		// read, issue #91. It gave half until 27 November 2026.
@@ -205,8 +372,8 @@ func youngerPart(p FitPerson, say bool) Part {
 	}
 	age := p.Now.Year() - p.BornAbout
 	// Points whole first, so no fraction near a half rounds the wrong way.
-	part.Points = int(math.Round(math.Max(-2*YoungerPoints, math.Min(YoungerPoints, float64(YoungerPoints*(OldUntil-age))/float64(OldUntil-YoungUntil)))))
-	part.Mark = mark(part.Points, YoungerPoints, true)
+	part.Points = int(math.Round(math.Max(float64(-2*most), math.Min(float64(most), float64(most*(OldUntil-age))/float64(OldUntil-YoungUntil)))))
+	part.Mark = mark(part.Points, most, true)
 	if !say {
 		return part
 	}
@@ -227,6 +394,7 @@ func fading(since time.Duration, half time.Duration) float64 {
 
 func activePart(p FitPerson, say bool) Part {
 	part := Part{Key: "active", Label: "Active lately"}
+	most := p.points().Active
 	day := func(t time.Time) string {
 		if !say {
 			return ""
@@ -240,10 +408,10 @@ func activePart(p FitPerson, say bool) Part {
 		// Most people on LinkedIn do not post, only 11 of 60 had in six
 		// months in a test on 30 September 2026, so activity of a kind not
 		// known counts as a reaction. Tim saw people high up who did not post, 22 November.
-		part.Points = points(ActivePoints, fading(p.Now.Sub(p.LastActive), ActiveHalf)/2)
+		part.Points = points(most, fading(p.Now.Sub(p.LastActive), ActiveHalf)/2)
 		part.Why = "Last active on " + day(p.LastActive) + ", not known whether they wrote"
 	case !p.LastWrote.Before(p.LastActive):
-		part.Points = points(ActivePoints, fading(p.Now.Sub(p.LastWrote), ActiveHalf))
+		part.Points = points(most, fading(p.Now.Sub(p.LastWrote), ActiveHalf))
 		part.Why = "Wrote on " + day(p.LastWrote)
 	default:
 		// A reaction counts half as much as a post or a comment of the
@@ -253,7 +421,7 @@ func activePart(p FitPerson, say bool) Part {
 		if !p.LastWrote.IsZero() {
 			wrote = fading(p.Now.Sub(p.LastWrote), ActiveHalf)
 		}
-		part.Points = points(ActivePoints, math.Max(reacted, wrote))
+		part.Points = points(most, math.Max(reacted, wrote))
 		part.Why = "Reacted on " + day(p.LastActive)
 		switch {
 		case p.LastWrote.IsZero():
@@ -264,7 +432,7 @@ func activePart(p FitPerson, say bool) Part {
 			part.Why += ", wrote last on " + day(p.LastWrote)
 		}
 	}
-	part.Mark = mark(part.Points, ActivePoints, true)
+	part.Mark = mark(part.Points, most, true)
 	return part
 }
 
@@ -272,6 +440,7 @@ func nearPart(p FitPerson, say bool) Part {
 	// Where you are, the city or its distance not known gives nothing,
 	// as an age not known does, issue #91.
 	part := Part{Key: "near", Label: "Near you"}
+	most := p.points().Near
 	switch {
 	case p.Home == "":
 		part.Why = "Where you are is not set in Settings"
@@ -280,14 +449,14 @@ func nearPart(p FitPerson, say bool) Part {
 	case !p.Near:
 		part.Why = p.City + ", distance not known"
 	case p.Km < 1:
-		part.Points, part.Why = points(NearPoints, 1), p.City+", where you are"
+		part.Points, part.Why = points(most, 1), p.City+", where you are"
 	default:
-		part.Points = points(NearPoints, math.Pow(0.5, p.Km/NearHalfKm))
+		part.Points = points(most, math.Pow(0.5, p.Km/NearHalfKm))
 		if say {
 			part.Why = fmt.Sprintf("%s, about %.0f km", p.City, p.Km)
 		}
 	}
-	part.Mark = mark(part.Points, NearPoints, p.Home != "" && p.Near)
+	part.Mark = mark(part.Points, most, p.Home != "" && p.Near)
 	return part
 }
 

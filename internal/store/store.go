@@ -92,6 +92,13 @@ type Data struct {
 	// Tim changed it in Settings, nil while it is his first one. See
 	// template.go.
 	Template *Template `json:"first_message_template,omitempty"`
+	// Rounds are the rounds of tuning Tim pasted into Rounds in Settings,
+	// in the order they came, see rounds.go.
+	Rounds []*Round `json:"rounds,omitempty"`
+	// Points are what the parts of the fit and the signals of Who they
+	// are give, as rounds set them, nil while they are where they start,
+	// rubric.StartPoints.
+	Points *rubric.Points `json:"points,omitempty"`
 
 	// textsChanged says a profile text arrived since the texts were
 	// written, see SetProfileText.
@@ -140,6 +147,14 @@ type Person struct {
 	// since when. Whoever he did not connect with is simply open.
 	Connected   bool      `json:"connected"`
 	ConnectedAt time.Time `json:"connected_at,omitzero"`
+	// ConnectedFit and ConnectedPlace are the fit Tim saw and the place
+	// in the order of open people, best fit first, at the moment he
+	// connected, see Data.Connect. ConnectedPlace is 0 when they were in
+	// no such list, like someone added from a link, and for whom he
+	// connected with before 29 November 2026. They tell how well the fit
+	// orders, see How we know it works in docs/fit-score.md.
+	ConnectedFit   int `json:"connected_fit,omitempty"`
+	ConnectedPlace int `json:"connected_place,omitempty"`
 	// Decision and DecidedAt are what a file from before connections
 	// says: kept became connected, skipped open again. They are read
 	// once, then dropped.
@@ -243,6 +258,10 @@ type Search struct {
 	// From is the search a run made this one from, in another city, see
 	// Spread. Empty for a search Tim added or one the app began with.
 	From string `json:"from,omitempty"`
+	// Round is the round that added the search, zero for any other. Such
+	// a search counts as one Tim added, so it keeps its kind going in
+	// Spread.
+	Round int `json:"round,omitempty"`
 	// LastRun and NextRun are when the search ran last and is due next.
 	LastRun    time.Time `json:"last_run,omitzero"`
 	NextRun    time.Time `json:"next_run,omitzero"`
@@ -442,6 +461,7 @@ func (d *Data) fill() {
 	// first_message_prompt. Since 21 November 2026 it writes the hook
 	// only, from hook_prompt, so a prompt kept under the old name goes.
 	delete(d.Settings, "first_message_prompt")
+	d.dropReaction()
 	if d.Calls == nil {
 		d.Calls = map[string]map[string]int{}
 	}

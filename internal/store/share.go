@@ -7,16 +7,23 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/timmrkz/speakertrail/internal/rubric"
 )
 
 // Shared is one person as Report a Problem takes them along when Tim
 // switches People on, so Claude can read the data behind what People
 // shows without screenshots, and score a profile again from its text.
-// Only what is listed here goes, never the name, the profile link, the
-// handle, the notes or the first message. The person's name and handle
+// Only what is listed here goes, never the name, the profile link or the
+// handle. The person's name and handle
 // are taken out of every text that goes, the profile text too, see
 // unnamed. Tim chose this on 22 November 2026, over the same without
-// the profile texts and over numbers alone, issue #73.
+// the profile texts and over numbers alone, issue #73. Tim's notes on a
+// person go too, with names and links taken out, since they say in his
+// words why someone is not right, which a round with Claude needs (29
+// November 2026, issue #68), and so does the draft of the first message,
+// since Tim puts the message he sent into his notes, and how they differ
+// can tune the template and the language model.
 type Shared struct {
 	ID       int64  `json:"id"`
 	Headline string `json:"headline"`
@@ -45,12 +52,21 @@ type Shared struct {
 	// out of People, if one does.
 	Connected   bool       `json:"connected"`
 	ConnectedAt *time.Time `json:"connected_at,omitempty"`
-	Review      string     `json:"review"`
-	HiddenBy    string     `json:"hidden_by,omitempty"`
+	// ConnectedFit and ConnectedPlace are the fit and the place in the
+	// order of open people when Tim connected, see Person.
+	ConnectedFit   int    `json:"connected_fit,omitempty"`
+	ConnectedPlace int    `json:"connected_place,omitempty"`
+	Review         string `json:"review"`
+	HiddenBy       string `json:"hidden_by,omitempty"`
 	// Text is the whole profile as Exa's index had it at TextAt, empty
 	// while the app has none.
 	Text   string     `json:"text,omitempty"`
 	TextAt *time.Time `json:"text_at,omitempty"`
+	// Notes are what Tim wrote on the person, names and links taken out.
+	Notes string `json:"notes,omitempty"`
+	// Draft is the first message as the app drafted it and Tim changed it
+	// since, names and links taken out, empty when there is none.
+	Draft string `json:"draft,omitempty"`
 	// HasDraft says a first message was drafted for them.
 	HasDraft  bool          `json:"has_draft"`
 	FirstSeen time.Time     `json:"first_seen"`
@@ -84,7 +100,8 @@ func (s *Store) Share() []Shared {
 	for i := range out {
 		clean := unnamed(names[i][0], names[i][1])
 		sh := &out[i]
-		sh.Headline, sh.Roles, sh.AgeReason, sh.Text = clean(sh.Headline), clean(sh.Roles), clean(sh.AgeReason), clean(sh.Text)
+		sh.Headline, sh.Roles, sh.AgeReason, sh.Text, sh.Notes = clean(sh.Headline), clean(sh.Roles), clean(sh.AgeReason), clean(sh.Text), clean(sh.Notes)
+		sh.Draft = clean(sh.Draft)
 		for j := range sh.Signals {
 			sh.Signals[j].Label, sh.Signals[j].Passage = clean(sh.Signals[j].Label), clean(sh.Signals[j].Passage)
 		}
@@ -108,7 +125,8 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 			BornAbout: l.BornAbout, AgeReason: l.AgeReason, LastActive: when(l.LastActive),
 			Score: p.Score, Rubric: p.Rubric, Signals: append(make([]Signal, 0, len(p.Signals)), p.Signals...),
 			Connected: p.Connected, ConnectedAt: when(p.ConnectedAt), Review: l.Review, HiddenBy: hidden[p.ID],
-			Text: l.Text, TextAt: when(l.TextAt), HasDraft: p.Draft != "",
+			ConnectedFit: p.ConnectedFit, ConnectedPlace: p.ConnectedPlace,
+			Text: l.Text, TextAt: when(l.TextAt), Notes: p.Notes, Draft: p.Draft, HasDraft: p.Draft != "",
 			FirstSeen: p.FirstSeen, FoundBy: make([]SharedFound, 0, len(p.FoundBy)),
 		}
 		fit, parts := d.Fit(p, now)
@@ -125,6 +143,71 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 		names = append(names, [2]string{p.Name, l.Handle})
 	}
 	return out, names
+}
+
+// SharedSearch is one search as a report with People on takes it along,
+// so Claude writes a round from the searches as they are, issue #68: its
+// words, whether it runs, where it came from, and how many people it
+// found and Tim connected with. Never its notes.
+type SharedSearch struct {
+	Query     string     `json:"query"`
+	Status    string     `json:"status"`
+	From      string     `json:"from,omitempty"`
+	Round     int        `json:"round,omitempty"`
+	People    int        `json:"people"`
+	Connected int        `json:"connected"`
+	LastRun   *time.Time `json:"last_run,omitempty"`
+}
+
+// SharedRounds are the rounds and the points of the fit as a report with
+// People on takes them along, so the next round builds on what is in
+// place: its number, the points now and every round, taken back or not.
+type SharedRounds struct {
+	Points rubric.Points `json:"points"`
+	// PointsAtStart says no round changed the points, or Tim set them
+	// back to the start since.
+	PointsAtStart bool    `json:"points_at_start"`
+	Rounds        []Round `json:"rounds"`
+}
+
+// ShareTuning gives the searches and the rounds as a report takes them
+// along. Neither names a person.
+func (s *Store) ShareTuning() ([]SharedSearch, SharedRounds) {
+	var searches []SharedSearch
+	var rounds SharedRounds
+	s.Read(func(d *Data) {
+		found := map[int64][2]int{}
+		for _, p := range d.People {
+			for _, f := range p.FoundBy {
+				n := found[f.SearchID]
+				n[0]++
+				if p.Connected {
+					n[1]++
+				}
+				found[f.SearchID] = n
+			}
+		}
+		searches = make([]SharedSearch, 0, len(d.Searches))
+		for _, x := range d.Searches {
+			n := found[x.ID]
+			searches = append(searches, SharedSearch{Query: x.Query, Status: x.Status, From: x.From, Round: x.Round, People: n[0], Connected: n[1], LastRun: when(x.LastRun)})
+		}
+		rounds = SharedRounds{Points: d.pointsNow(), PointsAtStart: d.Points == nil, Rounds: make([]Round, 0, len(d.Rounds))}
+		for _, r := range d.Rounds {
+			c := *r
+			c.Added, c.Paused, c.Points = slices.Clone(r.Added), slices.Clone(r.Paused), slices.Clone(r.Points)
+			if r.PointsBefore != nil {
+				pt := r.PointsBefore.Copy()
+				c.PointsBefore = &pt
+			}
+			if r.PointsAfter != nil {
+				pt := r.PointsAfter.Copy()
+				c.PointsAfter = &pt
+			}
+			rounds.Rounds = append(rounds.Rounds, c)
+		}
+	})
+	return searches, rounds
 }
 
 func when(t time.Time) *time.Time {

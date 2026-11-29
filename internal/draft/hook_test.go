@@ -14,45 +14,45 @@ import (
 func TestTheHookIsHeldToTheSchema(t *testing.T) {
 	long := strings.Repeat("x", 121)
 	for _, c := range []struct{ answer, says string }{
-		{`{"reason":"du töpferst.","reaction":"","portrait":"Töpferin"}`, ""},
-		{"\n " + `{"reason":"du töpferst.","reaction":"Toll!","portrait":"Töpferin"}` + " \n", ""},
-		{`{"reason":"` + strings.Repeat("ö", 119) + `","reaction":"` + strings.Repeat("x", 59) + `","portrait":"Ab"}`, ""},
+		{`{"reason":"du töpferst.","portrait":"Töpferin"}`, ""},
+		{"\n " + `{"reason":"du töpferst.","portrait":"Töpferin"}` + " \n", ""},
+		{`{"reason":"` + strings.Repeat("ö", 119) + `","portrait":"Ab"}`, ""},
 		// The grammar ends a text at its maxLength, so a text that long
 		// was cut off, as the portrait of Tim's report was, at exactly 40.
-		{`{"reason":"` + strings.Repeat("ö", 120) + `","reaction":"","portrait":"Töpferin"}`, "reason was cut off at the 120 letters"},
-		{`{"reason":"du töpferst.","reaction":"` + strings.Repeat("x", 60) + `","portrait":"Töpferin"}`, "reaction was cut off at the 60 letters"},
-		{`{"reason":"du töpferst.","reaction":"","portrait":"Unfallchirurgin und Sportmedizinerinnen"}`, ""},
-		{`{"reason":"du töpferst.","reaction":"","portrait":"Unfallchirurgin und Sportmedizinerinnenn"}`, "portrait was cut off at the 40 letters"},
-		{`{"reason":"du töpferst.","reaction":"","portrait":"Arzt und G` + strings.Repeat(" ", 30) + `"}`, "portrait was cut off"},
-		{`{"reason":"` + long + `","reaction":"","portrait":"Töpferin"}`, "reason has 121 letters, at most 120"},
-		{`{"reason":"du","reaction":"","portrait":"Töpferin"}`, "reason has 2 letters, at least 5"},
-		{`{"reason":"du töpferst.","reaction":"` + strings.Repeat("x", 61) + `","portrait":"Töpferin"}`, "reaction has 61 letters"},
-		{`{"reason":"du töpferst.","reaction":"","portrait":"` + strings.Repeat("x", 41) + `"}`, "portrait has 41 letters"},
-		{`{"reason":"du töpferst.","reaction":""}`, "left out portrait"},
-		{`{"reason":"du töpferst.","portrait":"Töpferin"}`, "left out reaction"},
-		{`{"reason":"du töpferst.","reaction":"","portrait":"Töpferin","extra":"x"}`, "a field the schema does not know"},
-		{`{"reason":1,"reaction":"","portrait":"Töpferin"}`, "reason is not text"},
-		{`{"reason":"du töpferst.","reaction":"","portrait":"Töpferin"} und mehr`, "more after the JSON"},
+		{`{"reason":"` + strings.Repeat("ö", 120) + `","portrait":"Töpferin"}`, "reason was cut off at the 120 letters"},
+		// A reaction, which the schema had until 29 November 2026, is refused.
+		{`{"reason":"du töpferst.","reaction":"Toll!","portrait":"Töpferin"}`, "a field the schema does not know"},
+		{`{"reason":"du töpferst.","portrait":"Unfallchirurgin und Sportmedizinerinnen"}`, ""},
+		{`{"reason":"du töpferst.","portrait":"Unfallchirurgin und Sportmedizinerinnenn"}`, "portrait was cut off at the 40 letters"},
+		{`{"reason":"du töpferst.","portrait":"Arzt und G` + strings.Repeat(" ", 30) + `"}`, "portrait was cut off"},
+		{`{"reason":"` + long + `","portrait":"Töpferin"}`, "reason has 121 letters, at most 120"},
+		{`{"reason":"du","portrait":"Töpferin"}`, "reason has 2 letters, at least 5"},
+		{`{"reason":"du töpferst.","portrait":"` + strings.Repeat("x", 41) + `"}`, "portrait has 41 letters"},
+		{`{"reason":"du töpferst."}`, "left out portrait"},
+		{`{"portrait":"Töpferin"}`, "left out reason"},
+		{`{"reason":"du töpferst.","portrait":"Töpferin","extra":"x"}`, "a field the schema does not know"},
+		{`{"reason":1,"portrait":"Töpferin"}`, "reason is not text"},
+		{`{"reason":"du töpferst.","portrait":"Töpferin"} und mehr`, "more after the JSON"},
 		{`{"reason":"du töpferst.","reac`, "stops before the JSON ends"},
 		{`Hallo Mara, schön dich zu sehen!`, "not JSON"},
 		{``, "empty"},
 		// Tim's report of 26 November 2026: a letter of another script in
 		// the middle of a German sentence, in a portrait that ran on.
-		{`{"reason":"du die Brücke zwischen Medizin und Sport schlägst.","reaction":"","portrait":"Macher um deine Geschichte als Arzt und創"}`, "portrait was cut off at the 40 letters"},
-		{`{"reason":"du die Brücke zwischen Medizin und Sport schlägst.","reaction":"","portrait":"Arzt und創"}`, "portrait has a character outside the Latin alphabet"},
-		{`{"reason":"du 創 töpferst.","reaction":"","portrait":"Töpferin"}`, "reason has a character outside the Latin alphabet"},
-		{`{"reason":"du töpferst.","reaction":"Toll。","portrait":"Töpferin"}`, "reaction has a character outside the Latin alphabet"},
-		{`{"reason":"du töpferst，","reaction":"","portrait":"Töpferin"}`, "reason has a character"},
-		{`{"reason":"du töpferst.","reaction":"","portrait":"Гончар"}`, "portrait has a character"},
-		{`{"reason":"du töpferst.","reaction":"","portrait":"도예가"}`, "portrait has a character"},
-		{`{"reason":"du töpferst.","reaction":"","portrait":"ポッター"}`, "portrait has a character"},
-		{`{"reason":"du seit ٢٠١٩ töpferst.","reaction":"","portrait":"Töpferin"}`, "reason has a character"},
+		{`{"reason":"du die Brücke zwischen Medizin und Sport schlägst.","portrait":"Macher um deine Geschichte als Arzt und創"}`, "portrait was cut off at the 40 letters"},
+		{`{"reason":"du die Brücke zwischen Medizin und Sport schlägst.","portrait":"Arzt und創"}`, "portrait has a character outside the Latin alphabet"},
+		{`{"reason":"du 創 töpferst.","portrait":"Töpferin"}`, "reason has a character outside the Latin alphabet"},
+		{`{"reason":"du töpferst。","portrait":"Töpferin"}`, "reason has a character outside the Latin alphabet"},
+		{`{"reason":"du töpferst，","portrait":"Töpferin"}`, "reason has a character"},
+		{`{"reason":"du töpferst.","portrait":"Гончар"}`, "portrait has a character"},
+		{`{"reason":"du töpferst.","portrait":"도예가"}`, "portrait has a character"},
+		{`{"reason":"du töpferst.","portrait":"ポッター"}`, "portrait has a character"},
+		{`{"reason":"du seit ٢٠١٩ töpferst.","portrait":"Töpferin"}`, "reason has a character"},
 		// What German, names and emojis need stays.
-		{`{"reason":"du seit 2019 in Köln töpferst! 😄","reaction":"Großartig, oder? 🫠","portrait":"Café-Inhaberin"}`, ""},
-		{`{"reason":"du Crème brûlée à la Łódź machst.","reaction":"«Toll» – wirklich!","portrait":"Arzt und Gründer"}`, ""},
-		{`{"reason":"du „echte“ Dinge mit 5 µm baust… für 20 € bei 30 °C!","reaction":"Nguyễn, Øre, ẞ, O’Neill, Oʼ 🇩🇪 👍🏽","portrait":"Ingenieurin"}`, ""},
+		{`{"reason":"du seit 2019 in Köln töpferst! Großartig, oder? 🫠","portrait":"Café-Inhaberin"}`, ""},
+		{`{"reason":"du Crème brûlée à la Łódź machst. «Toll» – wirklich!","portrait":"Arzt und Gründer"}`, ""},
+		{`{"reason":"du „echte“ Dinge mit 5 µm baust… für 20 € bei 30 °C! Nguyễn, Øre, ẞ, O’Neill, Oʼ 🇩🇪 👍🏽","portrait":"Ingenieurin"}`, ""},
 		// A portrait is one or two words, and three for "Arzt und Gründer".
-		{`{"reason":"du töpferst.","reaction":"","portrait":"Macher um deine Geschichte"}`, "portrait has 4 words, at most 3 fit"},
+		{`{"reason":"du töpferst.","portrait":"Macher um deine Geschichte"}`, "portrait has 4 words, at most 3 fit"},
 	} {
 		_, err := ParseHook(c.answer)
 		if (c.says == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), c.says)) {
@@ -64,7 +64,7 @@ func TestTheHookIsHeldToTheSchema(t *testing.T) {
 // What the model writes goes in the middle of a sentence, so it comes on
 // one line, without characters that cannot be written.
 func TestTheHookComesOnOneLine(t *testing.T) {
-	h, err := ParseHook(`{"reason":"  du\n\ntöpferst\u200b\u0007 in\tKöln! 👩‍🎨 ","reaction":"","portrait":"Töpfer\ufeffin"}`)
+	h, err := ParseHook(`{"reason":"  du\n\ntöpferst\u200b\u0007 in\tKöln! 👩‍🎨 ","portrait":"Töpfer\ufeffin"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestAnAnswerThatDoesNotFitStillDrafts(t *testing.T) {
 	})
 	// The next draft that fits says nothing of the one before.
 	r.d.Ask = func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
-		return language.Answer{Text: `{"reason":"du töpferst.","reaction":"","portrait":"Töpferin"}`, Finish: "stop"}, nil
+		return language.Answer{Text: `{"reason":"du töpferst.","portrait":"Töpferin"}`, Finish: "stop"}, nil
 	}
 	r.d.Start(id)
 	r.d.Wait()
@@ -115,7 +115,7 @@ func TestWhatTheModelWritesStaysText(t *testing.T) {
 	r := newRig(t)
 	id := r.person(t, "Mara Beispiel", "# Mara\n\n## About\n\nA")
 	r.d.Ask = func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
-		return language.Answer{Text: `{"reason":"du #greeting# <img src=x onerror=alert(1)>.","reaction":"","portrait":"#origin#"}`, Finish: "stop"}, nil
+		return language.Answer{Text: `{"reason":"du #greeting# <img src=x onerror=alert(1)>.","portrait":"#origin#"}`, Finish: "stop"}, nil
 	}
 	r.d.Start(id)
 	r.d.Wait()
@@ -164,9 +164,9 @@ func TestAnAnswerThatDoesNotFitIsAskedAgain(t *testing.T) {
 	var asks atomic.Int32
 	r.d.Ask = func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
 		if asks.Add(1) == 1 {
-			return language.Answer{Text: `{"reason":"du töpferst.","reaction":"","portrait":"Töpferin und創"}`, Finish: "stop"}, nil
+			return language.Answer{Text: `{"reason":"du töpferst.","portrait":"Töpferin und創"}`, Finish: "stop"}, nil
 		}
-		return language.Answer{Text: `{"reason":"du töpferst.","reaction":"","portrait":"Töpferin"}`, Finish: "stop"}, nil
+		return language.Answer{Text: `{"reason":"du töpferst.","portrait":"Töpferin"}`, Finish: "stop"}, nil
 	}
 	r.d.Start(id)
 	r.d.Wait()

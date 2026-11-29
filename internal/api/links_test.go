@@ -59,10 +59,12 @@ func TestAddPeopleFromLinks(t *testing.T) {
 	if code := call(t, a, "POST", "/api/people", `{"text":"https://www.linkedin.com/in/ida-probe"}`, &opened); code != http.StatusOK || opened.Open != one.People[0].ID {
 		t.Fatalf("add one here: %d %+v", code, opened)
 	}
+	// Added, they are connected, so they are under Connected and never
+	// under New, which holds whom Tim has still to go through.
 	var newOnes linksPeople
-	call(t, a, "GET", "/api/people?filter=new", "", &newOnes)
-	if len(newOnes.People) != 2 || newOnes.Counts["new"] != 2 || newOnes.Counts["connected"] != 2 {
-		t.Fatalf("new = %+v", newOnes)
+	call(t, a, "GET", "/api/people?filter=connected&sort=new", "", &newOnes)
+	if len(newOnes.People) != 2 || newOnes.Counts["new"] != 0 || newOnes.Counts["connected"] != 2 {
+		t.Fatalf("connected = %+v", newOnes)
 	}
 	for _, p := range newOnes.People {
 		if !p.Connected {
@@ -131,7 +133,7 @@ func TestPeopleListedWhileLinksAreAddedFromSeveralGoroutines(t *testing.T) {
 		})
 		wg.Go(func() {
 			for range 40 {
-				call(t, a, "GET", "/api/people?filter=new", "", nil)
+				call(t, a, "GET", "/api/people?filter=connected", "", nil)
 				call(t, a, "GET", "/api/people/1", "", nil)
 				call(t, a, "GET", "/api/runs/current", "", nil)
 			}
@@ -142,9 +144,9 @@ func TestPeopleListedWhileLinksAreAddedFromSeveralGoroutines(t *testing.T) {
 	wg.Wait()
 	e.Wait()
 	var list linksPeople
-	call(t, a, "GET", "/api/people?filter=new", "", &list)
-	if list.Counts["new"] != 80 {
-		t.Errorf("%d people are new, want the 80 added", list.Counts["new"])
+	call(t, a, "GET", "/api/people?filter=connected", "", &list)
+	if list.Counts["connected"] != 80 {
+		t.Errorf("%d people are connected, want the 80 added", list.Counts["connected"])
 	}
 }
 

@@ -101,7 +101,7 @@ func call(t *testing.T, h http.Handler, method, path, body string, out any) int 
 }
 
 func TestARunFromStartToPeople(t *testing.T) {
-	a, _, e := newAPI(t)
+	a, st, e := newAPI(t)
 	var added searchJSON
 	if code := call(t, a, "POST", "/api/sources", `{"query":"Gründerin Köln","kind":"profile_search"}`, &added); code != http.StatusCreated {
 		t.Fatalf("add: %d", code)
@@ -165,6 +165,17 @@ func TestARunFromStartToPeople(t *testing.T) {
 	}
 	if len(detail.FitParts) != 4 || detail.FitScore != sum || p.FitScore != sum || sum <= 0 {
 		t.Errorf("fit %d in the list, %d on the person, parts %+v", p.FitScore, detail.FitScore, detail.FitParts)
+	}
+	// Connecting keeps her fit and place, first of one, and Searches says
+	// so in its line.
+	st.Read(func(d *store.Data) {
+		if q := d.Person(p.ID); q.ConnectedPlace != 1 || q.ConnectedFit != sum {
+			t.Errorf("connected at place %d with %d, want 1 with %d", q.ConnectedPlace, q.ConnectedFit, sum)
+		}
+	})
+	var line struct{ Top struct{ Of, Last, Top int } }
+	if call(t, a, "GET", "/api/sources?kind=profile_search", "", &line); line.Top.Of != 20 || line.Top.Last != 1 || line.Top.Top != 1 {
+		t.Errorf("the line on Searches reads %+v", line.Top)
 	}
 	// New holds her for as many days as the setting new_days says, at
 	// least one.

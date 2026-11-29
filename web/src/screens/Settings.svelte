@@ -16,6 +16,7 @@
   import LanguageRow from '../lib/components/LanguageRow.svelte'
   import Skeleton from '../lib/components/Skeleton.svelte'
   import Template from '../lib/components/Template.svelte'
+  import Rounds from '../lib/components/Rounds.svelte'
   import ThemeRow from '../lib/components/ThemeRow.svelte'
 
   const settings = new Load<Setting[]>()
@@ -56,6 +57,11 @@
   <div class="page-body">
 
   <SearchInput bind:value={q} placeholder="Search settings" label="Search settings" />
+
+  <!-- Rounds with Claude first, where Tim pastes them, issue #68. -->
+  {#if !q || 'rounds claude searches points'.includes(q.toLowerCase())}
+    <Rounds />
+  {/if}
 
   <KeyRow />
 

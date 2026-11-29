@@ -217,7 +217,11 @@ a profile search.
 `GET /api/sources?kind=profile_search&q=köln` lists them, with how many
 people each found, `people`, and how many of those Tim connected with,
 `people_connected`. `made_from` is the search a run made this one from, in
-another city, and missing for a search Tim added.
+another city, and missing for a search Tim added. Beside `sources`,
+`top` is `{"of": 20, "last": 20, "top": 13}`, the line on Searches: of
+the last people Tim connected with from People, up to `of`, how many
+were in its top `of` by fit when he did. Someone he connected with from a link or
+before 29 November 2026 has no place and is not counted.
 
 `POST /api/sources` with `{"query": "Yogalehrerin Bonn"}` adds a search and
 answers 201 with it. The same search again, in any case, gets 409.
@@ -422,6 +426,55 @@ left, with 200. The people it hid come back, or count for another that
 matches them. The window neither sorts nor counts exclusions itself
 (#105).
 
+## Rounds
+
+A round is one pass of tuning the searches and the points of the fit
+with Claude, pasted into Rounds in Settings, see
+[fit-score.md](fit-score.md#rounds-with-claude).
+
+`GET /api/rounds` answers `{"rounds": [...], "points_now": {...}}`, the
+newest round first. Each is `{"n": 2, "at": "...", "text": "Speaker
+Trail round 2\n...", "adds": ["Jungunternehmerin Köln"], "pauses":
+["Fitnessstudio Inhaber"], "paused": 6, "points": [{"key":
+"works_with_people", "label": "Works with people", "part": false,
+"points": 5, "before": 13}], "taken_back": "...", "newest": true}`. `adds` and
+`pauses` are what its text asks for, `paused` how many searches it
+paused in all the cities, `points` the points lines it set, with what
+they found before, `taken_back` is there once Tim took it back, and
+`newest` says Take back undoes this one. `points_now` is `{"parts":
+[...], "signals": [...], "start": false}`: the four parts of the fit in
+their order, the signals a round set, each as `{"key", "label", "part",
+"points"}`, and whether they are where they began. `part` says the
+points are what a part gives at most.
+
+`POST /api/rounds` with `{"text": "..."}` applies a round whole and
+answers every round with 201. A round the app cannot take changes
+nothing and answers 400 with what refused it, like `Line 2: the app does
+not know this line`. The first line is `Speaker Trail round N`. The
+lines after it are `add search: <a kind of person and a city of NRW>`,
+`pause: <a kind of person>`, which pauses every search for it, and
+`points: <a part of the fit or a signal of Who they are> <0 to 100>`.
+After the round the four parts add up to 100, each gives more than the
+next, and a signal gives at most what Who they are gives.
+A search has only letters, digits, spaces and hyphens, never names
+LinkedIn, and is not there already. A round adds at most 10 searches, has
+at most 40 lines of 120 characters, and a kind it pauses is asked for by
+some search. A round with the number of one in place is refused.
+
+`POST /api/rounds/{n}/take-back` undoes the newest round and answers
+`{"Removed": 1, "Paused": 0, "Resumed": 6, "Points": true, "rounds":
+[...], "points_now": {...}}`. `Points` says the points are back as they
+were before the round, which they are unless Tim set them back to the
+start since. A search it added goes, unless a run found people with it
+or is taking it now, and then it is paused, and so are the searches
+Spread made from it. A search it paused runs again, unless Tim changed
+it since. Another round answers 409, one not in place 404. A search a
+round added says `"round": 2` in `GET /api/sources`.
+
+`POST /api/points/start` sets the points of the fit where they began,
+Back to the start, and answers like `GET /api/rounds`. It is a step of
+Undo, which shows `{"kind": "points"}`.
+
 ## Speech models
 
 `/api/speech` is answered by the app itself, not by `internal/api`. It is
@@ -498,9 +551,12 @@ same shape as `GET /api/language`.
 
 A draft is a first message to a person, put together on the Mac from the
 template in Settings, with one variation of each part picked at random.
-The language model writes only its hook, the parts `portrait`, `reason`
-and `reaction_part`, from their profile and the prompt in Settings,
-`hook_prompt`. It answers in JSON held to `draft.HookSchema`, which
+The language model writes only its hook, the parts `portrait` and
+`reason`, from their profile and the prompt in Settings, `hook_prompt`.
+The reaction it also wrote went on 29 November 2026, since Tim never
+found it useful. Reading the file takes `#reaction_part#` out of his
+template, and a prompt that is still the default of before goes back
+to the default of now. It answers in JSON held to `draft.HookSchema`, which
 llama-server turns into a grammar and the app checks again. The
 grammar ends a part at its `maxLength`, so a part that long was cut
 off and does not fit. The app also checks that every part is written
@@ -561,8 +617,8 @@ each part has variations, a draft starts at `origin` and picks one
 variation of each part it meets at random, and `#name#` inside a
 variation stands for a variation of the part `name`. An empty variation
 leaves the part out now and then, a part with no variation at all leaves
-it out always, and a variation written twice is picked twice as often. The app fills `#first_name#`, the language model `#portrait#`,
-`#reason#` and `#reaction_part#`, a space and the reaction or nothing.
+it out always, and a variation written twice is picked twice as often. The app fills `#first_name#`, the language model `#portrait#` and
+`#reason#`.
 The first name is read from the name with the profile's link, skipping
 titles like "Dr. med." and leaving out degrees, pronouns and taglines,
 see [names.md](names.md). Where neither holds a first name for sure,
@@ -582,7 +638,7 @@ Tim's first template is `internal/store/first_message_template.json`.
 Each change answers with the template:
 
 ```json
-{ "parts": [{ "name": "origin", "variations": ["#greeting# #first_name#, ... #reason##reaction_part# ..."],
+{ "parts": [{ "name": "origin", "variations": ["#greeting# #first_name#, ... #reason# ..."],
              "kept": "Origin is where the message starts, so it stays." }],
   "fields": [{ "name": "reason", "by": "model", "about": "Why they caught Tim's eye, the part after \"weil\"" }],
   "changed": true }
@@ -681,7 +737,7 @@ there was nothing to take:
 ```
 
 `kind` is `person`, `search` or `exclusion` with its `id`, `template`,
-`setting` with its `key`, `linkedin_opens` for where LinkedIn opens, or
+`points` for the points of the fit, `setting` with its `key`, `linkedin_opens` for where LinkedIn opens, or
 `people` for the people a run found or links or a page added.
 The page opens the person, Searches, Settings or People.
 

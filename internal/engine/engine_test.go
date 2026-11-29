@@ -364,6 +364,101 @@ func TestRecoverScoresAgain(t *testing.T) {
 	})
 }
 
+// A profile Tim rejected keeps what the rubric reads of it, since he
+// rejects people who are not a fit too, and a round learns from them
+// (Tim, 29 November 2026). It lost its signals until then.
+func TestARejectedProfileKeepsItsSignals(t *testing.T) {
+	e, st := newEngine(t, &finder{})
+	_ = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Gründer Köln", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/jona-probe", Name: "Jona Probe",
+			Headline: "Founder of Probe AI", Roles: "Founder, Probe AI · Projektmanager, Muster Versicherung AG"}, s, 0, t0)
+		p.LinkedIn.Review = "rejected"
+		p.Signals, p.Score, p.Rubric = []store.Signal{}, 0, rubric.Version-1
+		return nil
+	})
+	if err := e.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		p := d.People[0]
+		if !slices.ContainsFunc(p.Signals, func(s store.Signal) bool { return s.Key == "employed" }) || p.Rubric != rubric.Version {
+			t.Errorf("a rejected profile has signals %v", p.Signals)
+		}
+	})
+}
+
+// Everyone found before reads their age again from the years of work in
+// their profile text, unless their headline states it.
+func TestRecoverReadsTheAgeAgain(t *testing.T) {
+	e, st := newEngine(t, &finder{})
+	_ = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Life Coach Düsseldorf", 0, t0)
+		for i, headline := range []string{"Lifecoach", "29 Jahre alt, Lifecoach"} {
+			p, _ := d.AddFound(store.Found{URL: fmt.Sprintf("https://www.linkedin.com/in/rike-probe-%d", i), Name: "Rike Probe", Headline: headline,
+				BornAbout: 2001, AgeReason: "First job from 2023", Text: "# Rike Probe\n\n## About\n\n23 Jahre war ich bei Muster Möbel.\n\n## Experience"}, s, 0, t0)
+			if i == 1 {
+				p.LinkedIn.BornAbout, p.LinkedIn.AgeReason = 1997, "Headline says 29 in 2026"
+			}
+			p.Rubric = rubric.Version - 1
+		}
+		return nil
+	})
+	if err := e.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		if l := d.People[0].LinkedIn; l.BornAbout != t0.Year()-23-rubric.WorkStart || l.AgeReason != "About says 23 years of work" {
+			t.Errorf("born %d, %q", l.BornAbout, l.AgeReason)
+		}
+		if l := d.People[1].LinkedIn; l.BornAbout != 1997 {
+			t.Errorf("the headline's age became %d, %q", l.BornAbout, l.AgeReason)
+		}
+	})
+}
+
+// An age the years of work gave is read again by a newer rubric, so one
+// a rubric read wrongly, from a team's years, becomes not known again
+// rather than stay as old as it was (the review of 29 November 2026).
+func TestAnAgeFromYearsOfWorkCanGetYounger(t *testing.T) {
+	e, st := newEngine(t, &finder{})
+	_ = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Tanzschule Köln", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/rike-probe", Name: "Rike Probe", Headline: "Inhaberin Tanzschule",
+			BornAbout: 1966, AgeReason: "About says 40 years of work", Text: "# Rike Probe\n\n## About\n\nGemeinsam bringen wir über 40 Jahre Erfahrung mit.\n\n## Experience"}, s, 0, t0)
+		p.Rubric = rubric.Version - 1
+		return nil
+	})
+	if err := e.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		if l := d.People[0].LinkedIn; l.BornAbout != 0 || l.AgeReason != "" {
+			t.Errorf("born %d, %q", l.BornAbout, l.AgeReason)
+		}
+	})
+}
+
+// A page Tim pasted gives an age from the years of work it states, as a
+// profile from Exa does.
+func TestAPastedPageGivesAnAgeFromYearsOfWork(t *testing.T) {
+	e, st := newEngine(t, &finder{})
+	out, err := e.Add("https://www.linkedin.com/in/ida-probe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Wait()
+	page := "Ida Probe\n· 1st\nGründerin | Probe Werkstatt\nAbout\n23 Jahre war ich bei Muster Möbel, jetzt drechsle ich.\nActivity\nIda Probe\n1w •\nIch drechsle."
+	if _, err := e.Paste(out.New[0], page, false); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		if l := d.Person(out.New[0]).LinkedIn; l.BornAbout != t0.Year()-23-rubric.WorkStart || l.AgeReason != "About says 23 years of work" {
+			t.Errorf("born %d, %q", l.BornAbout, l.AgeReason)
+		}
+	})
+}
+
 func TestLinkedIn(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://de.linkedin.com/in/lea-beispiel/":     "https://www.linkedin.com/in/lea-beispiel",

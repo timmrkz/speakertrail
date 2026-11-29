@@ -494,7 +494,7 @@ func (a *API) patchPerson(w http.ResponseWriter, r *http.Request) {
 		}
 		now := a.Store.Now()
 		if body.Connected != nil {
-			p.Connect(*body.Connected, now)
+			d.Connect(p, *body.Connected, now)
 		}
 		if body.Notes != nil {
 			p.Notes, p.UpdatedAt = *body.Notes, now

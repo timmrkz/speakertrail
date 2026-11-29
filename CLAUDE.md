@@ -144,7 +144,7 @@ messages, pull request text, code comments and chat replies.
   Tim sends a person on LinkedIn once connected, and a **draft** is one
   the app put together on the Mac for him to change: one **variation** of
   each **part** of the **template** in Settings, picked at random, and the
-  **hook**, the portrait, reason and reaction the **language model**
+  **hook**, the portrait and reason the **language model**
   wrote. A **run** is
   one pass over the due searches and the profiles of links Tim added,
   started by hand or by adding links. A **check** is one search asked once in a

@@ -8,9 +8,9 @@ import (
 )
 
 // What Report a Problem takes along of People holds what the person
-// screen shows and the profile text, and never the name, the profile
-// link, the handle, the notes or the first message, not even inside a
-// headline, a passage or the text.
+// screen shows, the profile text, Tim's notes and the draft of the first
+// message, and never the name, the profile link or the handle, not even
+// inside a headline, a passage, the text, a note or the draft.
 func TestSharedPeopleCarryNoNameOrLink(t *testing.T) {
 	st, err := Open(t.TempDir(), func() time.Time { return t0 })
 	if err != nil {
@@ -37,7 +37,7 @@ func carry(d *Data, out **Person) error {
 		AgeReason: "Abitur 2016 at Gymnasium Sülz", Roles: "Inhaberin, Yoga QUANDTMANN",
 		LastActive: t0.Add(-48 * time.Hour), Text: "Ich bin Wiebke und unterrichte Yoga in Köln.\n- [2026-11-09 · Beitrag: Neue Kurse](https://www.linkedin.com/posts/wq_kurse-123)",
 	}, s, 1, t0)
-	p.Notes, p.Draft = "met at a fair", "Hallo Wiebke"
+	p.Notes, p.Draft = "Wiebke is older than the app says, see https://www.linkedin.com/in/wiebke-quandtmann-7a1", "Hallo Wiebke"
 	p.Signals = []Signal{{Key: "owner", Label: "Runs Yoga Quandtmann", For: true, Passage: "wiebke-quandtmann-7a1 owns the studio", FoundIn: "roles"}}
 	p.Score = 72
 	p.Connect(true, t0)
@@ -58,6 +58,9 @@ func check(t *testing.T, p *Person, shared []Shared) {
 	if got.Headline != "Inhaberin Yoga [name] | Yogalehrerin" || got.Roles != "Inhaberin, Yoga [name]" {
 		t.Errorf("headline %q, roles %q", got.Headline, got.Roles)
 	}
+	if got.Notes != "[name] is older than the app says, see [link]" || got.Draft != "Hallo [name]" {
+		t.Errorf("notes %q, draft %q", got.Notes, got.Draft)
+	}
 	if got.Signals[0].Label != "Runs Yoga [name]" || got.Signals[0].Passage != "[name] owns the studio" {
 		t.Errorf("signal %+v", got.Signals[0])
 	}
@@ -73,7 +76,7 @@ func check(t *testing.T, p *Person, shared []Shared) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, never := range []string{"Wiebke", "wiebke", "Quandtmann", "QUANDTMANN", "linkedin", "met at a fair", "Hallo"} {
+	for _, never := range []string{"Wiebke", "wiebke", "Quandtmann", "QUANDTMANN", "linkedin"} {
 		if strings.Contains(string(body), never) {
 			t.Errorf("%q went along: %s", never, body)
 		}

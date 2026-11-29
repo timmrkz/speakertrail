@@ -168,7 +168,8 @@ func TestAReportTakesPeopleAlongOnlyWhenAsked(t *testing.T) {
 		}
 		d.AddFound(store.Found{URL: "https://www.linkedin.com/in/oda-brinkhege", Handle: "oda-brinkhege", Name: "Oda Brinkhege",
 			Headline: "Floristin und Inhaberin, Blumen Brinkhege", City: "Münster", Text: "Ich bin Oda, Floristin aus Münster."}, s, 1, testNow)
-		return nil
+		_, err = d.ApplyRound("Speaker Trail round 1\nadd search: Floristin Bonn\npoints: Author 5", testNow)
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -192,6 +193,24 @@ func TestAReportTakesPeopleAlongOnlyWhenAsked(t *testing.T) {
 			t.Errorf("%q went along in people.json", never)
 		}
 	}
+	// The searches and the rounds go too, so the next round builds on
+	// them, and neither names her.
+	files := unzipped(t, with)
+	var searches []store.SharedSearch
+	var rounds store.SharedRounds
+	if err := json.Unmarshal([]byte(files["searches.json"]), &searches); err != nil || len(searches) != 2 || searches[0].People != 1 || searches[1].Round != 1 {
+		t.Errorf("searches.json is %v, %s", err, files["searches.json"])
+	}
+	if err := json.Unmarshal([]byte(files["rounds.json"]), &rounds); err != nil || len(rounds.Rounds) != 1 || rounds.PointsAtStart || rounds.Points.Signals["author"] != 5 {
+		t.Errorf("rounds.json is %v, %s", err, files["rounds.json"])
+	}
+	for _, name := range []string{"searches.json", "rounds.json"} {
+		for _, never := range []string{"Oda", "Brinkhege", "linkedin"} {
+			if strings.Contains(files[name], never) {
+				t.Errorf("%q went along in %s", never, name)
+			}
+		}
+	}
 	if r.ReportDraft().People {
 		t.Error("People is still on for the next report")
 	}
@@ -200,7 +219,7 @@ func TestAReportTakesPeopleAlongOnlyWhenAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, text := range unzipped(t, without) {
-		if name == "people.json" || strings.Contains(text, "Floristin und") {
+		if name == "people.json" || name == "searches.json" || name == "rounds.json" || strings.Contains(text, "Floristin und") {
 			t.Errorf("a report without People holds a person in %s", name)
 		}
 	}

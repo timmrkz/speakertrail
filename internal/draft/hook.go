@@ -12,12 +12,13 @@ import (
 )
 
 // The hook is what the language model writes of a first message: what
-// the person is, why they caught Tim's eye and a short reaction. The rest
+// the person is and why they caught Tim's eye. The rest
 // of the message comes from the template in Settings, see
 // store.Template.
 
 // HookSchema is the JSON the model has to answer with, Tim's schema of 21
-// November 2026 with the portrait he asked for the same day. llama-server
+// November 2026 with the portrait he asked for the same day, without the
+// reaction he dropped on 29 November 2026 as never useful. llama-server
 // holds the model to it, and Hook checks it again. It is not in Settings,
 // because the app reads exactly these fields.
 const HookSchema = `{
@@ -25,17 +26,16 @@ const HookSchema = `{
   "title": "Hook",
   "type": "object",
   "additionalProperties": false,
-  "required": ["reason", "reaction", "portrait"],
+  "required": ["reason", "portrait"],
   "properties": {
     "reason": { "type": "string", "minLength": 5, "maxLength": 120 },
-    "reaction": { "type": "string", "maxLength": 60 },
     "portrait": { "type": "string", "minLength": 2, "maxLength": 40 }
   }
 }`
 
 // Hook is the model's answer once it passed the schema.
 type Hook struct {
-	Reason, Reaction, Portrait string
+	Reason, Portrait string
 }
 
 // Missing is what a draft puts where the model's part should be when its
@@ -51,7 +51,6 @@ func ParseHook(answer string) (Hook, error) {
 	dec.DisallowUnknownFields()
 	var raw struct {
 		Reason   *string `json:"reason"`
-		Reaction *string `json:"reaction"`
 		Portrait *string `json:"portrait"`
 	}
 	if err := dec.Decode(&raw); err != nil {
@@ -64,7 +63,7 @@ func ParseHook(answer string) (Hook, error) {
 		name     string
 		v        *string
 		min, max int
-	}{{"reason", raw.Reason, 5, 120}, {"reaction", raw.Reaction, 0, 60}, {"portrait", raw.Portrait, 2, 40}} {
+	}{{"reason", raw.Reason, 5, 120}, {"portrait", raw.Portrait, 2, 40}} {
 		if f.v == nil {
 			return Hook{}, fmt.Errorf("it left out %s", f.name)
 		}
@@ -89,7 +88,7 @@ func ParseHook(answer string) (Hook, error) {
 	if n := len(strings.Fields(*raw.Portrait)); n > portraitWords {
 		return Hook{}, fmt.Errorf("its portrait has %d words, at most %d fit", n, portraitWords)
 	}
-	return Hook{Reason: *raw.Reason, Reaction: *raw.Reaction, Portrait: *raw.Portrait}, nil
+	return Hook{Reason: *raw.Reason, Portrait: *raw.Portrait}, nil
 }
 
 // portraitWords is the most words a portrait may have. The prompt asks

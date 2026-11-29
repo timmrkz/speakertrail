@@ -79,7 +79,13 @@ the run with `page.clock`, rather than wait seconds for both.
 many at once as the machine has cores but one. More at once is slower:
 all 15 at once took 113 s on a 4-core cloud session, three at once 92 s,
 since the walks keep every core busy. The walks of one file share a mock
-and leave it as the next one expects. Run one file with
+and leave it as the next one expects. Each file's Vite server bundles
+the dependencies into a folder of its own, `node_modules/.vite-walks/`
+and the file's name, because a server that starts can empty Vite's
+shared folder under another and leave its page without Svelte (#134).
+`make walks` bundles them once first, `walks/lib/seed.mjs`, and each
+folder starts as a copy. A file the page cannot load ends the walk file
+at once, saying which, see `walks/harness.mjs`. Run one file with
 `cd web && node walks/look.mjs`.
 
 Look at every change at 390 by 844, the narrowest window, and at 1280 by 900, in

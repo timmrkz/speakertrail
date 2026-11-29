@@ -5,6 +5,7 @@
 // them, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
+import { drawn, reads } from './lib/settled.mjs'
 
 // The pixels of a control's box, painted.
 async function pixels(page, box) {
@@ -56,6 +57,14 @@ async function edgeChange(page, control) {
   const r = grow(await control.boundingBox())
   const box = around(r)
   const lit = await pixels(page, box)
+  // A control that moved between its box and the picture of it was
+  // pictured where it no longer is, so its edge would seem not to
+  // change. The walk waits for what moves it, see settle, and says so
+  // here if something else does.
+  const now = grow(await control.boundingBox())
+  if (now.x !== r.x || now.y !== r.y || now.width !== r.width || now.height !== r.height) {
+    return { error: `it moved from ${r.x},${r.y} to ${now.x},${now.y} while its edge was measured, so the page was still drawing what it read` }
+  }
   await control.evaluate((e) => e.blur())
   const rest = await pixels(page, around(grow(await control.boundingBox())))
   const scale = rest.w / box.width
@@ -87,6 +96,20 @@ async function edgeChange(page, control) {
   return { share: all ? changed / all : 0 }
 }
 
+// settle waits until the page has read the answers that draw above the
+// controls a walk measures, and drawn them. Each moves what is under
+// it: the title bar's height, /api/chrome, by 14 px, and the language
+// model's row on Settings by 77 px. One that landed between a box and
+// its picture made Download's edge seem 22 % lit in CI on 18 November
+// 2026, #37.
+async function settle(page, answered, paths) {
+  // Says that it waits now, for the walk below that holds those answers
+  // until then.
+  await page.evaluate(() => dispatchEvent(new Event('walk-settle')))
+  for (const path of ['/api/chrome', ...paths]) await answered(path)
+  await drawn(page)
+}
+
 const report = [
   ['Report', (p) => p.locator('button.make')],
   ['Clear', (p) => p.locator('button.clear')],
@@ -106,6 +129,17 @@ const people = [
   ['a filter not shown', (p) => p.locator('main .filters button[aria-pressed="false"]').first()],
 ]
 
+// Settings, once what draws above its buttons is in, and how much of
+// each button's edge its focus changes.
+async function settingsFocus(page, answered) {
+  await page.goto(`${url}/app/settings`)
+  await page.locator('main button', { hasText: 'System' }).waitFor()
+  // The rows above Download and its own: the Exa key, where LinkedIn
+  // opens, the language model and the speech model.
+  await settle(page, answered, ['/api/keys', '/api/linkedin', '/api/language', '/api/speech'])
+  return measure(page, settings)
+}
+
 const walks = []
 for (const theme of ['light', 'dark']) {
   walks.push({
@@ -115,9 +149,11 @@ for (const theme of ['light', 'dark']) {
     name: `In ${theme}, every button of Report a Problem shows it has focus on its edge`,
     async run(page) {
       await page.setViewportSize({ width: 560, height: 640 })
+      const answered = await reads(page)
       await page.goto(`${url}/report`)
       const field = page.locator('textarea.telling')
       await field.waitFor()
+      await settle(page, answered, [])
       await field.click()
       await page.keyboard.type('It froze.')
       return measure(page, report)
@@ -127,18 +163,18 @@ for (const theme of ['light', 'dark']) {
     theme,
     name: `In ${theme}, the buttons in Settings show they have focus on their edge`,
     async run(page) {
-      await page.goto(`${url}/app/settings`)
-      await page.locator('main button', { hasText: 'System' }).waitFor()
-      return measure(page, settings)
+      return settingsFocus(page, await reads(page))
     },
   })
   walks.push({
     theme,
     name: `In ${theme}, People shows focus on its buttons, and nothing more on the open person`,
     async run(page) {
+      const answered = await reads(page)
       await page.goto(`${url}/app/people`)
       const row = page.locator('.prow').first()
       await row.waitFor()
+      await settle(page, answered, [])
       const weak = await measure(page, people)
       if (weak) return weak
       // The open person's row is marked already. Arrow keys move it, and
@@ -185,6 +221,41 @@ for (const theme of ['light', 'dark']) {
     },
   })
 }
+
+// #37: the two answers that moved Download are held until the walk
+// settles, or until Download takes focus if it never does. A walk that
+// measured before they landed would give Download focus with them still
+// unread.
+walks.push({
+  theme: 'dark',
+  name: 'Settings measures Download only once the answers that move it have landed',
+  async run(page) {
+    const moving = ['/api/chrome', '/api/language']
+    let release
+    const letGo = new Promise((done) => (release = done))
+    await page.exposeFunction('walkLetGo', () => release())
+    const answered = await reads(page)
+    await page.addInitScript(() => {
+      addEventListener('walk-settle', () => window.walkLetGo())
+      addEventListener('focusin', (e) => {
+        if (window.__readAtFocus || !e.target.matches?.('.speech button.act')) return
+        window.__readAtFocus = { ...window.__read }
+        window.walkLetGo()
+      }, true)
+    })
+    for (const path of moving) {
+      await page.route(`**${path}*`, async (route) => {
+        await letGo
+        await route.continue()
+      })
+    }
+    const weak = await settingsFocus(page, answered)
+    if (weak) return weak
+    const read = await page.evaluate(() => window.__readAtFocus)
+    const unread = moving.filter((path) => !(read?.[path] >= 1))
+    return unread.length ? `Download took focus before the page had read ${unread.join(' and ')}` : ''
+  },
+})
 
 async function measure(page, controls) {
   const weak = []

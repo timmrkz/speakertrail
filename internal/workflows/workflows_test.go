@@ -174,3 +174,44 @@ func TestEveryJobHasALimit(t *testing.T) {
 		t.Error("found no jobs in the workflows")
 	}
 }
+
+// The macos job of ci.yml runs on a scarce Mac, so on a pull request it
+// tests only the packages that differ there, by the rule of
+// speakertrail-release mac-packages, never a list written into the job
+// and never every package, ./..., by hand (#81).
+//
+// On the real disk: what is read is the repository's own CI.
+func TestTheMacJobTestsWhatDiffersOnAMac(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	job, ok := wf.Jobs["macos"]
+	if !ok {
+		t.Fatal("ci.yml has no job macos")
+	}
+	asked := false
+	for _, s := range job.Steps {
+		if strings.Contains(s.Run, "mac-packages") {
+			asked = true
+		}
+		if strings.Contains(s.Run, "go test") && strings.Contains(s.Run, "./...") {
+			t.Errorf("the step %q of macos tests every package itself, instead of what mac-packages gives", s.Name)
+		}
+	}
+	if !asked {
+		t.Error("no step of macos asks speakertrail-release mac-packages which packages to test")
+	}
+}

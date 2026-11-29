@@ -333,3 +333,50 @@ func TestBackToTheStartIsUndone(t *testing.T) {
 		}
 	})
 }
+
+// A search Spread made from a round's search goes with it on Take back,
+// or is paused when it found someone, so the round leaves nothing running.
+func TestTakeBackStopsWhatARoundsSearchSpreadTo(t *testing.T) {
+	d := roundData(t)
+	r, err := d.ApplyRound("Speaker Trail round 1\nadd search: Jungunternehmerin Köln", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-spread", Name: "Ida Probe", City: "Köln"}, d.Search(r.Added[0]), 0, t0)
+	p.Connected = true
+	made := d.Spread(2, t0)
+	if len(made) == 0 || made[0].From != "Jungunternehmerin Köln" {
+		t.Fatalf("spread %v", made)
+	}
+	// One of them found someone too, so it stays, paused.
+	d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-spread-2", Name: "Una Probe", City: "Bonn"}, made[0], 0, t0)
+	tb, err := d.TakeBackRound(1, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tb.Paused != 2 || tb.Removed != len(made)-1 {
+		t.Errorf("took back %+v, with %d spread", tb, len(made))
+	}
+	for _, s := range d.Searches {
+		if strings.HasPrefix(s.Query, "Jungunternehmerin") && s.Status != "retired" {
+			t.Errorf("%s still runs", s.Query)
+		}
+	}
+}
+
+// A search the round paused that Tim resumed and paused again himself
+// stays as he left it.
+func TestTakeBackLeavesWhatTimChangedSince(t *testing.T) {
+	d := roundData(t)
+	r, err := d.ApplyRound("Speaker Trail round 1\npause: Tanzschule Inhaberin", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := d.Search(r.Paused[0])
+	s.Resume(t0.Add(time.Hour))
+	s.Pause(t0.Add(2 * time.Hour))
+	tb, err := d.TakeBackRound(1, t0.Add(3*time.Hour))
+	if err != nil || tb.Resumed != 0 || s.Status != "retired" {
+		t.Errorf("took back %+v, %v, the search is %s", tb, err, s.Status)
+	}
+}

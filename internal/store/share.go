@@ -7,6 +7,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/timmrkz/speakertrail/internal/rubric"
 )
 
 // Shared is one person as Report a Problem takes them along when Tim
@@ -130,6 +132,71 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 		names = append(names, [2]string{p.Name, l.Handle})
 	}
 	return out, names
+}
+
+// SharedSearch is one search as a report with People on takes it along,
+// so Claude writes a round from the searches as they are, issue #68: its
+// words, whether it runs, where it came from, and how many people it
+// found and Tim connected with. Never its notes.
+type SharedSearch struct {
+	Query     string     `json:"query"`
+	Status    string     `json:"status"`
+	From      string     `json:"from,omitempty"`
+	Round     int        `json:"round,omitempty"`
+	People    int        `json:"people"`
+	Connected int        `json:"connected"`
+	LastRun   *time.Time `json:"last_run,omitempty"`
+}
+
+// SharedRounds are the rounds and the points of the fit as a report with
+// People on takes them along, so the next round builds on what is in
+// place: its number, the points now and every round, taken back or not.
+type SharedRounds struct {
+	Points rubric.Points `json:"points"`
+	// PointsAtStart says no round changed the points, or Tim set them
+	// back to the start since.
+	PointsAtStart bool    `json:"points_at_start"`
+	Rounds        []Round `json:"rounds"`
+}
+
+// ShareTuning gives the searches and the rounds as a report takes them
+// along. Neither names a person.
+func (s *Store) ShareTuning() ([]SharedSearch, SharedRounds) {
+	var searches []SharedSearch
+	var rounds SharedRounds
+	s.Read(func(d *Data) {
+		found := map[int64][2]int{}
+		for _, p := range d.People {
+			for _, f := range p.FoundBy {
+				n := found[f.SearchID]
+				n[0]++
+				if p.Connected {
+					n[1]++
+				}
+				found[f.SearchID] = n
+			}
+		}
+		searches = make([]SharedSearch, 0, len(d.Searches))
+		for _, x := range d.Searches {
+			n := found[x.ID]
+			searches = append(searches, SharedSearch{Query: x.Query, Status: x.Status, From: x.From, Round: x.Round, People: n[0], Connected: n[1], LastRun: when(x.LastRun)})
+		}
+		rounds = SharedRounds{Points: d.pointsNow(), PointsAtStart: d.Points == nil, Rounds: make([]Round, 0, len(d.Rounds))}
+		for _, r := range d.Rounds {
+			c := *r
+			c.Added, c.Paused, c.Points = slices.Clone(r.Added), slices.Clone(r.Paused), slices.Clone(r.Points)
+			if r.PointsBefore != nil {
+				pt := r.PointsBefore.Copy()
+				c.PointsBefore = &pt
+			}
+			if r.PointsAfter != nil {
+				pt := r.PointsAfter.Copy()
+				c.PointsAfter = &pt
+			}
+			rounds.Rounds = append(rounds.Rounds, c)
+		}
+	})
+	return searches, rounds
 }
 
 func when(t time.Time) *time.Time {

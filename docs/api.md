@@ -218,9 +218,9 @@ a profile search.
 people each found, `people`, and how many of those Tim connected with,
 `people_connected`. `made_from` is the search a run made this one from, in
 another city, and missing for a search Tim added. Beside `sources`,
-`top` is `{"last": 20, "top": 13}`, the line on Searches: of the last
-people Tim connected with from People, up to 20, how many were in its
-top 20 by fit when he did. Someone he connected with from a link or
+`top` is `{"of": 20, "last": 20, "top": 13}`, the line on Searches: of
+the last people Tim connected with from People, up to `of`, how many
+were in its top `of` by fit when he did. Someone he connected with from a link or
 before 29 November 2026 has no place and is not counted.
 
 `POST /api/sources` with `{"query": "Yogalehrerin Bonn"}` adds a search and
@@ -436,15 +436,16 @@ with Claude, pasted into Rounds in Settings, see
 newest round first. Each is `{"n": 2, "at": "...", "text": "Speaker
 Trail round 2\n...", "adds": ["Jungunternehmerin Köln"], "pauses":
 ["Fitnessstudio Inhaber"], "paused": 6, "points": [{"key":
-"works_with_people", "label": "Works with people", "points": 5,
-"before": 13}], "taken_back": "...", "newest": true}`. `adds` and
+"works_with_people", "label": "Works with people", "part": false,
+"points": 5, "before": 13}], "taken_back": "...", "newest": true}`. `adds` and
 `pauses` are what its text asks for, `paused` how many searches it
 paused in all the cities, `points` the points lines it set, with what
 they found before, `taken_back` is there once Tim took it back, and
 `newest` says Take back undoes this one. `points_now` is `{"parts":
 [...], "signals": [...], "start": false}`: the four parts of the fit in
-their order, the signals a round set, each as `{"key", "label",
-"points"}`, and whether they are where they began.
+their order, the signals a round set, each as `{"key", "label", "part",
+"points"}`, and whether they are where they began. `part` says the
+points are what a part gives at most.
 
 `POST /api/rounds` with `{"text": "..."}` applies a round whole and
 answers every round with 201. A round the app cannot take changes
@@ -464,11 +465,11 @@ some search. A round with the number of one in place is refused.
 `{"Removed": 1, "Paused": 0, "Resumed": 6, "Points": true, "rounds":
 [...], "points_now": {...}}`. `Points` says the points are back as they
 were before the round, which they are unless Tim set them back to the
-start since. A search it
-added goes, unless a run found people with it or is taking it now, and
-then it is paused. A search it paused runs again, unless Tim changed it
-since. Another round answers 409, one not in place 404. A search a round
-added says `"round": 2` in `GET /api/sources`.
+start since. A search it added goes, unless a run found people with it
+or is taking it now, and then it is paused, and so are the searches
+Spread made from it. A search it paused runs again, unless Tim changed
+it since. Another round answers 409, one not in place 404. A search a
+round added says `"round": 2` in `GET /api/sources`.
 
 `POST /api/points/start` sets the points of the fit where they began,
 Back to the start, and answers like `GET /api/rounds`. It is a step of

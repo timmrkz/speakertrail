@@ -378,7 +378,13 @@ added by link, who mostly have no activity known.
    it changed and the text pasted. **Take back** undoes the newest,
    also after a restart, since the file keeps what it changed. A search
    it added goes, unless a run found people with it, and then it is
-   paused. A search it paused runs again, unless Tim changed it since.
+   paused, and so do the searches Spread made from it in other cities.
+   A search it paused runs again, unless Tim changed it since. Undo
+   cannot bring a round back, so Take back asks first.
+5. A report with People on takes the searches and the rounds along,
+   `searches.json` and `rounds.json`, see `Store.ShareTuning`, so the
+   next round builds on what is in place: the searches with what they
+   found, the points now and the round numbers already used.
 
 The app takes a round whole or not at all, see `ReadRound` in
 `internal/store/rounds.go` and [api.md](api.md#rounds). Claude read

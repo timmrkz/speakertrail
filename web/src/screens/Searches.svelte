@@ -131,8 +131,8 @@
 
   // The line of How we know it works in docs/fit-score.md.
   function topLine(t: TopByFit): string {
-    if (t.last === 1) return `Your last connection was ${t.top ? '' : 'not '}in the top 20 by fit`
-    return `Of your last ${t.last} connections, ${t.top} ${t.top === 1 ? 'was' : 'were'} in the top 20 by fit`
+    if (t.last === 1) return `Your last connection was ${t.top ? '' : 'not '}in the top ${t.of} by fit`
+    return `Of your last ${t.last} connections, ${t.top} ${t.top === 1 ? 'was' : 'were'} in the top ${t.of} by fit`
   }
 </script>
 

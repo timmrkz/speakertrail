@@ -173,8 +173,8 @@ func TestARunFromStartToPeople(t *testing.T) {
 			t.Errorf("connected at place %d with %d, want 1 with %d", q.ConnectedPlace, q.ConnectedFit, sum)
 		}
 	})
-	var line struct{ Top struct{ Last, Top int } }
-	if call(t, a, "GET", "/api/sources?kind=profile_search", "", &line); line.Top.Last != 1 || line.Top.Top != 1 {
+	var line struct{ Top struct{ Of, Last, Top int } }
+	if call(t, a, "GET", "/api/sources?kind=profile_search", "", &line); line.Top.Of != 20 || line.Top.Last != 1 || line.Top.Top != 1 {
 		t.Errorf("the line on Searches reads %+v", line.Top)
 	}
 	// New holds her for as many days as the setting new_days says, at

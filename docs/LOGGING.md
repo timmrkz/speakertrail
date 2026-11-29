@@ -268,6 +268,10 @@ and "der" stay. Other people's names in a profile text go along, which
 Tim accepted. The names are taken out after the store's lock is let go,
 since that reads every profile text, see `Store.Share`. `store.Shared` lists what
 goes, so a field added to a person goes only once it is added there.
+With People on, `searches.json` and `rounds.json` go too, every search
+with what it found and every round with the points of the fit now, so
+Claude writes the next round from what is in place, see
+`Store.ShareTuning`. Neither names a person, and a search's notes stay.
 
 People is off in every new draft and goes off again once a report is
 made, so it goes only in a report it was switched on for. The draft on

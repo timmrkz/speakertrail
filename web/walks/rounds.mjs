@@ -56,6 +56,8 @@ const walks = [
       await page.goto(`${url}/app/settings`)
       const back = page.locator('details.round[data-round="1"] summary button')
       await back.click()
+      // It asks first, since Undo cannot bring the round back.
+      await page.locator('dialog[open] button.danger').click()
       await page.locator('details.round[data-round="1"]:not(.back)').waitFor({ state: 'detached' })
       if (await page.locator('details.round summary button').count()) return 'a round taken back still offers Take back'
       const after = await page.evaluate(() => fetch('/api/sources?kind=profile_search').then((r) => r.json()))
@@ -104,6 +106,7 @@ const walks = [
       if (!(await now.innerText()).startsWith('Who they are 35')) return `after Undo, Points now says "${await now.innerText()}"`
 
       await round.locator('summary button').click()
+      await page.locator('dialog[open] button.danger').click()
       await round.waitFor({ state: 'detached' })
       if (!(await now.innerText()).startsWith('Who they are 40')) return `after Take back, Points now says "${await now.innerText()}"`
       return ''

@@ -60,6 +60,14 @@ func TestConnectKeepsTheFitAndPlace(t *testing.T) {
 	if ps[3].ConnectedPlace != 0 {
 		t.Errorf("a rejected profile has place %d", ps[3].ConnectedPlace)
 	}
+	ps[4].Headline = "Online Marketing für Studios"
+	if _, err := d.AddExclusion("Online Marketing", at); err != nil {
+		t.Fatal(err)
+	}
+	d.Connect(ps[4], true, at)
+	if !ps[4].Connected || ps[4].ConnectedPlace != 0 {
+		t.Errorf("someone an exclusion hides has place %d", ps[4].ConnectedPlace)
+	}
 }
 
 // The line on Searches reads the last 20 connections with a place.

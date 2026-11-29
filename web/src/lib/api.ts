@@ -377,15 +377,18 @@ export interface Round {
 // Of the last connections Tim made from People, up to 20, how many were
 // in its top 20 by fit when he connected, see store.Data.TopByFit.
 export interface TopByFit {
+  of: number
   last: number
   top: number
 }
 
 // The points of a part of the fit or a signal of Who they are, by its
-// name as Why shows it. before is what a round's points line found.
+// name as Why shows it. part says it is a part, which gives its points at
+// most. before is what a round's points line found.
 export interface PointsOf {
   key: string
   label: string
+  part: boolean
   points: number
   before?: number
 }

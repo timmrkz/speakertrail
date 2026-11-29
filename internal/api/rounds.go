@@ -31,11 +31,13 @@ type roundJSON struct {
 }
 
 // pointsJSON is the points of a part of the fit or of a signal of Who
-// they are, by its name as Why shows it. Before is what a round's points
-// line found, so Rounds shows from what to what it changed them.
+// they are, by its name as Why shows it. Part says it is a part, whose
+// points are what it gives at most. Before is what a round's points line
+// found, so Rounds shows from what to what it changed them.
 type pointsJSON struct {
 	Key    string `json:"key"`
 	Label  string `json:"label"`
+	Part   bool   `json:"part"`
 	Points int    `json:"points"`
 	Before *int   `json:"before,omitempty"`
 }
@@ -62,7 +64,7 @@ func pointsNow(d *store.Data) pointsNowJSON {
 	}
 	out := pointsNowJSON{Parts: []pointsJSON{}, Signals: []pointsJSON{}, Start: d.Points == nil}
 	for _, k := range rubric.PartKeys {
-		out.Parts = append(out.Parts, pointsJSON{Key: k, Label: rubric.PointsName(k), Points: pt.Part(k)})
+		out.Parts = append(out.Parts, pointsJSON{Key: k, Label: rubric.PointsName(k), Part: true, Points: pt.Part(k)})
 	}
 	for _, k := range rubric.WhoKeys() {
 		if n, set := pt.Signal(k); set {
@@ -92,11 +94,12 @@ func listRounds(d *store.Data) roundsJSON {
 			before = *r.PointsBefore
 		}
 		for _, pl := range r.Points {
+			part := slices.Contains(rubric.PartKeys, pl.Key)
 			was := before.Part(pl.Key)
-			if !slices.Contains(rubric.PartKeys, pl.Key) {
+			if !part {
 				was, _ = before.Signal(pl.Key)
 			}
-			j.Points = append(j.Points, pointsJSON{Key: pl.Key, Label: rubric.PointsName(pl.Key), Points: pl.Points, Before: &was})
+			j.Points = append(j.Points, pointsJSON{Key: pl.Key, Label: rubric.PointsName(pl.Key), Part: part, Points: pl.Points, Before: &was})
 		}
 		out.Rounds = append(out.Rounds, j)
 	}

@@ -317,11 +317,11 @@ function roundsOf(s: State) {
       const t = readRound(r.text)
       return { n: r.n, at: r.at, text: r.text, adds: typeof t === 'string' ? [] : t.add, pauses: typeof t === 'string' ? [] : t.pause,
         paused: r.paused.length, taken_back: r.taken_back, newest: r === newest,
-        points: r.points.map((p) => ({ key: p.key, label: pointsName(p.key), points: p.points, before: of(r.before ?? START_POINTS, p.key) })) }
+        points: r.points.map((p) => ({ key: p.key, label: pointsName(p.key), part: p.key in PARTS, points: p.points, before: of(r.before ?? START_POINTS, p.key) })) }
     }),
     points_now: {
-      parts: Object.keys(PARTS).map((k) => ({ key: k, label: PARTS[k], points: of(now, k) })),
-      signals: Object.keys(WHO_SIGNALS).filter((k) => k in now.signals).map((k) => ({ key: k, label: WHO_SIGNALS[k], points: now.signals[k] })),
+      parts: Object.keys(PARTS).map((k) => ({ key: k, label: PARTS[k], part: true, points: of(now, k) })),
+      signals: Object.keys(WHO_SIGNALS).filter((k) => k in now.signals).map((k) => ({ key: k, label: WHO_SIGNALS[k], part: false, points: now.signals[k] })),
       start: !s.points,
     },
   }
@@ -994,7 +994,7 @@ const ROUTES: [string, RegExp, Handler][] = [
     // The line on Searches, like store.Data.TopByFit.
     const placed = s.people.filter((p) => p.connected && p.connected_place)
       .sort((a, b) => (b.connected_at ?? '').localeCompare(a.connected_at ?? '')).slice(0, 20)
-    return ok({ sources: list, top: { last: placed.length, top: placed.filter((p) => p.connected_place! <= 20).length } })
+    return ok({ sources: list, top: { of: 20, last: placed.length, top: placed.filter((p) => p.connected_place! <= 20).length } })
   }],
   // The title bar, like chromeAPI in cmd/speakertrail-app/chrome.go, as
   // macOS answered on Tim's Mac in FrameFairy's walks: a title bar 30 high

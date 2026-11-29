@@ -72,11 +72,8 @@ func (d *Data) AddLink(url, handle string, runID int64, at time.Time) (p *Person
 		p.ToRead = true
 	}
 	connected = !p.Connected
-	if isNew {
-		p.Connect(true, at)
-	} else {
-		d.Connect(p, true, at)
-	}
+	// No place: Tim connected on LinkedIn, not from the order of People.
+	p.Connect(true, at)
 	p.UpdatedAt = at
 	return p, isNew, connected && !isNew
 }

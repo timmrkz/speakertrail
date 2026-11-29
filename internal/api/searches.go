@@ -85,13 +85,15 @@ func (a *API) searches(w http.ResponseWriter, r *http.Request) {
 	var out struct {
 		Sources []searchJSON `json:"sources"`
 		// Top is the line on Searches: of the last connections from the
-		// order of open people, how many were in its top 20 then.
+		// order of open people, up to Of, how many were in its top Of then.
 		Top struct {
+			Of   int `json:"of"`
 			Last int `json:"last"`
 			Top  int `json:"top"`
 		} `json:"top"`
 	}
 	a.Store.Read(func(d *store.Data) {
+		out.Top.Of = store.TopOf
 		out.Top.Last, out.Top.Top = d.TopByFit()
 		out.Sources = make([]searchJSON, 0, len(d.Searches))
 		for _, s := range d.Searches {

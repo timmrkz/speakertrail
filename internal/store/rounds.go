@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/timmrkz/speakertrail/internal/place"
 	"github.com/timmrkz/speakertrail/internal/rubric"
@@ -88,7 +89,7 @@ type PointsLine struct {
 // The limits on a block. A round is a few lines Claude wrote, so anything
 // longer is not one.
 const (
-	roundMaxBytes = 4000
+	roundMaxBytes = 4000 // characters, as the field counts them
 	roundMaxLines = 40
 	roundMaxLine  = 120
 	// RoundMaxAdd is how many searches one round adds at most. Each
@@ -116,7 +117,7 @@ var roundHead = regexp.MustCompile(`(?i)^speaker trail round ([1-9][0-9]{0,3})$`
 // LinkedIn or no city of NRW, and more than RoundMaxAdd searches.
 func ReadRound(text string) (RoundText, error) {
 	var out RoundText
-	if len(text) > roundMaxBytes {
+	if utf8.RuneCountInString(text) > roundMaxBytes {
 		return out, fmt.Errorf("a round has at most %d characters", roundMaxBytes)
 	}
 	var lines []string
@@ -356,7 +357,8 @@ type TakenBack struct {
 var ErrNotNewest = errors.New("only the newest round can be taken back")
 
 // TakeBackRound undoes the newest round. A search it added goes, unless a
-// run found people with it or is taking it now, and then it is paused. A
+// run found people with it or is taking it now, and then it is paused,
+// and so does every search Spread made from it since, in other cities. A
 // search it paused runs again, unless Tim changed it since.
 func (d *Data) TakeBackRound(n int, at time.Time) (TakenBack, error) {
 	var out TakenBack
@@ -367,12 +369,25 @@ func (d *Data) TakeBackRound(n int, at time.Time) (TakenBack, error) {
 		}
 		return out, ErrNotNewest
 	}
-	for _, id := range r.Added {
-		s := d.Search(id)
+	// The searches it added, then those Spread made from them, and from
+	// those, by their words, since From keeps the words.
+	ids := slices.Clone(r.Added)
+	gone := map[string]bool{}
+	for i := 0; i < len(ids); i++ {
+		s := d.Search(ids[i])
 		if s == nil {
 			continue
 		}
-		if err := d.remove(SearchThing(id)); err == nil {
+		q := strings.ToLower(s.Query)
+		if !gone[q] {
+			gone[q] = true
+			for _, x := range d.Searches {
+				if x.From != "" && strings.EqualFold(x.From, s.Query) && !slices.Contains(ids, x.ID) {
+					ids = append(ids, x.ID)
+				}
+			}
+		}
+		if err := d.remove(SearchThing(s.ID)); err == nil {
 			out.Removed++
 			continue
 		}

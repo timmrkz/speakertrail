@@ -6,6 +6,7 @@
   import { Load } from '../load.svelte'
   import { Problem } from '../problem.svelte'
   import { toast } from '../toast.svelte'
+  import Confirm from './Confirm.svelte'
   import Icon from './Icon.svelte'
   import Info from './Info.svelte'
   import ProblemNote from './ProblemNote.svelte'
@@ -51,7 +52,7 @@
   }
 
   // A part's points are what it gives at most, a signal's what it gives.
-  const named = (p: PointsOf) => (['who', 'active', 'near', 'younger'].includes(p.key) ? `${p.label}, at most` : p.label)
+  const named = (p: PointsOf) => (p.part ? `${p.label}, at most` : p.label)
 
   async function apply(e: SubmitEvent) {
     e.preventDefault()
@@ -76,8 +77,12 @@
   }
 
   let taking = $state(false)
+  // Take back asks first: what it removes is not a step of Undo, and a
+  // search it paused because it found people cannot be pasted again.
+  let asking = $state<Round | null>(null)
   const backProblem = new Problem()
   async function takeBack(r: Round) {
+    asking = null
     taking = true
     backProblem.clear()
     try {
@@ -149,8 +154,8 @@
             <span class="small sub">{fmtDateTime(r.at)} · {said(r)}{r.taken_back ? ` · taken back ${fmtDateTime(r.taken_back)}` : ''}</span>
           </span>
           {#if r.newest}
-            <button class="btn sm" type="button" disabled={taking} onclick={(e) => { e.preventDefault(); takeBack(r) }}
-              title="Undo this round: the searches it added go, or pause once they found people, and the searches it paused run again">
+            <button class="btn sm" type="button" disabled={taking} onclick={(e) => { e.preventDefault(); asking = r }}
+              title="Undo this round: the searches it added go, or pause once they found people, the searches it paused run again, and its points go back">
               {taking ? 'Taking back' : 'Take back'}
             </button>
           {/if}
@@ -186,6 +191,21 @@
     {/if}
   </div>
 </section>
+
+{#if asking}
+  {@const r = asking}
+  <Confirm title={`Take back round ${r.n}?`} oncancel={() => (asking = null)}>
+    <p>
+      The searches it added go, and so do those made from them in other cities. Those that found people stay,
+      paused. The searches it paused run again{r.points.length ? ', and its points go back' : ''}. Undo cannot
+      bring the round back, and a round whose searches stay cannot be pasted again.
+    </p>
+    {#snippet actions()}
+      <button class="btn" type="button" onclick={() => (asking = null)}>Cancel</button>
+      <button class="btn danger" type="button" onclick={() => takeBack(r)}>Take back</button>
+    {/snippet}
+  </Confirm>
+{/if}
 
 <style>
   .group { display: grid; gap: 10px; }

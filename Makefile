@@ -234,7 +234,7 @@ interface: web/node_modules/.package-lock.json
 # The walks drive the interface with invented data in Chromium, the way
 # FrameFairy's walks drive its own, see web/walks/. Every file there is
 # one, a new one runs by being there. Node's own test runner runs them
-# side by side, each file in a process of its own with its own mock and
+# side by side, each file in a process of its own with its own mock, Vite folder and
 # Chromium, as many at once as the machine has cores but one, in the
 # order of their names. A file that takes longer than WALK_LIMIT is
 # stopped and fails, well inside the limit of CI's web job.

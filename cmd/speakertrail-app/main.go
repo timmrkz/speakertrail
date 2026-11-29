@@ -21,23 +21,18 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
-	"github.com/spf13/afero"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
 	"github.com/timmrkz/speakertrail/internal/browser"
-	"github.com/timmrkz/speakertrail/internal/draft"
 	"github.com/timmrkz/speakertrail/internal/engine"
 	"github.com/timmrkz/speakertrail/internal/keys"
 	"github.com/timmrkz/speakertrail/internal/language"
 	"github.com/timmrkz/speakertrail/internal/search"
-	"github.com/timmrkz/speakertrail/internal/speech"
 	"github.com/timmrkz/speakertrail/internal/speech/asr"
 	"github.com/timmrkz/speakertrail/internal/store"
 	"github.com/timmrkz/speakertrail/web"
@@ -70,137 +65,40 @@ func main() {
 		theLog.line(zerolog.ErrorLevel, "app").Err(err).Msg("the app cannot start")
 		os.Exit(1)
 	}
-	// The updates are made once the app is, since Wails' updater is the
-	// app's. The page asks for them through the same handler.
-	var ups atomic.Pointer[updating]
+	// What the routes take from Wails and the Mac, see routes.go. app is
+	// made after them, since its window is served by them, so each asks
+	// for it as it is used.
 	var app *application.App
-	api := http.NewServeMux()
-	api.Handle("/api/updates", updatesAPI{get: ups.Load, open: func(url string) error { return app.Browser.OpenURL(url) }})
-	api.Handle("/api/updates/", updatesAPI{get: ups.Load, open: func(url string) error { return app.Browser.OpenURL(url) }})
-	// Where macOS put the title bar and its buttons, once the window is
-	// made, see chrome.go.
-	var chrome, reportChrome atomic.Pointer[chromeWatch]
-	api.Handle("/api/chrome", chromeAPI{get: chrome.Load, report: reportChrome.Load})
-	// The window's lines and acts, and the log as Settings shows it, see
-	// applog_api.go.
-	logs := newLogAPI(theLog, e.Store, showInFolder)
-	api.Handle("/api/log", logs)
-	api.Handle("/api/log/", logs)
-	// The speech models in Settings, fetched and removed there, see
-	// speechmodels.go. Where a download stands is the event speech.
-	voices := newSpeechModels(speech.Dir(dir), func(st SpeechState) {
-		if app != nil {
-			app.Event.Emit("speech", st)
-		}
-	})
-	api.Handle("/api/speech", speechAPI{s: voices})
-	api.Handle("/api/speech/", speechAPI{s: voices})
-	// The language model that drafts first messages, fetched and removed
-	// in Settings, see languagemodels.go, and kept loaded between drafts.
-	// Where a download stands is the event language, where a draft
-	// stands the event draft.
-	// The model is loaded as the app starts and kept until it quits, so
-	// every draft writes at once, Tim's choice on 21 November 2026.
-	writer := &language.Host{Log: theLog.slog("language", zerolog.TraceLevel), Notes: language.NotesDir(dir), Always: true}
-	writers := newLanguageModels(language.Dir(dir), writer, func(st LanguageState) {
-		if app != nil {
-			app.Event.Emit("language", st)
-		}
-	})
-	// Gemma is the file FrameFairy uses too, so a Mac that has it in
-	// FrameFairy's folder takes it from there rather than downloading it.
-	writers.in.Elsewhere = []string{language.FrameFairyModels()}
-	// The model picked in Settings is kept in the app's file.
-	writers.chosen = func() (name string) {
-		e.Store.Read(func(d *store.Data) { name = d.LanguageModel })
-		return name
-	}
-	writers.choose = func(name string) error {
-		return e.Store.Update(func(d *store.Data) error {
-			d.LanguageModel = name
-			return nil
-		})
-	}
-	// A llama-server this app left running when it crashed holds the
-	// model's memory until it is stopped, see leftover.go. Then the model
-	// is loaded, once that memory is free.
-	go func() {
-		for _, pid := range language.StopLeftoverServers(writer.Notes) {
-			theLog.line(zerolog.WarnLevel, "language").Int("pid", pid).Msg("a llama-server left running was stopped")
-		}
-		writers.warm()
-	}()
-	api.Handle("/api/language", languageAPI{s: writers})
-	api.Handle("/api/language/", languageAPI{s: writers})
-	answers.Drafts = &draft.Drafter{Store: e.Store, Host: writer, Model: writers.inUse,
-		Check: func(m language.Model) error { return language.Check(m, writers.dir) },
-		Finder: func() (draft.Finder, error) {
-			f, err := e.Finder()
-			if err != nil {
-				return nil, err
-			}
-			reader, ok := f.(draft.Finder)
-			if !ok {
-				return nil, errors.New("the search provider cannot read a profile")
-			}
-			return reader, nil
-		},
-		Await: e.AwaitRead,
-		Told: func(j draft.Job) {
-			if app != nil {
-				app.Event.Emit("draft", j)
-			}
-		},
-		Log: theLog.slog("draft", zerolog.TraceLevel),
-	}
-	// Report a Problem in a window of its own, with Dictate, see bugs.go,
-	// report.go and listen.go. The speech model is loaded on the first
-	// press of Dictate and kept until it is removed or the app quits.
-	host := &speech.Host{Open: asr.OpenOne}
-	voices.hearing, voices.letGo = host.Held, host.KeepNone
 	emit := func(name string, data any) {
 		if app != nil {
 			app.Event.Emit(name, data)
 		}
 	}
-	dictate := &listening{host: host, models: voices,
-		say:  func(d Dictation) { emit("dictation", d) },
-		loud: func(n Loudness) { emit("loudness", n) },
-	}
-	report := newReporting(afero.NewOsFs(), filepath.Join(dir, "report"))
-	report.stop = dictate.CancelListening
-	report.told = func(open bool) { emit("report-window", open) }
-	report.said = func(d ReportDraft) { emit("report-draft", d) }
-	report.pick = func() ([]string, error) {
-		return app.Dialog.OpenFile().
-			SetTitle("Attach screenshots or recordings").
-			CanChooseFiles(true).
-			AddFilter("Screenshots and recordings", "*.png;*.jpg;*.jpeg;"+recordingPattern()).
-			PromptForMultipleSelection()
-	}
-	reports := reportMaker{report: report, st: e.Store}
-	api.Handle("/api/report", reportAPI{r: report, make: reports.ReportProblem})
-	api.Handle("/api/report/", reportAPI{r: report, make: reports.ReportProblem})
-	api.Handle("/api/listen", listenAPI{l: dictate})
-	api.Handle("/api/listen/", listenAPI{l: dictate})
-	// Nothing the app started outlives it: a run that goes is stopped, the
-	// microphone is closed and the speech model let go, and a build that
-	// is ready goes in place, once, see closeDown. On macOS app.Run never
-	// returns, Cmd+Q ends the process from inside Cocoa once the shutdown
-	// hooks have run, so this has to be one of them.
-	quit := sync.OnceFunc(func() { closeDown(e, ups.Load(), dictate, host, writer) })
-	// What Cmd+Q does, see quit.go. The hook above stays for whatever ends
-	// the app without asking, a signal from the terminal among them.
-	leave := &leaving{
-		asked:  func() bool { return ups.Load().relaunchingNow() },
-		system: quitBySystem,
-		say:    func(what string) { app.Event.Emit("quit", quitSaid(what)) },
-		stop:   quit,
-		quit:   func() { app.Quit() },
-	}
-	api.Handle("/api/quit/", quitAPI{leave: leave})
-	api.Handle("/api/clipboard", clipboardAPI{set: func(text string) bool { return app.Clipboard.SetText(text) }})
-	api.Handle("/", answers)
+	w := wire(answers, e, dir, shell{
+		emit:    emit,
+		openURL: func(url string) error { return app.Browser.OpenURL(url) },
+		pick: func() ([]string, error) {
+			return app.Dialog.OpenFile().
+				SetTitle("Attach screenshots or recordings").
+				CanChooseFiles(true).
+				AddFilter("Screenshots and recordings", "*.png;*.jpg;*.jpeg;"+recordingPattern()).
+				PromptForMultipleSelection()
+		},
+		clipboard: func(text string) bool { return app.Clipboard.SetText(text) },
+		show:      showInFolder,
+		speech:    asr.OpenOne,
+		quit:      func() { app.Quit() },
+	})
+	api, ups, report, leave := w.api, w.ups, w.report, w.leave
+	// A llama-server this app left running when it crashed holds the
+	// model's memory until it is stopped, see leftover.go. Then the model
+	// is loaded, once that memory is free.
+	go func() {
+		for _, pid := range language.StopLeftoverServers(w.writer.Notes) {
+			theLog.line(zerolog.WarnLevel, "language").Int("pid", pid).Msg("a llama-server left running was stopped")
+		}
+		w.writers.warm()
+	}()
 	app = application.New(application.Options{
 		Name:        "Speaker Trail",
 		Description: "Finds people in NRW worth a conversation",
@@ -210,7 +108,7 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
-		OnShutdown: quit,
+		OnShutdown: w.stop,
 		ShouldQuit: leave.shouldQuit,
 		// What Wails says goes into the app's log. Its debug lines are one
 		// for every request the window makes.
@@ -262,15 +160,15 @@ func main() {
 	// The title bar is as tall as the one macOS lays out, measured rather
 	// than chosen, the way FrameFairy does it. The page hears it on the
 	// event called chrome whenever it changes, see lib/chrome.svelte.ts.
-	chrome.Store(watchChrome(func(c Chrome) { app.Event.Emit("chrome", c) }, window))
+	w.chrome.Store(watchChrome(func(c Chrome) { app.Event.Emit("chrome", c) }, window))
 	// The report window goes when the app's window does, see bugs.go.
 	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		leave.closing()
 		report.closeWindow("app")
 	})
 	report.make = func(closed func()) (front, shut func()) {
-		return openReportWindow(app, window, report, closed, func(w *application.WebviewWindow) {
-			reportChrome.Store(watchChrome(func(c Chrome) { app.Event.Emit("chrome-report", c) }, w))
+		return openReportWindow(app, window, report, closed, func(rw *application.WebviewWindow) {
+			w.reportChrome.Store(watchChrome(func(c Chrome) { app.Event.Emit("chrome-report", c) }, rw))
 		})
 	}
 	if err := app.Run(); err != nil {

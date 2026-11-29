@@ -24,11 +24,9 @@
   // / puts the cursor in the search field of the page, the way GitHub and
   // Gmail do, with what it holds selected, so typing replaces it. On a
   // German keyboard / is Shift-7, so the key is read, never its code, and
-  // Shift is allowed. A sheet or a question over the page holds the
-  // keyboard even when nothing in it has the focus. Issue #117.
+  // Shift is allowed. Issue #117.
   function slash(e: KeyboardEvent) {
     if (e.key !== '/' || !field || !pageKey(e)) return
-    if (document.querySelector('dialog[open], [aria-modal="true"]') || !field.checkVisibility()) return
     e.preventDefault()
     field.focus()
     field.select()

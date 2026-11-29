@@ -272,7 +272,8 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   Each asks `pageKey` in `lib/keys.ts` first, which lets the key through
   to a field, a list to pick from or a dialog, and while ⌘, Ctrl or Alt
   is held, so a / typed in a note stays in the note. A sheet or a
-  question over the page keeps / from the field under it. On a German
+  question over the page, `covered`, keeps every such key from the page
+  under it, even with the keyboard on nothing. On a German
   keyboard / is Shift-7, so the key is read, never its code.
   `walks/slash.mjs` walks it on People, Searches and Settings.
 - **There is one list to pick from, `Pick.svelte`.** It is FrameFairy's,

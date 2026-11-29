@@ -104,11 +104,25 @@ await walk('/ leaves the search field alone while a person is open in a sheet ov
   await page.goto(`${url}/app/people/1003`)
   const sheet = page.locator('.sheet[role="dialog"]')
   await sheet.waitFor()
-  // The keyboard on nothing, the way a click on the scrim's edge leaves it.
+  // The keyboard on nothing, where it falls when what had it goes away.
   await page.evaluate(() => document.activeElement?.blur())
   await page.keyboard.press('/')
   const f = await focused(page)
   return f.label === 'Search people' ? 'the keyboard went to the search field under the sheet' : ''
+})
+
+// People's arrow keys ask the same pageKey, so they leave the list under
+// a sheet alone too.
+await walk('The arrow keys leave People alone while a person is open in a sheet over it', async (page) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${url}/app/people`)
+  await page.locator('main .prow').first().waitFor()
+  await page.goto(`${url}/app/people/1003`)
+  await page.locator('.sheet[role="dialog"]').waitFor()
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('ArrowDown')
+  const at = new URL(page.url()).pathname
+  return at === '/app/people/1003' ? '' : `ArrowDown under the sheet went to ${at}`
 })
 
 await browser.close()

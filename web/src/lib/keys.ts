@@ -1,15 +1,23 @@
-// Who a key belongs to, ported from FrameFairy's lib/keys.ts, the part
-// the report window needs.
+// Who a key belongs to. Ported from FrameFairy's lib/keys.ts, the part
+// the report window needs, and pageKey and covered for the keys a page
+// takes for itself, issue #117.
 
 // A key the page takes for itself, the arrow keys and Escape on People,
 // / for the search field, is the page's only while nothing else has the
-// keyboard: no field, no list to pick from, no question or sheet, no ⌘,
-// Ctrl or Alt held, and no text being composed. So a / typed in a note
-// is a / in the note.
+// keyboard: no field, no list to pick from, no question or sheet over
+// the page, no ⌘, Ctrl or Alt held, and no text being composed. So a /
+// typed in a note is a / in the note.
 export function pageKey(e: KeyboardEvent): boolean {
-  if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return false
+  if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || covered()) return false
   const t = e.target
   return !(t instanceof Element && t.closest('input, textarea, select, button.pick, [contenteditable], [role="dialog"], [role="listbox"]'))
+}
+
+// A question or a sheet stands over the page and holds the keyboard, even
+// when nothing in it has the focus, so a key never reaches the page under
+// it. A sheet is Sheet.svelte, a question Confirm.svelte.
+export function covered(): boolean {
+  return asking() || !!document.querySelector('[aria-modal="true"]')
 }
 
 // A field being typed in holds the keyboard.

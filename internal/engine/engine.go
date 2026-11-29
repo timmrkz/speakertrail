@@ -540,6 +540,10 @@ func (e *Engine) Paste(id int64, text string, added bool) (named bool, err error
 			f.City = city
 		}
 		d.Paste(p, f, now)
+		// The page's About may state years of work, which make them older
+		// than the jobs Exa read.
+		l := &p.LinkedIn
+		l.BornAbout, l.AgeReason = older(l.BornAbout, l.AgeReason, prof.Text, now.Year())
 		score(p, now)
 		// The going run no longer waits for them, nor counts them.
 		if run := d.Run(runID); run != nil && !p.ToRead && !slices.ContainsFunc(run.Reads, func(r store.Read) bool { return r.PersonID == id }) {
@@ -1063,10 +1067,29 @@ const maxRoles = 3
 // saw "19 year old student" shown as about 25 on 10 November 2026.
 func careerOf(prof search.Profile, now time.Time) (born int, reason, roles string) {
 	born, reason, roles = career(prof.Career)
+	born, reason = older(born, reason, prof.Text, now.Year())
 	if age := rubric.StatedAge(prof.Headline); age > 0 {
 		born, reason = now.Year()-age, fmt.Sprintf("Headline says %d in %d", age, now.Year())
 	}
 	return born, reason, roles
+}
+
+// older is the year of birth the years of work in a profile text point
+// to, see rubric.WorkedSince, when it makes the person older than born,
+// or born as it is. An age the headline states is never changed. An age
+// the years of work gave before is read again, so it can also get younger
+// or not known, when a newer rubric reads the text better.
+func older(born int, reason, text string, year int) (int, string) {
+	if strings.HasPrefix(reason, "Headline says") {
+		return born, reason
+	}
+	if rubric.FromWork(reason) {
+		born, reason = 0, ""
+	}
+	if b, why := rubric.WorkedSince(text, year); b > 0 && (born == 0 || b < born) {
+		return b, why
+	}
+	return born, reason
 }
 
 // career reads what a profile's jobs and education show: the likely year
@@ -1096,15 +1119,17 @@ func career(steps []search.Step) (born int, reason, roles string) {
 // nothing changed meanwhile.
 func (e *Engine) rescore() error {
 	start, now := time.Now(), e.Store.Now()
-	type stale struct {
-		in       rubric.Person
-		rejected bool
-	}
-	todo := map[int64]stale{}
+	// Each person as they are, and the age the years of work in their
+	// profile text point to, which a newer rubric may read better.
+	todo := map[int64]rubric.Person{}
+	aged := map[int64]rubric.Person{}
 	e.Store.Read(func(d *store.Data) {
 		for _, p := range d.People {
 			if p.Rubric != rubric.Version {
-				todo[p.ID] = stale{rubricPerson(p, now), p.Rejected()}
+				in := rubricPerson(p, now)
+				todo[p.ID] = in
+				in.BornAbout, in.AgeReason = older(in.BornAbout, in.AgeReason, p.LinkedIn.Text, now.Year())
+				aged[p.ID] = in
 			}
 		}
 	})
@@ -1116,19 +1141,16 @@ func (e *Engine) rescore() error {
 		score int
 	}
 	done := make(map[int64]scored, len(todo))
-	for id, s := range todo {
-		if s.rejected {
-			done[id] = scored{[]store.Signal{}, 0}
-			continue
-		}
-		sigs, n := signalsOf(s.in)
+	for id, in := range aged {
+		sigs, n := signalsOf(in)
 		done[id] = scored{sigs, n}
 	}
 	err := e.Store.Update(func(d *store.Data) error {
 		for _, p := range d.People {
 			s, ok := done[p.ID]
-			if ok && p.Rubric != rubric.Version && p.Rejected() == todo[p.ID].rejected && sameFacts(rubricPerson(p, now), todo[p.ID].in) {
+			if ok && p.Rubric != rubric.Version && sameFacts(rubricPerson(p, now), todo[p.ID]) {
 				p.Signals, p.Score, p.Rubric = s.sigs, s.score, rubric.Version
+				p.LinkedIn.BornAbout, p.LinkedIn.AgeReason = aged[p.ID].BornAbout, aged[p.ID].AgeReason
 			}
 		}
 		return nil
@@ -1165,12 +1187,11 @@ func signalsOf(in rubric.Person) ([]store.Signal, int) {
 	return out, rubric.Score(sigs)
 }
 
-// score runs the fit rubric over a person as of now.
+// score runs the fit rubric over a person as of now. A profile Tim
+// rejected is scored like any other: he rejects people who are not a fit
+// too, and what they show is what a round learns from (Tim, 29 November
+// 2026). Until then a rejected profile lost its signals.
 func score(p *store.Person, now time.Time) {
-	if p.Rejected() {
-		p.Signals, p.Score, p.Rubric = []store.Signal{}, 0, rubric.Version
-		return
-	}
 	p.Signals, p.Score = signalsOf(rubricPerson(p, now))
 	p.Rubric = rubric.Version
 }

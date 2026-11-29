@@ -514,7 +514,7 @@ func (a *API) patchPerson(w http.ResponseWriter, r *http.Request) {
 		}
 		now := a.Store.Now()
 		if body.Connected != nil {
-			p.Connect(*body.Connected, now)
+			d.Connect(p, *body.Connected, now)
 		}
 		if body.SnoozeMonths != nil {
 			if err := p.Snooze(*body.SnoozeMonths, now); err != nil {

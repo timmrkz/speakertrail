@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -17,8 +18,8 @@ import (
 // Tracery (https://github.com/galaxykate/tracery): each part has its
 // variations, a draft picks one of them at random, and every #part#
 // inside it is put together the same way, starting from origin. The app
-// fills first_name, and the language model the portrait, the reason and
-// the reaction, see internal/draft. Tim edits every part in Settings.
+// fills first_name, and the language model the portrait and the reason,
+// see internal/draft. Tim edits every part in Settings.
 
 // Template is the parts of a first message, in the order Tim keeps them.
 type Template struct {
@@ -47,7 +48,6 @@ const (
 	FirstNameField = "first_name"
 	PortraitField  = "portrait"
 	ReasonField    = "reason"
-	ReactionField  = "reaction_part"
 )
 
 // TemplateFields are the parts the app and the language model fill in.
@@ -56,7 +56,6 @@ var TemplateFields = []Field{
 	{FirstNameField, "app", "Their first name"},
 	{PortraitField, "model", "What they are, the way they show themselves, like Coach or Gründerin"},
 	{ReasonField, "model", "Why they caught Tim's eye, the part after \"weil\""},
-	{ReactionField, "model", "Nothing, or a space and a short reaction"},
 }
 
 // Limits of a template, so a slip never makes a file or a draft without
@@ -242,7 +241,7 @@ func (t Template) walk() (map[string]bool, error) {
 
 // fieldLetters is the most letters each field brings into a message: the
 // schema's limits for the model's, and a long first name.
-var fieldLetters = map[string]int{FirstNameField: 40, PortraitField: 40, ReasonField: 120, ReactionField: 61}
+var fieldLetters = map[string]int{FirstNameField: 40, PortraitField: 40, ReasonField: 120}
 
 // Expand puts a message together from origin: pick tells which of n
 // variations to take, from 0 to n-1, and fields what the app and the
@@ -489,3 +488,35 @@ func must(b []byte, err error) []byte {
 	}
 	return b
 }
+
+// dropReaction takes the reaction out of a first message, which Tim
+// dropped on 29 November 2026 as never useful: #reaction_part# leaves the
+// template he keeps, and a prompt that is still the default of before,
+// which asks the model for one, goes back to the default of now. A prompt
+// he wrote himself stays as it is, and the schema keeps the model from
+// writing a reaction anyway. It runs on every read, so a part Tim names
+// reaction_part himself keeps what uses it.
+func (d *Data) dropReaction() {
+	if d.Template != nil && d.Template.index("reaction_part") < 0 {
+		t := d.Template.clone()
+		for i, p := range t.Parts {
+			for j, v := range p.Variations {
+				t.Parts[i].Variations[j] = strings.ReplaceAll(v, "#reaction_part#", "")
+			}
+		}
+		if err := t.Check(); err == nil {
+			_ = d.setTemplate(t)
+		}
+	}
+	if v, ok := d.Settings[FirstMessagePrompt]; ok {
+		var prompt string
+		if json.Unmarshal(v.Value, &prompt) == nil && fmt.Sprintf("%x", sha256.Sum256([]byte(prompt))) == promptWithReaction {
+			delete(d.Settings, FirstMessagePrompt)
+		}
+	}
+}
+
+// promptWithReaction is the SHA-256 of DefaultFirstMessagePrompt as it was
+// from 21 to 29 November 2026, asking for a reaction. The text is in
+// testdata/hook_prompt_21_november.txt.
+const promptWithReaction = "7f426520c85177c7d99b78ad9a28c596d7173127966e16526793fbe26bfd8726"

@@ -172,20 +172,22 @@ for (const theme of ['light', 'dark']) {
       await page.keyboard.press('Escape')
       // Every other layer that lies over a page: a toast, plain and bad,
       // an info bubble, the question asked before something is removed,
-      // and a button with work running in it.
+      // and a button with work running in it. The toasts are those of
+      // Undo in the Edit menu, see walks/undo.mjs, with the app's answer
+      // held here, so nothing is taken back: one that says what it put
+      // back, and one that could not be taken.
       await page.goto(`${url}/app/settings`)
       await page.locator('main button', { hasText: 'System' }).waitFor()
-      await page.evaluate(async () => {
-        const { toast } = await import('/src/lib/toast.svelte.ts')
-        toast.show('Saved', 'plain', { label: 'Undo', run: () => {} })
-      })
-      await page.locator('.toast').waitFor()
+      const undo = () => page.evaluate(() => window._wails.dispatchWailsEvent({ name: 'undo', data: 'undo' }))
+      await page.route('**/api/undo', (r) => r.fulfill({ json: { done: true, said: 'Put back 1 person you added' } }))
+      await undo()
+      await page.locator('.toast:not(.bad)').waitFor()
       found.push(...(await deep(page)).map((f) => `a toast: ${f}`))
-      await page.evaluate(async () => {
-        const { toast } = await import('/src/lib/toast.svelte.ts')
-        toast.show('The file could not be written', 'bad')
-      })
+      await page.unroute('**/api/undo')
+      await page.route('**/api/undo', (r) => r.fulfill({ status: 500, json: { error: 'The file could not be written' } }))
+      await undo()
       await page.locator('.toast.bad').waitFor()
+      await page.unroute('**/api/undo')
       found.push(...(await deep(page)).map((f) => `a toast that says what went wrong: ${f}`))
       await page.locator('main .info .mark').first().hover()
       await page.locator('.bubble.placed').waitFor()

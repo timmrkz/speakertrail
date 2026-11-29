@@ -20,6 +20,17 @@ on:
 permissions:
   contents: read
 
+# A second push makes the first answer worthless, so it is stopped rather
+# than left to finish, on main too, as in FrameFairy. A pull request's
+# group is its own, refs/pull/N/merge, and main's is main. A job saves its
+# cache only at its end and only when it passed, so a run stopped halfway
+# leaves the cache as it was. Nothing waits on a run of CI, publish.yml
+# and conflicts.yml follow the builds, see builds.yml, so a stopped run
+# stops nothing else.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # What the pull request changed, by the files GitHub lists for it. Go is
   # every file outside web/, the docs and .claude/, so a script, the

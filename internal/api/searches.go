@@ -45,7 +45,9 @@ type searchJSON struct {
 	DiscoveredFrom string         `json:"discovered_from"`
 	// MadeFrom is the search a run made this one from, see store.Spread.
 	MadeFrom string `json:"made_from,omitempty"`
-	People   int    `json:"people"`
+	// Round is the round from Claude that added it, see store.Round.
+	Round  int `json:"round,omitempty"`
+	People int `json:"people"`
 	// PeopleConnected is how many of them Tim connected with.
 	PeopleConnected int `json:"people_connected"`
 }
@@ -55,7 +57,7 @@ func searchOf(d *store.Data, s *store.Search) searchJSON {
 		ID: s.ID, Name: s.Query, Kind: "profile_search", Query: s.Query, Category: "Profile search",
 		City: place.CityOf(s.Query), Status: s.Status, FetchMode: "auto", Notes: s.Notes,
 		LastCheckedAt: ptrTime(s.LastRun), NextCheckAt: ptrTime(s.NextRun), Checks: s.Runs,
-		EmptyInRow: s.EmptyInRow, Points: s.Points, Health: "never", MadeFrom: s.From,
+		EmptyInRow: s.EmptyInRow, Points: s.Points, Health: "never", MadeFrom: s.From, Round: s.Round,
 	}
 	if c := s.Last; c != nil {
 		out.LastCheck = &lastCheckJSON{PeopleFound: c.PeopleFound, Mode: "search", Error: c.Error, HTTPStatus: 200}
@@ -82,8 +84,17 @@ func (a *API) searches(w http.ResponseWriter, r *http.Request) {
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	var out struct {
 		Sources []searchJSON `json:"sources"`
+		// Top is the line on Searches: of the last connections from the
+		// order of open people, up to Of, how many were in its top Of then.
+		Top struct {
+			Of   int `json:"of"`
+			Last int `json:"last"`
+			Top  int `json:"top"`
+		} `json:"top"`
 	}
 	a.Store.Read(func(d *store.Data) {
+		out.Top.Of = store.TopOf
+		out.Top.Last, out.Top.Top = d.TopByFit()
 		out.Sources = make([]searchJSON, 0, len(d.Searches))
 		for _, s := range d.Searches {
 			if q == "" || strings.Contains(strings.ToLower(s.Query), q) {

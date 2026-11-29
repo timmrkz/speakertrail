@@ -3,8 +3,8 @@
 // Episode.svelte. A field being typed in keeps its own undo, see
 // PrivateApp.svelte. Taking something back shows what came back, so
 // nothing changes where nobody is looking: the person it changed opens,
-// Searches for a search or an exclusion, Settings for the template or a
-// setting. Whatever shows it reads again when changed counts up, and the
+// Searches for a search or an exclusion, Settings for the template, the
+// points of the fit or a setting. Whatever shows it reads again when changed counts up, and the
 // part of the page that shows the thing brings it into view, by reveal,
 // whether it was open already or opens for it. A step that took people
 // out or put them back opens People, and says what it did.
@@ -25,6 +25,7 @@ function pageOf(t: UndoThing): string {
     case 'exclusion':
       return '/app/searches'
     case 'template':
+    case 'points':
     case 'setting':
       return '/app/settings'
   }

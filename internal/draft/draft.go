@@ -1,7 +1,7 @@
 // Package draft writes a first message to a person on the Mac. It puts
 // the message together from the template in Settings, one variation of
 // each part picked at random, and asks the language model only for the
-// hook, the portrait, the reason and the reaction, from the prompt in
+// hook, the portrait and the reason, from the prompt in
 // Settings and the person's profile text. The draft is kept on the
 // person, where Tim reads it, changes it, copies it into LinkedIn and
 // sends it himself. Nothing is ever sent from the app.
@@ -730,7 +730,6 @@ func middle(ns []int64) int64 {
 const (
 	portraitMark = "\x00portrait\x00"
 	reasonMark   = "\x00reason\x00"
-	reactionMark = "\x00reaction\x00"
 )
 
 // message is a first message put together from the template, waiting for
@@ -755,12 +754,11 @@ func (d *Drafter) put(t store.Template, name, link string) message {
 		store.FirstNameField: first,
 		store.PortraitField:  portraitMark,
 		store.ReasonField:    reasonMark,
-		store.ReactionField:  reactionMark,
 	}, pick))
 }
 
 // with puts the model's part in. Where it has none, … stands for Tim to
-// write, and the reaction is left out.
+// write.
 func (m message) with(h Hook) string {
 	or := func(s string) string {
 		if s == "" {
@@ -768,11 +766,7 @@ func (m message) with(h Hook) string {
 		}
 		return s
 	}
-	reaction := ""
-	if h.Reaction != "" {
-		reaction = " " + h.Reaction
-	}
-	return strings.NewReplacer(portraitMark, or(h.Portrait), reasonMark, or(h.Reason), reactionMark, reaction).Replace(string(m))
+	return strings.NewReplacer(portraitMark, or(h.Portrait), reasonMark, or(h.Reason)).Replace(string(m))
 }
 
 // Messages is the prompt as the model is asked it: the paragraphs before

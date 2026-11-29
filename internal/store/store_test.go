@@ -483,6 +483,20 @@ func TestSnooze(t *testing.T) {
 	}
 	star.Connect(false, later)
 	want("connection taken back", "all", later, "Olga Stella")
+
+	// Someone snoozed is in no order of open people: connecting with
+	// them keeps no place, and they take no place above anyone else.
+	zoe := add("Zoe", 2004)
+	for _, p := range []*Person{zoe, other} {
+		if err := p.Snooze(3, later); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.Connect(other, true, later)
+	d.Connect(star, true, later)
+	if other.ConnectedPlace != 0 || star.ConnectedPlace != 1 {
+		t.Errorf("places %d and %d, want 0 for the snoozed and 1", other.ConnectedPlace, star.ConnectedPlace)
+	}
 }
 
 // Someone Tim added from a link is connected and named by the handle

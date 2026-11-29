@@ -233,16 +233,19 @@ interface: web/node_modules/.package-lock.json
 
 # The walks drive the interface with invented data in Chromium, the way
 # FrameFairy's walks drive its own, see web/walks/. Every file there is
-# one, a new one runs by being there. Node's own test runner runs them
-# side by side, each file in a process of its own with its own mock, Vite folder and
-# Chromium, as many at once as the machine has cores but one, in the
-# order of their names. A file that takes longer than WALK_LIMIT is
-# stopped and fails, well inside the limit of CI's web job. The
-# interface's dependencies are bundled once first, walks/lib/seed.mjs,
-# and each file's Vite folder starts as a copy, see walks/lib/mock.mjs.
+# one, a new one runs by being there. They load the interface built for
+# them first, in development mode so Svelte's checks stay in, into
+# web/node_modules/.walks, as FrameFairy's do, see walks/lib/walks.config.mjs.
+# Node's own test runner runs them side by side, each file in a process
+# of its own with its own mock and Chromium, as many at once as the
+# machine has cores but one, in the order of their names. A file that
+# takes longer than WALK_LIMIT is stopped and fails, well inside the
+# limit of CI's web job. make walks WALKS=walks/look.mjs runs one file.
 WALK_LIMIT := 120000
+WALKS := walks/*.mjs
 walks: web/node_modules/.package-lock.json
-	@cd web && node walks/lib/seed.mjs && node --test --test-reporter=spec --test-timeout=$(WALK_LIMIT) walks/*.mjs
+	@cd web && NODE_ENV=development $(NPM) exec -- vite build --config walks/lib/walks.config.mjs --logLevel error
+	@cd web && node --test --test-reporter=spec --test-timeout=$(WALK_LIMIT) $(WALKS)
 
 check:
 	@$(GO) run ./cmd/speakertrail-release toolchain -all

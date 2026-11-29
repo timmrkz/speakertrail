@@ -848,8 +848,9 @@
         here when you close the window, and Clear empties it all after asking, which Cmd+Z undoes. Report saves one zip file on the
         Desktop, shows it in Finder and closes this window. It holds what you wrote, the pictures without what else their files hold,
         like a place or a camera, the recordings as they came, the app's log, which build this is, what Mac it runs on and your settings. With the People button on,
-        it holds your People too, with what each person screen shows and the profile texts, with each person's own name written
-        [name] and every link [link]. Other names in a profile text go along. Never your notes, first messages or keys, and your home folder is written as ~. You can look inside before
+        it holds your People too, with what each person screen shows, the profile texts, your notes and the drafts of first
+        messages, your searches and your rounds, with each person's own name written [name] and every link [link]. Other names in
+        a profile text go along. Never your keys, and your home folder is written as ~. You can look inside before
         you send it.
       </Info>
       <!-- Only what the microphone hears, and why a recording stopped by

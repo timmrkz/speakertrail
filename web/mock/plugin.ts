@@ -1,9 +1,10 @@
 // Dev-only mock of the Speaker Trail API (docs/api.md).
-// Used by `MOCK=1 npm run dev`. Never imported by the app, never built.
-// State lives in memory and resets when the dev server restarts.
+// Used by `MOCK=1 npm run dev`, and by the walks, which serve the built
+// interface with it, see walks/lib/mock.mjs. Never imported by the app,
+// never built. State lives in memory and resets when the server restarts.
 // The mock password is "speakertrail".
 
-import type { Plugin } from 'vite'
+import type { Plugin, PreviewServer, ViteDevServer } from 'vite'
 import type {
   Activity, Appearance, DraftJob, FitLine, FitPart, FitSignal, Json, Person, PersonDetail, PrivateEvent, Profile,
   Run, RunFailure, Setting, Source, SourceStatus, UpdateChannel, UpdateState,
@@ -94,6 +95,10 @@ interface PersonRow {
   profiles: Profile[]
   affiliations: PersonDetail['affiliations']
   connected?: boolean
+  // Where People showed them, best fit first, when Tim connected, and
+  // when, like store.Person.ConnectedPlace.
+  connected_place?: number
+  connected_at?: string
   // What the confirmed LinkedIn profile says, for people a profile search
   // found.
   linkedin?: Omit<NonNullable<Person['linkedin']>, 'url'>
@@ -223,6 +228,103 @@ function createState() {
     exclusions: ['Online Marketing', 'Social Media Marketing', 'Performance Marketing', 'Personal Branding', 'LinkedIn', 'Sichtbarkeit']
       .map((phrase, i) => ({ id: i + 1, phrase })),
     nextId: { source: 200, exclusion: 100 },
+    rounds: [] as MockRound[],
+    // The points of the fit, null where they start, see rubric.Points.
+    points: null as MockPoints | null,
+  }
+}
+
+// A round of tuning from Claude, as the app keeps it, see store.Round.
+interface MockRound {
+  n: number, at: string, text: string, added: number[], paused: number[], taken_back?: string
+  points: { key: string, points: number }[], before: MockPoints | null, after: MockPoints | null
+}
+interface MockPoints { who: number, active: number, near: number, younger: number, signals: Record<string, number> }
+const START_POINTS: MockPoints = { who: 40, active: 30, near: 20, younger: 10, signals: {} }
+const PARTS: Record<string, string> = { who: 'Who they are', active: 'Active lately', near: 'Near you', younger: 'Younger' }
+// The signals Who they are counts, in the order of the rubric.
+const WHO_SIGNALS: Record<string, string> = {
+  works_with_people: 'Works with people', bootstrapped: 'Built it from own means', runs_events: 'Runs their own events',
+  author: 'Author', athlete: 'Athlete', career_switch: 'Switched careers towards people', funded: 'Raised money',
+  enterprise: 'Sells to companies', backed: 'Backed by a startup programme', studies: 'Studies or in training',
+  employed: 'Employed elsewhere', social_media: 'Social media work', ai: 'Builds on AI',
+}
+const pointsName = (k: string) => PARTS[k] ?? WHO_SIGNALS[k] ?? k
+const pointsKey = (name: string) => Object.entries({ ...PARTS, ...WHO_SIGNALS }).find(([, l]) => l.toLowerCase() === name.toLowerCase())?.[0]
+const samePoints = (a: MockPoints, b: MockPoints) => JSON.stringify({ ...a, signals: Object.entries(a.signals).sort() }) === JSON.stringify({ ...b, signals: Object.entries(b.signals).sort() })
+// What keeps points from being the fit's, as rubric.Points.Problem.
+function pointsProblem(p: MockPoints): string {
+  const keys = ['who', 'active', 'near', 'younger'] as const
+  for (const [i, k] of keys.entries()) {
+    if (p[k] < 0) return `${PARTS[k]} gives from 0 points`
+    if (i > 0 && p[keys[i - 1]] <= p[k]) return `${PARTS[keys[i - 1]]} has to give more than ${PARTS[k]}, as you set the order`
+  }
+  const total = keys.reduce((t, k) => t + p[k], 0)
+  if (total !== 100) return `The four parts add up to ${total}, not 100`
+  for (const [k, n] of Object.entries(p.signals)) if (n > p.who) return `${WHO_SIGNALS[k]} gives from 0 to ${p.who} points, what Who they are gives`
+  return ''
+}
+
+const ROUND_CITIES = ['Köln', 'Düsseldorf', 'Dortmund', 'Essen', 'Duisburg', 'Bochum', 'Wuppertal', 'Bielefeld', 'Bonn', 'Münster', 'Aachen', 'Gelsenkirchen', 'Mönchengladbach', 'Krefeld', 'Leverkusen', 'NRW']
+// The kind of person a search asks for, without its city, as place.Split.
+function kindOfQuery(q: string): [string, string] {
+  const city = ROUND_CITIES.find((c) => q.toLowerCase().endsWith(' ' + c.toLowerCase())) ?? ''
+  return [city ? q.slice(0, q.length - city.length).trim() : q, city]
+}
+// Reads a round as store.ReadRound does, with its words for what refuses it.
+function readRound(text: string): { n: number, add: string[], pause: string[], points: { key: string, points: number }[] } | string {
+  if (text.length > 4000) return 'A round has at most 4000 characters'
+  const lines = text.split('\n').map((l, i) => [l.trim().split(/\s+/).join(' '), i + 1] as const).filter(([l]) => l)
+  if (!lines.length || lines.length > 40) return lines.length ? 'A round has at most 40 lines' : 'A round starts with a line like Speaker Trail round 2'
+  const head = /^speaker trail round ([1-9][0-9]{0,3})$/i.exec(lines[0][0])
+  if (!head) return 'A round starts with a line like Speaker Trail round 2'
+  const out = { n: Number(head[1]), add: [] as string[], pause: [] as string[], points: [] as { key: string, points: number }[] }
+  for (const [l, n] of lines.slice(1)) {
+    if (l.length > 120) return `Line ${n}: a line has at most 120 characters`
+    const at = l.indexOf(':')
+    const verb = at < 0 ? '' : l.slice(0, at).trim().toLowerCase()
+    const value = at < 0 ? '' : l.slice(at + 1).trim()
+    if (!value || (verb !== 'add search' && verb !== 'pause' && verb !== 'points')) return `Line ${n}: the app does not know this line`
+    if (verb === 'points') {
+      const words = value.split(' ')
+      const num = Number(words.at(-1))
+      if (words.length < 2 || !/^-?\d+$/.test(words.at(-1) ?? '')) return `Line ${n}: a points line ends in a number, like points: Younger 15`
+      if (num < 0 || num > 100) return `Line ${n}: points are from 0 to 100`
+      const key = pointsKey(words.slice(0, -1).join(' '))
+      if (!key) return `Line ${n}: the fit has no part or signal of Who they are by that name`
+      if (out.points.some((p) => p.key === key)) return `Line ${n}: these points are in the round twice`
+      out.points.push({ key, points: num })
+      continue
+    }
+    if (!/^[\p{L}\p{N} -]+$/u.test(value)) return `Line ${n}: only letters, digits, spaces and hyphens`
+    if (value.toLowerCase().includes('linkedin')) return `Line ${n}: a search never names LinkedIn`
+    if (verb === 'add search') {
+      const [kind, city] = kindOfQuery(value)
+      if (!city || !kind) return `Line ${n}: a search ends in a city of NRW, like Köln`
+      if (out.add.some((q) => q.toLowerCase() === value.toLowerCase())) return `Line ${n}: this search is in the round twice`
+      out.add.push(value)
+    } else out.pause.push(value)
+  }
+  if (out.add.length > 10) return 'A round adds at most 10 searches'
+  if (!out.add.length && !out.pause.length && !out.points.length) return 'This round changes nothing'
+  return out
+}
+function roundsOf(s: State) {
+  const newest = [...s.rounds].reverse().find((r) => !r.taken_back)
+  const now = s.points ?? START_POINTS
+  const of = (p: MockPoints, k: string) => (k in PARTS ? p[k as 'who'] : p.signals[k] ?? Math.round(p.who / 3))
+  return {
+    rounds: [...s.rounds].reverse().map((r) => {
+      const t = readRound(r.text)
+      return { n: r.n, at: r.at, text: r.text, adds: typeof t === 'string' ? [] : t.add, pauses: typeof t === 'string' ? [] : t.pause,
+        paused: r.paused.length, taken_back: r.taken_back, newest: r === newest,
+        points: r.points.map((p) => ({ key: p.key, label: pointsName(p.key), part: p.key in PARTS, points: p.points, before: of(r.before ?? START_POINTS, p.key) })) }
+    }),
+    points_now: {
+      parts: Object.keys(PARTS).map((k) => ({ key: k, label: PARTS[k], part: true, points: of(now, k) })),
+      signals: Object.keys(WHO_SIGNALS).filter((k) => k in now.signals).map((k) => ({ key: k, label: WHO_SIGNALS[k], part: false, points: now.signals[k] })),
+      start: !s.points,
+    },
   }
 }
 
@@ -854,7 +956,16 @@ const ROUTES: [string, RegExp, Handler][] = [
         // An emptied message was drafted at no time, as the app says.
         if (!b.draft) p.drafted_at = undefined
       }
-      if (typeof b.connected === 'boolean') p.connected = b.connected
+      if (typeof b.connected === 'boolean' && b.connected !== !!p.connected) {
+        // Like store.Data.Connect: the place among open people by fit.
+        const rejected = (x: PersonRow) => x.profiles.some((y) => y.platform === 'linkedin' && y.review === 'rejected')
+        const mine = personList(s, p).fit_score
+        p.connected_place = b.connected && !rejected(p)
+          ? 1 + s.people.filter((x) => x !== p && !x.connected && !rejected(x) && personList(s, x).fit_score > mine).length
+          : undefined
+        p.connected_at = b.connected ? new Date(clockNow()).toISOString() : undefined
+        p.connected = b.connected
+      }
     })
     return ok(personDetail(s, p))
   }],
@@ -881,7 +992,10 @@ const ROUTES: [string, RegExp, Handler][] = [
       .filter((x) => !needle || `${x.name} ${x.url ?? ''} ${x.query ?? ''} ${x.city}`.toLowerCase().includes(needle))
       .sort((a, b) => Number(a.status === 'retired') - Number(b.status === 'retired') || b.points - a.points || a.name.localeCompare(b.name))
       .map((x) => sourceOut(x, s))
-    return ok({ sources: list })
+    // The line on Searches, like store.Data.TopByFit.
+    const placed = s.people.filter((p) => p.connected && p.connected_place)
+      .sort((a, b) => (b.connected_at ?? '').localeCompare(a.connected_at ?? '')).slice(0, 20)
+    return ok({ sources: list, top: { of: 20, last: placed.length, top: placed.filter((p) => p.connected_place! <= 20).length } })
   }],
   // The title bar, like chromeAPI in cmd/speakertrail-app/chrome.go, as
   // macOS answered on Tim's Mac in FrameFairy's walks: a title bar 30 high
@@ -986,7 +1100,7 @@ const ROUTES: [string, RegExp, Handler][] = [
   ['GET', /^\/api\/template$/, () => ok(templateJSON())],
   ['GET', /^\/api\/template\/example$/, (_s, _m, q) => {
     const seed = q.get('seed')
-    const fields = Object.fromEntries(TEMPLATE_FIELDS.map((f) => [f.name, f.name === 'reaction_part' ? ' [reaction]' : `[${f.name}]`]))
+    const fields = Object.fromEntries(TEMPLATE_FIELDS.map((f) => [f.name, `[${f.name}]`]))
     return ok({ text: expand(fields, 'origin', 0, seed ? seeded(Number(seed)) : Math.random) })
   }],
   ['DELETE', /^\/api\/template$/, (s) => {
@@ -1116,6 +1230,79 @@ const ROUTES: [string, RegExp, Handler][] = [
   ['DELETE', /^\/api\/log$/, () => {
     logGone = true
     return ok(logStatus())
+  }],
+  ['GET', /^\/api\/rounds$/, (s) => ok(roundsOf(s))],
+  ['POST', /^\/api\/rounds$/, (s, _m, _q, b) => {
+    const t = readRound(String(b.text ?? ''))
+    if (typeof t === 'string') return err(400, t)
+    if (s.rounds.some((r) => r.n === t.n && !r.taken_back)) return err(400, `Round ${t.n} is in place already. Take it back first to paste it again`)
+    const query = (q: string) => q.trim().split(/\s+/).join(' ')
+    for (const q of t.add) if (s.sources.some((x) => x.query?.toLowerCase() === query(q).toLowerCase())) return err(400, `${query(q)} is a search already`)
+    for (const k of t.pause) if (!s.sources.some((x) => x.query && kindOfQuery(x.query)[0].toLowerCase() === k.toLowerCase())) return err(400, `No search asks for ${k}`)
+    const at = new Date(clockNow()).toISOString()
+    const r: MockRound = { n: t.n, at, text: String(b.text).trim(), added: [], paused: [], points: t.points, before: s.points, after: s.points }
+    if (t.points.length) {
+      const next: MockPoints = structuredClone(s.points ?? START_POINTS)
+      for (const p of t.points) {
+        if (p.key in PARTS) next[p.key as 'who'] = p.points
+        else next.signals[p.key] = p.points
+      }
+      const problem = pointsProblem(next)
+      if (problem) return err(400, problem)
+      r.after = samePoints(next, START_POINTS) ? null : next
+    }
+    for (const q of t.add) {
+      const m: MockSource = {
+        id: s.nextId.source++, name: query(q), kind: 'profile_search', url: null, query: query(q), category: 'Profile search', city: kindOfQuery(q)[1],
+        status: 'candidate', fetch_mode: 'auto', notes: '', checks: 0, empty_checks_in_row: 0, points: 0, health: 'never', health_note: '',
+        discovered_from: 'Added by Tim', last_found: null, last_mode: 'http', last_error: '', last_http: 0, checked_hours_ago: null, round: t.n,
+      }
+      s.sources.push(m)
+      r.added.push(m.id)
+    }
+    for (const k of t.pause) for (const x of s.sources) {
+      if (x.query && kindOfQuery(x.query)[0].toLowerCase() === k.toLowerCase() && x.status !== 'retired' && !r.added.includes(x.id)) {
+        x.status = 'retired'
+        r.paused.push(x.id)
+      }
+    }
+    s.rounds.push(r)
+    s.points = r.after
+    return { status: 201, body: roundsOf(s) }
+  }],
+  ['POST', /^\/api\/rounds\/(\d+)\/take-back$/, (s, m) => {
+    const n = Number(m[1])
+    const newest = [...s.rounds].reverse().find((r) => !r.taken_back)
+    if (!newest || newest.n !== n) {
+      return s.rounds.some((r) => r.n === n && !r.taken_back) ? err(409, 'Only the newest round can be taken back') : err(404, `Round ${n} is not in place`)
+    }
+    let removed = 0, paused = 0, resumed = 0
+    for (const id of newest.added) {
+      const src = s.sources.find((x) => x.id === id)
+      if (!src) continue
+      if (!src.checks && !s.people.some((p) => p.searchId === id)) {
+        s.sources.splice(s.sources.indexOf(src), 1)
+        removed++
+      } else if (src.status !== 'retired') {
+        src.status = 'retired'
+        paused++
+      }
+    }
+    for (const id of newest.paused) {
+      const src = s.sources.find((x) => x.id === id)
+      if (src?.status === 'retired') {
+        src.status = 'candidate'
+        resumed++
+      }
+    }
+    const points = newest.points.length > 0 && samePoints(s.points ?? START_POINTS, newest.after ?? START_POINTS)
+    if (points) s.points = newest.before
+    newest.taken_back = new Date(clockNow()).toISOString()
+    return ok({ Removed: removed, Paused: paused, Resumed: resumed, Points: points, ...roundsOf(s) })
+  }],
+  ['POST', /^\/api\/points\/start$/, (s) => {
+    edit(s, { kind: 'points' }, () => { s.points = null })
+    return ok(roundsOf(s))
   }],
   ['GET', /^\/api\/exclusions$/, (s) => ok(exclusionsOf(s))],
   ['POST', /^\/api\/exclusions$/, (s, _m, _q, b) => {
@@ -1387,7 +1574,6 @@ const TEMPLATE_FIELDS: TemplateField[] = [
   { name: 'first_name', by: 'app', about: 'Their first name' },
   { name: 'portrait', by: 'model', about: 'What they are, the way they show themselves, like Coach or Gründerin' },
   { name: 'reason', by: 'model', about: 'Why they caught Tim\'s eye, the part after "weil"' },
-  { name: 'reaction_part', by: 'model', about: 'Nothing, or a space and a short reaction' },
 ]
 function startTemplate(): TemplatePart[] {
   return Object.entries(firstTemplate as Record<string, string[]>)
@@ -1478,6 +1664,8 @@ function snap(s: State, t: UndoThing): Fields | undefined {
   switch (t.kind) {
     case 'template':
       return { parts: JSON.stringify(template) }
+    case 'points':
+      return { points: JSON.stringify(s.points) }
     case 'setting': {
       if (t.key === 'linkedin_opens') return { value: JSON.stringify(linkedin) }
       const row = s.settings.find((x: Setting) => x.key === t.key)
@@ -1496,6 +1684,10 @@ function place(s: State, t: UndoThing, now: Fields | undefined, put: Fields | un
   if (t.kind === 'people') return
   if (t.kind === 'template') {
     template = JSON.parse(put!.parts!)
+    return
+  }
+  if (t.kind === 'points') {
+    s.points = JSON.parse(put!.points!)
     return
   }
   if (t.kind === 'setting') {
@@ -1718,7 +1910,7 @@ const draftTexts = new Map<string, string>()
 function draftText(id: string, name: string): string {
   let text = draftTexts.get(id)
   if (!text) {
-    text = expand({ first_name: name.split(' ')[0], portrait: 'Gründerin', reason: 'du dein eigenes Studio aufgebaut hast!', reaction_part: '' })
+    text = expand({ first_name: name.split(' ')[0], portrait: 'Gründerin', reason: 'du dein eigenes Studio aufgebaut hast!' })
     draftTexts.set(id, text)
   }
   return text
@@ -1787,31 +1979,35 @@ function logStatus() {
 
 export function mockApi({ delayMs = DELAY_MS }: { delayMs?: number } = {}): Plugin {
   const state = createState()
+  // The same for Vite's development server, `make mock`, and for the
+  // built interface the walks load, see walks/lib/mock.mjs.
+  const serve = (server: ViteDevServer | PreviewServer) => {
+    server.config.logger.info(`\n  Mock API on, with invented data.\n`)
+    server.middlewares.use(async (rawReq: unknown, rawRes: unknown, next: () => void) => {
+      const req = rawReq as Req
+      const res = rawRes as Res
+      const url = new URL(req.url ?? '/', 'http://mock')
+      if (!url.pathname.startsWith('/api/')) return next()
+      const body = req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT' ? await readBody(req) : {}
+      await new Promise((r) => setTimeout(r, delayMs))
+      const send = (out: Out) => {
+        res.statusCode = out.status
+        if (out.status === 204 || out.body === undefined) return res.end()
+        res.setHeader('Content-Type', out.type ?? 'application/json; charset=utf-8')
+        res.end(typeof out.body === 'string' && out.type ? out.body : JSON.stringify(out.body))
+      }
+      // The app has no login, so neither has the mock.
+      for (const [method, re, handler] of ROUTES) {
+        const m = url.pathname.match(re)
+        if (m && req.method === method) return send(handler(state, m, url.searchParams, body) ?? err(500, 'No answer'))
+      }
+      send(err(404, 'Not found'))
+    })
+  }
   return {
     name: 'speakertrail-mock-api',
     apply: 'serve',
-    configureServer(server) {
-      server.config.logger.info(`\n  Mock API on, with invented data.\n`)
-      server.middlewares.use(async (rawReq: unknown, rawRes: unknown, next: () => void) => {
-        const req = rawReq as Req
-        const res = rawRes as Res
-        const url = new URL(req.url ?? '/', 'http://mock')
-        if (!url.pathname.startsWith('/api/')) return next()
-        const body = req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT' ? await readBody(req) : {}
-        await new Promise((r) => setTimeout(r, delayMs))
-        const send = (out: Out) => {
-          res.statusCode = out.status
-          if (out.status === 204 || out.body === undefined) return res.end()
-          res.setHeader('Content-Type', out.type ?? 'application/json; charset=utf-8')
-          res.end(typeof out.body === 'string' && out.type ? out.body : JSON.stringify(out.body))
-        }
-        // The app has no login, so neither has the mock.
-        for (const [method, re, handler] of ROUTES) {
-          const m = url.pathname.match(re)
-          if (m && req.method === method) return send(handler(state, m, url.searchParams, body) ?? err(500, 'No answer'))
-        }
-        send(err(404, 'Not found'))
-      })
-    },
+    configureServer: serve,
+    configurePreviewServer: serve,
   }
 }

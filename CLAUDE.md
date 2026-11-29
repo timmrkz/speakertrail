@@ -144,7 +144,7 @@ messages, pull request text, code comments and chat replies.
   Tim sends a person on LinkedIn once connected, and a **draft** is one
   the app put together on the Mac for him to change: one **variation** of
   each **part** of the **template** in Settings, picked at random, and the
-  **hook**, the portrait, reason and reaction the **language model**
+  **hook**, the portrait and reason the **language model**
   wrote. A **run** is
   one pass over the due searches and the profiles of links Tim added,
   started by hand or by adding links. A **check** is one search asked once in a
@@ -302,6 +302,8 @@ for the window.
   with Go's `debug/macho`.
 - A `macos` job cancelled at 15 minutes with `runner_id` 0 never got a
   runner. That is not a broken build. Run it once more.
+- A CI run stopped because a newer push started one is not run again,
+  since it would stop the newer run in its turn.
 - A session's branch is fixed, and force-push is refused. After its pull
   request is squash-merged, or for a second pull request, ask for a new
   thread with its own branch.

@@ -77,6 +77,20 @@ await walk('Escape in the search field gives the keyboard back, keeping its word
   return ''
 })
 
+// An Escape that ends Dictation, or one held with ⌘, is not for the field.
+await walk('Escape while text is composed, or with ⌘ held, leaves the keyboard in the search field', async (page) => {
+  await page.goto(`${url}/app/people`)
+  const field = page.getByRole('searchbox', { name: 'Search people' })
+  await field.waitFor()
+  for (const how of [{ isComposing: true }, { metaKey: true }]) {
+    await field.focus()
+    await field.dispatchEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...how })
+    const f = await focused(page)
+    if (f.label !== 'Search people') return `Escape with ${Object.keys(how)[0]} took the keyboard out of the field`
+  }
+  return ''
+})
+
 // On a German keyboard / is Shift-7, so the key comes with Shift held.
 await walk('/ with Shift held, as on a German keyboard, puts the cursor in the search field', async (page) => {
   await page.goto(`${url}/app/people`)

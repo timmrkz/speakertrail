@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { pageKey } from '../keys'
+  import { pageKey, stepOut } from '../keys'
   import Icon from './Icon.svelte'
 
   // A search field that reports its value after a short pause in typing.
@@ -41,14 +41,10 @@
     bind:this={field}
     onkeydown={(e) => {
       // Escape gives the keyboard back to the page, so the arrow keys go
-      // up and down People again, the way Gmail does. The words stay,
-      // and so does what they found. Not while text is being composed,
-      // since on a Mac Escape also ends Dictation. Tim, testing #139.
-      if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) {
-        e.preventDefault()
-        field?.blur()
-        return
-      }
+      // up and down People again, the way Gmail does, through stepOut like
+      // every field. The words stay, and so does what they found, rather
+      // than the field emptying itself. Tim, testing #139.
+      if (e.key === 'Escape') return stepOut(e)
       // Enter does what the search holds, see People, at once.
       if (e.key !== 'Enter' || !onenter || e.isComposing) return
       e.preventDefault()

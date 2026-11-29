@@ -34,12 +34,14 @@ export function typing(): boolean {
 // on from there. The next Escape puts the thing away, from there. One
 // Escape never does both, since on a Mac Escape also ends Dictation, and
 // an Escape meant for that would close what was being dictated into.
-// What was typed always stays. Issue #85.
-export function stepOut(e: KeyboardEvent, row: string) {
+// What was typed always stays. Issue #85. A field of the page itself,
+// like the search, has no row: the keyboard goes back to the page, so
+// its keys work again (Tim, testing #139).
+export function stepOut(e: KeyboardEvent, row?: string) {
   if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
   const field = e.currentTarget as HTMLElement
   e.preventDefault()
-  const to = field.closest<HTMLElement>('[role="dialog"]') ?? document.getElementById(row)
+  const to = field.closest<HTMLElement>('[role="dialog"]') ?? (row ? document.getElementById(row) : null)
   if (to) keyFocus(to)
   if (document.activeElement === field) field.blur()
 }

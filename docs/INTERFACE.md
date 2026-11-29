@@ -75,19 +75,20 @@ falls due by then happens at once, in order: `walks/links.mjs` moves a
 run past its reads that way, and the page's clock past its next look at
 the run with `page.clock`, rather than wait seconds for both.
 
-`make walks` builds the interface for the walks first, the way
-FrameFairy does, in development mode so Svelte's checks still throw where
-a walk sees them, into `web/node_modules/.walks`, see
-`walks/lib/walks.config.mjs`. Each walk file serves that build with
-Vite's preview server and the mock. A page loads about 15 files from it,
-where Vite's development server handed it about 165 modules one by one,
-and the walks take half the time they did, #138. A walk runs against the
-build make made last, so a change to the interface needs `make walks`
-again, which builds it first.
+`make walks` builds the interface for the walks first, into
+`web/node_modules/.walks`, see `walks/lib/walks.config.mjs`, and each walk
+file serves that build with Vite's preview server and the mock. A page
+loads 8 files from it, where Vite's development server handed it about
+165 modules one by one, and the walks take about 40 % less time, #138.
+FrameFairy's walks load a build too, with two differences. FrameFairy
+builds for production and serves it from Go. Here it is built for
+development, so Svelte's checks still throw where a walk sees them, and
+the walks run against the mock. A walk runs against the build make made
+last, so a change to the interface needs `make walks` again, which builds
+it first.
 
 The files run side by side, each with a mock of its own, as many at once
-as the machine has cores but one. More at once is slower: all 15 at once
-took 113 s on a 4-core cloud session, three at once 92 s, since the
+as the machine has cores but one. More at once was slower, since the
 walks keep every core busy. The walks of one file share a mock and leave
 it as the next one expects. A file the page cannot load ends the walk
 file at once, saying which, see `walks/harness.mjs`. Run one file with

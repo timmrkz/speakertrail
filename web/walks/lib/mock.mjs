@@ -3,11 +3,11 @@
 // mock in web/mock/, on a port of its own, so several walks can run side
 // by side. `import { url, server } from './lib/mock.mjs'` starts it, and
 // the walk closes the server when done. Ported from FrameFairy, whose
-// walks load its built interface too.
+// walks load its built interface too, served there from Go.
 //
-// A page of the built interface loads about 15 files, where Vite's
-// development server handed it about 165 modules one by one and bundled
-// the dependencies for each walk file first. `make walks` took 133 s that
+// A page of the built interface loads 8 files, where Vite's development
+// server handed it about 165 modules one by one and bundled the
+// dependencies for each walk file first. `make walks` took 133 s that
 // way in a cloud session and about 68 s this way, see #138. The build is
 // made in development mode, so Svelte's checks for development still
 // throw where a walk sees them. A walk runs against the build make made
@@ -31,7 +31,7 @@ import { preview } from 'vite'
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { outDir } from './walks.config.mjs'
+import { outDir } from './built.mjs'
 
 const web = fileURLToPath(new URL('../..', import.meta.url))
 const walk = basename(process.argv[1] ?? 'walk', '.mjs')

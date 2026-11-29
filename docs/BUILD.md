@@ -102,7 +102,8 @@ with `dorny/paths-filter`. As in FrameFairy.
 
 A new push stops the run of CI that the push before started, on a pull
 request and on main, since its answer is no longer wanted, as in
-FrameFairy.
+FrameFairy. A run stopped that way is not run again: it would stop the
+newer run in its turn.
 
 Every job has a limit, five minutes, and `macos` 30 for the time a new
 llama-server takes to build. Go's modules are kept in GitHub's cache by

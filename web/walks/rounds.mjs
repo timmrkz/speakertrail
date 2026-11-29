@@ -1,8 +1,9 @@
 // Walks through Rounds in Settings against the mock, in Chromium: a round
 // from Claude pasted, refused for a line the app does not know, applied,
-// shown on Searches and taken back, a round's points shown in Points
-// now, set back to the start and undone, and the line on Searches after
-// connecting with the best fit (#68). `make walks` runs them,
+// shown on Searches and taken back, a round's points shown in Points,
+// set back to the start and undone, the newest three on the page and the
+// whole history in All rounds, and the line on Searches after connecting
+// with the best fit (#68). `make walks` runs them,
 // and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
@@ -26,6 +27,8 @@ const walks = [
       // The walks of this file share a mock, so rounds from the one before
       // may be listed, taken back.
       const listed = await page.locator('details.round').count()
+      // Apply comes with something to apply.
+      if (await apply.count()) return 'Apply shows with nothing pasted'
 
       // One line the app does not know refuses the round, and says which.
       await field.fill('Speaker Trail round 1\nexclude: Köln')
@@ -41,7 +44,7 @@ const walks = [
       const round = page.locator('details.round[data-round="1"]:not(.back)')
       await round.waitFor()
       if (!(await round.getAttribute('open') !== null)) return 'the round just applied is not open'
-      const said = await round.locator('.sub').innerText()
+      const said = await round.locator('.said').innerText()
       if (!said.includes('2 searches added')) return `the round says "${said}"`
       if (!(await round.locator('pre.text').innerText()).startsWith('Speaker Trail round 1')) return 'the round does not show the text pasted'
       if ((await field.inputValue()) !== '') return 'the field still holds the round'
@@ -54,12 +57,14 @@ const walks = [
       if (!(await row.innerText()).includes('From round 1')) return `the search says "${await row.innerText()}"`
 
       await page.goto(`${url}/app/settings`)
-      const back = page.locator('details.round[data-round="1"] summary button')
-      await back.click()
+      // Take back is in the newest round, opened.
+      const opened = page.locator('details.round[data-round="1"]:not(.back)')
+      if ((await opened.getAttribute('open')) === null) await opened.locator('summary').click()
+      await opened.getByRole('button', { name: 'Take back' }).click()
       // It asks first, since Undo cannot bring the round back.
       await page.locator('dialog[open] button.danger').click()
       await page.locator('details.round[data-round="1"]:not(.back)').waitFor({ state: 'detached' })
-      if (await page.locator('details.round summary button').count()) return 'a round taken back still offers Take back'
+      if (await page.locator('details.round.back[data-round="1"]').first().getByRole('button', { name: 'Take back' }).count()) return 'a round taken back still offers Take back'
       const after = await page.evaluate(() => fetch('/api/sources?kind=profile_search').then((r) => r.json()))
       if (after.sources.some((s) => s.query === 'Jungunternehmerin Köln')) return 'a search the round added stayed after Take back'
       return ''
@@ -73,14 +78,15 @@ const walks = [
       await field.waitFor()
       const apply = page.locator('form.paste button[type=submit]')
       const now = page.locator('.now .sub')
+      // Back to the start shows once the points moved.
       const start = page.locator('.now button')
       await now.waitFor()
       // The walk before may have left points of its own.
-      if ((await start.getAttribute('aria-disabled')) !== 'true') {
+      if (await start.count()) {
         await start.click()
-        await page.locator('.now button[aria-disabled="true"]').waitFor()
+        await start.waitFor({ state: 'detached' })
       }
-      if (!(await now.innerText()).startsWith('Who they are 40 · Active lately 30 · Near you 20 · Younger 10')) return `Points now says "${await now.innerText()}"`
+      if (!(await now.innerText()).startsWith('Who they are 40 · Active lately 30 · Near you 20 · Younger 10')) return `Points says "${await now.innerText()}"`
 
       await field.fill('Speaker Trail round 7\npoints: Who they are 35')
       await apply.click()
@@ -94,21 +100,57 @@ const walks = [
       const line = round.locator('.pts', { hasText: 'Works with people' })
       if ((await line.innerText()).replace(/\s+/g, ' ').trim() !== 'Works with people 13 → 5') return `the round says "${await line.innerText()}"`
       if (!(await round.locator('.pts', { hasText: 'Who they are, at most' }).innerText()).includes('40 → 35')) return 'the round does not say Who they are went from 40 to 35'
-      if ((await now.innerText()) !== 'Who they are 35 · Active lately 30 · Near you 20 · Younger 15 · Works with people 5') return `Points now says "${await now.innerText()}"`
+      if ((await now.innerText()) !== 'Who they are 35 · Active lately 30 · Near you 20 · Younger 15 · Works with people 5') return `Points says "${await now.innerText()}"`
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
       if (wide > 0) return `the page is ${wide} px wider than the window`
 
       await start.click()
-      await page.locator('.now button[aria-disabled="true"]').waitFor()
-      if (!(await now.innerText()).startsWith('Who they are 40')) return `after Back to the start, Points now says "${await now.innerText()}"`
+      await start.waitFor({ state: 'detached' })
+      if (!(await now.innerText()).startsWith('Who they are 40')) return `after Back to the start, Points says "${await now.innerText()}"`
       await menu(page, 'undo')
-      await page.locator('.now button:not([aria-disabled])').waitFor()
-      if (!(await now.innerText()).startsWith('Who they are 35')) return `after Undo, Points now says "${await now.innerText()}"`
+      await start.waitFor()
+      if (!(await now.innerText()).startsWith('Who they are 35')) return `after Undo, Points says "${await now.innerText()}"`
 
-      await round.locator('summary button').click()
+      if ((await round.getAttribute('open')) === null) await round.locator('summary').click()
+      await round.getByRole('button', { name: 'Take back' }).click()
       await page.locator('dialog[open] button.danger').click()
       await round.waitFor({ state: 'detached' })
-      if (!(await now.innerText()).startsWith('Who they are 40')) return `after Take back, Points now says "${await now.innerText()}"`
+      if (!(await now.innerText()).startsWith('Who they are 40')) return `after Take back, Points says "${await now.innerText()}"`
+      return ''
+    },
+  },
+  {
+    name: 'The page shows the newest three rounds, and All rounds the whole history',
+    async run(page) {
+      await page.goto(`${url}/app/settings`)
+      await page.locator('#round-text').waitFor()
+      // Four rounds, put in place and taken back as the app would, so
+      // the history holds at least four whatever the walks before left.
+      const total = await page.evaluate(async () => {
+        const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
+        for (let n = 41; n <= 44; n++) {
+          const r = await post('/api/rounds', { text: `Speaker Trail round ${n}\nadd search: Tanzschule Inhaberin ${n} Köln` })
+          if (!r.ok) return `round ${n}: ${await r.text()}`
+        }
+        for (let n = 44; n >= 41; n--) await post(`/api/rounds/${n}/take-back`)
+        return (await fetch('/api/rounds').then((r) => r.json())).rounds.length
+      })
+      if (typeof total === 'string') return total
+      await page.reload()
+      const card = page.locator('section[aria-labelledby="rounds-head"]')
+      await card.locator('details.round').first().waitFor()
+      const shown = await card.locator('details.round').count()
+      if (shown !== 3) return `the page shows ${shown} rounds, not 3`
+      const more = card.getByRole('button', { name: `All ${total} rounds` })
+      await more.click()
+      const sheet = page.getByRole('dialog', { name: 'All rounds' })
+      await sheet.locator('details.round').first().waitFor()
+      const all = await sheet.locator('details.round').count()
+      if (all !== total) return `All rounds lists ${all} of ${total}`
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+      if (wide > 0) return `the page is ${wide} px wider than the window`
+      await page.keyboard.press('Escape')
+      await sheet.waitFor({ state: 'detached' })
       return ''
     },
   },

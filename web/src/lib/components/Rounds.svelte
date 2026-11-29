@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { api, type PointsOf, type Round, type Rounds } from '../api'
-  import { fmtDateTime, plural } from '../format'
+  import { dayKey, fmtDateTime, fmtShortDayKey, plural } from '../format'
   import { bringIntoView, undoHistory } from '../history.svelte'
   import { Load } from '../load.svelte'
   import { Problem } from '../problem.svelte'
@@ -10,14 +10,16 @@
   import Icon from './Icon.svelte'
   import Info from './Info.svelte'
   import ProblemNote from './ProblemNote.svelte'
+  import Sheet from './Sheet.svelte'
 
   // Rounds of tuning the searches with Claude, docs/fit-score.md. Tim
   // pastes the block Claude ends a round with, Apply puts it in place
-  // whole, and every round stays listed with what it changed and the text
-  // pasted, so the history of how the searches changed is in one place
-  // (Tim, 29 November 2026). Take back undoes the newest. Points now
-  // shows the points of the fit the rounds set, and Back to the start
-  // puts them where they began, a step of Undo. The app reads and checks
+  // whole, and every round stays with what it changed and the text pasted
+  // (Tim, 29 November 2026). The page shows the newest few, one line each,
+  // and All rounds opens the whole history in a sheet, so a hundred rounds
+  // never take over Settings. A round opens to what it changed, and the
+  // newest one in place to Take back. The points the rounds set close the
+  // card, with Back to the start once they moved. The app reads and checks
   // the text, the window only shows what it answers.
   const rounds = new Load<Rounds>()
   rounds.run(api.rounds)
@@ -32,6 +34,11 @@
   $effect(() => {
     if (undoHistory.reveal((t) => t.kind === 'points')) void tick().then(() => pointsRow && bringIntoView(pointsRow, 'nearest'))
   })
+
+  // How many rounds the page shows. The rest are under All rounds.
+  const SHOWN = 3
+  const list = $derived(rounds.data?.rounds ?? [])
+  let all = $state(false)
 
   let text = $state('')
   // The round shown open: the one just applied.
@@ -56,11 +63,7 @@
 
   async function apply(e: SubmitEvent) {
     e.preventDefault()
-    if (!text.trim()) {
-      problem.needs('Paste a round from Claude, starting with Speaker Trail round')
-      field?.focus()
-      return
-    }
+    if (!text.trim()) return
     applying = true
     problem.clear()
     try {
@@ -71,6 +74,7 @@
       toast.show(`Applied round ${r.rounds[0].n}: ${said(r.rounds[0])}`)
     } catch (err) {
       problem.say(err)
+      field?.focus()
     } finally {
       applying = false
     }
@@ -118,6 +122,42 @@
   }
 </script>
 
+<!-- One round, one line until it is opened, the same on the page and in
+     the sheet. -->
+{#snippet row(r: Round)}
+  <details class="round" class:back={!!r.taken_back} open={open === r.n && !r.taken_back} data-round={r.n}>
+    <summary title={fmtDateTime(r.at)}>
+      <span class="turn" aria-hidden="true"><Icon name="chevron" size={14} /></span>
+      <b class="tab">Round {r.n}</b>
+      <span class="said">{r.taken_back ? 'Taken back' : said(r)}</span>
+      <span class="when small tab">{fmtShortDayKey(dayKey(r.at))}</span>
+    </summary>
+    <div class="body">
+      {#if r.adds.length}
+        <p><span class="label">Added</span> {r.adds.join(', ')}</p>
+      {/if}
+      {#if r.pauses.length}
+        <p><span class="label">Paused</span> {r.pauses.join(', ')}, in every city</p>
+      {/if}
+      {#each r.points as p (p.key)}
+        <p class="pts"><span>{named(p)}</span><span class="tab">{p.before ?? ''} → {p.points}</span></p>
+      {/each}
+      <pre class="text">{r.text}</pre>
+      {#if r.taken_back}
+        <p class="small faint">Taken back {fmtDateTime(r.taken_back)}</p>
+      {:else if r.newest}
+        <div class="end">
+          <button class="btn" type="button" disabled={taking} aria-haspopup="dialog" onclick={() => (asking = r)}
+            title="Undo this round: the searches it added go, or pause once they found people, the searches it paused run again, and its points go back">
+            {taking ? 'Taking back' : 'Take back'}
+          </button>
+        </div>
+        <ProblemNote of={backProblem} />
+      {/if}
+    </div>
+  </details>
+{/snippet}
+
 <section class="group" aria-labelledby="rounds-head">
   <div class="headrow">
     <h2 id="rounds-head">Rounds</h2>
@@ -125,72 +165,66 @@
       <Info label="About rounds" side="left">
         A round is a pass of tuning the searches and the points of the fit with Claude, from a report with
         People on. Paste the block Claude ends it with and Apply. The whole round is put in place, or nothing
-        when a line is not one the app knows. Take back undoes the newest round.
+        when a line is not one the app knows. Open the newest round to take it back.
       </Info>
     </span>
   </div>
   <div class="list">
     <form class="paste" onsubmit={apply} novalidate>
       <label class="sr-only" for="round-text">A round from Claude</label>
-      <textarea bind:this={field} bind:value={text} id="round-text" class="textarea" rows={text ? Math.min(14, text.split('\n').length + 1) : 3}
+      <textarea bind:this={field} bind:value={text} id="round-text" class="textarea" rows={text ? Math.min(14, text.split('\n').length + 1) : 2}
         placeholder="Paste a round from Claude" spellcheck="false" autocomplete="off" maxlength="4000"
         oninput={() => problem.clear()} aria-invalid={problem.text ? 'true' : undefined} aria-describedby={problem.text ? 'round-err' : undefined}></textarea>
       <ProblemNote of={problem} id="round-err" />
-      <div class="end">
-        <button class="btn primary" type="submit" disabled={applying} aria-disabled={!text.trim() ? 'true' : undefined}>
-          {applying ? 'Applying' : n ? `Apply round ${n}` : 'Apply'}
-        </button>
-      </div>
+      <!-- Apply comes with something to apply. -->
+      {#if text.trim()}
+        <div class="end">
+          <button class="btn primary" type="submit" disabled={applying}>
+            {applying ? 'Applying' : n ? `Apply round ${n}` : 'Apply'}
+          </button>
+        </div>
+      {/if}
     </form>
     {#if rounds.error && !rounds.data}
-      <p class="field-error row">{rounds.error}</p>
+      <p class="field-error pad">{rounds.error}</p>
     {/if}
-    {#each rounds.data?.rounds ?? [] as r (r.n + r.at)}
-      <details class="round" class:back={!!r.taken_back} open={open === r.n && !r.taken_back} data-round={r.n}>
-        <summary>
-          <span class="turn" aria-hidden="true"><Icon name="chevron" size={14} /></span>
-          <span class="what">
-            <b>Round {r.n}</b>
-            <span class="small sub">{fmtDateTime(r.at)} · {said(r)}{r.taken_back ? ` · taken back ${fmtDateTime(r.taken_back)}` : ''}</span>
-          </span>
-          {#if r.newest}
-            <button class="btn sm" type="button" disabled={taking} onclick={(e) => { e.preventDefault(); asking = r }}
-              title="Undo this round: the searches it added go, or pause once they found people, the searches it paused run again, and its points go back">
-              {taking ? 'Taking back' : 'Take back'}
-            </button>
-          {/if}
-        </summary>
-        <div class="body">
-          {#if r.adds.length}
-            <p><span class="label">Added</span> {r.adds.join(', ')}</p>
-          {/if}
-          {#if r.pauses.length}
-            <p><span class="label">Paused</span> {r.pauses.join(', ')}, in every city</p>
-          {/if}
-          {#each r.points as p (p.key)}
-            <p class="pts"><span>{named(p)}</span><span class="num">{p.before ?? ''} → {p.points}</span></p>
-          {/each}
-          <pre class="text">{r.text}</pre>
-        </div>
-        {#if r.newest && backProblem.text}<div class="body"><ProblemNote of={backProblem} /></div>{/if}
-      </details>
+    {#each list.slice(0, SHOWN) as r (r.n + r.at)}
+      {@render row(r)}
     {/each}
+    {#if list.length > SHOWN}
+      <button class="disclose" type="button" aria-haspopup="dialog" onclick={() => (all = true)}>
+        <span>All {list.length} rounds</span>
+        <span class="chev" aria-hidden="true"><Icon name="chevron" size={14} /></span>
+      </button>
+    {/if}
     {#if rounds.data}
       {@const now = rounds.data.points_now}
       <div class="now" bind:this={pointsRow}>
         <span class="what">
-          <b>Points now</b>
-          <span class="small sub">{[...now.parts, ...now.signals].map((p) => `${p.label} ${p.points}`).join(' · ')}</span>
+          <b>Points</b>
+          <span class="small sub tab">{[...now.parts, ...now.signals].map((p) => `${p.label} ${p.points}`).join(' · ')}</span>
         </span>
-        <button class="btn sm" type="button" disabled={starting} aria-disabled={now.start ? 'true' : undefined}
-          onclick={() => !now.start && toStart()} title={now.start ? 'The points are where they began' : 'Set the points where they began, before any round'}>
-          {starting ? 'Going back' : 'Back to the start'}
-        </button>
+        {#if !now.start}
+          <button class="btn" type="button" disabled={starting} onclick={toStart} title="Set the points where they began, before any round. Undo brings these back">
+            {starting ? 'Going back' : 'Back to the start'}
+          </button>
+        {/if}
         {#if startProblem.text}<div class="full"><ProblemNote of={startProblem} /></div>{/if}
       </div>
     {/if}
   </div>
 </section>
+
+{#if all}
+  <Sheet label="All rounds" onclose={() => (all = false)}>
+    {#snippet head()}<h2 class="sheet-title">All rounds</h2>{/snippet}
+    <div class="list">
+      {#each list as r (r.n + r.at)}
+        {@render row(r)}
+      {/each}
+    </div>
+  </Sheet>
+{/if}
 
 {#if asking}
   {@const r = asking}
@@ -212,27 +246,38 @@
   .group h2 { font-size: 15px; margin: 0; }
   .headrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .headrow .ask { align-self: flex-start; margin: 1px 1px 0 0; }
-  .paste { display: grid; gap: var(--gap-control); padding: 14px 16px; min-width: 0; }
+  .paste { display: grid; gap: var(--gap-control); padding: 12px 16px; min-width: 0; }
   /* Claude's block reads as it was written, line for line. */
   .paste .textarea, .text { font-family: var(--mono); font-size: 13px; line-height: 1.55; }
   .paste .textarea { display: block; width: 100%; resize: vertical; }
   .end { display: flex; justify-content: flex-end; }
-  .row { padding: 12px 16px; }
-  .round summary { display: flex; align-items: center; gap: 8px; padding: 12px 16px; cursor: pointer; list-style: none; min-width: 0; }
+  .pad { padding: 12px 16px; margin: 0; }
+  .tab { font-variant-numeric: tabular-nums; }
+  /* A round is one line: its number, what it did, and the day at the end. */
+  .round summary { display: flex; align-items: center; gap: 8px; padding: 10px 16px; cursor: pointer; list-style: none; min-width: 0; }
   .round summary::-webkit-details-marker { display: none; }
-  .turn { display: inline-flex; color: var(--ink-3); transition: transform .15s; }
+  .round summary:hover, .disclose:hover { background: var(--hover); }
+  .round summary:active, .disclose:active { background: var(--press); }
+  .round summary b { font-weight: 600; white-space: nowrap; }
+  .said { flex: 1; min-width: 0; color: var(--ink-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .when { color: var(--ink-3); white-space: nowrap; }
+  .turn, .chev { display: inline-flex; color: var(--ink-3); transition: transform .15s; }
   .round[open] .turn { transform: rotate(90deg); }
-  .what { display: grid; gap: 1px; min-width: 0; flex: 1; }
-  .what b { font-weight: 600; }
-  .sub { color: var(--ink-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .back .what { opacity: .6; }
+  .back b, .back .said { opacity: .6; }
   .body { display: grid; gap: 8px; padding: 0 16px 14px 38px; min-width: 0; font-size: 14px; }
   .body p { margin: 0; overflow-wrap: anywhere; }
   .body .label { margin-right: 6px; }
   .pts { display: flex; justify-content: space-between; gap: 12px; }
-  .pts .num { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .now { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; min-width: 0; }
-  .now .full { flex-basis: 100%; }
+  .pts .tab { color: var(--ink-2); white-space: nowrap; }
   .text { margin: 0; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-sm, 8px); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-  @media (prefers-reduced-motion: reduce) { .turn { transition: none; } }
+  /* All rounds leads on to the sheet, the way a row in the Mac's own
+     settings leads on, as Downloaded models does. */
+  .disclose { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px 16px; border: none; border-radius: 0; background: transparent; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer; }
+  .now { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; min-width: 0; }
+  .now .what { display: grid; gap: 1px; min-width: 0; flex: 1 1 220px; }
+  .now .what b { font-weight: 600; }
+  .now .sub { color: var(--ink-2); overflow-wrap: anywhere; }
+  .now .full { flex-basis: 100%; }
+  .sheet-title { font-size: 15px; margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .turn, .chev { transition: none; } }
 </style>

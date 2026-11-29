@@ -388,10 +388,14 @@ added by link, who mostly have no activity known.
    pause: Fitnessstudio Inhaber
    ```
 
-3. Tim pastes it into **Rounds** in Settings and presses Apply. The
-   whole round is in place at once, and a toast says what changed.
-4. Rounds lists every round, the newest first, with when it came, what
-   it changed and the text pasted. **Take back** undoes the newest,
+3. Tim pastes it into **Rounds** in Settings and presses Apply, which
+   shows once something is pasted. The whole round is in place at
+   once, and a toast says what changed.
+4. Rounds shows the newest three rounds, one line each, and **All
+   rounds** opens every round in a sheet, so a long history never
+   takes over Settings (Tim, 29 November 2026: simple, not a page of
+   buttons). A round opens to what it changed and the text pasted. The
+   newest one in place opens to **Take back**, which undoes it,
    also after a restart, since the file keeps what it changed. A search
    it added goes, unless a run found people with it, and then it is
    paused, and so do the searches Spread made from it in other cities.
@@ -436,8 +440,8 @@ most what Who they are gives, or the round is refused whole, see
 back puts them back, unless Tim set them back to the start since.
 
 Rounds shows what each points line changed, like Works with people
-13 → 5, and **Points now**: the four parts and every signal a round set.
-**Back to the start** puts them where they began, the numbers in the
+13 → 5, and **Points** closes the card: the four parts and every signal
+a round set. Once they moved, **Back to the start** puts them where they began, the numbers in the
 table above, and Undo in the Edit menu takes that back.
 
 **The place at connecting.** When Tim marks someone open as connected,

@@ -16,7 +16,9 @@ function keepFile(): Plugin {
 // `MOCK=1 npm run dev` serves the API from fixture data in mock/.
 // Without it, /api goes to the Go server on :8080, or to API_URL. In the
 // Docker toolbox the dev server listens beyond the container.
-// The mock is imported only for the dev server, so it never reaches dist/.
+// The mock is imported only for a server, the dev server or the walks'
+// preview of the built interface, see walks/lib/mock.mjs, so it never
+// reaches dist/.
 export default defineConfig(async ({ command, mode }) => {
   const env = loadEnv(mode, '.', '')
   const mock = command === 'serve' && env.MOCK === '1'

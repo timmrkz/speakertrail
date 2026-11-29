@@ -302,6 +302,8 @@ for the window.
   with Go's `debug/macho`.
 - A `macos` job cancelled at 15 minutes with `runner_id` 0 never got a
   runner. That is not a broken build. Run it once more.
+- A CI run stopped because a newer push started one is not run again,
+  since it would stop the newer run in its turn.
 - A session's branch is fixed, and force-push is refused. After its pull
   request is squash-merged, or for a second pull request, ask for a new
   thread with its own branch.

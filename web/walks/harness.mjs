@@ -1,11 +1,12 @@
-// Walks the harness the other walks start from, walks/lib/mock.mjs, for
-// what kept a walk file waiting until WALK_LIMIT on #133 (#134): a page
-// that could not load Svelte, because another walk's Vite server had
-// emptied the folder both bundled into. `make walks` runs it, and so
-// does CI.
+// Walks the harness the other walks start from, walks/lib/mock.mjs: the
+// interface they load is the one built for them in development mode,
+// and a file the page cannot load ends a walk file at once, saying which,
+// rather than keeping it waiting until WALK_LIMIT, as titlebar.mjs did
+// on #133 (#134). `make walks` runs it, and so does CI.
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { server } from './lib/mock.mjs'
+import { chromium } from 'playwright'
+import { url, server } from './lib/mock.mjs'
 
 const mock = new URL('./lib/mock.mjs', import.meta.url).href
 const web = fileURLToPath(new URL('..', import.meta.url))
@@ -23,25 +24,37 @@ function run(name, text) {
 
 const walks = [
   {
-    name: 'Each walk file bundles into a Vite folder of its own, never the one Vite shares',
+    // Svelte built for development marks every element it made with where
+    // in which component it was made, and throws what its checks find,
+    // like two rows of a list with one key, which a production build
+    // lets pass. The walks see those, as they did from Vite's
+    // development server.
+    name: 'The walks load the interface built for development, with Svelte\'s checks in it',
     async run() {
-      const dir = server.config.cacheDir.replaceAll('\\', '/')
-      if (!dir.endsWith('/node_modules/.vite-walks/harness')) return `this walk file bundles into ${dir}`
-      return ''
+      const browser = await chromium.launch()
+      try {
+        const page = await browser.newPage()
+        await page.goto(`${url}/app/people`)
+        const titlebar = page.locator('header.titlebar')
+        await titlebar.waitFor()
+        const file = await titlebar.evaluate((el) => el.__svelte_meta?.loc?.file ?? '')
+        if (!file.endsWith('.svelte')) return 'the title bar has no mark of the component that made it, so the interface was built for production'
+        return ''
+      } finally {
+        await browser.close()
+      }
     },
   },
   {
-    // A dependency asked for at a version the server no longer has is
-    // what the page got when the shared folder was emptied: 504.
     name: 'A file the page cannot load ends the walk file at once, saying which',
     async run() {
       const { code, said } = await run('harness-unloaded', `
         const { url, server } = await import(${JSON.stringify(mock)})
-        await fetch(url + '/node_modules/.vite-walks/harness-unloaded/deps/svelte.js?v=00000000')
+        await fetch(url + '/assets/not-built.js')
         await server.close()
       `)
-      if (code === 0) return 'the walk file went on after its page could not load svelte.js'
-      if (!said.includes('could not load /node_modules/.vite-walks/harness-unloaded/deps/svelte.js')) return `it ended without saying which file: ${said.trim() || 'nothing on stderr'}`
+      if (code === 0) return 'the walk file went on after its page could not load a file'
+      if (!said.includes('could not load /assets/not-built.js')) return `it ended without saying which file: ${said.trim() || 'nothing on stderr'}`
       return ''
     },
   },

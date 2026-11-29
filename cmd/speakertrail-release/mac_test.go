@@ -53,7 +53,7 @@ func TestOnlyWhatDiffersOnAMacIsTestedThere(t *testing.T) {
 		"node_modules/x/x_darwin.go": "package x\n",
 		"plain/testdata/t_darwin.go": "package t\n",
 		".hidden/h_darwin.go":        "package h\n",
-		"docs/readme.md":             "nothing\n",
+		"notes/readme.txt":           "nothing\n",
 	})
 	got, err := macPackages(root)
 	if err != nil {

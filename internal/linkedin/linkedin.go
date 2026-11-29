@@ -58,6 +58,22 @@ func Name(name string) string {
 	return norm.NFC.String(strings.ToLower(name))
 }
 
+// Words is the name in a profile's link as words, like "erika beispiel"
+// for /in/erika-beispiel-71, empty for a link with none, like
+// /in/ACoAAB12345, which LinkedIn gives for a profile in a list of
+// connections or messages.
+func Words(link string) string {
+	var words []string
+	for w := range strings.SplitSeq(Key(link), "-") {
+		// LinkedIn adds numbers and letters, like 71 or 7a1b2c3, to tell
+		// people of the same name apart. They are no part of a name.
+		if w != "" && !strings.ContainsAny(w, "0123456789") {
+			words = append(words, w)
+		}
+	}
+	return strings.Join(words, " ")
+}
+
 // onLinkedIn says a link is on linkedin.com or one of its countries.
 func onLinkedIn(u *url.URL) bool {
 	host := strings.ToLower(u.Hostname())

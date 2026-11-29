@@ -450,7 +450,7 @@ func TestAPastedPageGivesAnAgeFromYearsOfWork(t *testing.T) {
 	}
 	e.Wait()
 	page := "Ida Probe\n· 1st\nGründerin | Probe Werkstatt\nAbout\n23 Jahre war ich bei Muster Möbel, jetzt drechsle ich.\nActivity\nIda Probe\n1w •\nIch drechsle."
-	if _, err := e.Paste(out.New[0], page, false); err != nil {
+	if _, err := e.Paste(out.New[0], page, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	st.Read(func(d *store.Data) {
@@ -1247,7 +1247,7 @@ func TestAPasteWhileExaReadsWins(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			if _, err := e.Paste(out.New[0], page, false); err != nil {
+			if _, err := e.Paste(out.New[0], page, nil, false); err != nil {
 				t.Error(err)
 			}
 			e.Reading()
@@ -1279,7 +1279,7 @@ func TestAPastedPageSaysWhenTheyWereActive(t *testing.T) {
 	}
 	e.Wait()
 	page := "Ida Probe\n· 1st\nGründerin | Probe Werkstatt\nActivity\nIda Probe likes this\nOtto Muster\n2d •\nEin Beitrag.\nIda Probe\n1w •\nIch drechsle."
-	if _, err := e.Paste(out.New[0], page, false); err != nil {
+	if _, err := e.Paste(out.New[0], page, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	st.Read(func(d *store.Data) {
@@ -1381,7 +1381,7 @@ func TestWhoseIsAPastedPage(t *testing.T) {
 				}
 				// Her own page again, so the names the cases ask by stay.
 				if got == mara {
-					if _, err := e.Paste(got, c.text, false); err != nil {
+					if _, err := e.Paste(got, c.text, nil, false); err != nil {
 						t.Error(err)
 					}
 				}
@@ -1573,7 +1573,7 @@ func TestAwaitReadEndsWithAPasteOrUndo(t *testing.T) {
 		if over(read) || over(queued) {
 			t.Fatal("a waiter did not wait")
 		}
-		if _, err := e.Paste(read, "Ida Probe\nGründerin | Probe Werkstatt\nInfo\nIch drechsle.", false); err != nil {
+		if _, err := e.Paste(read, "Ida Probe\nGründerin | Probe Werkstatt\nInfo\nIch drechsle.", nil, false); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()

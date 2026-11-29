@@ -42,3 +42,15 @@ func TestKey(t *testing.T) {
 		}
 	}
 }
+
+func TestWords(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://www.linkedin.com/in/Erika-Beispiel-71": "erika beispiel",
+		"https://www.linkedin.com/in/ACoAAB12345":       "",
+		"https://www.linkedin.com/in/jörg-probe-7a1b2c": "jörg probe",
+	} {
+		if got := Words(in); got != want {
+			t.Errorf("Words(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

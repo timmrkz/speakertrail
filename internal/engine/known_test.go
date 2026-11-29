@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"errors"
+	"slices"
 	"testing"
 
 	"github.com/timmrkz/speakertrail/internal/linkedin"
@@ -75,4 +77,63 @@ func TestTwoSpellingsAtOnceAreOnePerson(t *testing.T) {
 	if links, _ := Links("linkedin.com/in/Ida-Probe https://de.linkedin.com/in/ida-probe/"); len(links) != 1 {
 		t.Errorf("Links = %q, want one", links)
 	}
+}
+
+// Someone Tim added from a link with no name in it, /in/ACoAAB12345, as
+// LinkedIn gives in a list of connections, is known to no search. A page
+// of theirs he pastes while they are open gives them the link with
+// their name, and a run that finds them under it knows them.
+func TestAPastedPageGivesALinkWithNoNameTheirs(t *testing.T) {
+	found := invented[0]
+	found.URL = "https://de.linkedin.com/in/Lea-Beispiel-9/"
+	e, st := newEngine(t, &finder{profiles: []search.Profile{found}})
+	nameless := "https://www.linkedin.com/in/ACoAAB12345"
+	var id int64
+	_ = st.Update(func(d *store.Data) error {
+		p, _, _ := d.AddLink(nameless, "ACoAAB12345", 0, t0)
+		p.ToRead, p.Notes, id = false, "Wrote her", p.ID
+		return nil
+	})
+	page := "Home\n\nLea Beispiel\n· 1st\n\nGründerin, Studio Beispiel\nKöln, Nordrhein-Westfalen, Deutschland\nAbout\nIch gestalte."
+	links := []string{"https://www.linkedin.com/in/lea-beispiel-9/overlay/contact-info/", "/in/lea-beispiel-9/recent-activity/all/", "/in/otto-muster/"}
+	if got, err := e.Whose(page, links, id); err != nil || got != id {
+		t.Fatalf("Whose = %d, %v, want %d", got, err, id)
+	}
+	if _, err := e.Whose(page, links, 0); !errors.Is(err, ErrNobodyPasted) {
+		t.Errorf("with nobody open: %v", err)
+	}
+	if _, err := e.Paste(id, page, links, false); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		l := d.Person(id).LinkedIn
+		if l.URL != "https://www.linkedin.com/in/lea-beispiel-9" || !slices.Equal(l.Also, []string{nameless}) {
+			t.Errorf("after the paste %+v", l)
+		}
+	})
+	run, _, err := e.Start("manual", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Wait()
+	st.Read(func(d *store.Data) {
+		if p := d.Person(id); len(d.People) != 1 || !p.Connected || p.Notes != "Wrote her" || d.Run(run).Checks[0].PeopleNew != 0 {
+			t.Errorf("%d people after the run, %+v", len(d.People), p)
+		}
+	})
+	// Undo of the paste puts the link back, with the text under it.
+	for {
+		u, err := st.Undo()
+		if err != nil || !u.Done {
+			t.Fatalf("undo %+v, %v", u, err)
+		}
+		if u.Shows != nil && *u.Shows == store.PersonThing(id) {
+			break
+		}
+	}
+	st.Read(func(d *store.Data) {
+		if l := d.Person(id).LinkedIn; l.URL != nameless || len(l.Also) != 0 {
+			t.Errorf("after the undo %+v", l)
+		}
+	})
 }

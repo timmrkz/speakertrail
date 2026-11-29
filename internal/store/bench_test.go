@@ -95,3 +95,30 @@ func BenchmarkPersonByProfile(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkJoinCopies is what opening the file costs to find copies, for
+// 5000 people with no copy, a quarter of them of one headline and each
+// first name a hundred times.
+func BenchmarkJoinCopies(b *testing.B) {
+	heads := []string{"Inhaberin", "Gründerin", "Yogalehrerin", "Coach"}
+	var firsts, families []string
+	for i := range 50 {
+		firsts = append(firsts, "Eva"+string(rune('a'+i%26))+string(rune('a'+i/26)))
+	}
+	for i := range 100 {
+		families = append(families, "Beispiel"+string(rune('a'+i%26))+string(rune('a'+i/26)))
+	}
+	for b.Loop() {
+		b.StopTimer()
+		d := &Data{}
+		d.fill()
+		for i := range 5000 {
+			d.People = append(d.People, &Person{ID: int64(i), Name: firsts[i%len(firsts)] + " " + families[i/len(firsts)], Headline: heads[i%len(heads)],
+				LinkedIn: LinkedIn{URL: fmt.Sprintf("https://www.linkedin.com/in/eva-beispiel-%d", i), Roles: fmt.Sprintf("Inhaberin, Studio %d", i)}})
+		}
+		b.StartTimer()
+		if d.joinCopies() != 0 {
+			b.Fatal("joined")
+		}
+	}
+}

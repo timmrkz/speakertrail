@@ -24,9 +24,17 @@ type Found struct {
 }
 
 // AddFound finds the person behind a profile, or adds them, with what the
-// profile says now. It reports whether they are new.
+// profile says now. The person is found by the link, or else by the
+// name and work of someone here under another link, see samePerson. It
+// reports whether they are new.
 func (d *Data) AddFound(f Found, search *Search, runID int64, at time.Time) (*Person, bool) {
 	p := d.PersonByProfile(f.URL)
+	if p == nil {
+		// Someone here under another link of theirs, see samePerson.
+		if p = d.personLike(f.facts()); p != nil {
+			d.KnownAs(p, f.URL)
+		}
+	}
 	isNew := p == nil
 	if isNew {
 		p = &Person{

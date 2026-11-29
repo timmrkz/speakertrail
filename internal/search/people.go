@@ -152,19 +152,9 @@ func (e *Exa) ProfileByName(ctx context.Context, link string) (Profile, error) {
 	return Profile{}, ErrNotIndexed
 }
 
-// NameIn is the name in a profile's link as words, like "erika beispiel"
-// for /in/erika-beispiel-71, empty for a link with none, like
-// /in/ACoAAB12345.
+// NameIn is the name in a profile's link as words, see linkedin.Words.
 func NameIn(link string) string {
-	var words []string
-	for w := range strings.SplitSeq(linkName(link), "-") {
-		// LinkedIn adds numbers and letters, like 71 or 7a1b2c3, to tell
-		// people of the same name apart. They are no part of a name.
-		if w != "" && !strings.ContainsAny(w, "0123456789") {
-			words = append(words, w)
-		}
-	}
-	return strings.Join(words, " ")
+	return linkedin.Words(link)
 }
 
 // linkName is the name in a profile's link, see linkedin.Key, so that

@@ -255,7 +255,7 @@ func open() (*apipkg.API, *engine.Engine, string, error) {
 	}
 	theLog.line(zerolog.InfoLevel, "app").Str("file", st.Path()).Msg("the app's file is read")
 	if n := st.Joined(); n > 0 {
-		theLog.line(zerolog.InfoLevel, "app").Int("people", n).Msg("people kept twice under spellings of one link are one again")
+		theLog.line(zerolog.InfoLevel, "app").Int("people", n).Msg("people kept twice are one again")
 	}
 	if err := st.Update(func(d *store.Data) error { return d.Start(st.Now()) }); err != nil {
 		return nil, nil, "", err

@@ -197,9 +197,13 @@ type Person struct {
 // LinkedIn is what a LinkedIn profile says, as the search provider's
 // index has it.
 type LinkedIn struct {
-	URL      string `json:"url"`
-	Handle   string `json:"handle"`
-	Headline string `json:"headline"`
+	URL    string `json:"url"`
+	Handle string `json:"handle"`
+	// Also are the other links of the person's profile the app met since,
+	// like one from before a change of name, so a run that finds them
+	// under one knows them, see Person.knownAs.
+	Also     []string `json:"also,omitempty"`
+	Headline string   `json:"headline"`
 	// Review is confirmed, or rejected when Tim said it is not theirs.
 	Review string `json:"review"`
 	// BornAbout is the likely year of birth, zero when unknown, and
@@ -350,7 +354,7 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	if err := s.readTexts(raw); err != nil {
 		return nil, err
 	}
-	if s.joined = s.data.joinSpellings(); s.joined > 0 {
+	if s.joined = s.data.joinCopies(); s.joined > 0 {
 		if err := s.save(); err != nil {
 			return nil, err
 		}
@@ -360,8 +364,8 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 }
 
 // Joined is how many people opening the file took out, since they were
-// someone kept already under another spelling of their link, see
-// Data.joinSpellings.
+// someone kept already under another link of theirs, see
+// Data.joinCopies.
 func (s *Store) Joined() int { return s.joined }
 
 // readTexts gives each person their profile text from TextsName. Builds
@@ -623,11 +627,12 @@ func (d *Data) Person(id int64) *Person {
 }
 
 // PersonByProfile finds a person by their LinkedIn profile, under any
-// spelling of its link, see linkedin.Key.
+// spelling of its link, see linkedin.Key, or under another link of theirs
+// the app met, see LinkedIn.Also.
 func (d *Data) PersonByProfile(url string) *Person {
 	key := linkedin.Key(url)
 	for _, p := range d.People {
-		if p.LinkedIn.URL == url || key != "" && keyIs(p.LinkedIn.URL, key) {
+		if p.hasLink(url, key) {
 			return p
 		}
 	}

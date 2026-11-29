@@ -138,7 +138,7 @@ func TestOpeningKeepsAPastedPage(t *testing.T) {
 	o := &Person{ID: 2, Name: "Eva Beispiel", LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/eva-beispiel", Roles: "Angestellte"}}
 	d.SetProfileText(o, "# Eva Beispiel\n\nAngestellte", t0.Add(24*time.Hour))
 	d.People = []*Person{p, o}
-	if n := d.joinSpellings(); n != 1 || len(d.People) != 1 {
+	if n := d.joinCopies(); n != 1 || len(d.People) != 1 {
 		t.Fatalf("joined %d", n)
 	}
 	if p.LinkedIn.Text != "Eva Beispiel\nGründerin, Studio Neu" || p.Headline != "Gründerin, Studio Neu" {
@@ -150,8 +150,127 @@ func TestOpeningKeepsAPastedPage(t *testing.T) {
 	r := &Person{ID: 4, Headline: "Neu", LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/Udo-Berater"}}
 	d.SetProfileText(r, "Udo Berater\nNeu", t0)
 	d.People = []*Person{q, r}
-	d.joinSpellings()
+	d.joinCopies()
 	if q.LinkedIn.Text != "Udo Berater\nNeu" || q.Headline != "Neu" {
 		t.Errorf("the pasted page did not come over: %q, %q", q.LinkedIn.Text, q.Headline)
+	}
+}
+
+// A profile under a link with another name is the person here whose
+// name and work it shares: LinkedIn gives a profile a new link when the
+// name in it changes, and Exa's index can hold the old one. The link
+// joins theirs, so the next run knows them by it.
+func TestAddFoundKnowsSomeoneUnderAnotherLink(t *testing.T) {
+	known := Found{URL: "https://www.linkedin.com/in/mara-beispiel", Name: "Mara Beispiel", Headline: "Gründerin, Studio Beispiel",
+		City: "Köln", Roles: "Gründerin, Studio Beispiel", BornAbout: 1994}
+	for _, c := range []struct {
+		why   string
+		found Found
+		same  bool
+	}{
+		{"a new link", Found{URL: "https://www.linkedin.com/in/mara-beispiel-koeln", Name: "Mara Beispiel", Roles: "Gründerin, Studio Beispiel", City: "Köln"}, true},
+		{"the same headline, a title", Found{URL: "https://www.linkedin.com/in/mb-1", Name: "Dr. Mara Beispiel", Headline: "Gründerin,  Studio Beispiel"}, true},
+		{"married", Found{URL: "https://www.linkedin.com/in/mara-muster", Name: "Mara Muster", Roles: "Gründerin, Studio Beispiel", City: "Köln", BornAbout: 1995}, true},
+		{"married, no city", Found{URL: "https://www.linkedin.com/in/mara-muster", Name: "Mara Muster", Roles: "Gründerin, Studio Beispiel"}, false},
+		{"a namesake", Found{URL: "https://www.linkedin.com/in/mara-beispiel-2", Name: "Mara Beispiel", Headline: "Yogalehrerin", Roles: "Inhaberin, Yoga Nord", City: "Köln"}, false},
+		{"a namesake elsewhere", Found{URL: "https://www.linkedin.com/in/mara-beispiel-3", Name: "Mara Beispiel", Roles: "Gründerin, Studio Beispiel", City: "Bonn"}, false},
+		{"a namesake older", Found{URL: "https://www.linkedin.com/in/mara-beispiel-4", Name: "Mara Beispiel", Roles: "Gründerin, Studio Beispiel", BornAbout: 1970}, false},
+		{"her partner", Found{URL: "https://www.linkedin.com/in/udo-beispiel", Name: "Udo Beispiel", Roles: "Gründerin, Studio Beispiel", City: "Köln"}, false},
+	} {
+		t.Run(c.why, func(t *testing.T) {
+			d := &Data{}
+			d.fill()
+			s, _ := d.AddSearch("Gründerin Köln", 0, t0)
+			p, _ := d.AddFound(known, s, 1, t0)
+			p.Connect(true, t0)
+			p.Notes = "Wrote her"
+			q, isNew := d.AddFound(c.found, s, 2, t0.Add(time.Hour))
+			if c.same != (q == p) || isNew == c.same || len(d.People) != map[bool]int{true: 1, false: 2}[c.same] {
+				t.Fatalf("same %v, new %v, %d people", q == p, isNew, len(d.People))
+			}
+			if !c.same {
+				return
+			}
+			if !p.Connected || p.Notes != "Wrote her" || p.LinkedIn.URL != known.URL || !slices.Equal(p.LinkedIn.Also, []string{c.found.URL}) {
+				t.Errorf("after the run %+v", p)
+			}
+			if d.PersonByProfile(c.found.URL) != p {
+				t.Error("the other link does not lead to her")
+			}
+		})
+	}
+}
+
+// When two people here fit a profile, its facts do not tell whose it
+// is, and it is someone new. So is a profile Tim rejected.
+func TestAProfileTwoFitIsSomeoneNew(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Gründerin Köln", 0, t0)
+	f := Found{Name: "Mara Beispiel", Roles: "Gründerin, Studio Beispiel"}
+	for i, link := range []string{"mara-beispiel-1", "mara-beispiel-2"} {
+		d.People = append(d.People, &Person{ID: int64(10 + i), Name: f.Name, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/" + link, Roles: f.Roles}})
+	}
+	f.URL = "https://www.linkedin.com/in/mara-beispiel-3"
+	if _, isNew := d.AddFound(f, s, 2, t0); !isNew {
+		t.Error("a profile two fit went to one of them")
+	}
+	e := &Data{}
+	e.fill()
+	f.URL = "https://www.linkedin.com/in/mara-beispiel-1"
+	p, _ := e.AddFound(f, s, 1, t0)
+	p.LinkedIn.Review = "rejected"
+	f.URL = "https://www.linkedin.com/in/mara-beispiel-2"
+	if _, isNew := e.AddFound(f, s, 2, t0); !isNew {
+		t.Error("a profile went to someone whose profile Tim rejected")
+	}
+}
+
+// Someone Tim added from a link with no name in it, /in/ACoAAB12345,
+// whose page he pasted, is the profile a run finds under their name.
+// They take that link, which LinkedIn opens and Exa knows, and keep the
+// pasted page.
+func TestALinkWithNoNameTakesTheirs(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Gründerin Köln", 0, t0)
+	nameless := "https://www.linkedin.com/in/ACoAAB12345"
+	p, _, _ := d.AddLink(nameless, "ACoAAB12345", 0, t0)
+	d.Paste(p, Pasted{Text: "Mara Beispiel\nGründerin, Studio Beispiel", Name: "Mara Beispiel", Headline: "Gründerin, Studio Beispiel", City: "Köln"}, t0)
+	link := "https://de.linkedin.com/in/mara-beispiel-71"
+	q, isNew := d.AddFound(Found{URL: link, Name: "Mara Beispiel", Headline: "Gründerin, Studio Beispiel", City: "Köln", Text: "# Mara Beispiel"}, s, 1, t0.Add(time.Hour))
+	if isNew || q != p || p.LinkedIn.URL != link || p.LinkedIn.Handle != "mara-beispiel-71" || !slices.Equal(p.LinkedIn.Also, []string{nameless}) {
+		t.Fatalf("found %+v, new %v", q.LinkedIn, isNew)
+	}
+	if !p.Connected || !strings.HasPrefix(p.LinkedIn.Text, "Mara Beispiel\n") || d.PersonByProfile(nameless) != p {
+		t.Errorf("after the run %+v", p)
+	}
+	if !d.textsChanged {
+		t.Error("the text is kept under the old link")
+	}
+}
+
+// Opening a file joins copies under two links by their facts, where each
+// is the other's one match, and keeps both links.
+func TestOpeningJoinsCopiesUnderTwoLinks(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	add := func(id int64, link, name, roles, city string) *Person {
+		p := &Person{ID: id, Name: name, City: city, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/" + link, Roles: roles, Review: "confirmed"}}
+		d.People = append(d.People, p)
+		return p
+	}
+	mara := add(1, "mara-beispiel", "Mara Beispiel", "Gründerin, Studio Beispiel", "Köln")
+	mara.Connected, mara.Notes = true, "Wrote her"
+	add(2, "mara-muster", "Mara Muster", "Gründerin, Studio Beispiel", "Köln")
+	// Three namesakes with one role: none is told from the others.
+	add(3, "eva-probe-1", "Eva Probe", "Inhaberin, Probe Atelier", "")
+	add(4, "eva-probe-2", "Eva Probe", "Inhaberin, Probe Atelier", "")
+	add(5, "eva-probe-3", "Eva Probe", "Inhaberin, Probe Atelier", "")
+	if n := d.joinCopies(); n != 1 || len(d.People) != 4 {
+		t.Fatalf("joined %d, %d people", n, len(d.People))
+	}
+	if !mara.Connected || mara.Notes != "Wrote her" || !slices.Equal(mara.LinkedIn.Also, []string{"https://www.linkedin.com/in/mara-muster"}) {
+		t.Errorf("Mara %+v", mara)
 	}
 }

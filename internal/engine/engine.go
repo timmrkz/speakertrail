@@ -512,8 +512,12 @@ func (e *Engine) step(fn func() (store.Undone, error)) (store.Undone, error) {
 // the going run has not begun is dropped. It is a change Tim makes, so
 // Undo in the Edit menu takes it back, see store.Edit, unless the page
 // just added them, see AddPage. Then it is part of adding them, which
-// Undo takes back as for a link, and no step of its own.
-func (e *Engine) Paste(id int64, text string, added bool) (named bool, err error) {
+// Undo takes back as for a link, and no step of its own. hrefs are the
+// links in the page's HTML, if it came with them: a page's own link
+// joins the person's links, see store.Data.KnownAs, so someone added
+// from a link with no name in it, like /in/ACoAAB12345, takes the one
+// with their name, which Exa knows.
+func (e *Engine) Paste(id int64, text string, hrefs []string, added bool) (named bool, err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	var runID int64
@@ -540,6 +544,9 @@ func (e *Engine) Paste(id int64, text string, added bool) (named bool, err error
 			f.City = city
 		}
 		d.Paste(p, f, now)
+		if own := search.OwnLink(hrefs, prof.Name); own != "" && d.PersonByProfile(own) == nil {
+			d.KnownAs(p, own)
+		}
 		// The page's About may state years of work, which make them older
 		// than the jobs Exa read.
 		l := &p.LinkedIn
@@ -697,6 +704,12 @@ func (e *Engine) Whose(text string, hrefs []string, open int64) (int64, error) {
 		// A page whose own link is nobody's here is someone new, never
 		// the person open.
 		case open != 0 && search.OwnLink(hrefs, name) == "" && d.Person(open) != nil:
+			id = open
+		// Someone added from a link with no name in it, like
+		// /in/ACoAAB12345, has no link the page holds, so a page whose
+		// own link is nobody's here is theirs when they are open.
+		case open != 0 && d.Person(open) != nil && linkedin.Words(d.Person(open).LinkedIn.URL) == "" &&
+			d.PersonByProfile(search.OwnLink(hrefs, name)) == nil:
 			id = open
 		default:
 			err = ErrNobodyPasted

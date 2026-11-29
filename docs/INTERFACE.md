@@ -271,6 +271,20 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   greyed out with `aria-disabled` and keeps its place, and its handler
   does nothing. One with `disabled` drops out of the order, and Tim
   found the order changing with an empty field.
+- **A key the page takes for itself waits for the keyboard to be free.**
+  / puts the cursor in the page's search field, `SearchInput.svelte`,
+  with what it holds selected, the way GitHub and Gmail do (Tim, #117).
+  Escape there gives the keyboard back to the page through `stepOut`,
+  like every field, and keeps the words, so the arrow keys go up and
+  down People again (Tim, testing #139).
+  The arrow keys go up and down People, and Escape puts the person away.
+  Each asks `pageKey` in `lib/keys.ts` first, which lets the key through
+  to a field, a list to pick from or a dialog, and while ⌘, Ctrl or Alt
+  is held, so a / typed in a note stays in the note. A sheet or a
+  question over the page, `covered`, keeps every such key from the page
+  under it, even with the keyboard on nothing. On a German
+  keyboard / is Shift-7, so the key is read, never its code.
+  `walks/slash.mjs` walks it on People, Searches and Settings.
 - **There is one list to pick from, `Pick.svelte`.** It is FrameFairy's,
   built on bits-ui, so a list looks the same in the window on a Mac as it
   does in the harness, and a row can say more than a name: a size, a

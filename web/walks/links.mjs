@@ -281,25 +281,47 @@ await walk('A LinkedIn page pasted on someone Exa lacks becomes their profile, a
   await hint.waitFor()
 })
 
-await walk('A LinkedIn page pasted on another page, or into the search, opens whose it is and drafts their first message', async (browser) => {
+await walk('A LinkedIn page pasted on People, or into the search, opens whose it is and drafts their first message, and on another page it is left alone', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/eva-s-neu-80')
   await add(page)
   await done(page)
   await page.locator('main .prow', { hasText: 'eva-s-neu-80' }).locator('.sub', { hasText: 'Paste their LinkedIn page' }).waitFor()
-  // Tim went to Settings, and pastes the page there, with the links
-  // Chrome copies with it, his own among them.
-  await page.goto(`${url}/app/settings`)
-  await page.locator('main').waitFor()
   const text = 'Home\nMy Network\n\nEva Neu\n· 1st\n\nGründerin | Probe Keramik\nDortmund, Nordrhein-Westfalen, Deutschland\nAbout\nIch töpfere.'
   const html = '<a href="/in/tim-beobachter/">Me</a><p>Eva Neu</p><a href="https://www.linkedin.com/in/eva-s-neu-80/overlay/contact-info/">Contact info</a><a href="/in/eva-s-neu-80/recent-activity/all/">Activity</a>'
-  await page.evaluate(([text, html]) => {
+  const paste = () => page.evaluate(([text, html]) => {
     document.activeElement?.blur()
     const data = new DataTransfer()
     data.setData('text/plain', text)
     data.setData('text/html', html)
     document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }))
   }, [text, html])
+  // Pasted on Settings, the page is left alone: pages are read on People
+  // only, where the people are (Tim, 29 November 2026).
+  await page.goto(`${url}/app/settings`)
+  await page.locator('main').waitFor()
+  // A paste the window takes is stopped and asks the app in the same
+  // turn, so both are read right after it, with no clock to wait on.
+  const left = await page.evaluate(([text, html]) => {
+    document.activeElement?.blur()
+    const asked = []
+    const fetched = window.fetch
+    window.fetch = (u, o) => (asked.push(String(u)), fetched(u, o))
+    const data = new DataTransfer()
+    data.setData('text/plain', text)
+    data.setData('text/html', html)
+    const e = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+    document.dispatchEvent(e)
+    window.fetch = fetched
+    return { stopped: e.defaultPrevented, asked }
+  }, [text, html])
+  expect('a page pasted on Settings was taken', !left.stopped)
+  expect(`a page pasted on Settings asked the app ${left.asked.join(', ')}`, left.asked.length === 0)
+  expect('a page pasted on Settings left it', page.url().endsWith('/app/settings'))
+  // Back on People, with the links Chrome copies with it, his own among them.
+  await page.goto(`${url}/app/people`)
+  await page.locator('main .prow').first().waitFor()
+  await paste()
   await page.waitForURL(/\/app\/people\/\d+$/)
   const opened = page.url()
   await page.locator('main article.person[aria-label="Eva Neu"]').waitFor()

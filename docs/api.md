@@ -155,7 +155,7 @@ does the whole thing. It is a step that `POST /api/undo` takes back, see
 runs. 400 for a paste with no text, 404 for an id nobody has.
 
 `POST /api/people/profile` with `{"text": "…", "links": ["…"], "open":
-7}` keeps a page pasted anywhere in the window as the profile of the
+7}` keeps a page pasted anywhere on People as the profile of the
 person it belongs to, and answers as the call above, so the window opens
 them. `links` are the links in the HTML Chrome copied with the page,
 `open` the person open, or 0. The page is theirs whose profile link it

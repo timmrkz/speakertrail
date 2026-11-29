@@ -1,5 +1,5 @@
 // A LinkedIn profile page Tim copied in Chrome, all of it with ⌘A and
-// ⌘C, and pasted with ⌘V anywhere in the window outside a text box,
+// ⌘C, and pasted with ⌘V anywhere on People outside a text box,
 // becomes the profile of the person it belongs to, for someone Exa's
 // index has no copy of. The app finds whose it is by the links Chrome
 // copies with the page, else by the name on it, and the window opens
@@ -60,7 +60,7 @@ class Pasting {
   // Counts every profile kept, so the person and the list read again.
   changed = $state(0)
 
-  // Takes a paste from anywhere in the window. A page in a text box,
+  // Takes a paste from anywhere on People. A page in a text box,
   // like the notes, stays there as text, and so does what is no page.
   // It says whether it took it.
   take(e: ClipboardEvent, inField: boolean): boolean {
@@ -96,7 +96,7 @@ class Pasting {
       if (r.named) toast.show(`Kept the page as their profile${drafting}`)
       else toast.show(`Kept the page as their profile${drafting}. Its name is not the one in their link, so check it is theirs`, 'bad')
     } catch (e) {
-      // A page pasted anywhere in the window has no control of its own,
+      // A page pasted anywhere on People has no control of its own,
       // so a toast says what went wrong with it (Tim, 27 November 2026,
       // #72).
       toast.show(errorText(e), 'bad')

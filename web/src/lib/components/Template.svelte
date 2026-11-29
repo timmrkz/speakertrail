@@ -121,6 +121,14 @@
 
   // What is typed for a new variation, by part.
   let adding = $state<Record<string, string>>({})
+  // Enter adds the new variation, as in a field of one line. Shift and
+  // Enter starts a new line, and a paste keeps the lines it brings.
+  function enterAdds(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return
+    e.preventDefault()
+    const box = e.currentTarget as HTMLTextAreaElement
+    box.form?.requestSubmit()
+  }
   async function addVariation(name: string, e: SubmitEvent) {
     e.preventDefault()
     const value = adding[name] ?? ''
@@ -277,8 +285,12 @@
                    where the × of the others is. -->
               <li>
                 <form class="variation add" onsubmit={(e) => addVariation(part.name, e)} novalidate>
-                  <input class="input text" type="text" placeholder="A new variation" aria-label="New variation of {part.name}"
-                    spellcheck="false" bind:value={() => adding[part.name] ?? '', (v) => (adding = { ...adding, [part.name]: v })} />
+                  <!-- A box like the others, so a variation pasted whole, like
+                       a message for origin, keeps its line breaks. Enter
+                       adds it, Shift and Enter starts a new line. -->
+                  <textarea class="input text" rows="1" placeholder="A new variation" aria-label="New variation of {part.name}"
+                    spellcheck="false" use:grow={adding[part.name] ?? ''} onkeydown={enterAdds}
+                    bind:value={() => adding[part.name] ?? '', (v) => (adding = { ...adding, [part.name]: v })}></textarea>
                   <button class="btn icon quiet" type="submit" disabled={working === part.name} aria-label="Add a variation to {part.name}"
                     title="Add it. Left empty, it leaves {part.name} out now and then">
                     <Icon name="plus" />

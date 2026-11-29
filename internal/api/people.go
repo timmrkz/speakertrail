@@ -55,6 +55,20 @@ type personJSON struct {
 	ReadSince *time.Time `json:"read_since"`
 	ReadMS    *int64     `json:"read_ms"`
 	ReadError string     `json:"read_error,omitempty"`
+	// SnoozedUntil is when someone Tim snoozed comes back, null unless
+	// they wait under Snoozed now. Back says their snooze ended during
+	// the days someone counts as new, see store.Person.BackFromSnooze.
+	SnoozedUntil *time.Time `json:"snoozed_until"`
+	Back         bool       `json:"back"`
+}
+
+// snooze says whether the person is snoozed or back from a snooze, as
+// of now, with newFor the days someone counts as new.
+func (out *personJSON) snooze(p *store.Person, now time.Time, newFor time.Duration) {
+	if p.Snoozed(now) {
+		out.SnoozedUntil = ptrTime(p.SnoozedUntil)
+	}
+	out.Back = !p.Connected && !p.Rejected() && p.BackFromSnooze(now, newFor)
 }
 
 type sightingJSON struct {
@@ -209,6 +223,7 @@ func detailPerson(d *store.Data, p *store.Person, now time.Time) personDetail {
 		out.ProfileReadAt = ptrTime(p.LinkedIn.TextAt)
 	}
 	out.FitParts = fitParts(parts, p.Signals)
+	out.snooze(p, now, d.Days(store.NewDays))
 	for _, s := range p.FoundBy {
 		name := "a search since removed"
 		if search := d.Search(s.SearchID); search != nil {
@@ -285,9 +300,11 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		rs := readsNow(d, reading, waiting)
 		out.People = make([]personJSON, 0, len(people))
 		fitOf := d.Fitter(now)
+		newFor := d.Days(store.NewDays)
 		for _, p := range people {
 			pj := listPerson(p, fitOf(p))
 			rs.mark(p, &pj)
+			pj.snooze(p, now, newFor)
 			out.People = append(out.People, pj)
 		}
 	})
@@ -483,6 +500,9 @@ func (a *API) patchPerson(w http.ResponseWriter, r *http.Request) {
 		Connected *bool `json:"connected"`
 		// Draft is the first message as Tim changed it.
 		Draft *string `json:"draft"`
+		// SnoozeMonths snoozes the person for 3, 6 or 12 months, and 0
+		// brings them back now, see store.Person.Snooze.
+		SnoozeMonths *int `json:"snooze_months"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -495,6 +515,11 @@ func (a *API) patchPerson(w http.ResponseWriter, r *http.Request) {
 		now := a.Store.Now()
 		if body.Connected != nil {
 			p.Connect(*body.Connected, now)
+		}
+		if body.SnoozeMonths != nil {
+			if err := p.Snooze(*body.SnoozeMonths, now); err != nil {
+				return errBad{err}
+			}
 		}
 		if body.Notes != nil {
 			p.Notes, p.UpdatedAt = *body.Notes, now

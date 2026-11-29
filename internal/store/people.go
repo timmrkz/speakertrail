@@ -228,8 +228,48 @@ func (p *Person) Connect(connected bool, at time.Time) {
 	p.Connected, p.UpdatedAt = connected, at
 	p.ConnectedAt = time.Time{}
 	if connected {
-		p.ConnectedAt = at
+		// Someone Tim connected with is no longer waiting for later.
+		p.ConnectedAt, p.SnoozedUntil = at, time.Time{}
 	}
+}
+
+// SnoozeMonths are how long Tim can snooze someone for: 3 months, 6
+// months or a year (Tim, 29 November 2026).
+var SnoozeMonths = []int{3, 6, 12}
+
+// ErrSnoozeMonths is a snooze for a time Tim cannot choose.
+var ErrSnoozeMonths = errors.New("snooze for 3, 6 or 12 months, or 0 to bring them back")
+
+// Snooze sets aside someone too far out of Tim's reach for now, for the
+// months given, after which they come back to All and New by themselves.
+// Zero months brings them back at once, so the same button takes a
+// snooze back. Someone not snoozed stays as they are then.
+func (p *Person) Snooze(months int, at time.Time) error {
+	if months == 0 {
+		if p.SnoozedUntil.After(at) {
+			p.SnoozedUntil, p.UpdatedAt = at, at
+		}
+		return nil
+	}
+	if !slices.Contains(SnoozeMonths, months) {
+		return ErrSnoozeMonths
+	}
+	p.SnoozedUntil, p.UpdatedAt = at.AddDate(0, months, 0), at
+	return nil
+}
+
+// Snoozed says whether the person waits under Snoozed now. Someone Tim
+// connected with, or whose profile he rejected, is under Connected or
+// Rejected instead, whatever the snooze.
+func (p *Person) Snoozed(now time.Time) bool {
+	return !p.Connected && !p.Rejected() && p.SnoozedUntil.After(now)
+}
+
+// BackFromSnooze says whether the person's snooze ended within the
+// duration before now, by its date or by Tim's hand, so People can mark
+// them as back.
+func (p *Person) BackFromSnooze(now time.Time, within time.Duration) bool {
+	return !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) && now.Sub(p.SnoozedUntil) < within
 }
 
 // Rejected says whether Tim said the LinkedIn profile a search found is
@@ -242,7 +282,7 @@ func (p *Person) Rejected() bool {
 // can be in, the best fit first by default, which Tim asked for on 21
 // November 2026, so he picks the best from the top.
 var (
-	Filters = []string{"all", "new", "connected", "rejected"}
+	Filters = []string{"all", "new", "connected", "snoozed", "rejected"}
 	Sorts   = []string{"fit", "young", "new", "name"}
 )
 
@@ -306,13 +346,15 @@ type PeopleQuery struct {
 // ListPeople lists the people a query asks for, and how many each filter
 // would show for the same words, so a filter that shows nobody never hides
 // that others were found. Someone Tim connected with is only under
-// Connected, and someone whose profile he rejected only under Rejected,
-// so All shrinks to whom he can still reach out to.
+// Connected, someone whose profile he rejected only under Rejected, and
+// someone he snoozed only under Snoozed until the snooze ends, so All
+// shrinks to whom he can still reach out to now.
 // Connected comes first, since a person he connected with is real
-// whatever the profile. New is whoever came in during the days the
-// setting new_days gives, a week until Tim changes it, connected or not,
-// in the order Tim chose like every list, the best fit first unless he
-// picks another (Tim, 27 November 2026: Best fit did nothing under New).
+// whatever the profile. New is whoever came in, or came back from a
+// snooze, during the days the setting new_days gives, a week until Tim
+// changes it, connected or not, in the order Tim chose like every list,
+// the best fit first unless he picks another (Tim, 27 November 2026:
+// Best fit did nothing under New).
 // Whom an exclusion leaves out is in no list, unless Tim connected with
 // them. They stay in the file, so removing the exclusion brings them
 // back.
@@ -341,11 +383,14 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 		if words != "" && !strings.Contains(strings.ToLower(p.Name+"\n"+p.Headline+"\n"+p.City), words) {
 			continue
 		}
-		open := !p.Connected && !p.Rejected()
+		snoozed := p.Snoozed(q.Now)
+		open := !p.Connected && !p.Rejected() && !snoozed
+		fresh := q.Now.Sub(p.FirstSeen) < newFor || p.BackFromSnooze(q.Now, newFor)
 		in := map[string]bool{
 			"all":       open,
-			"new":       !(p.Rejected() && !p.Connected) && q.Now.Sub(p.FirstSeen) < newFor,
+			"new":       !(p.Rejected() && !p.Connected) && !snoozed && fresh,
 			"connected": p.Connected,
+			"snoozed":   snoozed,
 			"rejected":  !p.Connected && p.Rejected(),
 		}
 		for f, ok := range in {

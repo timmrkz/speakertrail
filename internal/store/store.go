@@ -140,6 +140,10 @@ type Person struct {
 	// since when. Whoever he did not connect with is simply open.
 	Connected   bool      `json:"connected"`
 	ConnectedAt time.Time `json:"connected_at,omitzero"`
+	// SnoozedUntil is when someone Tim snoozed comes back to All and New,
+	// zero when he never did. He snoozes a person who is out of his reach
+	// for now, to reach out once he has come further himself, see Snooze.
+	SnoozedUntil time.Time `json:"snoozed_until,omitzero"`
 	// Decision and DecidedAt are what a file from before connections
 	// says: kept became connected, skipped open again. They are read
 	// once, then dropped.

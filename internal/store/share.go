@@ -47,6 +47,9 @@ type Shared struct {
 	ConnectedAt *time.Time `json:"connected_at,omitempty"`
 	Review      string     `json:"review"`
 	HiddenBy    string     `json:"hidden_by,omitempty"`
+	// SnoozedUntil is when someone Tim snoozed comes back, see
+	// Person.SnoozedUntil.
+	SnoozedUntil *time.Time `json:"snoozed_until,omitempty"`
 	// Text is the whole profile as Exa's index had it at TextAt, empty
 	// while the app has none.
 	Text   string     `json:"text,omitempty"`
@@ -108,7 +111,8 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 			BornAbout: l.BornAbout, AgeReason: l.AgeReason, LastActive: when(l.LastActive),
 			Score: p.Score, Rubric: p.Rubric, Signals: append(make([]Signal, 0, len(p.Signals)), p.Signals...),
 			Connected: p.Connected, ConnectedAt: when(p.ConnectedAt), Review: l.Review, HiddenBy: hidden[p.ID],
-			Text: l.Text, TextAt: when(l.TextAt), HasDraft: p.Draft != "",
+			SnoozedUntil: when(p.SnoozedUntil),
+			Text:         l.Text, TextAt: when(l.TextAt), HasDraft: p.Draft != "",
 			FirstSeen: p.FirstSeen, FoundBy: make([]SharedFound, 0, len(p.FoundBy)),
 		}
 		fit, parts := d.Fit(p, now)

@@ -1,9 +1,10 @@
 // Dev-only mock of the Speaker Trail API (docs/api.md).
-// Used by `MOCK=1 npm run dev`. Never imported by the app, never built.
-// State lives in memory and resets when the dev server restarts.
+// Used by `MOCK=1 npm run dev`, and by the walks, which serve the built
+// interface with it, see walks/lib/mock.mjs. Never imported by the app,
+// never built. State lives in memory and resets when the server restarts.
 // The mock password is "speakertrail".
 
-import type { Plugin } from 'vite'
+import type { Plugin, PreviewServer, ViteDevServer } from 'vite'
 import type {
   Activity, Appearance, DraftJob, FitLine, FitPart, FitSignal, Json, Person, PersonDetail, PrivateEvent, Profile,
   Run, RunFailure, Setting, Source, SourceStatus, UpdateChannel, UpdateState,
@@ -1787,31 +1788,35 @@ function logStatus() {
 
 export function mockApi({ delayMs = DELAY_MS }: { delayMs?: number } = {}): Plugin {
   const state = createState()
+  // The same for Vite's development server, `make mock`, and for the
+  // built interface the walks load, see walks/lib/mock.mjs.
+  const serve = (server: ViteDevServer | PreviewServer) => {
+    server.config.logger.info(`\n  Mock API on, with invented data.\n`)
+    server.middlewares.use(async (rawReq: unknown, rawRes: unknown, next: () => void) => {
+      const req = rawReq as Req
+      const res = rawRes as Res
+      const url = new URL(req.url ?? '/', 'http://mock')
+      if (!url.pathname.startsWith('/api/')) return next()
+      const body = req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT' ? await readBody(req) : {}
+      await new Promise((r) => setTimeout(r, delayMs))
+      const send = (out: Out) => {
+        res.statusCode = out.status
+        if (out.status === 204 || out.body === undefined) return res.end()
+        res.setHeader('Content-Type', out.type ?? 'application/json; charset=utf-8')
+        res.end(typeof out.body === 'string' && out.type ? out.body : JSON.stringify(out.body))
+      }
+      // The app has no login, so neither has the mock.
+      for (const [method, re, handler] of ROUTES) {
+        const m = url.pathname.match(re)
+        if (m && req.method === method) return send(handler(state, m, url.searchParams, body) ?? err(500, 'No answer'))
+      }
+      send(err(404, 'Not found'))
+    })
+  }
   return {
     name: 'speakertrail-mock-api',
     apply: 'serve',
-    configureServer(server) {
-      server.config.logger.info(`\n  Mock API on, with invented data.\n`)
-      server.middlewares.use(async (rawReq: unknown, rawRes: unknown, next: () => void) => {
-        const req = rawReq as Req
-        const res = rawRes as Res
-        const url = new URL(req.url ?? '/', 'http://mock')
-        if (!url.pathname.startsWith('/api/')) return next()
-        const body = req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT' ? await readBody(req) : {}
-        await new Promise((r) => setTimeout(r, delayMs))
-        const send = (out: Out) => {
-          res.statusCode = out.status
-          if (out.status === 204 || out.body === undefined) return res.end()
-          res.setHeader('Content-Type', out.type ?? 'application/json; charset=utf-8')
-          res.end(typeof out.body === 'string' && out.type ? out.body : JSON.stringify(out.body))
-        }
-        // The app has no login, so neither has the mock.
-        for (const [method, re, handler] of ROUTES) {
-          const m = url.pathname.match(re)
-          if (m && req.method === method) return send(handler(state, m, url.searchParams, body) ?? err(500, 'No answer'))
-        }
-        send(err(404, 'Not found'))
-      })
-    },
+    configureServer: serve,
+    configurePreviewServer: serve,
   }
 }

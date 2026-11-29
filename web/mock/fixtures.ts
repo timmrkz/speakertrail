@@ -189,6 +189,8 @@ export interface MockSource {
   discovered_from: string
   // The search a run made this one from, in another city.
   made_from?: string
+  // The round from Claude that added it.
+  round?: number
   last_found: number | null
   last_mode: string
   last_error: string

@@ -223,6 +223,54 @@ function createState() {
     exclusions: ['Online Marketing', 'Social Media Marketing', 'Performance Marketing', 'Personal Branding', 'LinkedIn', 'Sichtbarkeit']
       .map((phrase, i) => ({ id: i + 1, phrase })),
     nextId: { source: 200, exclusion: 100 },
+    rounds: [] as MockRound[],
+  }
+}
+
+// A round of tuning from Claude, as the app keeps it, see store.Round.
+interface MockRound { n: number, at: string, text: string, added: number[], paused: number[], taken_back?: string }
+
+const ROUND_CITIES = ['Köln', 'Düsseldorf', 'Dortmund', 'Essen', 'Duisburg', 'Bochum', 'Wuppertal', 'Bielefeld', 'Bonn', 'Münster', 'Aachen', 'Gelsenkirchen', 'Mönchengladbach', 'Krefeld', 'Leverkusen', 'NRW']
+// The kind of person a search asks for, without its city, as place.Split.
+function kindOfQuery(q: string): [string, string] {
+  const city = ROUND_CITIES.find((c) => q.toLowerCase().endsWith(' ' + c.toLowerCase())) ?? ''
+  return [city ? q.slice(0, q.length - city.length).trim() : q, city]
+}
+// Reads a round as store.ReadRound does, with its words for what refuses it.
+function readRound(text: string): { n: number, add: string[], pause: string[] } | string {
+  if (text.length > 4000) return 'A round has at most 4000 characters'
+  const lines = text.split('\n').map((l, i) => [l.trim().split(/\s+/).join(' '), i + 1] as const).filter(([l]) => l)
+  if (!lines.length || lines.length > 40) return lines.length ? 'A round has at most 40 lines' : 'A round starts with a line like Speaker Trail round 2'
+  const head = /^speaker trail round ([1-9][0-9]{0,3})$/i.exec(lines[0][0])
+  if (!head) return 'A round starts with a line like Speaker Trail round 2'
+  const out = { n: Number(head[1]), add: [] as string[], pause: [] as string[] }
+  for (const [l, n] of lines.slice(1)) {
+    if (l.length > 120) return `Line ${n}: a line has at most 120 characters`
+    const at = l.indexOf(':')
+    const verb = at < 0 ? '' : l.slice(0, at).trim().toLowerCase()
+    const value = at < 0 ? '' : l.slice(at + 1).trim()
+    if (!value || (verb !== 'add search' && verb !== 'pause')) return `Line ${n}: the app does not know this line`
+    if (!/^[\p{L}\p{N} -]+$/u.test(value)) return `Line ${n}: only letters, digits, spaces and hyphens`
+    if (value.toLowerCase().includes('linkedin')) return `Line ${n}: a search never names LinkedIn`
+    if (verb === 'add search') {
+      const [kind, city] = kindOfQuery(value)
+      if (!city || !kind) return `Line ${n}: a search ends in a city of NRW, like Köln`
+      if (out.add.some((q) => q.toLowerCase() === value.toLowerCase())) return `Line ${n}: this search is in the round twice`
+      out.add.push(value)
+    } else out.pause.push(value)
+  }
+  if (out.add.length > 10) return 'A round adds at most 10 searches'
+  if (!out.add.length && !out.pause.length) return 'This round changes nothing'
+  return out
+}
+function roundsOf(s: State) {
+  const newest = [...s.rounds].reverse().find((r) => !r.taken_back)
+  return {
+    rounds: [...s.rounds].reverse().map((r) => {
+      const t = readRound(r.text)
+      return { n: r.n, at: r.at, text: r.text, adds: typeof t === 'string' ? [] : t.add, pauses: typeof t === 'string' ? [] : t.pause,
+        paused: r.paused.length, taken_back: r.taken_back, newest: r === newest }
+    }),
   }
 }
 
@@ -1116,6 +1164,62 @@ const ROUTES: [string, RegExp, Handler][] = [
   ['DELETE', /^\/api\/log$/, () => {
     logGone = true
     return ok(logStatus())
+  }],
+  ['GET', /^\/api\/rounds$/, (s) => ok(roundsOf(s))],
+  ['POST', /^\/api\/rounds$/, (s, _m, _q, b) => {
+    const t = readRound(String(b.text ?? ''))
+    if (typeof t === 'string') return err(400, t)
+    if (s.rounds.some((r) => r.n === t.n && !r.taken_back)) return err(400, `Round ${t.n} is in place already. Take it back first to paste it again`)
+    const query = (q: string) => q.trim().split(/\s+/).join(' ')
+    for (const q of t.add) if (s.sources.some((x) => x.query?.toLowerCase() === query(q).toLowerCase())) return err(400, `${query(q)} is a search already`)
+    for (const k of t.pause) if (!s.sources.some((x) => x.query && kindOfQuery(x.query)[0].toLowerCase() === k.toLowerCase())) return err(400, `No search asks for ${k}`)
+    const at = new Date(clockNow()).toISOString()
+    const r: MockRound = { n: t.n, at, text: String(b.text).trim(), added: [], paused: [] }
+    for (const q of t.add) {
+      const m: MockSource = {
+        id: s.nextId.source++, name: query(q), kind: 'profile_search', url: null, query: query(q), category: 'Profile search', city: kindOfQuery(q)[1],
+        status: 'candidate', fetch_mode: 'auto', notes: '', checks: 0, empty_checks_in_row: 0, points: 0, health: 'never', health_note: '',
+        discovered_from: 'Added by Tim', last_found: null, last_mode: 'http', last_error: '', last_http: 0, checked_hours_ago: null, round: t.n,
+      }
+      s.sources.push(m)
+      r.added.push(m.id)
+    }
+    for (const k of t.pause) for (const x of s.sources) {
+      if (x.query && kindOfQuery(x.query)[0].toLowerCase() === k.toLowerCase() && x.status !== 'retired' && !r.added.includes(x.id)) {
+        x.status = 'retired'
+        r.paused.push(x.id)
+      }
+    }
+    s.rounds.push(r)
+    return { status: 201, body: roundsOf(s) }
+  }],
+  ['POST', /^\/api\/rounds\/(\d+)\/take-back$/, (s, m) => {
+    const n = Number(m[1])
+    const newest = [...s.rounds].reverse().find((r) => !r.taken_back)
+    if (!newest || newest.n !== n) {
+      return s.rounds.some((r) => r.n === n && !r.taken_back) ? err(409, 'Only the newest round can be taken back') : err(404, `Round ${n} is not in place`)
+    }
+    let removed = 0, paused = 0, resumed = 0
+    for (const id of newest.added) {
+      const src = s.sources.find((x) => x.id === id)
+      if (!src) continue
+      if (!src.checks && !s.people.some((p) => p.searchId === id)) {
+        s.sources.splice(s.sources.indexOf(src), 1)
+        removed++
+      } else if (src.status !== 'retired') {
+        src.status = 'retired'
+        paused++
+      }
+    }
+    for (const id of newest.paused) {
+      const src = s.sources.find((x) => x.id === id)
+      if (src?.status === 'retired') {
+        src.status = 'candidate'
+        resumed++
+      }
+    }
+    newest.taken_back = new Date(clockNow()).toISOString()
+    return ok({ Removed: removed, Paused: paused, Resumed: resumed, ...roundsOf(s) })
   }],
   ['GET', /^\/api\/exclusions$/, (s) => ok(exclusionsOf(s))],
   ['POST', /^\/api\/exclusions$/, (s, _m, _q, b) => {

@@ -339,6 +339,8 @@ export interface Source {
   // The search a run made this one from, in another city, when a run
   // made it.
   made_from?: string
+  // The round from Claude that added it, see Round.
+  round?: number
   // Everyone the source ever found, and how many of them Tim connected
   // with.
   people: number
@@ -358,6 +360,32 @@ export interface Exclusion {
 // Every exclusion in the order Go sorts them, and how many people they
 // hide together. Adding and removing one answer it too, so the window
 // neither sorts nor counts, see docs/api.md.
+// A round of tuning from Claude, pasted into Rounds in Settings, see
+// docs/api.md. adds and pauses are what its text asks for, paused how
+// many searches it paused in all the cities, newest whether Take back
+// undoes it.
+export interface Round {
+  n: number
+  at: string
+  text: string
+  adds: string[]
+  pauses: string[]
+  paused: number
+  taken_back?: string
+  newest: boolean
+}
+
+export interface Rounds {
+  rounds: Round[]
+}
+
+// What taking a round back did, with every round after it.
+export interface TakenBack extends Rounds {
+  Removed: number
+  Paused: number
+  Resumed: number
+}
+
 export interface Exclusions {
   exclusions: Exclusion[]
   hiding: number
@@ -833,6 +861,9 @@ export const api = {
   patchSource: (id: number, patch: SourcePatch) => request<Source>('PATCH', `/api/sources/${id}`, patch),
   checkSource: (id: number) => request<void>('POST', `/api/sources/${id}/check`),
   exclusions: () => request<Exclusions>('GET', '/api/exclusions'),
+  rounds: () => request<Rounds>('GET', '/api/rounds'),
+  applyRound: (text: string) => request<Rounds>('POST', '/api/rounds', { text }),
+  takeBackRound: (n: number) => request<TakenBack>('POST', `/api/rounds/${n}/take-back`, {}),
   addExclusion: (phrase: string) => request<Exclusions>('POST', '/api/exclusions', { phrase }),
   deleteExclusion: (id: number) => request<Exclusions>('DELETE', `/api/exclusions/${id}`, {}),
   startRun: () => request<{ run_id: number; started: boolean }>('POST', '/api/runs', {}),

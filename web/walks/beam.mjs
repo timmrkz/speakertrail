@@ -114,6 +114,8 @@ const walks = [
       await page.goto(`${url}/app/settings`)
       const cancel = page.locator('.speech button.act')
       await cancel.locator(':scope > .beam > .fill').waitFor()
+      // Rounds sit above the speech models, so Cancel is further down.
+      await cancel.scrollIntoViewIfNeeded()
       return measured(page, cancel, 'the speech model downloads')
     },
   },

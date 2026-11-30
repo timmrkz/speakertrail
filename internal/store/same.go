@@ -343,6 +343,13 @@ func (p *Person) join(o *Person) {
 	if o.Connected && (!p.Connected || o.ConnectedAt.Before(p.ConnectedAt)) {
 		p.Connected, p.ConnectedAt, p.ConnectedFit, p.ConnectedPlace = true, o.ConnectedAt, o.ConnectedFit, o.ConnectedPlace
 	}
+	// The later snooze stays, so a copy a run made does not bring back
+	// someone Tim set aside. Someone he connected with waits for
+	// nothing, as in Connect.
+	p.SnoozedUntil = later(p.SnoozedUntil, o.SnoozedUntil)
+	if p.Connected {
+		p.SnoozedUntil = time.Time{}
+	}
 	p.Notes = joinText(p.Notes, o.Notes)
 	switch {
 	case p.Draft == "":

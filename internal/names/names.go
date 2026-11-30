@@ -27,7 +27,11 @@ import (
 // link holds a first name for sure, like "Dr. Beispiel", which is a
 // title and a family name.
 func First(name, link string) string {
-	n := read(name)
+	return firstOf(read(name), link)
+}
+
+// firstOf is First of a name read.
+func firstOf(n parsed, link string) string {
 	if n.nick != "" {
 		return cased(n.nick)
 	}
@@ -75,7 +79,11 @@ func First(name, link string) string {
 // Beispiel". It is empty when the name has one word and no title before
 // it, since that word is more likely a first name.
 func Family(name string) string {
-	n := read(name)
+	return familyOf(read(name))
+}
+
+// familyOf is Family of a name read.
+func familyOf(n parsed) string {
 	switch {
 	case n.family != "":
 		return n.family
@@ -513,8 +521,12 @@ func fold(s string) string {
 			b.WriteRune(r)
 		}
 	}
-	return strings.NewReplacer("ae", "a", "oe", "o", "ue", "u").Replace(b.String())
+	return umlauts.Replace(b.String())
 }
+
+// umlauts are "ae", "oe" and "ue" as the umlauts they stand for, made
+// once, since making a Replacer costs more than using it.
+var umlauts = strings.NewReplacer("ae", "a", "oe", "o", "ue", "u")
 
 // cased writes a name in capitals or small letters only, like "MARA" or
 // "mara", the way a greeting does, "Mara", and "ANNA-LENA" as
@@ -617,4 +629,29 @@ func set(words ...string) map[string]bool {
 		m[w] = true
 	}
 	return m
+}
+
+// Same says two names are one person's, the same first and family name
+// however they are written, like "Dr. Mara Beispiel, MBA" and "mara
+// beispiel". Two names that lack either part are never the same.
+func Same(a, b string) bool {
+	af, al := Parts(a)
+	bf, bl := Parts(b)
+	return af != "" && af == bf && al != "" && al == bl
+}
+
+// SameFirst says two names have the same first name, as a name that
+// changed its family name keeps it.
+func SameFirst(a, b string) bool {
+	af, _ := Parts(a)
+	bf, _ := Parts(b)
+	return af != "" && af == bf
+}
+
+// Parts are the first and the family name, each folded the way a link
+// writes it, so two names are the same when their parts are, see Same.
+// Either is empty when the name does not hold it for sure.
+func Parts(name string) (first, family string) {
+	n := read(name)
+	return fold(firstOf(n, "")), fold(familyOf(n))
 }

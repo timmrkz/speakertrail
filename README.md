@@ -47,6 +47,7 @@ The engine never requests LinkedIn itself. Profiles come from Exa's index.
 | `internal/keys` | The Exa key, in a file only Tim's account can read |
 | `internal/updates` | Where builds to update to come from, putting one together from the app's own files, patches and pieces, and checking their signatures |
 | `internal/search` | Exa's index of LinkedIn profiles |
+| `internal/linkedin` | Whose LinkedIn profile a link is, whatever its spelling |
 | `internal/place` | Whether a place lies in NRW, and which city it names |
 | `internal/browser` | Opening LinkedIn in the Chrome profile chosen in Settings, see [docs/open-in-profile.md](docs/open-in-profile.md) |
 | `internal/rubric` | The fit rubric: signals for and against a person, each with its passage |

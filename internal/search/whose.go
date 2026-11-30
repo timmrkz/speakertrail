@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/linkedin"
 )
 
 // The person a LinkedIn page Tim pasted belongs to, wherever he pasted
@@ -29,7 +31,7 @@ func PageLinks(hrefs []string) []string {
 			continue
 		}
 		name, _, _ := strings.Cut(rest, "/")
-		if name = strings.ToLower(name); name != "" {
+		if name = linkedin.Name(name); name != "" {
 			count[name]++
 		}
 	}
@@ -106,7 +108,7 @@ func OwnLink(hrefs []string, name string) string {
 			continue
 		}
 		if rest, ok := strings.CutPrefix(u.Path, "/in/"); ok {
-			if n, _, _ := strings.Cut(rest, "/"); strings.ToLower(n) == own {
+			if n, _, _ := strings.Cut(rest, "/"); linkedin.Name(n) == own {
 				return "https://www.linkedin.com/in/" + n
 			}
 		}

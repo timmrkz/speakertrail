@@ -101,3 +101,25 @@ func TestALinkWithOneWordOfTheNameSaysNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestSame(t *testing.T) {
+	for _, c := range []struct {
+		a, b        string
+		same, first bool
+	}{
+		{"Mara Beispiel", "mara beispiel", true, true},
+		{"Dr. Mara Beispiel, MBA", "Mara Beispiel", true, true},
+		{"Jörg Probe", "Joerg Probe", true, true},
+		{"Mara Beispiel", "Mara Muster", false, true},
+		{"Mara Beispiel", "Lea Beispiel", false, false},
+		{"Beispiel", "Beispiel", false, true},
+		{"", "", false, false},
+	} {
+		if got := names.Same(c.a, c.b); got != c.same {
+			t.Errorf("Same(%q, %q) = %v", c.a, c.b, got)
+		}
+		if got := names.SameFirst(c.a, c.b); got != c.first {
+			t.Errorf("SameFirst(%q, %q) = %v", c.a, c.b, got)
+		}
+	}
+}

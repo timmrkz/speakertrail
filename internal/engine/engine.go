@@ -19,12 +19,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/timmrkz/speakertrail/internal/linkedin"
 	"github.com/timmrkz/speakertrail/internal/place"
 	"github.com/timmrkz/speakertrail/internal/rubric"
 	"github.com/timmrkz/speakertrail/internal/search"
@@ -512,8 +512,12 @@ func (e *Engine) step(fn func() (store.Undone, error)) (store.Undone, error) {
 // the going run has not begun is dropped. It is a change Tim makes, so
 // Undo in the Edit menu takes it back, see store.Edit, unless the page
 // just added them, see AddPage. Then it is part of adding them, which
-// Undo takes back as for a link, and no step of its own.
-func (e *Engine) Paste(id int64, text string, added bool) (named bool, err error) {
+// Undo takes back as for a link, and no step of its own. hrefs are the
+// links in the page's HTML, if it came with them: a page's own link
+// joins the person's links, see store.Data.KnownAs, so someone added
+// from a link with no name in it, like /in/ACoAAB12345, takes the one
+// with their name, which Exa knows.
+func (e *Engine) Paste(id int64, text string, hrefs []string, added bool) (named bool, err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	var runID int64
@@ -540,6 +544,9 @@ func (e *Engine) Paste(id int64, text string, added bool) (named bool, err error
 			f.City = city
 		}
 		d.Paste(p, f, now)
+		if own := search.OwnLink(hrefs, prof.Name); own != "" && d.PersonByProfile(own) == nil {
+			d.KnownAs(p, own)
+		}
 		// The page's About may state years of work, which make them older
 		// than the jobs Exa read.
 		l := &p.LinkedIn
@@ -643,7 +650,7 @@ func (e *Engine) linkByName(ctx context.Context, page search.Profile) (string, e
 		return "", fmt.Errorf("Exa was asked for the link to their profile, and %w", err)
 	}
 	for _, f := range found {
-		if l := linkedIn(f.URL); l != "" && search.SameName(page.Name, f.Name, l) {
+		if l := linkedin.Link(f.URL); l != "" && search.SameName(page.Name, f.Name, l) {
 			return l, nil
 		}
 	}
@@ -698,11 +705,24 @@ func (e *Engine) Whose(text string, hrefs []string, open int64) (int64, error) {
 		// the person open.
 		case open != 0 && search.OwnLink(hrefs, name) == "" && d.Person(open) != nil:
 			id = open
+		// Someone added from a link with no name in it, like
+		// /in/ACoAAB12345, has no link the page holds, so a page whose
+		// own link is nobody's here is theirs when they are open, and
+		// its name is theirs once a read or a paste gave them one.
+		case nameless(d.Person(open), name) && d.PersonByProfile(search.OwnLink(hrefs, name)) == nil:
+			id = open
 		default:
 			err = ErrNobodyPasted
 		}
 	})
 	return id, err
+}
+
+// nameless says p's link has no name in it, like /in/ACoAAB12345, and
+// a page of that name can be theirs: they have no name yet but the one
+// in their link, or the page's.
+func nameless(p *store.Person, page string) bool {
+	return p != nil && linkedin.Words(p.LinkedIn.URL) == "" && (p.Name == p.LinkedIn.Handle || search.SameName(page, p.Name, ""))
 }
 
 // Stop ends the going run. What it did not get to waits for the next
@@ -894,11 +914,11 @@ func (e *Engine) check(ctx context.Context, g *going, id int64) {
 		seen := map[string]bool{}
 		exclusions := d.Phrases()
 		for _, prof := range profiles {
-			profile := linkedIn(prof.URL)
-			if profile == "" || seen[profile] || !Guest(prof, c.At, c.At.Add(-active), exclusions) {
+			profile := linkedin.Link(prof.URL)
+			if profile == "" || seen[linkedin.Key(profile)] || !Guest(prof, c.At, c.At.Add(-active), exclusions) {
 				continue
 			}
-			seen[profile] = true
+			seen[linkedin.Key(profile)] = true
 			city, _ := place.PlaceInNRW(prof.Location)
 			born, reason, roles := careerOf(prof, c.At)
 			p, isNew := d.AddFound(store.Found{
@@ -1210,8 +1230,8 @@ func Links(text string) (profiles []string, other int) {
 		if !strings.Contains(lower, "://") {
 			word = "https://" + word
 		}
-		if p := linkedIn(word); p != "" {
-			if !slices.Contains(profiles, p) {
+		if p := linkedin.Link(word); p != "" {
+			if !slices.ContainsFunc(profiles, func(q string) bool { return linkedin.Key(q) == linkedin.Key(p) }) {
 				profiles = append(profiles, p)
 			}
 			continue
@@ -1219,24 +1239,6 @@ func Links(text string) (profiles []string, other int) {
 		other++
 	}
 	return profiles, other
-}
-
-// linkedIn gives a LinkedIn profile's link in one spelling, or nothing
-// for any other link.
-func linkedIn(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return ""
-	}
-	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
-	if host != "linkedin.com" && !strings.HasSuffix(host, ".linkedin.com") {
-		return ""
-	}
-	path := strings.TrimSuffix(u.Path, "/")
-	if !strings.HasPrefix(path, "/in/") || strings.Count(path, "/") != 2 || len(path) == len("/in/") {
-		return ""
-	}
-	return "https://www.linkedin.com" + path
 }
 
 // cityOf is the city a profile's place gives, in German for one in NRW,

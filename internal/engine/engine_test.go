@@ -17,6 +17,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/timmrkz/speakertrail/internal/linkedin"
 	"github.com/timmrkz/speakertrail/internal/rubric"
 	"github.com/timmrkz/speakertrail/internal/search"
 	"github.com/timmrkz/speakertrail/internal/store"
@@ -449,7 +450,7 @@ func TestAPastedPageGivesAnAgeFromYearsOfWork(t *testing.T) {
 	}
 	e.Wait()
 	page := "Ida Probe\n· 1st\nGründerin | Probe Werkstatt\nAbout\n23 Jahre war ich bei Muster Möbel, jetzt drechsle ich.\nActivity\nIda Probe\n1w •\nIch drechsle."
-	if _, err := e.Paste(out.New[0], page, false); err != nil {
+	if _, err := e.Paste(out.New[0], page, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	st.Read(func(d *store.Data) {
@@ -457,20 +458,6 @@ func TestAPastedPageGivesAnAgeFromYearsOfWork(t *testing.T) {
 			t.Errorf("born %d, %q", l.BornAbout, l.AgeReason)
 		}
 	})
-}
-
-func TestLinkedIn(t *testing.T) {
-	for in, want := range map[string]string{
-		"https://de.linkedin.com/in/lea-beispiel/":     "https://www.linkedin.com/in/lea-beispiel",
-		"https://www.linkedin.com/in/lea?trk=x":        "https://www.linkedin.com/in/lea",
-		"https://www.linkedin.com/company/beispiel":    "",
-		"https://www.xing.com/profile/Lea_Beispiel":    "",
-		"javascript:alert(1)//www.linkedin.com/in/lea": "",
-	} {
-		if got := linkedIn(in); got != want {
-			t.Errorf("linkedIn(%q) = %q, want %q", in, got, want)
-		}
-	}
 }
 
 // Relaunch asks whether a run goes, and from then on no run starts until
@@ -1260,7 +1247,7 @@ func TestAPasteWhileExaReadsWins(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			if _, err := e.Paste(out.New[0], page, false); err != nil {
+			if _, err := e.Paste(out.New[0], page, nil, false); err != nil {
 				t.Error(err)
 			}
 			e.Reading()
@@ -1292,7 +1279,7 @@ func TestAPastedPageSaysWhenTheyWereActive(t *testing.T) {
 	}
 	e.Wait()
 	page := "Ida Probe\n· 1st\nGründerin | Probe Werkstatt\nActivity\nIda Probe likes this\nOtto Muster\n2d •\nEin Beitrag.\nIda Probe\n1w •\nIch drechsle."
-	if _, err := e.Paste(out.New[0], page, false); err != nil {
+	if _, err := e.Paste(out.New[0], page, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	st.Read(func(d *store.Data) {
@@ -1394,7 +1381,7 @@ func TestWhoseIsAPastedPage(t *testing.T) {
 				}
 				// Her own page again, so the names the cases ask by stay.
 				if got == mara {
-					if _, err := e.Paste(got, c.text, false); err != nil {
+					if _, err := e.Paste(got, c.text, nil, false); err != nil {
 						t.Error(err)
 					}
 				}
@@ -1586,7 +1573,7 @@ func TestAwaitReadEndsWithAPasteOrUndo(t *testing.T) {
 		if over(read) || over(queued) {
 			t.Fatal("a waiter did not wait")
 		}
-		if _, err := e.Paste(read, "Ida Probe\nGründerin | Probe Werkstatt\nInfo\nIch drechsle.", false); err != nil {
+		if _, err := e.Paste(read, "Ida Probe\nGründerin | Probe Werkstatt\nInfo\nIch drechsle.", nil, false); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -1620,7 +1607,7 @@ func TestATextCutBeforeTheActivityIsReadAgain(t *testing.T) {
 	full := lea
 	full.LastActive = t0.AddDate(0, 0, -2)
 	full.Text = "# Lea Beispiel\n\n## Experience\n\n### Gründerin\n\n## Social\n\n- [2026-11-08 · Lea Beispiel posted this] [Ein Beitrag](https://www.linkedin.com/posts/x)"
-	f := &finder{read: map[string]search.Profile{linkedIn(lea.URL): full}}
+	f := &finder{read: map[string]search.Profile{linkedin.Link(lea.URL): full}}
 	dir := t.TempDir()
 	st, err := store.Open(dir, func() time.Time { return t0 })
 	if err != nil {
@@ -1630,7 +1617,7 @@ func TestATextCutBeforeTheActivityIsReadAgain(t *testing.T) {
 	if err := st.Update(func(d *store.Data) error {
 		s, _ := d.AddSearch("Gründerin Köln", 0, t0)
 		for _, prof := range []search.Profile{lea, gone} {
-			p, _ := d.AddFound(store.Found{URL: linkedIn(prof.URL), Name: prof.Name, Text: strings.ReplaceAll(cut, "Lea Beispiel", prof.Name)}, s, 1, t0)
+			p, _ := d.AddFound(store.Found{URL: linkedin.Link(prof.URL), Name: prof.Name, Text: strings.ReplaceAll(cut, "Lea Beispiel", prof.Name)}, s, 1, t0)
 			ids[prof.Name] = p.ID
 		}
 		// As a file from a build before.

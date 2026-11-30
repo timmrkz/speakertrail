@@ -24,9 +24,17 @@ type Found struct {
 }
 
 // AddFound finds the person behind a profile, or adds them, with what the
-// profile says now. It reports whether they are new.
+// profile says now. The person is found by the link, or else by the
+// name and work of someone here under another link, see samePerson. It
+// reports whether they are new.
 func (d *Data) AddFound(f Found, search *Search, runID int64, at time.Time) (*Person, bool) {
 	p := d.PersonByProfile(f.URL)
+	if p == nil {
+		// Someone here under another link of theirs, see samePerson.
+		if p = d.personLike(f.facts()); p != nil {
+			d.KnownAs(p, f.URL)
+		}
+	}
 	isNew := p == nil
 	if isNew {
 		p = &Person{
@@ -105,11 +113,10 @@ func (d *Data) readCutAgain() {
 // addresses and phone numbers in it are taken out.
 const cutLength = 7000
 
-// cutByExa says a profile text is one Exa wrote, which starts with the
-// name as a heading, "# Erika Beispiel", as a pasted page never does, and
-// at least cutLength long.
+// cutByExa says a profile text is one Exa wrote, see fromExa, at least
+// cutLength long.
 func cutByExa(text string) bool {
-	return strings.HasPrefix(text, "# ") && utf8.RuneCountInString(text) >= cutLength
+	return fromExa(text) && utf8.RuneCountInString(text) >= cutLength
 }
 
 // AddPage adds someone from a LinkedIn page Tim pasted, under the link
@@ -195,13 +202,16 @@ func (d *Data) ReadLink(p *Person, f Found, at time.Time) {
 	p.ToRead, p.ReadError = false, ""
 }
 
-// take keeps what a profile says now.
+// take keeps what a profile says now. A profile page Tim pasted keeps
+// its text and headline: he pasted it from LinkedIn itself, and Exa's
+// copy is older.
 func (p *Person) take(d *Data, f Found, at time.Time) {
 	p.UpdatedAt = at
 	if p.City == "" {
 		p.City = f.City
 	}
-	if f.Headline != "" {
+	pasted := p.LinkedIn.Text != "" && !fromExa(p.LinkedIn.Text)
+	if f.Headline != "" && !pasted {
 		p.Headline, p.LinkedIn.Headline = f.Headline, f.Headline
 	}
 	l := &p.LinkedIn
@@ -214,9 +224,15 @@ func (p *Person) take(d *Data, f Found, at time.Time) {
 	if f.LastActive.After(l.LastActive) {
 		l.LastActive = f.LastActive
 	}
-	if f.Text != "" {
+	if f.Text != "" && !pasted {
 		d.SetProfileText(p, f.Text, at)
 	}
+}
+
+// fromExa says a profile text is one Exa wrote, which starts with the
+// name as a heading, "# Erika Beispiel", as a page Tim pasted never does.
+func fromExa(text string) bool {
+	return strings.HasPrefix(text, "# ")
 }
 
 // Connect marks a person as connected on LinkedIn, or open again. Tim

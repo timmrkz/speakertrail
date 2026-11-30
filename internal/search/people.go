@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/timmrkz/speakertrail/internal/linkedin"
 )
 
 // Profile is a LinkedIn profile as a search index holds it. The engine
@@ -150,36 +152,16 @@ func (e *Exa) ProfileByName(ctx context.Context, link string) (Profile, error) {
 	return Profile{}, ErrNotIndexed
 }
 
-// NameIn is the name in a profile's link as words, like "erika beispiel"
-// for /in/erika-beispiel-71, empty for a link with none, like
-// /in/ACoAAB12345.
+// NameIn is the name in a profile's link as words, see linkedin.Words.
 func NameIn(link string) string {
-	var words []string
-	for w := range strings.SplitSeq(linkName(link), "-") {
-		// LinkedIn adds numbers and letters, like 71 or 7a1b2c3, to tell
-		// people of the same name apart. They are no part of a name.
-		if w != "" && !strings.ContainsAny(w, "0123456789") {
-			words = append(words, w)
-		}
-	}
-	return strings.Join(words, " ")
+	return linkedin.Words(link)
 }
 
-// linkName is the name in a profile's link, the part after /in/, in
-// small letters and with its escapes read, so that
+// linkName is the name in a profile's link, see linkedin.Key, so that
 // de.linkedin.com/in/J%C3%B6rg-Probe/ and www.linkedin.com/in/jörg-probe
 // have the same.
 func linkName(link string) string {
-	u, err := url.Parse(strings.TrimSpace(link))
-	if err != nil {
-		return ""
-	}
-	path := strings.Trim(u.Path, "/")
-	name, ok := strings.CutPrefix(path, "in/")
-	if !ok || strings.Contains(name, "/") {
-		return ""
-	}
-	return strings.ToLower(name)
+	return linkedin.Key(link)
 }
 
 // ErrNotIndexed is a profile Exa's index does not hold yet, like one

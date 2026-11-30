@@ -409,7 +409,7 @@ func (a *API) pasteProfile(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	a.paste(w, r, id, body.Text, false)
+	a.paste(w, r, id, body.Text, nil, false)
 }
 
 // pastePage keeps a LinkedIn page Tim pasted anywhere in the window as
@@ -444,7 +444,7 @@ func (a *API) pastePage(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	a.paste(w, r, id, body.Text, added)
+	a.paste(w, r, id, body.Text, body.Links, added)
 }
 
 // paste keeps text as the profile of person id, and answers with the
@@ -453,8 +453,8 @@ func (a *API) pastePage(w http.ResponseWriter, r *http.Request) {
 // draft.Drafter.Pasted, and whether the page added them. The paste is a
 // step Undo in the Edit menu takes back, unless it added them: Undo on
 // the toast takes them out again, as for a link.
-func (a *API) paste(w http.ResponseWriter, r *http.Request, id int64, text string, added bool) {
-	named, err := a.Engine.Paste(id, text, added)
+func (a *API) paste(w http.ResponseWriter, r *http.Request, id int64, text string, links []string, added bool) {
+	named, err := a.Engine.Paste(id, text, links, added)
 	switch {
 	case errors.Is(err, store.ErrNoPerson):
 		fail(w, http.StatusNotFound, "Not found")

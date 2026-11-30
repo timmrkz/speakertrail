@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/timmrkz/speakertrail/internal/linkedin"
 	"github.com/timmrkz/speakertrail/internal/rubric"
 )
 
@@ -200,9 +201,13 @@ type Person struct {
 // LinkedIn is what a LinkedIn profile says, as the search provider's
 // index has it.
 type LinkedIn struct {
-	URL      string `json:"url"`
-	Handle   string `json:"handle"`
-	Headline string `json:"headline"`
+	URL    string `json:"url"`
+	Handle string `json:"handle"`
+	// Also are the other links of the person's profile the app met since,
+	// like one from before a change of name, so a run that finds them
+	// under one knows them, see Person.knownAs.
+	Also     []string `json:"also,omitempty"`
+	Headline string   `json:"headline"`
 	// Review is confirmed, or rejected when Tim said it is not theirs.
 	Review string `json:"review"`
 	// BornAbout is the likely year of birth, zero when unknown, and
@@ -319,6 +324,8 @@ type Store struct {
 	now         func() time.Time
 	// hist is the undo and redo of Tim's changes, see history.go.
 	hist history
+	// joined is what Joined says.
+	joined int
 }
 
 // Open reads the file in dir, or starts a new one there. now is the clock,
@@ -351,9 +358,19 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	if err := s.readTexts(raw); err != nil {
 		return nil, err
 	}
+	if s.joined = s.data.joinCopies(); s.joined > 0 {
+		if err := s.save(); err != nil {
+			return nil, err
+		}
+	}
 	s.data.readCutAgain()
 	return s, nil
 }
+
+// Joined is how many people opening the file took out, since they were
+// someone kept already under another link of theirs, see
+// Data.joinCopies.
+func (s *Store) Joined() int { return s.joined }
 
 // readTexts gives each person their profile text from TextsName. Builds
 // of pull request 38 before 20 November 2026 kept the texts in the one
@@ -613,10 +630,13 @@ func (d *Data) Person(id int64) *Person {
 	return nil
 }
 
-// PersonByProfile finds a person by their LinkedIn profile.
+// PersonByProfile finds a person by their LinkedIn profile, under any
+// spelling of its link, see linkedin.Key, or under another link of theirs
+// the app met, see LinkedIn.Also.
 func (d *Data) PersonByProfile(url string) *Person {
+	key := linkedin.Key(url)
 	for _, p := range d.People {
-		if p.LinkedIn.URL == url {
+		if p.hasLink(url, key) {
 			return p
 		}
 	}

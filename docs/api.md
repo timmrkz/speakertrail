@@ -36,6 +36,44 @@ takes that back. `new` is in the order
 Tim changes it in Settings, at least 1, and comes with the answer so the
 interface can say it.
 
+A person is one LinkedIn profile, whatever the spelling of its link.
+LinkedIn reads the name after `/in/` in either case, and Exa's index
+holds one profile under many spellings, like
+`de.linkedin.com/in/J%C3%B6rg-Probe/`, `www.linkedin.com/in/jörg-probe`
+with the ö in one code point or two, or `/in/jörg-probe/de` for a
+profile in a second language. All are one person, so a run that finds
+someone here under another spelling adds nobody and changes nothing Tim
+did. Whose profile a link is is said in one place, `internal/linkedin`.
+
+A profile can also have two links. LinkedIn gives it a new one when the
+name in it changes, Exa's index can hold the old one for weeks, and a
+list of connections gives links with no name in them, like
+`/in/ACoAAB12345`. A run that finds a profile under a link nobody here
+has looks for the one person who is as good as certainly the same: the
+same first and family name, in the same city, of about the same age,
+and the same work, the same roles at an organisation with a name or the
+same headline of three words or more. When exactly one person fits, the
+profile is theirs, and its link joins theirs in the file, so the next
+run knows them by it. When two fit, or the profile was rejected, it is
+someone new. So is one that only likely fits, like a family name that
+changed, or two who are both "Yogalehrerin, Selbstständig" in Köln,
+since a wrong match would put one person's profile under another's
+name, and Tim would not see it. Someone whose link has no name in it
+takes the one with their name as their own, which LinkedIn opens and
+Exa knows. Until a run reads or Tim pastes their profile, they have no
+name or work to be known by. A page Tim pastes with its links, see
+`POST /api/people/profile`, gives them their link at once.
+
+Builds before 30 November 2026 kept such a profile as a new person,
+open and new, without Tim's connection, notes or message. Opening the
+file makes them one person again: those under one link, and those with
+two links whose facts make each the other's one match, unless Tim
+worked on both, connected, wrote notes or has a draft. The first of them
+stays, with their link and keeps the others, connected the earliest
+Tim did, with every note, the draft and a rejected profile, a second
+draft that differs added to the notes, and a page Tim pasted, or else
+the profile read last. The app's log says how many it joined.
+
 When `q` holds links, like LinkedIn profile links pasted into the search,
 it is no search for words. `links` then says what adding them would do:
 `new` profiles nobody here has, `here` the ids of the people the links
@@ -154,7 +192,9 @@ LinkedIn's menu and buttons, and its blocks of other people, like
 also viewed", are left out, so are LinkedIn's footer, from Accessibility
 on, and the message window open over the page, with Tim's own name in
 it, and so are email addresses and phone numbers. A read of them Exa is still asked for loses to
-it, and a run that had not begun it drops it. It answers `{"person": {…},
+it, and a run that had not begun it drops it. A search that finds them
+later keeps the page and its headline, and takes only what Exa adds,
+like when they were last active, since Exa's copy is older. It answers `{"person": {…},
 "named": true, "drafting": true, "added": false}`: `person` as `GET
 /api/people/{id}` gives it, and `named` whether the name on the page is
 the one in their link, which makes sure the page is theirs. A page whose
@@ -177,7 +217,12 @@ it holds less often counts when the name on the page is theirs too.
 Without such a link the name on the page tells, against the name the app
 has and the name in each link: the open person when it is theirs, else
 the one person of that name. Else a page without its own link is the
-open person's, as with the call above.
+open person's, as with the call above, and so is a page whose own link
+is nobody's here when the open person's link has no name in it, like
+`/in/ACoAAB12345` and they have no other name yet, or the page's. The
+page's own link then joins the person's,
+unless someone else has it, and a link with no name gives way
+to it.
 
 A page nobody here has adds them, as a link does, and answers the same
 with `"added": true`. Adding them is a step that `POST /api/undo` takes

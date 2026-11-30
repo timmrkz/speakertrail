@@ -198,6 +198,10 @@
       newPart = newPartError = ''
       openPart = name
       toast.show(`Added ${name}. Use it as #${name}# in another part`)
+      // Parts show by name, so a new one can open far above the box it
+      // was named in, and is brought into view.
+      await tick()
+      if (rows[name]) bringIntoView(rows[name], 'nearest')
     } catch (err) {
       newPartError = errorText(err)
     } finally {
@@ -368,8 +372,8 @@
   .example { display: grid; gap: 8px; min-width: 0; }
   /* The message as Tim would send it, line breaks and all, and text only. */
   .example-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; color: var(--ink-2); margin: 0; }
-  /* Every row of the list ends in one column of icons, the × of a part,
-     of its variations and the + that adds, all the same size. */
+  /* Every row of the list ends in one column of icons, the × of a part
+     and of its variations and the + that adds a part, all the same size. */
   .part summary { display: flex; align-items: center; gap: 8px; padding: 6px 12px; cursor: pointer; list-style: none; min-width: 0; }
   .part summary::-webkit-details-marker { display: none; }
   /* Whether a part is open, before its name, turned while it is. */

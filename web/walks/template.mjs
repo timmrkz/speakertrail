@@ -313,6 +313,34 @@ const walks0 = [
     },
   },
   {
+    // Parts show by name, origin first (Tim, 30 November 2026), so a new
+    // part can open far above the box it was named in.
+    name: 'A new part opens in view where its name puts it, and Undo brings a removed one back in its place',
+    viewport: { width: 390, height: 844 },
+    async run(page) {
+      await settings(page)
+      const field = tpl(page).locator('#new-part')
+      await field.scrollIntoViewIfNeeded()
+      await field.fill('anrede')
+      await field.press('Enter')
+      const row = part(page, 'anrede')
+      await row.waitFor()
+      const names = await tpl(page).locator('summary .name').allInnerTexts()
+      if (names.indexOf('anrede') !== 1) return `anrede is part ${names.indexOf('anrede') + 1}: ${names.join(' ')}`
+      // It is brought into view in the frames after it shows.
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+      const top = await row.locator('summary').evaluate((s) => [Math.round(s.getBoundingClientRect().top), Math.round(s.getBoundingClientRect().bottom), innerHeight])
+      if (top[0] < 0 || top[1] > top[2]) return `the new part shows at ${top[0]} to ${top[1]} px of ${top[2]}`
+      await row.locator('button.remove-part').click()
+      await row.waitFor({ state: 'detached' })
+      await menu(page, 'undo')
+      await row.waitFor()
+      const back = await tpl(page).locator('summary .name').allInnerTexts()
+      if (back.join(' ') !== names.join(' ')) return `after Undo the parts are ${back.join(' ')}`
+      return ''
+    },
+  },
+  {
     name: 'A part is added, used and removed, and one in use stays',
     async run(page) {
       await settings(page)
@@ -336,8 +364,7 @@ const walks0 = [
       await origin.blur()
       const removeWave = part(page, 'wave').locator('button.remove-part')
       await page.waitForFunction(() => [...document.querySelectorAll('section.template button.remove-part')].some((b) => b.title === 'Origin still uses #wave#. Take it out there first.' && b.getAttribute('aria-disabled') === 'true'))
-      // Unused, it goes, and Undo in the Edit menu brings it back where
-      // it was.
+      // Unused, it goes, and Undo in the Edit menu brings it back.
       await origin.fill((await origin.inputValue()).replace(' #wave#', ''))
       await origin.blur()
       await page.waitForFunction(() => !document.querySelector('section.template details.part textarea')?.value.includes('#wave#'))
@@ -348,7 +375,7 @@ const walks0 = [
       await menu(page, 'undo')
       await part(page, 'wave').waitFor()
       const names = await tpl(page).locator('summary .name').allInnerTexts()
-      if (names[names.length - 1] !== 'wave') return `wave came back as part ${names.indexOf('wave') + 1} of ${names.length}`
+      if (!names.includes('wave')) return `wave did not come back: ${names.join(' ')}`
       // A name that cannot be is refused.
       await tpl(page).locator('#new-part').fill('Big Part')
       await tpl(page).locator('#new-part').press('Enter')

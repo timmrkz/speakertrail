@@ -21,7 +21,8 @@ import (
 // fills first_name, and the language model the portrait and the reason,
 // see internal/draft. Tim edits every part in Settings.
 
-// Template is the parts of a first message, in the order Tim keeps them.
+// Template is the parts of a first message, in the order they were
+// added. Settings shows them by name, origin first, see internal/api.
 type Template struct {
 	Parts []Part
 }

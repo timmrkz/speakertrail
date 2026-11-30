@@ -633,8 +633,8 @@ a new line in it. An empty variation is one added and then emptied.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/template` | the template, below |
-| `PUT /api/template/parts/{name}` | `{"variations": ["Hallo", ""], "at": 2}` gives the part its variations, or adds it at `at`, at the end without one. A part that is there keeps its place |
+| `GET /api/template` | the template, below, origin first and the other parts by name, whatever their place in the file |
+| `PUT /api/template/parts/{name}` | `{"variations": ["Hallo", ""], "at": 2}` gives the part its variations, or adds it at `at` in the file, at the end without one. A part that is there keeps its place there |
 | `DELETE /api/template/parts/{name}` | takes the part out. 404 for a part that is not there |
 | `DELETE /api/template` | puts Tim's first template back |
 | `GET /api/template/example?seed=7` | `{"text": "Hallo [first_name], ..."}`, one message put together at random, with what the app and the model fill in shown by name. The same seed makes the same picks, so Settings keeps its example while the text of a variation changes. Adding or removing one, or a `#part#`, can change the picks after it. Without a seed the picks are new each time |

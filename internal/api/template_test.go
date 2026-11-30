@@ -21,15 +21,16 @@ func TestTimEditsTheTemplate(t *testing.T) {
 	a, _, _ := newAPI(t)
 	var tj templateJSON
 	if code := call(t, a, "GET", "/api/template", "", &tj); code != http.StatusOK || tj.Changed ||
-		!strings.HasPrefix(names(tj), "origin greeting opener hook_frame") || len(tj.Fields) != 3 {
+		names(tj) != "origin condition ending extra greeting hook_frame intensity invitation invite_verb opener podcast question signoff" || len(tj.Fields) != 3 {
 		t.Fatalf("at first: %d %s %+v", code, names(tj), tj.Fields)
 	}
 	first := names(tj)
 	if code := call(t, a, "PUT", "/api/template/parts/greeting", `{"variations":["Hallo","Hi",""]}`, &tj); code != http.StatusOK || !tj.Changed {
 		t.Errorf("a part changed: %d %+v", code, tj)
 	}
+	// Origin comes first and the rest by name, wherever a part is kept.
 	if code := call(t, a, "PUT", "/api/template/parts/wave", `{"variations":["👋"],"at":1}`, &tj); code != http.StatusOK ||
-		!strings.HasPrefix(names(tj), "origin wave greeting") {
+		!strings.HasPrefix(names(tj), "origin condition") || !strings.HasSuffix(names(tj), "signoff wave") {
 		t.Errorf("a part added: %d %s", code, names(tj))
 	}
 	// The app says which parts cannot go, and why, so the window only

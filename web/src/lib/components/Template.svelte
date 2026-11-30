@@ -233,18 +233,25 @@
   }
 
   // A variation's box is as tall as its text, whatever the width, so it
-  // shows whole and never scrolls inside.
-  function grow(box: HTMLTextAreaElement, _value: string) {
+  // shows whole and never scrolls inside. A new value is put in the box
+  // before it is measured, since Svelte may set the box's value after
+  // this runs, and the new box, emptied once its variation was added,
+  // stayed as tall as the variation (Tim, 30 November 2026).
+  function grow(box: HTMLTextAreaElement, value: string) {
     const fit = () => {
       box.style.height = 'auto'
       box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`
     }
+    if (box.value !== value) box.value = value
     fit()
     box.addEventListener('input', fit)
     const seen = new ResizeObserver(fit)
     seen.observe(box)
     return {
-      update: fit,
+      update(value: string) {
+        if (box.value !== value) box.value = value
+        fit()
+      },
       destroy() {
         box.removeEventListener('input', fit)
         seen.disconnect()

@@ -26,11 +26,12 @@ async function settings(page) {
 
 const walks0 = [
   {
-    name: 'The template shows every part, origin open, and an example of how they fit',
+    name: 'The template shows every part, origin open and first, the rest by name, and an example of how they fit',
     async run(page) {
       await settings(page)
       const names = await tpl(page).locator('summary .name').allInnerTexts()
-      if (names.slice(0, 4).join(' ') !== 'origin greeting opener hook_frame' || names.length !== 13) return `the parts are ${names.join(' ')}`
+      // Origin first, where the message starts, and the rest by name.
+      if (names.join(' ') !== 'origin condition ending extra greeting hook_frame intensity invitation invite_verb opener podcast question signoff') return `the parts are ${names.join(' ')}`
       if (!(await part(page, 'origin').evaluate((d) => d.open))) return 'origin is closed'
       if (await part(page, 'opener').evaluate((d) => d.open)) return 'opener is open from the start'
       const text = await example(page).innerText()
@@ -223,6 +224,10 @@ const walks0 = [
       if (now?.length !== 2 || now[1] !== message) return `the app kept ${JSON.stringify(now)}`
       if ((await p.locator('.count').innerText()) !== '2 variations') return `origin says ${await p.locator('.count').innerText()}`
       if ((await box.inputValue()) !== '') return 'the new box still holds the variation'
+      // Empty, it is one line again, as high as a box of one line.
+      const high = await box.evaluate((t) => t.offsetHeight)
+      const line = await part(page, 'greeting').locator('li.variation:not(.add) textarea').first().evaluate((t) => t.offsetHeight)
+      if (high !== line) return `the empty new box is ${high} px high, a box of one line ${line} px`
       // The empty box waits for the next paste, which is a third
       // variation, never more of the second.
       if (!(await box.evaluate((t) => t === document.activeElement))) return 'the new box lost the focus'

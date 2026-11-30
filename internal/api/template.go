@@ -4,7 +4,9 @@ import (
 	"errors"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/timmrkz/speakertrail/internal/draft"
 	"github.com/timmrkz/speakertrail/internal/store"
@@ -42,6 +44,19 @@ func templateOf(d *store.Data) templateJSON {
 		}
 		parts = append(parts, out)
 	}
+	// Origin first, where the message starts, and the rest by name, so
+	// Tim finds a part where he looks for it (30 November 2026).
+	slices.SortFunc(parts, func(a, b partJSON) int {
+		switch {
+		case a.Name == b.Name:
+			return 0
+		case a.Name == store.TemplateOrigin:
+			return -1
+		case b.Name == store.TemplateOrigin:
+			return 1
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
 	return templateJSON{Parts: parts, Fields: store.TemplateFields, Changed: d.Template != nil}
 }
 

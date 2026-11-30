@@ -1582,7 +1582,9 @@ function startTemplate(): TemplatePart[] {
 }
 let template = startTemplate()
 function templateJSON(): FirstMessageTemplate {
+  // Origin first and the rest by name, like internal/api/template.go.
   const parts = template.map((p) => ({ ...p, kept: keptWhy(p.name) || undefined }))
+    .sort((a, b) => Number(b.name === 'origin') - Number(a.name === 'origin') || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   return { parts, fields: TEMPLATE_FIELDS, changed: JSON.stringify(template) !== JSON.stringify(startTemplate()) }
 }
 // Why a part cannot be taken out, as store.Template.Removable says it.

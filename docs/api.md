@@ -626,6 +626,9 @@ like "Dr. Beispiel", `…` stands for Tim to write, and the prompt's
 `{{first_name}}` is the whole name.
 What they fill in is put in as it is, never read for `#name#` again.
 Tim's first template is `internal/store/first_message_template.json`.
+In Settings a new variation is added the moment it is pasted, on Enter,
+or when its box is left with something in it, and an empty box waits for
+the next. Shift and Enter starts a new line in it.
 
 | Request | What it does |
 | --- | --- |

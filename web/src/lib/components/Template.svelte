@@ -121,29 +121,53 @@
 
   // What is typed for a new variation, by part.
   let adding = $state<Record<string, string>>({})
-  // Enter adds the new variation, as in a field of one line. Shift and
-  // Enter starts a new line, and a paste keeps the lines it brings.
-  function enterAdds(e: KeyboardEvent) {
-    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return
-    e.preventDefault()
-    const box = e.currentTarget as HTMLTextAreaElement
-    box.form?.requestSubmit()
-  }
+  // A new variation is added the moment it is pasted, when Enter is
+  // pressed, or when its box is left with something in it, and an empty
+  // box waits for the next (Tim, 30 November 2026). So it has no button
+  // of its own, and Undo in the Edit menu takes it back.
   // A part whose new variation is on its way takes no second one, so a
   // second Enter while it saves never adds it twice, which would make it
   // come twice as often.
   const sending = new Set<string>()
-  async function addVariation(name: string, e: SubmitEvent) {
-    e.preventDefault()
+  async function add(name: string, then?: 'edit') {
     if (sending.has(name)) return
     sending.add(name)
     try {
       const value = adding[name] ?? ''
-      await put(name, (was) => [...was, value])
-      if (!errors[name]) adding = { ...adding, [name]: '' }
+      if (!(await put(name, (was) => [...was, value]))) return
+      // What was typed while it saved stays.
+      if (adding[name] === value) adding = { ...adding, [name]: '' }
+      if (then !== 'edit') return
+      // A paste goes on in the box it became, to be changed there.
+      await tick()
+      const boxes = rows[name]?.querySelectorAll<HTMLTextAreaElement>('li.variation:not(.add) textarea')
+      const box = boxes?.[boxes.length - 1]
+      box?.focus()
+      box?.setSelectionRange(box.value.length, box.value.length)
     } finally {
       sending.delete(name)
     }
+  }
+  // Enter adds it, an empty box too, which leaves the part out now and
+  // then. Shift and Enter starts a new line. Escape empties the box.
+  function newKey(name: string, e: KeyboardEvent) {
+    const box = e.currentTarget as HTMLTextAreaElement
+    if (e.key === 'Escape') {
+      adding = { ...adding, [name]: '' }
+      box.blur()
+      return
+    }
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return
+    e.preventDefault()
+    void add(name)
+  }
+  function newInput(name: string, e: Event) {
+    const box = e.currentTarget as HTMLTextAreaElement
+    adding = { ...adding, [name]: box.value }
+    if ((e as InputEvent).inputType === 'insertFromPaste' && box.value.trim()) void add(name, 'edit')
+  }
+  function newLeft(name: string) {
+    if ((adding[name] ?? '').trim()) void add(name)
   }
 
   // The × of a part the app keeps says why instead.
@@ -291,21 +315,15 @@
                   </button>
                 </li>
               {/each}
-              <!-- A new variation is one more row of the same shape, its +
-                   where the × of the others is. -->
-              <li>
-                <form class="variation add" onsubmit={(e) => addVariation(part.name, e)} novalidate>
-                  <!-- A box like the others, so a variation pasted whole, like
-                       a message for origin, keeps its line breaks. Enter
-                       adds it, Shift and Enter starts a new line. -->
-                  <textarea class="input text" rows="1" placeholder="A new variation" aria-label="New variation of {part.name}"
-                    title="Enter adds it. Shift and Enter starts a new line" spellcheck="false" use:grow={adding[part.name] ?? ''} onkeydown={enterAdds}
-                    bind:value={() => adding[part.name] ?? '', (v) => (adding = { ...adding, [part.name]: v })}></textarea>
-                  <button class="btn icon quiet" type="submit" disabled={working === part.name} aria-label="Add a variation to {part.name}"
-                    title="Add it. Left empty, it leaves {part.name} out now and then">
-                    <Icon name="plus" />
-                  </button>
-                </form>
+              <!-- A new variation is one more box of the same shape, as wide
+                   as the others, with no button: it is added when pasted,
+                   on Enter, or when left. -->
+              <li class="variation add">
+                <textarea class="input text" rows="1" placeholder="A new variation" aria-label="New variation of {part.name}"
+                  title="Paste or type a variation. It is added when you paste it, press Enter or leave the box. Shift and Enter starts a new line"
+                  spellcheck="false" use:grow={adding[part.name] ?? ''} value={adding[part.name] ?? ''}
+                  oninput={(e) => newInput(part.name, e)} onkeydown={(e) => newKey(part.name, e)} onblur={() => newLeft(part.name)}></textarea>
+                <span class="room" aria-hidden="true"></span>
               </li>
             </ul>
             {#if errors[part.name]}<p class="field-error" role="alert">{errors[part.name]}</p>{/if}
@@ -361,6 +379,8 @@
   .variation .text { flex: 1; min-width: 0; height: auto; min-height: var(--control-h); padding-top: 8px; padding-bottom: 8px;
     resize: none; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
   .variation .btn { flex: none; }
+  /* The new box lines up with those above, where their × is. */
+  .variation .room { flex: none; width: var(--control-h); }
   .add-part { display: flex; gap: var(--gap-control); padding: 6px 12px; min-width: 0; }
   .add-part .input { flex: 1; min-width: 0; }
   .add-part .btn { flex: none; }

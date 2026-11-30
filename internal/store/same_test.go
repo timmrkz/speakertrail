@@ -143,12 +143,21 @@ func TestOpeningKeepsASnooze(t *testing.T) {
 	if !p.SnoozedUntil.Equal(t0.AddDate(0, 6, 0)) || !p.Snoozed(t0) {
 		t.Errorf("the snooze went: %v", p.SnoozedUntil)
 	}
-	q := &Person{ID: 3, SnoozedUntil: t0.AddDate(0, 12, 0), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/jan-muster"}}
-	r := &Person{ID: 4, SnoozedUntil: t0.AddDate(0, 3, 0), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/Jan-Muster"}}
+	q := &Person{ID: 3, SnoozedUntil: t0.AddDate(0, 3, 0), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/jan-muster"}}
+	r := &Person{ID: 4, SnoozedUntil: t0.AddDate(0, 12, 0), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/Jan-Muster"}}
 	d.People = []*Person{q, r}
 	d.joinCopies()
 	if !q.SnoozedUntil.Equal(t0.AddDate(0, 12, 0)) {
 		t.Errorf("not the later snooze: %v", q.SnoozedUntil)
+	}
+	// A snooze that ended, or that Tim took back, gives way to one that
+	// still runs on the other copy.
+	x := &Person{ID: 7, SnoozedUntil: t0.Add(-time.Hour), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/kai-muster"}}
+	y := &Person{ID: 8, SnoozedUntil: t0.AddDate(0, 3, 0), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/Kai-Muster"}}
+	d.People = []*Person{x, y}
+	d.joinCopies()
+	if !x.Snoozed(t0) {
+		t.Errorf("an ended snooze won: %v", x.SnoozedUntil)
 	}
 	u := &Person{ID: 5, SnoozedUntil: t0.AddDate(0, 3, 0), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/uwe-muster"}}
 	v := &Person{ID: 6, Connected: true, ConnectedAt: t0, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/Uwe-Muster"}}

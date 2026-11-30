@@ -70,7 +70,8 @@ file makes them one person again: those under one link, and those with
 two links whose facts make each the other's one match, unless Tim
 worked on both, connected, wrote notes or has a draft. The first of them
 stays, with their link and keeps the others, connected the earliest
-Tim did, with every note, the draft and a rejected profile, a second
+Tim did, with every note, the draft and a rejected profile, the later
+snooze unless Tim connected with them, a second
 draft that differs added to the notes, and a page Tim pasted, or else
 the profile read last. The app's log says how many it joined.
 

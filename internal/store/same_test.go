@@ -116,7 +116,7 @@ func TestARunKeepsAPastedProfile(t *testing.T) {
 // when a person is snoozed until, is not lost when copies are joined.
 // A new field is added to join first, then here.
 func TestJoinNamesEveryField(t *testing.T) {
-	joined := []string{"ID", "Name", "Headline", "City", "Connected", "ConnectedAt", "ConnectedFit", "ConnectedPlace",
+	joined := []string{"ID", "Name", "Headline", "City", "Connected", "ConnectedAt", "ConnectedFit", "ConnectedPlace", "SnoozedUntil",
 		// Read and dropped when the file opens, before the join.
 		"Decision", "DecidedAt",
 		"Notes", "Evidence", "FirstSeen", "UpdatedAt", "FirstRunID", "LinkedIn", "Draft", "DraftedAt",
@@ -125,6 +125,46 @@ func TestJoinNamesEveryField(t *testing.T) {
 		if !slices.Contains(joined, f.Name) {
 			t.Errorf("Person.%s is new: take it into Person.join, then name it here", f.Name)
 		}
+	}
+}
+
+// A snooze on either copy stays, the later one when both have one, so
+// a copy a run made does not bring back someone Tim set aside. Someone
+// he connected with on one copy waits for nothing, as Connect has it.
+func TestOpeningKeepsASnooze(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	p := &Person{ID: 1, Name: "Ida Muster", LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/ida-muster"}}
+	o := &Person{ID: 2, Name: "Ida Muster", SnoozedUntil: t0.AddDate(0, 6, 0), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/Ida-Muster"}}
+	d.People = []*Person{p, o}
+	if n := d.joinCopies(); n != 1 {
+		t.Fatalf("joined %d", n)
+	}
+	if !p.SnoozedUntil.Equal(t0.AddDate(0, 6, 0)) || !p.Snoozed(t0) {
+		t.Errorf("the snooze went: %v", p.SnoozedUntil)
+	}
+	q := &Person{ID: 3, SnoozedUntil: t0.AddDate(0, 3, 0), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/jan-muster"}}
+	r := &Person{ID: 4, SnoozedUntil: t0.AddDate(0, 12, 0), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/Jan-Muster"}}
+	d.People = []*Person{q, r}
+	d.joinCopies()
+	if !q.SnoozedUntil.Equal(t0.AddDate(0, 12, 0)) {
+		t.Errorf("not the later snooze: %v", q.SnoozedUntil)
+	}
+	// A snooze that ended, or that Tim took back, gives way to one that
+	// still runs on the other copy.
+	x := &Person{ID: 7, SnoozedUntil: t0.Add(-time.Hour), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/kai-muster"}}
+	y := &Person{ID: 8, SnoozedUntil: t0.AddDate(0, 3, 0), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/Kai-Muster"}}
+	d.People = []*Person{x, y}
+	d.joinCopies()
+	if !x.Snoozed(t0) {
+		t.Errorf("an ended snooze won: %v", x.SnoozedUntil)
+	}
+	u := &Person{ID: 5, SnoozedUntil: t0.AddDate(0, 3, 0), LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/uwe-muster"}}
+	v := &Person{ID: 6, Connected: true, ConnectedAt: t0, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/Uwe-Muster"}}
+	d.People = []*Person{u, v}
+	d.joinCopies()
+	if !u.Connected || !u.SnoozedUntil.IsZero() {
+		t.Errorf("connected %v, snoozed until %v", u.Connected, u.SnoozedUntil)
 	}
 }
 

@@ -384,6 +384,176 @@ func TestListPeople(t *testing.T) {
 	same("undone, not under Rejected", list(PeopleQuery{Filter: "rejected"}))
 }
 
+// Someone Tim snoozed waits only under Snoozed, out of All and New, until
+// the months he chose are over. Then they are back in All, and under New
+// for the days new_days gives, as is someone he brought back by hand
+// (Tim, 29 November 2026).
+func TestSnooze(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Gründerin Köln", 0, t0)
+	add := func(name string, born int) *Person {
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/" + name, Name: name, Headline: "Gründerin", City: "Köln", BornAbout: born}, s, 0, t0)
+		return p
+	}
+	star, other := add("Stella", 2000), add("Olga", 1999)
+	names := func(f string, now time.Time) (string, map[string]int) {
+		t.Helper()
+		out, counts, err := d.ListPeople(PeopleQuery{Filter: f, Sort: "name", Now: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, p := range out {
+			got = append(got, p.Name)
+		}
+		return strings.Join(got, " "), counts
+	}
+	want := func(what, f string, now time.Time, people string) {
+		t.Helper()
+		if got, _ := names(f, now); got != people {
+			t.Errorf("%s, %s: %q, want %q", what, f, got, people)
+		}
+	}
+
+	for _, m := range []int{-3, 1, 2, 4, 24} {
+		if err := star.Snooze(m, t0); !errors.Is(err, ErrSnoozeMonths) {
+			t.Errorf("a snooze of %d months was taken", m)
+		}
+	}
+	if !star.SnoozedUntil.IsZero() {
+		t.Fatal("a refused snooze snoozed")
+	}
+	snoozedAt := t0.Add(time.Hour)
+	if err := star.Snooze(6, snoozedAt); err != nil {
+		t.Fatal(err)
+	}
+	if back := time.Date(2027, 5, 10, 19, 0, 0, 0, time.UTC); !star.SnoozedUntil.Equal(back) {
+		t.Fatalf("snoozed until %v, want %v, six months on", star.SnoozedUntil, back)
+	}
+	soon := snoozedAt.Add(time.Minute)
+	want("snoozed", "all", soon, "Olga")
+	want("snoozed", "new", soon, "Olga")
+	want("snoozed", "snoozed", soon, "Stella")
+	if _, c := names("all", soon); c["all"] != 1 || c["new"] != 1 || c["snoozed"] != 1 {
+		t.Errorf("counts while snoozed = %v", c)
+	}
+	if star.BackFromSnooze(soon, 7*24*time.Hour) {
+		t.Error("back while still snoozed")
+	}
+
+	// The day the snooze ends they are back, and new for a week.
+	week := 7 * 24 * time.Hour
+	back := star.SnoozedUntil
+	want("back", "all", back, "Olga Stella")
+	want("back", "new", back, "Stella")
+	want("back", "snoozed", back, "")
+	// Back, they are treated as if just found: on top of the newest
+	// first, where Olga, found at the same time and added later, stood
+	// above her before.
+	if out, _, _ := d.ListPeople(PeopleQuery{Sort: "new", Now: back}); len(out) != 2 || out[0] != star {
+		t.Error("someone back from a snooze is not on top of the newest first")
+	}
+	if out, _, _ := d.ListPeople(PeopleQuery{Sort: "new", Now: soon}); len(out) != 1 || out[0] != other {
+		t.Error("Olga is not the newest while Stella is snoozed")
+	}
+	if !star.BackFromSnooze(back.Add(week-time.Second), week) || star.BackFromSnooze(back.Add(week), week) {
+		t.Error("back from a snooze for other than the days of new_days")
+	}
+	want("a week after", "new", back.Add(week), "")
+	want("a week after", "all", back.Add(week), "Olga Stella")
+
+	// Snoozed again, then brought back by hand, the same button: back
+	// now, and new for a week. Bringing back someone not snoozed changes
+	// nothing.
+	if err := star.Snooze(3, soon); err != nil {
+		t.Fatal(err)
+	}
+	later := soon.Add(24 * time.Hour)
+	if err := star.Snooze(0, later); err != nil || !star.SnoozedUntil.Equal(later) {
+		t.Fatalf("brought back until %v, %v", star.SnoozedUntil, err)
+	}
+	want("brought back", "new", later, "Olga Stella")
+	if err := other.Snooze(0, later); err != nil || !other.SnoozedUntil.IsZero() {
+		t.Error("bringing back someone never snoozed marked them")
+	}
+
+	// Rejected or connected wins over the snooze. Connecting ends it.
+	if err := star.Snooze(12, later); err != nil {
+		t.Fatal(err)
+	}
+	star.LinkedIn.Review = "rejected"
+	want("snoozed and rejected", "rejected", later, "Stella")
+	want("snoozed and rejected", "snoozed", later, "")
+	star.LinkedIn.Review = "confirmed"
+	want("rejection taken back", "snoozed", later, "Stella")
+	star.Connect(true, later)
+	want("connected", "connected", later, "Stella")
+	want("connected", "snoozed", later, "")
+	if !star.SnoozedUntil.IsZero() {
+		t.Error("connecting kept the snooze")
+	}
+	star.Connect(false, later)
+	want("connection taken back", "all", later, "Olga Stella")
+
+	// Someone snoozed is in no order of open people: connecting with
+	// them keeps no place, and they take no place above anyone else.
+	zoe := add("Zoe", 2004)
+	for _, p := range []*Person{zoe, other} {
+		if err := p.Snooze(3, later); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.Connect(other, true, later)
+	d.Connect(star, true, later)
+	if other.ConnectedPlace != 0 || star.ConnectedPlace != 1 {
+		t.Errorf("places %d and %d, want 0 for the snoozed and 1", other.ConnectedPlace, star.ConnectedPlace)
+	}
+}
+
+// Someone back from a snooze is seen anew the day they came back: above
+// someone of the same fit found at the same time under Best fit, and
+// above them for the place of whom Tim connects with. Someone connected
+// or rejected is never marked back.
+func TestBackFromSnoozeIsSeenAnew(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Gründerin Köln", 0, t0)
+	add := func(name string) *Person {
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/" + name, Name: name, Headline: "Gründerin", City: "Köln", BornAbout: 2000}, s, 0, t0)
+		return p
+	}
+	back, same := add("Bea"), add("Cora")
+	if err := back.Snooze(3, t0); err != nil {
+		t.Fatal(err)
+	}
+	now := back.SnoozedUntil.Add(time.Hour)
+	if fit := d.Fitter(now); fit(back) != fit(same) {
+		t.Fatalf("fits %d and %d differ, so the order says nothing of when they were seen", fit(back), fit(same))
+	}
+	out, _, _ := d.ListPeople(PeopleQuery{Sort: "fit", Now: now})
+	if len(out) != 2 || out[0] != back {
+		t.Error("under Best fit, someone back stands below whom the same fit and an older day put there")
+	}
+	d.Connect(same, true, now)
+	if same.ConnectedPlace != 2 {
+		t.Errorf("the place at connecting is %d, want 2, below whom came back", same.ConnectedPlace)
+	}
+	week := 7 * 24 * time.Hour
+	if !back.BackFromSnooze(now, week) {
+		t.Fatal("not back")
+	}
+	back.LinkedIn.Review = "rejected"
+	if back.BackFromSnooze(now, week) {
+		t.Error("someone rejected is marked back")
+	}
+	back.LinkedIn.Review = "confirmed"
+	back.Connected = true
+	if back.BackFromSnooze(now, week) {
+		t.Error("someone connected is marked back")
+	}
+}
+
 // Someone Tim added from a link is connected and named by the handle
 // until their profile is read. A link to someone here already only marks
 // them connected.

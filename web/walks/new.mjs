@@ -46,15 +46,15 @@ const walks0 = [
     name: 'New holds and says as many days as the setting gives',
     async run(page) {
       const week = await shown(page)
-      if (week.title !== 'Found in the last 7 days, not yet connected or rejected') return `with a week New says "${week.title}"`
+      if (week.title !== 'Found in the last 7 days or back from a snooze, not yet connected or rejected') return `with a week New says "${week.title}"`
       try {
         await setDays(page, 1)
         const day = await shown(page)
-        if (day.title !== 'Found in the last day, not yet connected or rejected') return `with one day New says "${day.title}"`
+        if (day.title !== 'Found in the last day or back from a snooze, not yet connected or rejected') return `with one day New says "${day.title}"`
         if (day.count >= week.count) return `New holds ${day.count} with one day and ${week.count} with 7`
         await setDays(page, 60)
         const longer = await shown(page)
-        if (longer.title !== 'Found in the last 60 days, not yet connected or rejected') return `with 60 days New says "${longer.title}"`
+        if (longer.title !== 'Found in the last 60 days or back from a snooze, not yet connected or rejected') return `with 60 days New says "${longer.title}"`
         if (longer.count < week.count) return `New holds ${longer.count} with 60 days and ${week.count} with 7`
       } finally {
         // Put back as it was, for the walk after.

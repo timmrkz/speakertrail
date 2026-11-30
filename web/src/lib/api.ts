@@ -23,7 +23,7 @@ export type SourceLists = 'events' | 'startups' | 'businesses'
 export type FetchMode = 'auto' | 'http' | 'browser'
 export type Health = 'ok' | 'warning' | 'error' | 'never'
 export type PeopleSort = 'fit' | 'young' | 'new' | 'next' | 'name'
-export type PeopleFilter = 'all' | 'new' | 'connected' | 'rejected' | 'fits' | 'upcoming' | 'profile' | 'founder'
+export type PeopleFilter = 'all' | 'new' | 'connected' | 'snoozed' | 'rejected' | 'fits' | 'upcoming' | 'profile' | 'founder'
 
 export interface EventPerson {
   id?: number
@@ -177,6 +177,10 @@ export interface Person {
   read_since: string | null
   read_ms: number | null
   read_error?: string
+  // When someone Tim snoozed comes back to All and New, null unless they
+  // are snoozed now. back says their snooze ended within new_days.
+  snoozed_until: string | null
+  back: boolean
 }
 
 // What a search that holds links would add: profiles new to the app, the
@@ -880,7 +884,7 @@ export const api = {
   // Undo and Redo in the Edit menu, for every change Tim makes.
   undo: () => request<Undone>('POST', '/api/undo', {}),
   redo: () => request<Undone>('POST', '/api/redo', {}),
-  patchPerson: (id: number, patch: { notes?: string; connected?: boolean; draft?: string }) => request<PersonDetail>('PATCH', `/api/people/${id}`, patch),
+  patchPerson: (id: number, patch: { notes?: string; connected?: boolean; draft?: string; snooze_months?: number }) => request<PersonDetail>('PATCH', `/api/people/${id}`, patch),
   patchProfile: (id: number, review: Review) => request<void>('PATCH', `/api/profiles/${id}`, { review }),
   sources: (q: { status?: string; q?: string; kind?: SourceKind } = {}) => request<{ sources: Source[] }>('GET', `/api/sources${qs(q)}`).then((r) => r.sources),
   // The profile searches, and the line on Searches: of the last

@@ -229,8 +229,59 @@ func (p *Person) Connect(connected bool, at time.Time) {
 	p.Connected, p.UpdatedAt = connected, at
 	p.ConnectedAt, p.ConnectedFit, p.ConnectedPlace = time.Time{}, 0, 0
 	if connected {
-		p.ConnectedAt = at
+		// Someone Tim connected with is no longer waiting for later.
+		p.ConnectedAt, p.SnoozedUntil = at, time.Time{}
 	}
+}
+
+// SnoozeMonths are how long Tim can snooze someone for: 3 months, 6
+// months or a year (Tim, 29 November 2026).
+var SnoozeMonths = []int{3, 6, 12}
+
+// ErrSnoozeMonths is a snooze for a time Tim cannot choose.
+var ErrSnoozeMonths = errors.New("snooze for 3, 6 or 12 months, or 0 to bring them back")
+
+// Snooze sets aside someone too far out of Tim's reach for now, for the
+// months given, after which they come back to All and New by themselves.
+// Zero months brings them back at once, so the same button takes a
+// snooze back. Someone not snoozed stays as they are then.
+func (p *Person) Snooze(months int, at time.Time) error {
+	if months == 0 {
+		if p.SnoozedUntil.After(at) {
+			p.SnoozedUntil, p.UpdatedAt = at, at
+		}
+		return nil
+	}
+	if !slices.Contains(SnoozeMonths, months) {
+		return ErrSnoozeMonths
+	}
+	p.SnoozedUntil, p.UpdatedAt = at.AddDate(0, months, 0), at
+	return nil
+}
+
+// Snoozed says whether the person waits under Snoozed now. Someone Tim
+// connected with, or whose profile he rejected, is under Connected or
+// Rejected instead, whatever the snooze.
+func (p *Person) Snoozed(now time.Time) bool {
+	return !p.Connected && !p.Rejected() && p.SnoozedUntil.After(now)
+}
+
+// Seen is when the person came in as of now: when a search found them or
+// Tim added them, or when their snooze ended, if later. Someone back
+// from a snooze is treated as if just found (Tim, 29 November 2026).
+func (p *Person) Seen(now time.Time) time.Time {
+	if !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) {
+		return p.SnoozedUntil
+	}
+	return p.FirstSeen
+}
+
+// BackFromSnooze says whether the person's snooze ended within the
+// duration before now, by its date or by Tim's hand, so People can mark
+// them as back. Someone connected or rejected is under Connected or
+// Rejected, not back.
+func (p *Person) BackFromSnooze(now time.Time, within time.Duration) bool {
+	return !p.Connected && !p.Rejected() && !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) && now.Sub(p.SnoozedUntil) < within
 }
 
 // TopOf is how many of the last connections the line on Searches reads,
@@ -263,9 +314,10 @@ func (d *Data) TopByFit() (last, top int) {
 // Connect is Person.Connect that keeps the person's fit and place in
 // the order of open people, as People shows them by fit, when Tim marks
 // someone open as connected. Someone an exclusion hides or whose profile
-// he rejected was in no such list, and keeps no place.
+// he rejected, or whom he snoozed, was in no such list, and keeps no
+// place.
 func (d *Data) Connect(p *Person, connected bool, at time.Time) {
-	if !connected || p.Connected || p.Rejected() {
+	if !connected || p.Connected || p.Rejected() || p.Snoozed(at) {
 		p.Connect(connected, at)
 		return
 	}
@@ -280,14 +332,14 @@ func (d *Data) Connect(p *Person, connected bool, at time.Time) {
 	mine := fit(p)
 	place := 1
 	for _, o := range d.People {
-		if o == p || o.Connected || o.Rejected() {
+		if o == p || o.Connected || o.Rejected() || o.Snoozed(at) {
 			continue
 		}
 		if _, out := hidden[o.ID]; out {
 			continue
 		}
 		f := fit(o)
-		if cmp.Or(cmp.Compare(f, mine), o.FirstSeen.Compare(p.FirstSeen), cmp.Compare(o.ID, p.ID)) > 0 {
+		if cmp.Or(cmp.Compare(f, mine), o.Seen(at).Compare(p.Seen(at)), cmp.Compare(o.ID, p.ID)) > 0 {
 			place++
 		}
 	}
@@ -305,7 +357,7 @@ func (p *Person) Rejected() bool {
 // can be in, the best fit first by default, which Tim asked for on 21
 // November 2026, so he picks the best from the top.
 var (
-	Filters = []string{"all", "new", "connected", "rejected"}
+	Filters = []string{"all", "new", "connected", "rejected", "snoozed"}
 	Sorts   = []string{"fit", "young", "new", "name"}
 )
 
@@ -370,16 +422,17 @@ type PeopleQuery struct {
 // ListPeople lists the people a query asks for, and how many each filter
 // would show for the same words, so a filter that shows nobody never hides
 // that others were found. Someone Tim connected with is only under
-// Connected, and someone whose profile he rejected only under Rejected,
-// so All shrinks to whom he can still reach out to.
+// Connected, someone whose profile he rejected only under Rejected, and
+// someone he snoozed only under Snoozed until the snooze ends, so All
+// shrinks to whom he can still reach out to now.
 // Connected comes first, since a person he connected with is real
-// whatever the profile. New is whoever of All came in during the days
-// the setting new_days gives, a week until Tim changes it, so New
-// shrinks as he connects with people or rejects their profiles too
-// (Tim, 29 November 2026: when I connect with somebody, they are not new
-// anymore). It is in the order Tim chose like every list, the best fit
-// first unless he picks another (Tim, 27 November 2026: Best fit did
-// nothing under New).
+// whatever the profile. New is whoever of All came in, or came back from
+// a snooze, during the days the setting new_days gives, a week until Tim
+// changes it, so New shrinks as he connects with people, rejects their
+// profiles or snoozes them too (Tim, 29 November 2026: when I connect
+// with somebody, they are not new anymore). It is in the order Tim chose
+// like every list, the best fit first unless he picks another (Tim, 27
+// November 2026: Best fit did nothing under New).
 // Whom an exclusion leaves out is in no list, unless Tim connected with
 // them. They stay in the file, so removing the exclusion brings them
 // back.
@@ -408,11 +461,14 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 		if words != "" && !strings.Contains(strings.ToLower(p.Name+"\n"+p.Headline+"\n"+p.City), words) {
 			continue
 		}
-		open := !p.Connected && !p.Rejected()
+		snoozed := p.Snoozed(q.Now)
+		open := !p.Connected && !p.Rejected() && !snoozed
+		fresh := q.Now.Sub(p.FirstSeen) < newFor || p.BackFromSnooze(q.Now, newFor)
 		in := map[string]bool{
 			"all":       open,
-			"new":       open && q.Now.Sub(p.FirstSeen) < newFor,
+			"new":       open && fresh,
 			"connected": p.Connected,
+			"snoozed":   snoozed,
 			"rejected":  !p.Connected && p.Rejected(),
 		}
 		for f, ok := range in {
@@ -437,7 +493,7 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 			all[i] = fitted{p, fit(p)}
 		}
 		slices.SortStableFunc(all, func(a, b fitted) int {
-			return cmp.Or(cmp.Compare(b.fit, a.fit), b.p.FirstSeen.Compare(a.p.FirstSeen), cmp.Compare(b.p.ID, a.p.ID))
+			return cmp.Or(cmp.Compare(b.fit, a.fit), b.p.Seen(q.Now).Compare(a.p.Seen(q.Now)), cmp.Compare(b.p.ID, a.p.ID))
 		})
 		for i := range all {
 			out[i] = all[i].p
@@ -445,7 +501,7 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 		return out, counts, nil
 	}
 	newest := func(a, b *Person) int {
-		return cmp.Or(b.FirstSeen.Compare(a.FirstSeen), cmp.Compare(b.ID, a.ID))
+		return cmp.Or(b.Seen(q.Now).Compare(a.Seen(q.Now)), cmp.Compare(b.ID, a.ID))
 	}
 	slices.SortStableFunc(out, func(a, b *Person) int {
 		switch q.Sort {

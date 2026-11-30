@@ -18,6 +18,8 @@
   import EmptyState from '../lib/components/EmptyState.svelte'
   import FirstMessage from '../lib/components/FirstMessage.svelte'
   import Icon from '../lib/components/Icon.svelte'
+  import Pick from '../lib/components/Pick.svelte'
+  import { fmtUntil } from '../lib/format'
   import ProblemNote from '../lib/components/ProblemNote.svelte'
 
   // onmoved follows once the app took a change that moves the person to
@@ -147,6 +149,34 @@
     }
   }
 
+  // Someone too far out of reach for now is snoozed for 3 months, 6 or a
+  // year, and waits under Snoozed until then (Tim, 29 November 2026). The
+  // same list brings them back early, or snoozes them again from today.
+  // While the app takes it the list says so, and then shows the date
+  // the app answers.
+  let snoozing = $state<'' | 'Snoozing' | 'Bringing back'>('')
+  let snoozeOptions = $derived([
+    ...(person.data?.snoozed_until ? [{ value: 'until', label: `Until ${fmtUntil(person.data.snoozed_until)}` }, { value: '0', label: 'Bring back now' }] : []),
+    { value: '3', label: 'For 3 months' },
+    { value: '6', label: 'For 6 months' },
+    { value: '12', label: 'For a year' },
+  ])
+  async function snooze(months: number) {
+    if (!person.data || snoozing) return
+    snoozing = months ? 'Snoozing' : 'Bringing back'
+    rowProblem.clear()
+    needsChoice = false
+    try {
+      person.data = await api.patchPerson(id, { snooze_months: months })
+      onupdate?.(person.data)
+      onmoved?.()
+    } catch (e) {
+      rowProblem.failed(e)
+    } finally {
+      snoozing = ''
+    }
+  }
+
   async function saveNotes() {
     if (!person.data || notes === savedNotes) return
     noteState = 'saving'
@@ -235,6 +265,14 @@
               title="Open the LinkedIn profile in the browser profile chosen in Settings">
               {#if opening}<Busy />{/if}<Icon name="external" />{opening ? 'Opening' : 'LinkedIn'}
             </a>
+          {/if}
+          {#if !p.connected && profile?.review !== 'rejected'}
+            <!-- Snooze is said in the ink of every button, not the grey of a
+                 list where nothing is picked yet, and Snoozing while the app
+                 takes it, a value the list holds no row for. -->
+            <Pick label="Snooze" value={snoozing || (p.snoozed_until ? 'until' : 'Snooze')} options={snoozeOptions}
+              refuse={() => !!snoozing} onpick={(v) => { if (/^\d+$/.test(v)) void snooze(Number(v)) }}
+              title={p.snoozed_until ? `Snoozed until ${fmtUntil(p.snoozed_until, true)}, then back under All and New. Bring them back sooner here` : 'Out of reach for now? Snooze them until later. They wait under Snoozed and come back to All and New on their day'} />
           {/if}
           {#if profile}
             {@const rejected = profile.review === 'rejected'}

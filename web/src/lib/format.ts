@@ -7,6 +7,7 @@ const dayFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short'
 const timeFmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const keyFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' })
 const shortDayFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', day: 'numeric', month: 'short' })
+const untilFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' })
 const rel = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 
 function toDate(v: string | Date): Date {
@@ -21,6 +22,13 @@ export function fmtDay(v: string | Date): string {
 
 function partsOf(fmt: Intl.DateTimeFormat, d: Date): Record<string, string> {
   return Object.fromEntries(fmt.formatToParts(d).map((x) => [x.type, x.value]))
+}
+
+// "May 2027", when someone snoozed comes back, short enough for the row
+// of buttons on a person. With day, "29 May 2027".
+export function fmtUntil(v: string | Date, day = false): string {
+  const p = partsOf(untilFmt, toDate(v))
+  return day ? `${p.day} ${p.month} ${p.year}` : `${p.month} ${p.year}`
 }
 
 // "18:00"

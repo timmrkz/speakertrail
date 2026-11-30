@@ -150,7 +150,9 @@ messages, pull request text, code comments and chat replies.
   one pass over the due searches and the profiles of links Tim added,
   started by hand or by adding links. A **check** is one search asked once in a
   run. A **person** is connected or not, never kept or skipped: Tim marks
-  whom he connected with on LinkedIn, and the rest is simply open. A
+  whom he connected with on LinkedIn, and the rest is simply open. One
+  he **snoozes**, out of reach for now, waits under Snoozed for 3 months,
+  6 or a year, then comes back under New as if just found. A
   **profile** is confirmed or rejected. A **channel** is what the app
   updates from, main or one pull request, and a **build** is the app made
   from one commit of it. The API still says `sources` for
@@ -164,7 +166,10 @@ messages, pull request text, code comments and chat replies.
 
 - **Narrow first.** The window goes down to 390 px wide. Every screen works
   there with no sideways scrolling, and the first view of every screen
-  answers its main question without scrolling.
+  answers its main question without scrolling. The one exception is the
+  row of filters on People, which scrolls sideways inside itself when it
+  runs out of room, Snoozed at its right end going first (Tim, 29
+  November 2026).
 - **The interface is the mechanism, not the machinery.** Every control has
   to earn its place by serving what the person is there to do. What the
   engine needs in order to work is not a feature. Whatever a person can do

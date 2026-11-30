@@ -460,9 +460,10 @@ line of [How we know it works](#how-we-know-it-works).
 When Tim connects with someone, the app keeps their fit and their place
 in the order of open people at that moment. Searches shows one line:
 "Of your last 20 connections, 13 were in the top 20 by fit," see
-`Data.TopByFit`. Someone added from a link was in no such order, and
-neither was whom he connected with before 29 November 2026, so they are
-not counted. The aim
+`Data.TopByFit`. Someone added from a link was in no such order, nor
+someone he snoozed, who waits under Snoozed, nor whom he connected with
+before 29 November 2026, so they are not counted, and someone snoozed
+takes no place above anyone else. The aim
 from [search-strategy.md](search-strategy.md) stands: at least half. If
 the line stays below that after 40 connections, the weights are
 revisited with the counts per part.

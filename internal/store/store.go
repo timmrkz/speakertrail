@@ -155,6 +155,10 @@ type Person struct {
 	// orders, see How we know it works in docs/fit-score.md.
 	ConnectedFit   int `json:"connected_fit,omitempty"`
 	ConnectedPlace int `json:"connected_place,omitempty"`
+	// SnoozedUntil is when someone Tim snoozed comes back to All and New,
+	// zero when he never did. He snoozes a person who is out of his reach
+	// for now, to reach out once he has come further himself, see Snooze.
+	SnoozedUntil time.Time `json:"snoozed_until,omitzero"`
 	// Decision and DecidedAt are what a file from before connections
 	// says: kept became connected, skipped open again. They are read
 	// once, then dropped.

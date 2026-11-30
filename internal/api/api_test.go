@@ -219,6 +219,26 @@ func TestARunFromStartToPeople(t *testing.T) {
 		t.Errorf("people once rejected = %+v", people)
 	}
 	call(t, a, "PATCH", "/api/profiles/"+itoa(p.ID), `{"review":"confirmed"}`, nil)
+	// Snoozed for six months, she is only under Snoozed, with the day she
+	// comes back. Brought back, she is under All and marked back.
+	if code := call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"snooze_months":5}`, nil); code != http.StatusBadRequest {
+		t.Errorf("snoozed for 5 months: %d", code)
+	}
+	if code := call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"snooze_months":6}`, &detail); code != http.StatusOK {
+		t.Fatalf("snooze: %d", code)
+	}
+	if detail.SnoozedUntil == nil || !detail.SnoozedUntil.Equal(t0.AddDate(0, 6, 0)) || detail.Back {
+		t.Errorf("snoozed until %v, back %v", detail.SnoozedUntil, detail.Back)
+	}
+	call(t, a, "GET", "/api/people?filter=snoozed", "", &people)
+	if len(people.People) != 1 || people.People[0].SnoozedUntil == nil || people.Counts["all"] != 0 || people.Counts["new"] != 0 || people.Counts["snoozed"] != 1 {
+		t.Errorf("people once snoozed = %+v", people)
+	}
+	call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"snooze_months":0}`, &detail)
+	call(t, a, "GET", "/api/people?filter=new", "", &people)
+	if detail.SnoozedUntil != nil || len(people.People) != 1 || !people.People[0].Back || people.Counts["snoozed"] != 0 || people.Counts["all"] != 1 {
+		t.Errorf("people brought back = %+v", people)
+	}
 	call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"connected":true}`, nil)
 
 	var searches struct{ Sources []searchJSON }

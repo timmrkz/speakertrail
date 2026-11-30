@@ -18,18 +18,20 @@ types.
 `GET /api/people?q=lea&sort=fit&filter=all`
 
 `sort` is `fit` (the default, the best fit first), `young`, `new` or `name`. `filter` is `all`,
-`new`, `connected` or `rejected`. `q` looks in the name, the headline and the city.
+`new`, `connected`, `rejected` or `snoozed`. `q` looks in the name, the headline and the city.
 `counts` says how many people each filter would show.
 
-Someone Tim connected with is only under `connected`, and someone whose
-profile he rejected only under `rejected`. `all` holds the
-people he has neither connected with nor rejected, so it shrinks as he
+Someone Tim connected with is only under `connected`, someone whose
+profile he rejected only under `rejected`, and someone he snoozed only
+under `snoozed` until the snooze ends. `all` holds the
+people he has neither connected with, rejected nor snoozed, so it shrinks as he
 goes through them. Someone connected stays under `connected` even when
-their profile is rejected. `new` holds whoever of `all` came in during
-the last `new_days` days, so it shrinks too as Tim connects with people
-and rejects profiles. Someone added from a link is marked connected, so
-they are under `connected`, and under `new` only once Tim takes that
-back. `new` is in the order
+their profile is rejected or they were snoozed. `new` holds whoever of
+`all` came in during the last `new_days` days, or came back from a
+snooze in those days, so it shrinks too as Tim connects with people,
+rejects profiles and snoozes them. Someone added from a link is marked
+connected, so they are under `connected`, and under `new` only once Tim
+takes that back. `new` is in the order
 `sort` asks for like every filter. `new_days` is the setting of that name, 7 until
 Tim changes it in Settings, at least 1, and comes with the answer so the
 interface can say it.
@@ -44,7 +46,7 @@ the links add nobody. `people` are those here, under any filter. Without
 links, `links` is null.
 
 ```json
-{ "people": [], "counts": { "all": 4, "new": 2, "connected": 1, "rejected": 0 }, "links": { "new": 2, "here": [], "other": 1, "act": "add" }, "new_days": 7 }
+{ "people": [], "counts": { "all": 4, "new": 2, "connected": 1, "snoozed": 0, "rejected": 0 }, "links": { "new": 2, "here": [], "other": 1, "act": "add" }, "new_days": 7 }
 ```
 
 People whom one of Tim's exclusions leaves out are not in the list or the
@@ -63,10 +65,12 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
       "connected": false,
       "signals": [{ "key": "founder", "label": "Founded something", "for": true, "passage": "Gründerin", "found_in": "LinkedIn" }],
       "profiles": [{ "id": 7, "platform": "linkedin", "url": "https://www.linkedin.com/in/lea-beispiel", "review": "" }],
-      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age_reason": "Bachelor finished 2022", "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" }
+      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age_reason": "Bachelor finished 2022", "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
+      "snoozed_until": null,
+      "back": false
     }
   ],
-  "counts": { "all": 1, "new": 1, "connected": 0, "rejected": 0 },
+  "counts": { "all": 1, "new": 1, "connected": 0, "snoozed": 0, "rejected": 0 },
   "links": null,
   "new_days": 7
 }
@@ -76,6 +80,12 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
 `fit_score` is their fit from 0 to 100, worked out as of now and never
 kept, see [fit-score.md](fit-score.md).
 `linkedin` is null once the profile is rejected.
+`snoozed_until` is when someone Tim snoozed comes back to `all` and
+`new`, null unless they are snoozed now. `back` says their snooze ended,
+by its date or by Tim's hand, during the last `new_days` days, and they
+are neither connected nor rejected. Someone back is treated as if just
+found that day: `sort=new` puts them on top, and `first_seen` stays when
+a search first found them.
 
 `read` says where the profile of someone added from a link, or whose
 text Exa cut, stands:
@@ -201,8 +211,11 @@ under `who` the signals with their passages, under the others the part's
 why, marked by how much of the part it gave.
 
 `PATCH /api/people/{id}` with `{"connected": true}`, `{"connected": false}`,
-`{"notes": "..."}` or `{"draft": "..."}` answers the person as `GET`
-does. An empty `draft` clears `drafted_at` too.
+`{"notes": "..."}`, `{"draft": "..."}` or `{"snooze_months": 6}` answers the person as `GET`
+does. An empty `draft` clears `drafted_at` too. `snooze_months` is 3, 6
+or 12, and snoozes the person until that many months from now, or 0,
+which brings someone snoozed back now and leaves anyone else as they
+are. Any other number is 400. Connecting with someone ends their snooze.
 
 `PATCH /api/profiles/{id}` with `{"review": "confirmed"}`, `"rejected"` or
 `"open"`. A person has one profile, so its id is the person's.

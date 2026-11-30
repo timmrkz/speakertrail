@@ -211,22 +211,27 @@ const walks0 = [
       if (left.asked.some((u) => u.includes('/api/people'))) return `the paste asked the app ${left.asked.join(', ')}`
       // A synthetic paste puts no text in, so the text goes in as the
       // browser puts a paste in.
-      await page.evaluate((text) => {
+      const put = (text) => page.evaluate((text) => {
         const box = document.activeElement
         box.value = text
         box.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', bubbles: true }))
-      }, message)
+      }, text)
+      await put(message)
       await kept.nth(1).waitFor()
       if (await page.locator('.toast-region .toast', { hasText: 'LinkedIn' }).count()) return 'a toast about a LinkedIn page showed'
       const now = await saved(page, 'origin')
       if (now?.length !== 2 || now[1] !== message) return `the app kept ${JSON.stringify(now)}`
       if ((await p.locator('.count').innerText()) !== '2 variations') return `origin says ${await p.locator('.count').innerText()}`
       if ((await box.inputValue()) !== '') return 'the new box still holds the variation'
-      // The paste goes on in the box it became.
-      if (!(await kept.nth(1).evaluate((t) => t === document.activeElement))) return 'the pasted variation is not the box in use'
+      // The empty box waits for the next paste, which is a third
+      // variation, never more of the second.
+      if (!(await box.evaluate((t) => t === document.activeElement))) return 'the new box lost the focus'
+      await put('Variante C')
+      await kept.nth(2).waitFor()
+      const three = await saved(page, 'origin')
+      if (three.length !== 3 || three[1] !== message || three[2] !== 'Variante C') return `a second paste left ${JSON.stringify(three)}`
 
-      // Enter twice while the first is on its way adds it once, or it
-      // would come twice as often.
+      // Every save of origin from here on is counted.
       let release
       const held = new Promise((r) => (release = r))
       let sent = 0
@@ -238,28 +243,44 @@ const walks0 = [
         await held
         await route.continue()
       })
+      // Enter twice while the first is on its way adds it once, or it
+      // would come twice as often.
       await box.fill('Zweite Probe')
       await box.press('Enter')
       await asked
       await box.press('Enter')
       release()
-      await kept.nth(2).waitFor()
-      await page.unroute('**/api/template/parts/origin')
+      await kept.nth(3).waitFor()
       if (sent !== 1) return `two presses of Enter sent it ${sent} times`
 
+      // Enter in the empty box adds nothing.
+      await box.press('Enter')
       // Shift and Enter starts a new line, and adds nothing. Leaving the
       // box adds what it holds.
       await box.fill('Hallo')
       await box.press('Shift+Enter')
       if ((await box.inputValue()) !== 'Hallo\n') return `Shift and Enter left ${JSON.stringify(await box.inputValue())}`
-      if ((await saved(page, 'origin')).length !== 3) return 'Shift and Enter added the variation'
+      if (sent !== 1) return `Enter in the empty box or Shift and Enter saved ${sent - 1} times`
       await box.blur()
-      await kept.nth(3).waitFor()
-      if ((await saved(page, 'origin'))[3] !== 'Hallo\n') return `leaving the box kept ${JSON.stringify((await saved(page, 'origin'))[3])}`
-      // An empty box left adds nothing.
+      await kept.nth(4).waitFor()
+      if ((await saved(page, 'origin'))[4] !== 'Hallo\n') return `leaving the box kept ${JSON.stringify((await saved(page, 'origin'))[4])}`
+      // An empty box left adds nothing, and asks nothing, which the
+      // count of saves says, since a save would be counted before it went.
       await box.focus()
       await box.blur()
-      if ((await saved(page, 'origin')).length !== 4) return 'leaving the empty box added a variation'
+      await page.unroute('**/api/template/parts/origin')
+      if (sent !== 2) return `leaving the empty box saved ${sent - 2} times`
+      if ((await saved(page, 'origin')).length !== 5) return 'the empty box added a variation'
+
+      // A paste the app refuses stays in the box and says why, and
+      // Escape empties the box and takes what it said away.
+      await box.focus()
+      await put('#nope# Hallo')
+      await p.locator('.field-error').filter({ hasText: 'uses #nope#' }).waitFor()
+      if ((await box.inputValue()) !== '#nope# Hallo') return `the refused paste left ${JSON.stringify(await box.inputValue())}`
+      await box.press('Escape')
+      if ((await box.inputValue()) !== '') return 'Escape left the refused paste in the box'
+      if (await p.locator('.field-error').count()) return 'the error stayed after Escape'
       return ''
     },
   },

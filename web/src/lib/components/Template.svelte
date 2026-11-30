@@ -122,52 +122,53 @@
   // What is typed for a new variation, by part.
   let adding = $state<Record<string, string>>({})
   // A new variation is added the moment it is pasted, when Enter is
-  // pressed, or when its box is left with something in it, and an empty
-  // box waits for the next (Tim, 30 November 2026). So it has no button
-  // of its own, and Undo in the Edit menu takes it back.
+  // pressed, or when its box is left with something in it, and the box
+  // empties and waits for the next, so a second paste is a third
+  // variation (Tim, 30 November 2026). So it has no button of its own,
+  // and Undo in the Edit menu takes it back. An empty variation, which
+  // leaves the part out now and then, is one added and then emptied.
   // A part whose new variation is on its way takes no second one, so a
   // second Enter while it saves never adds it twice, which would make it
   // come twice as often.
   const sending = new Set<string>()
-  async function add(name: string, then?: 'edit') {
+  async function add(name: string) {
     if (sending.has(name)) return
+    const value = adding[name] ?? ''
+    if (!value.trim()) return
     sending.add(name)
     try {
-      const value = adding[name] ?? ''
       if (!(await put(name, (was) => [...was, value]))) return
-      // What was typed while it saved stays.
-      if (adding[name] === value) adding = { ...adding, [name]: '' }
-      if (then !== 'edit') return
-      // A paste goes on in the box it became, to be changed there.
-      await tick()
-      const boxes = rows[name]?.querySelectorAll<HTMLTextAreaElement>('li.variation:not(.add) textarea')
-      const box = boxes?.[boxes.length - 1]
-      box?.focus()
-      box?.setSelectionRange(box.value.length, box.value.length)
+      // What was typed after it while it saved stays in the box.
+      const now = adding[name] ?? ''
+      adding = { ...adding, [name]: now.startsWith(value) ? now.slice(value.length) : now }
     } finally {
       sending.delete(name)
     }
   }
-  // Enter adds it, an empty box too, which leaves the part out now and
-  // then. Shift and Enter starts a new line. Escape empties the box.
+  // Shift and Enter starts a new line. Escape empties the box and what
+  // it said about it.
   function newKey(name: string, e: KeyboardEvent) {
+    if (e.isComposing) return
     const box = e.currentTarget as HTMLTextAreaElement
     if (e.key === 'Escape') {
       adding = { ...adding, [name]: '' }
+      errors = { ...errors, [name]: '' }
       box.blur()
       return
     }
-    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return
+    if (e.key !== 'Enter' || e.shiftKey) return
     e.preventDefault()
     void add(name)
   }
   function newInput(name: string, e: Event) {
     const box = e.currentTarget as HTMLTextAreaElement
     adding = { ...adding, [name]: box.value }
-    if ((e as InputEvent).inputType === 'insertFromPaste' && box.value.trim()) void add(name, 'edit')
+    if ((e as InputEvent).inputType === 'insertFromPaste') void add(name)
   }
+  // A box left because the window was, for another app, keeps what is
+  // half typed in it.
   function newLeft(name: string) {
-    if ((adding[name] ?? '').trim()) void add(name)
+    if (document.hasFocus()) void add(name)
   }
 
   // The × of a part the app keeps says why instead.

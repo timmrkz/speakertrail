@@ -238,7 +238,7 @@ function createState() {
 
 // A round of tuning from Claude, as the app keeps it, see store.Round.
 interface MockRound {
-  n: number, at: string, text: string, added: number[], paused: number[], taken_back?: string
+  n: number, at: string, text: string, added: number[], paused: number[], rejected: number[], taken_back?: string
   points: { key: string, points: number }[], before: MockPoints | null, after: MockPoints | null
 }
 interface MockPoints { who: number, active: number, near: number, younger: number, signals: Record<string, number> }
@@ -275,19 +275,26 @@ function kindOfQuery(q: string): [string, string] {
   return [city ? q.slice(0, q.length - city.length).trim() : q, city]
 }
 // Reads a round as store.ReadRound does, with its words for what refuses it.
-function readRound(text: string): { n: number, add: string[], pause: string[], points: { key: string, points: number }[] } | string {
+function readRound(text: string): { n: number, add: string[], pause: string[], points: { key: string, points: number }[], reject: number[] } | string {
   if (text.length > 4000) return 'A round has at most 4000 characters'
   const lines = text.split('\n').map((l, i) => [l.trim().split(/\s+/).join(' '), i + 1] as const).filter(([l]) => l)
   if (!lines.length || lines.length > 40) return lines.length ? 'A round has at most 40 lines' : 'A round starts with a line like Speaker Trail round 2'
   const head = /^speaker trail round ([1-9][0-9]{0,3})$/i.exec(lines[0][0])
   if (!head) return 'A round starts with a line like Speaker Trail round 2'
-  const out = { n: Number(head[1]), add: [] as string[], pause: [] as string[], points: [] as { key: string, points: number }[] }
+  const out = { n: Number(head[1]), add: [] as string[], pause: [] as string[], points: [] as { key: string, points: number }[], reject: [] as number[] }
   for (const [l, n] of lines.slice(1)) {
     if (l.length > 120) return `Line ${n}: a line has at most 120 characters`
     const at = l.indexOf(':')
     const verb = at < 0 ? '' : l.slice(0, at).trim().toLowerCase()
     const value = at < 0 ? '' : l.slice(at + 1).trim()
-    if (!value || (verb !== 'add search' && verb !== 'pause' && verb !== 'points')) return `Line ${n}: the app does not know this line`
+    if (!value || (verb !== 'add search' && verb !== 'pause' && verb !== 'points' && verb !== 'reject')) return `Line ${n}: the app does not know this line`
+    if (verb === 'reject') {
+      for (const f of value.split(/[ ,]+/).filter(Boolean)) {
+        if (!/^\d+$/.test(f) || Number(f) <= 0) return `Line ${n}: a reject line holds the ids of people, like reject: 285 286`
+        if (!out.reject.includes(Number(f))) out.reject.push(Number(f))
+      }
+      continue
+    }
     if (verb === 'points') {
       const words = value.split(' ')
       const num = Number(words.at(-1))
@@ -309,7 +316,8 @@ function readRound(text: string): { n: number, add: string[], pause: string[], p
     } else out.pause.push(value)
   }
   if (out.add.length > 10) return 'A round adds at most 10 searches'
-  if (!out.add.length && !out.pause.length && !out.points.length) return 'This round changes nothing'
+  if (out.reject.length > 1000) return 'A round rejects at most 1000 people'
+  if (!out.add.length && !out.pause.length && !out.points.length && !out.reject.length) return 'This round changes nothing'
   return out
 }
 function roundsOf(s: State) {
@@ -320,7 +328,7 @@ function roundsOf(s: State) {
     rounds: [...s.rounds].reverse().map((r) => {
       const t = readRound(r.text)
       return { n: r.n, at: r.at, text: r.text, adds: typeof t === 'string' ? [] : t.add, pauses: typeof t === 'string' ? [] : t.pause,
-        paused: r.paused.length, taken_back: r.taken_back, newest: r === newest,
+        paused: r.paused.length, rejected: r.rejected.length, taken_back: r.taken_back, newest: r === newest,
         points: r.points.map((p) => ({ key: p.key, label: pointsName(p.key), part: p.key in PARTS, points: p.points, before: of(r.before ?? START_POINTS, p.key) })) }
     }),
     points_now: {
@@ -1281,7 +1289,7 @@ const ROUTES: [string, RegExp, Handler][] = [
     for (const q of t.add) if (s.sources.some((x) => x.query?.toLowerCase() === query(q).toLowerCase())) return err(400, `${query(q)} is a search already`)
     for (const k of t.pause) if (!s.sources.some((x) => x.query && kindOfQuery(x.query)[0].toLowerCase() === k.toLowerCase())) return err(400, `No search asks for ${k}`)
     const at = new Date(clockNow()).toISOString()
-    const r: MockRound = { n: t.n, at, text: String(b.text).trim(), added: [], paused: [], points: t.points, before: s.points, after: s.points }
+    const r: MockRound = { n: t.n, at, text: String(b.text).trim(), added: [], paused: [], rejected: [], points: t.points, before: s.points, after: s.points }
     if (t.points.length) {
       const next: MockPoints = structuredClone(s.points ?? START_POINTS)
       for (const p of t.points) {
@@ -1306,6 +1314,14 @@ const ROUTES: [string, RegExp, Handler][] = [
         x.status = 'retired'
         r.paused.push(x.id)
       }
+    }
+    // Only who is open, as store.ApplyRound does.
+    for (const id of t.reject) {
+      const p = s.people.find((x) => x.id === id)
+      const prof = p?.profiles.find((x) => x.platform === 'linkedin')
+      if (!p || !prof || p.connected || prof.review === 'rejected') continue
+      p.profiles = p.profiles.map((x) => (x === prof ? { ...x, review: 'rejected' as const } : x))
+      r.rejected.push(id)
     }
     s.rounds.push(r)
     s.points = r.after
@@ -1336,10 +1352,18 @@ const ROUTES: [string, RegExp, Handler][] = [
         resumed++
       }
     }
+    let unrejected = 0
+    for (const id of newest.rejected) {
+      const p = s.people.find((x) => x.id === id)
+      const prof = p?.profiles.find((x) => x.platform === 'linkedin' && x.review === 'rejected')
+      if (!p || !prof || p.connected) continue
+      p.profiles = p.profiles.map((x) => (x === prof ? { ...x, review: 'confirmed' as const } : x))
+      unrejected++
+    }
     const points = newest.points.length > 0 && samePoints(s.points ?? START_POINTS, newest.after ?? START_POINTS)
     if (points) s.points = newest.before
     newest.taken_back = new Date(clockNow()).toISOString()
-    return ok({ Removed: removed, Paused: paused, Resumed: resumed, Points: points, ...roundsOf(s) })
+    return ok({ Removed: removed, Paused: paused, Resumed: resumed, Unrejected: unrejected, Points: points, ...roundsOf(s) })
   }],
   ['POST', /^\/api\/points\/start$/, (s) => {
     edit(s, { kind: 'points' }, () => { s.points = null })

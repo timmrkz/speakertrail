@@ -373,6 +373,8 @@ export interface Round {
   adds: string[]
   pauses: string[]
   paused: number
+  // How many people it rejected.
+  rejected: number
   points: PointsOf[]
   taken_back?: string
   newest: boolean
@@ -404,12 +406,14 @@ export interface Rounds {
   points_now: { parts: PointsOf[]; signals: PointsOf[]; start: boolean }
 }
 
-// What taking a round back did, with every round after it. Points says
+// What taking a round back did, with every round after it. Unrejected is
+// how many people it rejected are open again. Points says
 // the points of the fit are back as they were before the round.
 export interface TakenBack extends Rounds {
   Removed: number
   Paused: number
   Resumed: number
+  Unrejected: number
   Points: boolean
 }
 

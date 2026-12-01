@@ -74,6 +74,22 @@ programme, Studies or in training, Employed elsewhere, Social media
 work and Builds on AI are against. Why names them all, those against
 with a minus in front of the points and no word more.
 
+Tim, 1 December 2026, with almost 400 people: "I'm looking for people
+who bring people together. And I'm looking for people who actually
+build real products that you can touch, that you can wear, that you can
+experience, that you can enjoy." The personal trainers, coaches and
+consultants were "meaningless". So **Makes things**, like a fashion
+label, a café, ceramics or sports equipment, and **Brings people
+together**, like a dance school, a club, a festival or a coworking
+space, count for, and **Coaching or treatment**, like personal
+training, life coaching, nutrition advice or physiotherapy, counts
+against. Of the top 50 of his open people by fit, 30 had coached,
+trained or treated one person at a time, carried by Works with people,
+and 6 made things or brought people together. Worked out again with the
+new signals, 8 and 21. All three are read from the headline and the
+roles held now, so a brand whose name says nothing, like "Probe GmbH",
+shows none of them.
+
 Each signal for is a third of the part, each against takes a third
 away, from minus all of it to all of it, unless a round set the
 signal's points. Below none it takes points
@@ -391,6 +407,7 @@ added by link, who mostly have no activity known.
    Speaker Trail round 2
    add search: Jungunternehmerin Köln
    pause: Fitnessstudio Inhaber
+   reject: 285 286 302
    ```
 
 3. Tim pastes it into **Rounds** in Settings and presses Apply, which
@@ -448,6 +465,17 @@ Rounds shows what each points line changed, like Works with people
 13 → 5, and **Points** closes the card: the four parts and every signal
 a round set. Once they moved, **Back to the start** puts them where they began, the numbers in the
 table above, and Undo in the Edit menu takes that back.
+
+**Rejecting many at once.** Tim, 1 December 2026, with almost 400
+people: "How can we automate this, or how can we just remove the rather
+weak profiles". Claude sorts the people of the report into groups by
+what they do, Tim says which groups go, and the round names them by
+their id in the report, `reject: 285 286 302`, over as many lines as it
+takes. Each who is open is rejected, as Not this person would, so they
+move to Rejected in People and teach the fit like any other no. Whom
+Tim connected with or rejected already stays as it is. Take back opens
+them again, unless Tim connected with one since or took a rejection
+back himself.
 
 **The place at connecting.** When Tim marks someone open as connected,
 the app keeps their fit and their place in People, All by fit, at that

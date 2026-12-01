@@ -563,6 +563,13 @@ Built, in the order above:
    Tim: "I'm not interested in AI platforms and social media managers or
    social media anything." A creator many people follow can still be
    worth talking to, so they only take points off the fit.
+17. **Makes things** and **Brings people together**, for, and
+   **Coaching or treatment**, against, from 1 December 2026. Of almost
+   400 people, Tim found the personal trainers, coaches and consultants
+   meaningless: "I'm looking for people who bring people together. And
+   I'm looking for people who actually build real products that you can
+   touch, that you can wear, that you can experience, that you can
+   enjoy." See [fit-score.md](fit-score.md#1-who-they-are).
 
 Waiting:
 

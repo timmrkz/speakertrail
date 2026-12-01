@@ -21,8 +21,10 @@ type roundJSON struct {
 	// paused, as its text says them.
 	Adds   []string `json:"adds"`
 	Pauses []string `json:"pauses"`
-	// Paused is how many searches it paused in all the cities.
-	Paused int `json:"paused"`
+	// Paused is how many searches it paused in all the cities, and
+	// Rejected how many people it rejected.
+	Paused   int `json:"paused"`
+	Rejected int `json:"rejected"`
 	// Points are the points lines it set.
 	Points    []pointsJSON `json:"points"`
 	TakenBack *time.Time   `json:"taken_back,omitempty"`
@@ -81,7 +83,7 @@ func listRounds(d *store.Data) roundsJSON {
 		r := d.Rounds[i]
 		// The text was read when it was pasted, so it reads again.
 		rt, _ := store.ReadRound(r.Text)
-		j := roundJSON{N: r.N, At: r.At, Text: r.Text, Adds: rt.Add, Pauses: rt.Pause, Paused: len(r.Paused), TakenBack: ptrTime(r.TakenBack), Newest: r == newest}
+		j := roundJSON{N: r.N, At: r.At, Text: r.Text, Adds: rt.Add, Pauses: rt.Pause, Paused: len(r.Paused), Rejected: len(r.Rejected), TakenBack: ptrTime(r.TakenBack), Newest: r == newest}
 		if j.Adds == nil {
 			j.Adds = []string{}
 		}

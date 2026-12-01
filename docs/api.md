@@ -496,11 +496,12 @@ with Claude, pasted into Rounds in Settings, see
 `GET /api/rounds` answers `{"rounds": [...], "points_now": {...}}`, the
 newest round first. Each is `{"n": 2, "at": "...", "text": "Speaker
 Trail round 2\n...", "adds": ["Jungunternehmerin Köln"], "pauses":
-["Fitnessstudio Inhaber"], "paused": 6, "points": [{"key":
+["Fitnessstudio Inhaber"], "paused": 6, "rejected": 120, "points": [{"key":
 "works_with_people", "label": "Works with people", "part": false,
 "points": 5, "before": 13}], "taken_back": "...", "newest": true}`. `adds` and
 `pauses` are what its text asks for, `paused` how many searches it
-paused in all the cities, `points` the points lines it set, with what
+paused in all the cities, `rejected` how many people it rejected,
+`points` the points lines it set, with what
 they found before, `taken_back` is there once Tim took it back, and
 `newest` says Take back undoes this one. `points_now` is `{"parts":
 [...], "signals": [...], "start": false}`: the four parts of the fit in
@@ -514,7 +515,11 @@ nothing and answers 400 with what refused it, like `Line 2: the app does
 not know this line`. The first line is `Speaker Trail round N`. The
 lines after it are `add search: <a kind of person and a city of NRW>`,
 `pause: <a kind of person>`, which pauses every search for it, and
-`points: <a part of the fit or a signal of Who they are> <0 to 100>`.
+`points: <a part of the fit or a signal of Who they are> <0 to 100>`
+and `reject: <ids of people>`, separated by spaces or commas, which
+rejects each who is open, as Not this person does. Whom Tim connected
+with or rejected already, and an id nobody has, are left as they are. A
+round rejects at most 1000 people.
 After the round the four parts add up to 100, each gives more than the
 next, and a signal gives at most what Who they are gives.
 A search has only letters, digits, spaces and hyphens, never names
@@ -523,13 +528,15 @@ at most 40 lines of 120 characters, and a kind it pauses is asked for by
 some search. A round with the number of one in place is refused.
 
 `POST /api/rounds/{n}/take-back` undoes the newest round and answers
-`{"Removed": 1, "Paused": 0, "Resumed": 6, "Points": true, "rounds":
+`{"Removed": 1, "Paused": 0, "Resumed": 6, "Unrejected": 120, "Points": true, "rounds":
 [...], "points_now": {...}}`. `Points` says the points are back as they
 were before the round, which they are unless Tim set them back to the
 start since. A search it added goes, unless a run found people with it
 or is taking it now, and then it is paused, and so are the searches
 Spread made from it. A search it paused runs again, unless Tim changed
-it since. Another round answers 409, one not in place 404. A search a
+it since. Whom it rejected is open again, `Unrejected`, unless Tim
+connected with them or took the rejection back himself since. Another
+round answers 409, one not in place 404. A search a
 round added says `"round": 2` in `GET /api/sources`.
 
 `POST /api/points/start` sets the points of the fit where they began,

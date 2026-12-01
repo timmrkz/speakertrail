@@ -45,7 +45,7 @@ type trees interface {
 // otherwise leave the one before with no build at all.
 func needsBuild(t trees, builtFrom, newest string) (string, string) {
 	if builtFrom == "" {
-		return needed, "The channel has no build yet."
+		return needed, "The channel has no build to compare with."
 	}
 	files, err := t.changed(builtFrom, newest)
 	if err != nil {
@@ -137,29 +137,60 @@ func needsBuildCommand(args []string) error {
 		return output("build", "true")
 	}
 	gh := gitHubFromEnv()
-	answer, why := needsBuild(gitTrees{gh: gh}, builtCommit(gh, *channel), *commit)
+	answer, why := decideBuild(gh, gitTrees{gh: gh}, *channel, *commit)
 	fmt.Printf("::notice::%s\n", why)
 	return output("build", strconv.FormatBool(answer == needed))
 }
 
+// decideBuild is needsBuild against the channel's build, or for a pull
+// request with none yet against main where the pull request leaves it.
+// Every push to main is built, so a pull request whose first commit only
+// changes the docs against main is main's app with nothing in it to try,
+// and gets no build. #130 changed one Markdown file and still took a Mac
+// to build it and another to publish it. Its first push that changes the
+// app finds no build either, and is built. Every doubt builds, as in
+// needsBuild: an entry that cannot be read may hide a build of the
+// channel, which the commit then has to replace.
+func decideBuild(gh releaseHub, t trees, channel, commit string) (string, string) {
+	from, err := builtCommit(gh, channel)
+	if err != nil {
+		return needed, fmt.Sprintf("The build of %s cannot be read: %v", channel, err)
+	}
+	if from != "" {
+		return needsBuild(t, from, commit)
+	}
+	base, err := gh.mainBase(commit)
+	if err != nil {
+		return needed, fmt.Sprintf("The channel has no build yet, and where %s leaves main cannot be read: %v", commit, err)
+	}
+	answer, why := needsBuild(t, base, commit)
+	return answer, fmt.Sprintf("The channel has no build yet, so %s is compared with main at %s, which was built. %s", commit, base, why)
+}
+
 // builtCommit is the commit the channel's build was made from, as its
-// entry says, or empty when there is none or it cannot be read, which
-// builds.
-func builtCommit(gh releaseHub, channel string) string {
+// entry says, empty when the channel has no entry, and an error when the
+// release or the entry cannot be read.
+func builtCommit(gh releaseHub, channel string) (string, error) {
 	all, err := gh.assets()
 	if err != nil {
-		return ""
+		return "", err
 	}
 	for _, a := range all {
 		if a.name != "channel-"+channel+".json" {
 			continue
 		}
 		data, err := gh.download(a)
-		var b updates.Build
-		if err != nil || json.Unmarshal(data, &b) != nil {
-			return ""
+		if err != nil {
+			return "", err
 		}
-		return b.Commit
+		var b updates.Build
+		if err := json.Unmarshal(data, &b); err != nil {
+			return "", fmt.Errorf("%s: %w", a.name, err)
+		}
+		if b.Commit == "" {
+			return "", fmt.Errorf("%s names no commit", a.name)
+		}
+		return b.Commit, nil
 	}
-	return ""
+	return "", nil
 }

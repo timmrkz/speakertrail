@@ -31,6 +31,9 @@ type releaseHub interface {
 	// compare is GitHub's word for how head stands to base: identical,
 	// ahead when head has base in its history, behind or diverged.
 	compare(base, head string) (string, error)
+	// mainBase is the newest commit of main that head has in its
+	// history, where its pull request leaves main.
+	mainBase(head string) (string, error)
 	// buildRun is the status and the conclusion of the newest run of
 	// builds.yml for the commit, both empty when it has none.
 	buildRun(commit string) (status, conclusion string, err error)
@@ -214,6 +217,21 @@ func (g *restGitHub) compare(base, head string) (string, error) {
 	var c struct{ Status string }
 	err := g.get("compare/"+url.PathEscape(base)+"..."+url.PathEscape(head), &c)
 	return c.Status, err
+}
+
+func (g *restGitHub) mainBase(head string) (string, error) {
+	var c struct {
+		Base struct{ SHA string } `json:"merge_base_commit"`
+	}
+	// refs/heads/main by its whole name, as mainCommit asks it, and one
+	// commit of the list, since only where the two meet is read.
+	if err := g.get("compare/refs/heads/main..."+url.PathEscape(head)+"?per_page=1", &c); err != nil {
+		return "", err
+	}
+	if c.Base.SHA == "" {
+		return "", fmt.Errorf("GitHub named no commit where %s leaves main", head)
+	}
+	return c.Base.SHA, nil
 }
 
 func (g *restGitHub) buildRun(commit string) (string, string, error) {

@@ -43,8 +43,10 @@
 # make it wrong to test.
 #
 # A commit that is built already, or that only changes the docs against
-# the build there is, gets no build of its own, and no Mac. needs-build
-# in cmd/speakertrail-release decides that for the build and for the list
+# the build there is, gets no build of its own, and no Mac. A pull
+# request with no build yet is compared with main where it leaves it, so
+# one that only changes the docs gets none. needs-build in
+# cmd/speakertrail-release decides that for the build and for the list
 # alike.
 #
 # Two jobs:

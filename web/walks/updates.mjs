@@ -115,6 +115,33 @@ await walk('A pull request followed that was merged says merged in amber, one cl
   }
 })
 
+// On 1 December 2026 main's build of its newest commit failed on GitHub,
+// and the page said Up to date. A newest commit that did not build is
+// said, in the colour of a warning, on the line's mark and as the dot on
+// Updates in the sidebar.
+await walk('A newest commit that did not build is said in amber, on the page and in the sidebar', async (browser) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
+  await page.route('**/api/updates', async (route) => {
+    const st = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...st, picked: 'main', follows: 'main', unbuilt: '8cb63457a5f4', phase: 'current' } })
+  })
+  await page.goto(`${url}/app/updates`)
+  await page.waitForFunction(() => /did not build/.test(document.querySelector('.status .words')?.textContent ?? ''))
+  const line = (await page.locator('.status .words').textContent()).replace(/\s+/g, ' ').trim()
+  expect(`the line says "${line}"`, line.startsWith('The newest commit did not build 8cb6345.') && !line.includes('Up to date'))
+  const seen = await page.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--warn)'
+    document.body.append(probe)
+    const want = getComputedStyle(probe).color
+    probe.remove()
+    return { want, mark: getComputedStyle(document.querySelector('.status .mark')).color, dot: document.querySelector('.dot')?.className ?? '' }
+  })
+  expect(`the line's mark is ${seen.mark}, want --warn, ${seen.want}`, seen.mark === seen.want)
+  expect(`the sidebar's dot is "${seen.dot}", want a warning`, /\bwarn\b/.test(seen.dot))
+  await page.close()
+})
+
 await server.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)

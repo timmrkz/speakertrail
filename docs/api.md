@@ -208,7 +208,7 @@ does the whole thing. It is a step that `POST /api/undo` takes back, see
 runs. 400 for a paste with no text, 404 for an id nobody has.
 
 `POST /api/people/profile` with `{"text": "…", "links": ["…"], "open":
-7}` keeps a page pasted anywhere in the window as the profile of the
+7}` keeps a page pasted anywhere on People as the profile of the
 person it belongs to, and answers as the call above, so the window opens
 them. `links` are the links in the HTML Chrome copied with the page,
 `open` the person open, or 0. The page is theirs whose profile link it
@@ -687,11 +687,15 @@ like "Dr. Beispiel", `…` stands for Tim to write, and the prompt's
 `{{first_name}}` is the whole name.
 What they fill in is put in as it is, never read for `#name#` again.
 Tim's first template is `internal/store/first_message_template.json`.
+In Settings a new variation is added the moment it is pasted, on Enter,
+or when its box is left with something in it, and an empty box waits for
+the next, so a second paste is a third variation. Shift and Enter starts
+a new line in it. An empty variation is one added and then emptied.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/template` | the template, below |
-| `PUT /api/template/parts/{name}` | `{"variations": ["Hallo", ""], "at": 2}` gives the part its variations, or adds it at `at`, at the end without one. A part that is there keeps its place |
+| `GET /api/template` | the template, below, origin first and the other parts by name, whatever their place in the file |
+| `PUT /api/template/parts/{name}` | `{"variations": ["Hallo", ""], "at": 2}` gives the part its variations, or adds it at `at` in the file, at the end without one. A part that is there keeps its place there |
 | `DELETE /api/template/parts/{name}` | takes the part out. 404 for a part that is not there |
 | `DELETE /api/template` | puts Tim's first template back |
 | `GET /api/template/example?seed=7` | `{"text": "Hallo [first_name], ..."}`, one message put together at random, with what the app and the model fill in shown by name. The same seed makes the same picks, so Settings keeps its example while the text of a variation changes. Adding or removing one, or a `#part#`, can change the picks after it. Without a seed the picks are new each time |

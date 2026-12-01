@@ -26,11 +26,12 @@ async function settings(page) {
 
 const walks0 = [
   {
-    name: 'The template shows every part, origin open, and an example of how they fit',
+    name: 'The template shows every part, origin open and first, the rest by name, and an example of how they fit',
     async run(page) {
       await settings(page)
       const names = await tpl(page).locator('summary .name').allInnerTexts()
-      if (names.slice(0, 4).join(' ') !== 'origin greeting opener hook_frame' || names.length !== 13) return `the parts are ${names.join(' ')}`
+      // Origin first, where the message starts, and the rest by name.
+      if (names.join(' ') !== 'origin condition ending extra greeting hook_frame intensity invitation invite_verb opener podcast question signoff') return `the parts are ${names.join(' ')}`
       if (!(await part(page, 'origin').evaluate((d) => d.open))) return 'origin is closed'
       if (await part(page, 'opener').evaluate((d) => d.open)) return 'opener is open from the start'
       const text = await example(page).innerText()
@@ -47,7 +48,7 @@ const walks0 = [
     async run(page) {
       await settings(page)
       await part(page, 'greeting').locator('summary').click()
-      const box = part(page, 'greeting').locator('textarea').first()
+      const box = part(page, 'greeting').locator('li.variation:not(.add) textarea').first()
       await box.fill('Servus')
       await box.blur()
       await page.waitForFunction(() => document.querySelector('section.template .example-text')?.textContent?.startsWith('Servus [first_name]'))
@@ -70,7 +71,7 @@ const walks0 = [
       await settings(page)
       const before = await example(page).innerText()
       await part(page, 'greeting').locator('summary').click()
-      const box = part(page, 'greeting').locator('textarea').first()
+      const box = part(page, 'greeting').locator('li.variation:not(.add) textarea').first()
       await box.fill('Servus')
       await box.blur()
       await page.waitForFunction(() => document.querySelector('section.template .example-text')?.textContent?.startsWith('Servus'))
@@ -92,6 +93,9 @@ const walks0 = [
       const kinds = [...new Set(icons)]
       if (icons.length < 15 || kinds.length !== 1) return `the icons end at, are wide and high: ${kinds.join(', ')}`
       if (await tpl(page).locator('button', { hasText: 'Remove greeting' }).count()) return 'a second button still removes greeting'
+      // The new box has no button, and ends where the boxes above it end.
+      const ends = await part(page, 'greeting').locator('li.variation textarea').evaluateAll((ts) => [...new Set(ts.map((t) => Math.round(t.getBoundingClientRect().right)))])
+      if (ends.length !== 1) return `the boxes of greeting end at ${ends.join(', ')}`
       return ''
     },
   },
@@ -105,7 +109,7 @@ const walks0 = [
         new MutationObserver(() => window.flips++).observe(b, { attributes: true, attributeFilter: ['disabled'] })
       })
       await part(page, 'greeting').locator('summary').click()
-      const box = part(page, 'greeting').locator('textarea').first()
+      const box = part(page, 'greeting').locator('li.variation:not(.add) textarea').first()
       await box.fill('Servus')
       await box.blur()
       await page.waitForFunction(() => document.querySelector('section.template .example-text')?.textContent?.startsWith('Servus'))
@@ -139,7 +143,7 @@ const walks0 = [
     async run(page) {
       await settings(page)
       await part(page, 'opener').locator('summary').click()
-      const boxes = part(page, 'opener').locator('textarea')
+      const boxes = part(page, 'opener').locator('li.variation:not(.add) textarea')
       await boxes.nth(0).fill('erstens')
       // Tab goes to its ×, then to the next variation, while the first
       // saves.
@@ -164,7 +168,7 @@ const walks0 = [
     async run(page) {
       await settings(page)
       await part(page, 'ending').locator('summary').click()
-      const box = part(page, 'ending').locator('textarea').first()
+      const box = part(page, 'ending').locator('li.variation:not(.add) textarea').first()
       const was = await box.inputValue()
       await box.fill('#nope# kennen zu lernen.')
       await box.blur()
@@ -177,25 +181,162 @@ const walks0 = [
     },
   },
   {
+    // Tim, 29 November 2026: a whole message pasted as a second variation
+    // of origin, for an A/B test, showed an error toast, because the
+    // window read it as a LinkedIn page. It stays the box's, with its
+    // line breaks. On 30 November: it is added the moment it is pasted,
+    // and an empty box waits for the next, with no + to press.
+    name: 'A message pasted as a new variation of origin is added at once, keeps its lines, and a new empty box waits',
+    async run(page) {
+      await settings(page)
+      const p = part(page, 'origin')
+      const box = p.locator('li.add textarea')
+      const kept = p.locator('li.variation:not(.add) textarea')
+      if (await p.locator('li.add button').count()) return 'the new box still has a button'
+      await box.focus()
+      const message = '#greeting# #first_name#,\n\n#opener#. #hook_frame# #reason#\n\nDeswegen würde ich total gern ein Porträt von dir machen, als Mensch und #portrait#.\n\n#signoff#'
+      // A paste the window took would be stopped and ask the app in the
+      // same turn, so both are read right after it.
+      const left = await page.evaluate((text) => {
+        const asked = []
+        const fetched = window.fetch
+        window.fetch = (u, o) => (asked.push(String(u)), fetched(u, o))
+        const data = new DataTransfer()
+        data.setData('text/plain', text)
+        const e = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+        document.activeElement.dispatchEvent(e)
+        window.fetch = fetched
+        return { stopped: e.defaultPrevented, asked }
+      }, message)
+      if (left.stopped) return 'the window took the paste from the box'
+      if (left.asked.some((u) => u.includes('/api/people'))) return `the paste asked the app ${left.asked.join(', ')}`
+      // A synthetic paste puts no text in, so the text goes in as the
+      // browser puts a paste in.
+      const put = (text) => page.evaluate((text) => {
+        const box = document.activeElement
+        box.value = text
+        box.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', bubbles: true }))
+      }, text)
+      await put(message)
+      await kept.nth(1).waitFor()
+      if (await page.locator('.toast-region .toast', { hasText: 'LinkedIn' }).count()) return 'a toast about a LinkedIn page showed'
+      const now = await saved(page, 'origin')
+      if (now?.length !== 2 || now[1] !== message) return `the app kept ${JSON.stringify(now)}`
+      if ((await p.locator('.count').innerText()) !== '2 variations') return `origin says ${await p.locator('.count').innerText()}`
+      if ((await box.inputValue()) !== '') return 'the new box still holds the variation'
+      // Empty, it is one line again, as high as a box of one line.
+      const high = await box.evaluate((t) => t.offsetHeight)
+      const line = await part(page, 'greeting').locator('li.variation:not(.add) textarea').first().evaluate((t) => t.offsetHeight)
+      if (high !== line) return `the empty new box is ${high} px high, a box of one line ${line} px`
+      // The empty box waits for the next paste, which is a third
+      // variation, never more of the second.
+      if (!(await box.evaluate((t) => t === document.activeElement))) return 'the new box lost the focus'
+      await put('Variante C')
+      await kept.nth(2).waitFor()
+      const three = await saved(page, 'origin')
+      if (three.length !== 3 || three[1] !== message || three[2] !== 'Variante C') return `a second paste left ${JSON.stringify(three)}`
+
+      // Every save of origin from here on is counted.
+      let release
+      const held = new Promise((r) => (release = r))
+      let sent = 0
+      let hit
+      const asked = new Promise((r) => (hit = r))
+      await page.route('**/api/template/parts/origin', async (route) => {
+        sent++
+        hit()
+        await held
+        await route.continue()
+      })
+      // Enter twice while the first is on its way adds it once, or it
+      // would come twice as often.
+      await box.fill('Zweite Probe')
+      await box.press('Enter')
+      await asked
+      await box.press('Enter')
+      release()
+      await kept.nth(3).waitFor()
+      if (sent !== 1) return `two presses of Enter sent it ${sent} times`
+
+      // Enter in the empty box adds nothing.
+      await box.press('Enter')
+      // Shift and Enter starts a new line, and adds nothing. Leaving the
+      // box adds what it holds.
+      await box.fill('Hallo')
+      await box.press('Shift+Enter')
+      if ((await box.inputValue()) !== 'Hallo\n') return `Shift and Enter left ${JSON.stringify(await box.inputValue())}`
+      if (sent !== 1) return `Enter in the empty box or Shift and Enter saved ${sent - 1} times`
+      await box.blur()
+      await kept.nth(4).waitFor()
+      if ((await saved(page, 'origin'))[4] !== 'Hallo\n') return `leaving the box kept ${JSON.stringify((await saved(page, 'origin'))[4])}`
+      // An empty box left adds nothing, and asks nothing, which the
+      // count of saves says, since a save would be counted before it went.
+      await box.focus()
+      await box.blur()
+      await page.unroute('**/api/template/parts/origin')
+      if (sent !== 2) return `leaving the empty box saved ${sent - 2} times`
+      if ((await saved(page, 'origin')).length !== 5) return 'the empty box added a variation'
+
+      // A paste the app refuses stays in the box and says why, and
+      // Escape empties the box and takes what it said away.
+      await box.focus()
+      await put('#nope# Hallo')
+      await p.locator('.field-error').filter({ hasText: 'uses #nope#' }).waitFor()
+      if ((await box.inputValue()) !== '#nope# Hallo') return `the refused paste left ${JSON.stringify(await box.inputValue())}`
+      await box.press('Escape')
+      if ((await box.inputValue()) !== '') return 'Escape left the refused paste in the box'
+      if (await p.locator('.field-error').count()) return 'the error stayed after Escape'
+      return ''
+    },
+  },
+  {
     name: 'A variation is added and removed, and the last one too, which leaves the part out',
     async run(page) {
       await settings(page)
       await part(page, 'intensity').locator('summary').click()
       const p = part(page, 'intensity')
-      await p.locator('form.add input').fill('richtig gern')
-      await p.locator('button[aria-label="Add a variation to intensity"]').click()
-      await p.locator('textarea').nth(2).waitFor()
+      await p.locator('li.add textarea').fill('richtig gern')
+      await p.locator('li.add textarea').press('Enter')
+      await p.locator('li.variation:not(.add) textarea').nth(2).waitFor()
       if ((await p.locator('.count').innerText()) !== '3 variations') return `it says ${await p.locator('.count').innerText()}`
       await p.locator('button[aria-label="Remove variation 1 of intensity"]').click()
-      await p.locator('textarea').nth(2).waitFor({ state: 'detached' })
-      const left = await p.locator('textarea').evaluateAll((ts) => ts.map((t) => t.value))
+      await p.locator('li.variation:not(.add) textarea').nth(2).waitFor({ state: 'detached' })
+      const left = await p.locator('li.variation:not(.add) textarea').evaluateAll((ts) => ts.map((t) => t.value))
       if (JSON.stringify(left) !== '["super gern","richtig gern"]') return `left ${JSON.stringify(left)}`
       // The last one goes too, and the part is left out of the message.
       await part(page, 'greeting').locator('summary').click()
       await part(page, 'greeting').locator('button[aria-label="Remove variation 1 of greeting"]').click()
-      await part(page, 'greeting').locator('textarea').first().waitFor({ state: 'detached' })
+      await part(page, 'greeting').locator('li.variation:not(.add) textarea').first().waitFor({ state: 'detached' })
       if ((await part(page, 'greeting').locator('.count').innerText()) !== '0 variations') return `greeting says ${await part(page, 'greeting').locator('.count').innerText()}`
       await page.waitForFunction(() => document.querySelector('section.template .example-text')?.textContent?.startsWith(' [first_name],'))
+      return ''
+    },
+  },
+  {
+    // Parts show by name, origin first (Tim, 30 November 2026), so a new
+    // part can open far above the box it was named in.
+    name: 'A new part opens in view where its name puts it, and Undo brings a removed one back in its place',
+    viewport: { width: 390, height: 844 },
+    async run(page) {
+      await settings(page)
+      const field = tpl(page).locator('#new-part')
+      await field.scrollIntoViewIfNeeded()
+      await field.fill('anrede')
+      await field.press('Enter')
+      const row = part(page, 'anrede')
+      await row.waitFor()
+      const names = await tpl(page).locator('summary .name').allInnerTexts()
+      if (names.indexOf('anrede') !== 1) return `anrede is part ${names.indexOf('anrede') + 1}: ${names.join(' ')}`
+      // It is brought into view in the frames after it shows.
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+      const top = await row.locator('summary').evaluate((s) => [Math.round(s.getBoundingClientRect().top), Math.round(s.getBoundingClientRect().bottom), innerHeight])
+      if (top[0] < 0 || top[1] > top[2]) return `the new part shows at ${top[0]} to ${top[1]} px of ${top[2]}`
+      await row.locator('button.remove-part').click()
+      await row.waitFor({ state: 'detached' })
+      await menu(page, 'undo')
+      await row.waitFor()
+      const back = await tpl(page).locator('summary .name').allInnerTexts()
+      if (back.join(' ') !== names.join(' ')) return `after Undo the parts are ${back.join(' ')}`
       return ''
     },
   },
@@ -218,13 +359,12 @@ const walks0 = [
       if (!(await part(page, 'origin').count())) return 'origin went'
       await part(page, 'origin').locator('summary').click()
       // In use by origin, wave cannot go either, and says so.
-      const origin = part(page, 'origin').locator('textarea').first()
+      const origin = part(page, 'origin').locator('li.variation:not(.add) textarea').first()
       await origin.fill((await origin.inputValue()) + ' #wave#')
       await origin.blur()
       const removeWave = part(page, 'wave').locator('button.remove-part')
       await page.waitForFunction(() => [...document.querySelectorAll('section.template button.remove-part')].some((b) => b.title === 'Origin still uses #wave#. Take it out there first.' && b.getAttribute('aria-disabled') === 'true'))
-      // Unused, it goes, and Undo in the Edit menu brings it back where
-      // it was.
+      // Unused, it goes, and Undo in the Edit menu brings it back.
       await origin.fill((await origin.inputValue()).replace(' #wave#', ''))
       await origin.blur()
       await page.waitForFunction(() => !document.querySelector('section.template details.part textarea')?.value.includes('#wave#'))
@@ -235,7 +375,7 @@ const walks0 = [
       await menu(page, 'undo')
       await part(page, 'wave').waitFor()
       const names = await tpl(page).locator('summary .name').allInnerTexts()
-      if (names[names.length - 1] !== 'wave') return `wave came back as part ${names.indexOf('wave') + 1} of ${names.length}`
+      if (!names.includes('wave')) return `wave did not come back: ${names.join(' ')}`
       // A name that cannot be is refused.
       await tpl(page).locator('#new-part').fill('Big Part')
       await tpl(page).locator('#new-part').press('Enter')
@@ -249,7 +389,7 @@ const walks0 = [
       await settings(page)
       if (await tpl(page).locator('button.reset').count()) return 'the first template is offered while it is in place'
       await part(page, 'signoff').locator('summary').click()
-      const box = part(page, 'signoff').locator('textarea').first()
+      const box = part(page, 'signoff').locator('li.variation:not(.add) textarea').first()
       await box.fill('Bis bald, Tim')
       await box.blur()
       await page.waitForFunction(async () => (await fetch('/api/template').then((r) => r.json())).changed)

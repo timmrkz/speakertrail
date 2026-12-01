@@ -133,11 +133,14 @@
     if (text.trim()) void runWatch.add(text)
   }
 
-  // A LinkedIn page pasted anywhere in the window, on any page, finds
-  // the person it belongs to and opens them, see lib/paste.svelte.ts. A
-  // text box keeps what is pasted into it, a one-line field does not,
-  // since a page never fits one line.
+  // A LinkedIn page pasted on People finds the person it belongs to and
+  // opens them, see lib/paste.svelte.ts. Only on People, where the
+  // people are: on any other page a paste is the page's own, like a
+  // variation pasted into the template in Settings (Tim, 29 November
+  // 2026). A text box keeps what is pasted into it. The search field
+  // does not, since a page never fits one line.
   function paste(e: ClipboardEvent) {
+    if (!router.under('/app/people')) return
     const on = document.activeElement as HTMLElement | null
     pasting.take(e, on?.tagName === 'TEXTAREA' || !!on?.isContentEditable)
   }

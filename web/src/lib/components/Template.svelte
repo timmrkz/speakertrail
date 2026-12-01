@@ -121,11 +121,54 @@
 
   // What is typed for a new variation, by part.
   let adding = $state<Record<string, string>>({})
-  async function addVariation(name: string, e: SubmitEvent) {
-    e.preventDefault()
+  // A new variation is added the moment it is pasted, when Enter is
+  // pressed, or when its box is left with something in it, and the box
+  // empties and waits for the next, so a second paste is a third
+  // variation (Tim, 30 November 2026). So it has no button of its own,
+  // and Undo in the Edit menu takes it back. An empty variation, which
+  // leaves the part out now and then, is one added and then emptied.
+  // A part whose new variation is on its way takes no second one, so a
+  // second Enter while it saves never adds it twice, which would make it
+  // come twice as often.
+  const sending = new Set<string>()
+  async function add(name: string) {
+    if (sending.has(name)) return
     const value = adding[name] ?? ''
-    await put(name, (was) => [...was, value])
-    if (!errors[name]) adding = { ...adding, [name]: '' }
+    if (!value.trim()) return
+    sending.add(name)
+    try {
+      if (!(await put(name, (was) => [...was, value]))) return
+      // What was typed after it while it saved stays in the box.
+      const now = adding[name] ?? ''
+      adding = { ...adding, [name]: now.startsWith(value) ? now.slice(value.length) : now }
+    } finally {
+      sending.delete(name)
+    }
+  }
+  // Shift and Enter starts a new line. Escape empties the box and what
+  // it said about it.
+  function newKey(name: string, e: KeyboardEvent) {
+    if (e.isComposing) return
+    const box = e.currentTarget as HTMLTextAreaElement
+    if (e.key === 'Escape') {
+      adding = { ...adding, [name]: '' }
+      errors = { ...errors, [name]: '' }
+      box.blur()
+      return
+    }
+    if (e.key !== 'Enter' || e.shiftKey) return
+    e.preventDefault()
+    void add(name)
+  }
+  function newInput(name: string, e: Event) {
+    const box = e.currentTarget as HTMLTextAreaElement
+    adding = { ...adding, [name]: box.value }
+    if ((e as InputEvent).inputType === 'insertFromPaste') void add(name)
+  }
+  // A box left because the window was, for another app, keeps what is
+  // half typed in it.
+  function newLeft(name: string) {
+    if (document.hasFocus()) void add(name)
   }
 
   // The × of a part the app keeps says why instead.
@@ -155,6 +198,10 @@
       newPart = newPartError = ''
       openPart = name
       toast.show(`Added ${name}. Use it as #${name}# in another part`)
+      // Parts show by name, so a new one can open far above the box it
+      // was named in, and is brought into view.
+      await tick()
+      if (rows[name]) bringIntoView(rows[name], 'nearest')
     } catch (err) {
       newPartError = errorText(err)
     } finally {
@@ -190,18 +237,25 @@
   }
 
   // A variation's box is as tall as its text, whatever the width, so it
-  // shows whole and never scrolls inside.
-  function grow(box: HTMLTextAreaElement, _value: string) {
+  // shows whole and never scrolls inside. A new value is put in the box
+  // before it is measured, since Svelte may set the box's value after
+  // this runs, and the new box, emptied once its variation was added,
+  // stayed as tall as the variation (Tim, 30 November 2026).
+  function grow(box: HTMLTextAreaElement, value: string) {
     const fit = () => {
       box.style.height = 'auto'
       box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`
     }
+    if (box.value !== value) box.value = value
     fit()
     box.addEventListener('input', fit)
     const seen = new ResizeObserver(fit)
     seen.observe(box)
     return {
-      update: fit,
+      update(value: string) {
+        if (box.value !== value) box.value = value
+        fit()
+      },
       destroy() {
         box.removeEventListener('input', fit)
         seen.disconnect()
@@ -273,17 +327,15 @@
                   </button>
                 </li>
               {/each}
-              <!-- A new variation is one more row of the same shape, its +
-                   where the × of the others is. -->
-              <li>
-                <form class="variation add" onsubmit={(e) => addVariation(part.name, e)} novalidate>
-                  <input class="input text" type="text" placeholder="A new variation" aria-label="New variation of {part.name}"
-                    spellcheck="false" bind:value={() => adding[part.name] ?? '', (v) => (adding = { ...adding, [part.name]: v })} />
-                  <button class="btn icon quiet" type="submit" disabled={working === part.name} aria-label="Add a variation to {part.name}"
-                    title="Add it. Left empty, it leaves {part.name} out now and then">
-                    <Icon name="plus" />
-                  </button>
-                </form>
+              <!-- A new variation is one more box of the same shape, as wide
+                   as the others, with no button: it is added when pasted,
+                   on Enter, or when left. -->
+              <li class="variation add">
+                <textarea class="input text" rows="1" placeholder="A new variation" aria-label="New variation of {part.name}"
+                  title="Paste or type a variation. It is added when you paste it, press Enter or leave the box. Shift and Enter starts a new line"
+                  spellcheck="false" use:grow={adding[part.name] ?? ''} value={adding[part.name] ?? ''}
+                  oninput={(e) => newInput(part.name, e)} onkeydown={(e) => newKey(part.name, e)} onblur={() => newLeft(part.name)}></textarea>
+                <span class="room" aria-hidden="true"></span>
               </li>
             </ul>
             {#if errors[part.name]}<p class="field-error" role="alert">{errors[part.name]}</p>{/if}
@@ -320,8 +372,8 @@
   .example { display: grid; gap: 8px; min-width: 0; }
   /* The message as Tim would send it, line breaks and all, and text only. */
   .example-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; color: var(--ink-2); margin: 0; }
-  /* Every row of the list ends in one column of icons, the × of a part,
-     of its variations and the + that adds, all the same size. */
+  /* Every row of the list ends in one column of icons, the × of a part
+     and of its variations and the + that adds a part, all the same size. */
   .part summary { display: flex; align-items: center; gap: 8px; padding: 6px 12px; cursor: pointer; list-style: none; min-width: 0; }
   .part summary::-webkit-details-marker { display: none; }
   /* Whether a part is open, before its name, turned while it is. */
@@ -339,6 +391,8 @@
   .variation .text { flex: 1; min-width: 0; height: auto; min-height: var(--control-h); padding-top: 8px; padding-bottom: 8px;
     resize: none; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
   .variation .btn { flex: none; }
+  /* The new box lines up with those above, where their × is. */
+  .variation .room { flex: none; width: var(--control-h); }
   .add-part { display: flex; gap: var(--gap-control); padding: 6px 12px; min-width: 0; }
   .add-part .input { flex: 1; min-width: 0; }
   .add-part .btn { flex: none; }

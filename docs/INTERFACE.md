@@ -353,7 +353,7 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   window is far from what failed. It stays until the place is used
   again, and a failure Tim cannot put right offers Report. Only what has
   no control of its own, Undo or Redo in the Edit menu and a page pasted
-  anywhere in the window, is a red toast (Tim, 27 November 2026), and so
+  anywhere on People, is a red toast (Tim, 27 November 2026), and so
   is a run that ended with failures, which says how the whole run went.
   Links added whose profiles wait for something, like the Exa key, say
   so under Run. A field typed wrong, a search or exclusion there already

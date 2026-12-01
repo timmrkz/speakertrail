@@ -89,8 +89,15 @@ it first.
 
 The files run side by side, each with a mock of its own, as many at once
 as the machine has cores but one. More at once was slower, since the
-walks keep every core busy. The walks of one file share a mock and leave
-it as the next one expects. A file the page cannot load ends the walk
+walks keep every core busy. Inside a file the walks run side by side
+too, four at once, `walks/lib/side.mjs`, since a walk mostly waits on
+Chromium. The mock keeps a state for every browser context, by a cookie
+it hands out with the first answer, so every walk starts from a fresh
+one and finds nothing another walk left, #96. A walk that needs
+something, a snoozed person or a draft, makes it itself. One that copies
+gets a browser of its own, since a browser has one clipboard for all its
+contexts. `WALKS_AT_ONCE=1` runs the walks of each file one after
+another. A file the page cannot load ends the walk
 file at once, saying which, see `walks/harness.mjs`. Run one file with
 `make walks WALKS=walks/look.mjs`.
 

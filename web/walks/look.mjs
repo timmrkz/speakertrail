@@ -7,6 +7,7 @@
 // on purpose and is left out. `make walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
+import { sideBySide } from './lib/side.mjs'
 
 // The helpers the page needs, put on window once it has loaded: a colour
 // in any CSS syntax as the four bytes a canvas paints it with, the solid
@@ -640,7 +641,7 @@ for (const theme of ['light', 'dark']) {
 
 const browser = await chromium.launch()
 let failed = 0
-for (const w of walks) {
+await sideBySide(walks, async (w) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, colorScheme: w.theme })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -654,7 +655,7 @@ for (const w of walks) {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await page.close()
-}
+})
 await browser.close()
 await server.close()
 process.exit(failed ? 1 : 0)

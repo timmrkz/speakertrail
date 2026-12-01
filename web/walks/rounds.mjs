@@ -7,6 +7,7 @@
 // and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
+import { sideBySide } from './lib/side.mjs'
 
 const ROUND = `Speaker Trail round 1
 add search: Jungunternehmerin Köln
@@ -195,7 +196,7 @@ const walks = [
 
 const browser = await chromium.launch()
 let failed = 0
-for (const w of walks) {
+await sideBySide(walks, async (w) => {
   for (const width of [390, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: 860 } })
     const errors = []
@@ -211,7 +212,7 @@ for (const w of walks) {
     if (wrong) failed++
     await page.close()
   }
-}
+})
 await browser.close()
 await server.close()
 process.exit(failed ? 1 : 0)

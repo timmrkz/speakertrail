@@ -2,6 +2,7 @@
 // walks/sidebar.mjs does. `make walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
+import { sideBySide } from './lib/side.mjs'
 import { drawn, quiet } from './lib/settled.mjs'
 
 const review = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).then((r) => r.json()).then((p) => p.profiles[0].review), id)
@@ -148,6 +149,9 @@ const walks = [
     // plain text ends each paragraph with an empty line. The copy here is
     // Chromium's own, from a field built the same way.
     name: 'A message copied from a web page pastes into Notes and the first message with its empty lines as they were',
+    // It copies, and the clipboard is the browser's, so it gets a
+    // browser of its own, see clipboard below.
+    clipboard: true,
     async run(page) {
       const sent = 'Hallo Mara,\n\nschön mit dir vernetzt zu sein.\nDu bist mir aufgefallen.\n\nLiebe Grüße, Tim'
       const site = await page.context().newPage()
@@ -192,6 +196,9 @@ const walks = [
     // Text with no page around it, copied from a field or another app,
     // goes in as it was copied, empty lines and all.
     name: 'Text copied from a text field pastes into Notes as it was',
+    // It copies, and the clipboard is the browser's, so it gets a
+    // browser of its own, see clipboard below.
+    clipboard: true,
     async run(page) {
       const copied = 'Erste Zeile\n\n\nnach drei Umbrüchen\n  eingerückt'
       const site = await page.context().newPage()
@@ -218,6 +225,9 @@ const walks = [
     // a paragraph, and text kept as it is written. Only a page that
     // writes empty lines as empty paragraphs is read anew (review of #84).
     name: 'A paste from any other page goes into Notes as a plain text field takes it',
+    // It copies, and the clipboard is the browser's, so it gets a
+    // browser of its own, see clipboard below.
+    clipboard: true,
     async run(page) {
       const pages = {
         'paragraphs with a gap under them': '<p>Erster Absatz.</p><p>Zweiter Absatz.</p>',
@@ -915,10 +925,13 @@ const walks = [
 
 const browser = await chromium.launch()
 let failed = 0
-for (const w of walks) {
+await sideBySide(walks, async (w) => {
   // A context of its own, so a walk can open a second page beside it to
   // copy from.
-  const context = await browser.newContext({ viewport: { width: 1440, height: 860 } })
+  // A walk that copies gets a browser of its own: the walks run side by
+  // side, and one browser has one clipboard for all its contexts.
+  const own = w.clipboard ? await chromium.launch() : undefined
+  const context = await (own ?? browser).newContext({ viewport: { width: 1440, height: 860 } })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -932,7 +945,8 @@ for (const w of walks) {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await context.close()
-}
+  await own?.close()
+})
 await browser.close()
 await server.close()
 process.exit(failed ? 1 : 0)

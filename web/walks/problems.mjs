@@ -6,6 +6,7 @@
 // message in walks/draft.mjs. `make walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
+import { sideBySide } from './lib/side.mjs'
 
 const refuse = (page, glob, method, error = 'The file could not be written.') =>
   page.route(glob, (route) => route.request().method() === method
@@ -154,7 +155,7 @@ const walks0 = [
 const walks = walks0.filter((w) => !process.env.ONLY || w.name.includes(process.env.ONLY))
 const browser = await chromium.launch()
 let failed = 0
-for (const w of walks) {
+await sideBySide(walks, async (w) => {
   const context = await browser.newContext({ viewport: w.viewport ?? { width: 1440, height: 860 } })
   const page = await context.newPage()
   const errors = []
@@ -169,7 +170,7 @@ for (const w of walks) {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await context.close()
-}
+})
 await browser.close()
 await server.close()
 process.exit(failed ? 1 : 0)

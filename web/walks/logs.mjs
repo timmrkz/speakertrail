@@ -3,6 +3,7 @@
 // Logs. `make walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
+import { sideBySide } from './lib/side.mjs'
 
 // What the mock heard from the window for the app's log.
 const heard = (page) => page.evaluate(() => fetch('/api/log/heard').then((r) => r.json()))
@@ -147,7 +148,7 @@ const walks = [
 
 const browser = await chromium.launch()
 let failed = 0
-for (const w of walks) {
+await sideBySide(walks, async (w) => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
   const errors = []
   page.on('pageerror', (e) => { if (!e.message.includes('a walk threw this')) errors.push(e.message) })
@@ -161,7 +162,7 @@ for (const w of walks) {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await page.close()
-}
+})
 await browser.close()
 await server.close()
 process.exit(failed ? 1 : 0)

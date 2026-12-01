@@ -7,10 +7,11 @@
 // that still fits a window 390 px wide. `make walks` runs it.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
+import { sideBySide } from './lib/side.mjs'
 import { drawn } from './lib/settled.mjs'
 
 let failed = 0
-async function walk(name, fn) {
+async function run(name, fn) {
   const browser = await chromium.launch()
   try {
     await fn(browser)
@@ -22,6 +23,10 @@ async function walk(name, fn) {
     await browser.close()
   }
 }
+
+// The walks below, run side by side once all are named, see side.mjs.
+const queued = []
+const walk = (name, fn) => queued.push([name, fn])
 
 function expect(what, ok) {
   if (!ok) throw new Error(what)
@@ -38,7 +43,7 @@ async function settings(browser, width) {
   return page
 }
 
-await walk('The list names every model, largest first, with whether it is downloaded', async (browser) => {
+walk('The list names every model, largest first, with whether it is downloaded', async (browser) => {
   const page = await settings(browser, 900)
   await trigger(page).click()
   await page.locator('.pick-list').waitFor()
@@ -54,7 +59,7 @@ await walk('The list names every model, largest first, with whether it is downlo
   expect('the one that drafts is not the one chosen', rows[0].chosen && rows.slice(1).every((r) => !r.chosen))
 })
 
-await walk('A model picked is named at once, and Download fetches it', async (browser) => {
+walk('A model picked is named at once, and Download fetches it', async (browser) => {
   const page = await settings(browser, 900)
   const before = (await trigger(page).boundingBox()).width
   await trigger(page).click()
@@ -80,7 +85,7 @@ await walk('A model picked is named at once, and Download fetches it', async (br
   expect('Download stayed for a model that is here', !(await page.locator('#language button.act', { hasText: 'Download' }).count()))
 })
 
-await walk('The list lets go of the keyboard as Escape closes it', async (browser) => {
+walk('The list lets go of the keyboard as Escape closes it', async (browser) => {
   const page = await settings(browser, 900)
   await trigger(page).focus()
   await page.keyboard.press('Enter')
@@ -93,7 +98,7 @@ await walk('The list lets go of the keyboard as Escape closes it', async (browse
   expect('Escape picked something', (await shown(page)) === 'Gemma 4 26B A4B')
 })
 
-await walk('Checking FrameFairy’s copy says how far it is, on Cancel', async (browser) => {
+walk('Checking FrameFairy’s copy says how far it is, on Cancel', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 900, height: 800 } })
   await page.route('**/api/language', async (route) => {
     const st = await (await route.fetch()).json()
@@ -111,7 +116,7 @@ await walk('Checking FrameFairy’s copy says how far it is, on Cancel', async (
   expect('Settings in the sidebar does not pulse while the model comes', await page.locator('a.nav[href="/app/settings"] .dot.busy').count() === 1)
 })
 
-await walk('The model loading ahead, and one that could not, say so in Settings', async (browser) => {
+walk('The model loading ahead, and one that could not, say so in Settings', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 900, height: 800 } })
   let how = { loaded: false, loading: true }
   await page.route('**/api/language', async (route) => {
@@ -128,7 +133,7 @@ await walk('The model loading ahead, and one that could not, say so in Settings'
   await page.waitForFunction(() => /^Not loaded yet: Not enough free memory\. Draft loads it\.$/.test(document.querySelector('#language .line')?.textContent ?? ''))
 })
 
-await walk('At 390 px the row fits, with the list under the words', async (browser) => {
+walk('At 390 px the row fits, with the list under the words', async (browser) => {
   const page = await settings(browser, 390)
   const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(`the page scrolls sideways by ${sideways} px`, sideways <= 0)
@@ -140,6 +145,7 @@ await walk('At 390 px the row fits, with the list under the words', async (brows
   expect(`the open list runs off the window: ${JSON.stringify(open)}`, open.x >= 0 && open.x + open.width <= 390)
 })
 
+await sideBySide(queued, ([name, fn]) => run(name, fn))
 await server.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)

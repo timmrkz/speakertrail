@@ -8,6 +8,7 @@
 // sidebar to be still, its transitions finished, before it looks.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
+import { sideBySide } from './lib/side.mjs'
 
 // On the rail, under the title bar, and well off it over the page.
 const RAIL = [20, 500]
@@ -225,7 +226,7 @@ const walks = [
 
 const browser = await chromium.launch()
 let failed = 0
-for (const w of walks) {
+await sideBySide(walks, async (w) => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -242,7 +243,7 @@ for (const w of walks) {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await page.close()
-}
+})
 await browser.close()
 await server.close()
 process.exit(failed ? 1 : 0)

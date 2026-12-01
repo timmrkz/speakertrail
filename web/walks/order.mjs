@@ -5,9 +5,10 @@
 // made from another says so on Searches. `make walks` runs it.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
+import { sideBySide } from './lib/side.mjs'
 
 let failed = 0
-async function walk(name, fn) {
+async function run(name, fn) {
   const browser = await chromium.launch()
   try {
     await fn(browser)
@@ -20,6 +21,10 @@ async function walk(name, fn) {
   }
 }
 
+// The walks below, run side by side once all are named, see side.mjs.
+const queued = []
+const walk = (name, fn) => queued.push([name, fn])
+
 function expect(what, ok) {
   if (!ok) throw new Error(what)
 }
@@ -29,7 +34,7 @@ function expect(what, ok) {
 const fits = (page) => page.locator('main .prow .fit').evaluateAll((f) => f.map((x) => Number(x.textContent.replace(/\D/g, ''))))
 const names = (page) => page.locator('main .prow b').evaluateAll((b) => b.map((x) => x.textContent.trim()))
 
-await walk('New is the best fit first, and the order picked changes it', async (browser) => {
+walk('New is the best fit first, and the order picked changes it', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
@@ -48,7 +53,7 @@ await walk('New is the best fit first, and the order picked changes it', async (
   expect(`New by name was ${byName}`, byName.length === byFit.length)
 })
 
-await walk('Adding links shows them newest first, without losing Best fit', async (browser) => {
+walk('Adding links shows them newest first, without losing Best fit', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
@@ -71,7 +76,7 @@ await walk('Adding links shows them newest first, without losing Best fit', asyn
   expect(`after a reload the order was ${await order()}`, (await order()).includes('Best fit'))
 })
 
-await walk('A search a run made says which search it was made from', async (browser) => {
+walk('A search a run made says which search it was made from', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
   await page.goto(`${url}/app/searches`)
   const row = page.locator('li.search').filter({ has: page.locator('b:text-is("Gründerin direkt nach dem Studium Leverkusen")') })
@@ -85,6 +90,7 @@ await walk('A search a run made says which search it was made from', async (brow
   expect(`Searches scrolls sideways by ${sideways} px`, sideways <= 0)
 })
 
+await sideBySide(queued, ([name, fn]) => run(name, fn))
 await server.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)

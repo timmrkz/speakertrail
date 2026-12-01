@@ -5,6 +5,7 @@
 // them, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
+import { sideBySide } from './lib/side.mjs'
 import { drawn, reads } from './lib/settled.mjs'
 
 // The pixels of a control's box, painted.
@@ -269,7 +270,7 @@ async function measure(page, controls) {
 
 const browser = await chromium.launch()
 let failed = 0
-for (const w of walks) {
+await sideBySide(walks, async (w) => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 }, colorScheme: w.theme, deviceScaleFactor: 2 })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -283,7 +284,7 @@ for (const w of walks) {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await page.close()
-}
+})
 await browser.close()
 await server.close()
 process.exit(failed ? 1 : 0)

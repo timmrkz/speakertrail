@@ -73,7 +73,7 @@ Where a skill and `CLAUDE.md` disagree, `CLAUDE.md` wins here.
 | invented data | invented people, never a real name, see Personal data in `CLAUDE.md` |
 | a clock the walk moves | the mock's, `POST /api/mock/clock`, and the page's, `page.clock`, see [INTERFACE.md](INTERFACE.md#the-harness). The bridge has none yet, since the walks of Report a Problem need none |
 | the walks wait on no clock | ESLint's own rules in `web/eslint.config.mjs`, in `make interface`, refuse `waitForTimeout`, `networkidle`, a deadline and a timer with a delay in `web/walks/` |
-| not kept yet | The walks of one file share one mock. No mutation testing |
+| not kept yet | No mutation testing |
 
 ## The ci skill in this project
 

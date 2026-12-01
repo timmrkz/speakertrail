@@ -75,9 +75,11 @@ await walk('Snoozed for 6 months, a person leaves All and New and waits under Sn
 })
 
 await walk('Brought back early, a person is under New on top of the newest, marked back from a snooze', async (browser) => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
-  await page.goto(`${url}/app/people`)
-  await page.locator('main .prow').first().waitFor()
+  // Every walk starts from a mock of its own, so this one snoozes
+  // someone itself first.
+  const { page } = await open(browser, 1280)
+  await pick(page, 'For 3 months')
+  await page.waitForFunction(() => document.querySelector('.person button.pick[aria-label="Snooze"]')?.textContent.trim().startsWith('Until '))
   // Whom Snoozed holds, as the app answers, rather than the rows of the
   // list shown before it, which stay until the answer is in.
   const answer = page.waitForResponse((r) => r.url().includes('/api/people?') && r.url().includes('filter=snoozed'))

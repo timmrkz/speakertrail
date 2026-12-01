@@ -27,8 +27,11 @@
   --good-soft: rgba(59, 132, 98, .14);
   --warn: #8a5100;
   --warn-soft: #f6ead4;
-  --bad: #b3261e;
-  --bad-soft: #f7e1df;
+  /* A clear red, Tim, 1 December 2026: #b3261e read as dark brown on the
+     triangle and the dot, not as something wrong. 4.5 to 1 or more on
+     --bg, --surface, --surface-2, --side and --bad-soft still. */
+  --bad: #d11c1c;
+  --bad-soft: #fbeceb;
   --series-1: #326674;
   --series-2: #d9824a;
   --scrim: rgba(20, 32, 42, .35);

@@ -85,7 +85,10 @@ then on every build comes from GitHub.
    request that closed leaves the list. Of the newest two hundred that are
    not open any more, the list names those merged as `merged` and those
    closed without a merge as `closed`. A newer commit whose build failed
-   is not said to be on its way. It then removes, half an hour after
+   or was cancelled is not said to be on its way, `newest`, but as
+   `unbuilt`, and Updates says **The newest commit did not build**, with
+   a warning dot in the sidebar, rather than Up to date. Running the
+   build again on GitHub takes it away. It then removes, half an hour after
    they went up, the zips and
    packed zips no entry points at, the parts of every build that is
    neither listed nor one of the newest three that left the list, the

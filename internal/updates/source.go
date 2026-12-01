@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/updater"
+
+	"github.com/timmrkz/speakertrail/internal/fetch"
 )
 
 // Source is what Wails' updater reads releases from. It reads the channel
@@ -195,10 +197,10 @@ func (s *Source) fresher(list List, entry ownEntry) List {
 		return list
 	}
 	// What only the list knows stays: the pull request's title now, the
-	// newer commit still to be built, unless it is this build's, and
-	// whether it merges.
-	b.Name, b.Newest, b.Conflict = listed.Name, listed.Newest, listed.Conflict
-	b.Newest = b.Behind()
+	// newer commit still to be built or whose build failed, unless it is
+	// this build's, and whether it merges.
+	b.Name, b.Newest, b.Unbuilt, b.Conflict = listed.Name, listed.Newest, listed.Unbuilt, listed.Conflict
+	b.Newest, b.Unbuilt = b.Behind(), b.Failed()
 	if s.Newer != nil {
 		s.Newer(listed, b)
 	}
@@ -283,7 +285,7 @@ func (s *Source) read(ctx context.Context, addr string) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, &statusError{code: resp.StatusCode, status: resp.Status}
+		return nil, &statusError{code: resp.StatusCode, status: fetch.Status(resp)}
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxList+1))
 	if err != nil {

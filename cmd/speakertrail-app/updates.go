@@ -90,6 +90,10 @@ type UpdateState struct {
 	// has not come yet, so the page does not offer the build there is as
 	// the newest. Empty when the build is the newest.
 	Building string `json:"building"`
+	// Unbuilt is the newest commit of the channel followed when its build
+	// ended without one, so the page says that rather than Up to date.
+	// Empty when the build is the newest or one is still on its way.
+	Unbuilt string `json:"unbuilt"`
 	// Phase is "", checking, current, gone, downloading, ready, failed or
 	// unstarted, the channel's newest build when it went in and did not
 	// start, see trial.go.
@@ -431,10 +435,10 @@ func (c *updating) seen(l updates.List) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.state.Channels = chans
-	c.state.Follows, c.state.Gone, c.state.Ended, c.state.Building = "", "", "", ""
+	c.state.Follows, c.state.Gone, c.state.Ended, c.state.Building, c.state.Unbuilt = "", "", "", "", ""
 	if b, ok := l.Follow(c.state.Picked, c.own); ok {
 		c.state.Follows = b.Channel
-		c.state.Building = b.Newest
+		c.state.Building, c.state.Unbuilt = b.Newest, b.Unbuilt
 	} else {
 		c.state.Gone = updates.Followed(c.state.Picked, c.own)
 		c.state.Ended = l.Ended(c.state.Gone)
@@ -1021,6 +1025,11 @@ func updateProblem(err error, downloading bool) string {
 		return "The list of builds was not found. Try again in a few minutes."
 	case has("answered 429", "answered 5"):
 		return "GitHub is busy. Try again in a few minutes."
+	// A code HTTP does not define is GitHub's own trouble, not a no: it
+	// answered 618 to the channel list and to a build's download on 1
+	// December 2026, and the page said GitHub turned the request down.
+	case has("a code http does not define"):
+		return "GitHub had a problem on its side. Try again in a few minutes."
 	case has("answered "):
 		return "GitHub turned the request down. Try again later."
 	// A certificate that does not hold is the network's, before the

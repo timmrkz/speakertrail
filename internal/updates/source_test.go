@@ -79,6 +79,18 @@ func TestOtherAnswersAreNotTriedAgain(t *testing.T) {
 	}
 }
 
+// A code HTTP does not define says so, rather than leave a space where
+// the reason goes. GitHub answered 618 on 1 December 2026, and the page
+// read "The channel list answered 618 .".
+func TestACodeNobodyKnowsSaysSo(t *testing.T) {
+	t.Parallel()
+	srv, _ := flaky(t, nil, 618, 1000)
+	src := &Source{URL: srv.URL, Client: srv.Client(), Retries: quick}
+	if _, err := src.Fetch(context.Background()); err == nil || err.Error() != "the channel list answered 618, a code HTTP does not define" {
+		t.Errorf("got %v", err)
+	}
+}
+
 // The check is called off by the very answer that sends it to wait an
 // hour, so what is called off is the wait, and the error it gives is the
 // list's own. A wait that did not hear the cancel would hold the test for

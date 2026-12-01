@@ -172,7 +172,7 @@ func TestTheListLeavesOutABadStoredZip(t *testing.T) {
 		spoil(&b)
 		entries["channel-"+name+".json"] = mustMarshal(t, b)
 	}
-	l, err := makeList(entries, nil, nil, nil, private.Public().(ed25519.PublicKey), time.Date(2026, 11, 27, 21, 0, 0, 0, time.UTC), io.Discard)
+	l, err := makeList(entries, nil, nil, nil, nil, private.Public().(ed25519.PublicKey), time.Date(2026, 11, 27, 21, 0, 0, 0, time.UTC), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}

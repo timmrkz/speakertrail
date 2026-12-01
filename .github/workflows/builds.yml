@@ -206,6 +206,16 @@ jobs:
         with:
           path: .build/llama
           key: llama-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-llama.sh') }}
+      # The speech library is fetched from sherpa-onnx's release on GitHub,
+      # so a build that fetched it each time stopped whenever GitHub did
+      # not answer: main's build of 8cb6345 on 1 December 2026, which got
+      # 618 three times. It is kept until its pin in carry.go or the
+      # module's version in go.sum changes. See docs/BUILD.md.
+      - if: steps.key.outputs.ready == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/speech
+          key: speech-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmd/speakertrail-release/carry.go', 'go.sum') }}
 
       - name: The app
         if: steps.key.outputs.ready == 'true'

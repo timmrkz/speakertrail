@@ -157,7 +157,10 @@ them in the bundle's `Contents/Frameworks` and checks that every one
 resolves there. The library is sherpa-onnx's release without speech
 synthesis, fetched once into `.build/speech` and pinned by its SHA-256,
 since the one with it carries espeak-ng, which is GPL 3, and the bundle
-refuses it. A fetch that fails stops the build. See `carry.go` and
+refuses it. A fetch that fails stops the build, so the build workflow
+and CI's `macos` job keep `.build/speech` in their cache until the pin in
+`carry.go` or `go.sum` changes. GitHub once answered 618 to all three
+tries, and main went without a build. See `carry.go` and
 `bundle.go` in `cmd/speakertrail-release`. As in FrameFairy, where these
 are still shell scripts.
 

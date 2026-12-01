@@ -43,7 +43,7 @@ import (
 // 2026, with almost 400 people: "How can we automate this, or how can we
 // just remove the rather weak profiles". Claude sorts the report's people
 // into groups, Tim says which groups go, and one paste rejects them all.
-// Whom Tim connected with or rejected already stays as it is.
+// Whom Tim connected with, rejected or snoozed stays as it is.
 //
 // The text comes from Claude, who read profile texts anyone can write, so
 // the app takes only the lines it knows, within limits, and refuses the
@@ -344,10 +344,11 @@ func (d *Data) ApplyRound(text string, at time.Time) (*Round, error) {
 			}
 		}
 	}
-	// Only who is open: whom Tim connected with or rejected is his.
+	// Only who is open: whom Tim connected with, rejected or snoozed is
+	// his. Take back sets confirmed again, so only a confirmed profile.
 	for _, id := range rt.Reject {
 		p := d.Person(id)
-		if p == nil || p.Connected || p.Rejected() || p.LinkedIn.URL == "" {
+		if p == nil || p.Connected || p.LinkedIn.Review != "confirmed" || p.LinkedIn.URL == "" || p.Snoozed(at) {
 			continue
 		}
 		p.LinkedIn.Review, p.UpdatedAt = "rejected", at

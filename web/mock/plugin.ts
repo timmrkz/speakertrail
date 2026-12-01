@@ -328,7 +328,7 @@ function roundsOf(s: State) {
     rounds: [...s.rounds].reverse().map((r) => {
       const t = readRound(r.text)
       return { n: r.n, at: r.at, text: r.text, adds: typeof t === 'string' ? [] : t.add, pauses: typeof t === 'string' ? [] : t.pause,
-        paused: r.paused.length, rejected: r.rejected.length, taken_back: r.taken_back, newest: r === newest,
+        paused: r.paused.length, rejected: r.rejected.length, rejected_names: r.rejected.map((id) => s.people.find((p) => p.id === id)?.name).filter(Boolean), taken_back: r.taken_back, newest: r === newest,
         points: r.points.map((p) => ({ key: p.key, label: pointsName(p.key), part: p.key in PARTS, points: p.points, before: of(r.before ?? START_POINTS, p.key) })) }
     }),
     points_now: {

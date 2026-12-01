@@ -143,6 +143,9 @@
       {/if}
       {#if r.rejected}
         <p><span class="label">Rejected</span> {plural(r.rejected, 'person', 'people')}, under Rejected in People</p>
+        {#if r.rejected_names.length}
+          <p class="names small" data-personal>{r.rejected_names.join(', ')}</p>
+        {/if}
       {/if}
       {#each r.points as p (p.key)}
         <p class="pts"><span>{named(p)}</span><span class="tab">{p.before ?? ''} → {p.points}</span></p>

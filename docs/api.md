@@ -496,11 +496,12 @@ with Claude, pasted into Rounds in Settings, see
 `GET /api/rounds` answers `{"rounds": [...], "points_now": {...}}`, the
 newest round first. Each is `{"n": 2, "at": "...", "text": "Speaker
 Trail round 2\n...", "adds": ["Jungunternehmerin Köln"], "pauses":
-["Fitnessstudio Inhaber"], "paused": 6, "rejected": 120, "points": [{"key":
+["Fitnessstudio Inhaber"], "paused": 6, "rejected": 120, "rejected_names": ["Mara Probe", ...], "points": [{"key":
 "works_with_people", "label": "Works with people", "part": false,
 "points": 5, "before": 13}], "taken_back": "...", "newest": true}`. `adds` and
 `pauses` are what its text asks for, `paused` how many searches it
-paused in all the cities, `rejected` how many people it rejected,
+paused in all the cities, `rejected` how many people it rejected and
+`rejected_names` their names, in its order,
 `points` the points lines it set, with what
 they found before, `taken_back` is there once Tim took it back, and
 `newest` says Take back undoes this one. `points_now` is `{"parts":
@@ -518,7 +519,7 @@ lines after it are `add search: <a kind of person and a city of NRW>`,
 `points: <a part of the fit or a signal of Who they are> <0 to 100>`
 and `reject: <ids of people>`, separated by spaces or commas, which
 rejects each who is open, as Not this person does. Whom Tim connected
-with or rejected already, and an id nobody has, are left as they are. A
+with, rejected or snoozed, and an id nobody has, are left as they are. A
 round rejects at most 1000 people.
 After the round the four parts add up to 100, each gives more than the
 next, and a signal gives at most what Who they are gives.

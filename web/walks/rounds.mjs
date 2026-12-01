@@ -208,7 +208,9 @@ const walks = [
       await round.waitFor()
       const said = await round.locator('.said').innerText()
       if (!said.includes('2 people rejected')) return `the round says "${said}"`
-      if (!(await round.textContent()).includes('Rejected 2 people')) return 'the round does not say whom it rejected'
+      if (!(await round.textContent()).includes('Rejected 2 people')) return 'the round does not say how many it rejected'
+      const names = await round.locator('.names[data-personal]').innerText()
+      if (!open.every((p) => names.includes(p.name))) return `the round names "${names}", not whom it rejected`
       const rejected = await people('rejected')
       if (rejected.length !== before + 2 || !open.every((p) => rejected.some((r) => r.id === p.id))) return `${rejected.length - before} more rejected, want the 2`
       await round.getByRole('button', { name: 'Take back' }).click()

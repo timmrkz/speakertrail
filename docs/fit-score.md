@@ -67,9 +67,10 @@ learns from Tim and grows as he connects with people.
 ### 1. Who they are
 
 The rubric's signals, as today, without age and activity, which have
-parts of their own. Works with people, Built it from own means, Runs
-their own events, Author, Athlete and Switched careers towards people
-are for. Raised money, Sells to companies, Backed by a startup
+parts of their own. Works with people, Makes things, Brings people
+together, Built it from own means, Runs their own events, Author,
+Athlete and Switched careers towards people are for. Coaching or
+treatment, Raised money, Sells to companies, Backed by a startup
 programme, Studies or in training, Employed elsewhere, Social media
 work and Builds on AI are against. Why names them all, those against
 with a minus in front of the points and no word more.
@@ -86,7 +87,7 @@ training, life coaching, nutrition advice or physiotherapy, counts
 against. Of the top 50 of his open people by fit, 30 had coached,
 trained or treated one person at a time, carried by Works with people,
 and 6 made things or brought people together. Worked out again with the
-new signals, 8 and 21. All three are read from the headline and the
+new signals, 7 and 21. All three are read from the headline and the
 roles held now, so a brand whose name says nothing, like "Probe GmbH",
 shows none of them.
 
@@ -267,9 +268,9 @@ person shows it as one list under Fit, each part with its points, and
 under each part a tick, a cross or a dash for what it read, for example:
 
 - +21 Who they are
-  - ✓ Works with people, "Personal Trainerin, Probe Gym"
-  - ✓ Athlete, "BJJ Schwarzgurt"
-  - ✓ Runs their own business, "Inhaberin, Probe Gym"
+  - ✓ Works with people, "BJJ-Lehrerin, Probe Kampfsportschule"
+  - ✓ Brings people together, "BJJ-Lehrerin, Probe Kampfsportschule"
+  - ✓ Runs their own business, "Inhaberin, Probe Kampfsportschule"
 - +22 Active lately
   - ✓ Wrote on 18 November 2026
 - +10 Near you
@@ -290,7 +291,7 @@ and put it together").
 ### Worked example
 
 Tim has decided on 20 people, so Like your picks has 20 points and the
-fixed parts 80. A BJJ coach in Bonn, about 26, who commented 4 days ago,
+fixed parts 80. A BJJ teacher in Bonn, about 26, who commented 4 days ago,
 with the signals Works with people and Athlete:
 
 | Part | Value | Points |
@@ -473,7 +474,8 @@ what they do, Tim says which groups go, and the round names them by
 their id in the report, `reject: 285 286 302`, over as many lines as it
 takes. Each who is open is rejected, as Not this person would, so they
 move to Rejected in People and teach the fit like any other no. Whom
-Tim connected with or rejected already stays as it is. Take back opens
+Tim connected with, rejected or snoozed stays as it is. The round lists
+whom it rejected by name, so Tim sees what the ids were. Take back opens
 them again, unless Tim connected with one since or took a rejection
 back himself.
 

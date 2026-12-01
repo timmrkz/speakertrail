@@ -408,10 +408,11 @@ func TestARoundRejectsOpenPeopleAndTakeBackOpensThem(t *testing.T) {
 		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/" + handle, Name: "Probe " + handle, City: "Köln"}, s, 0, t0)
 		return p
 	}
-	open1, open2, open3, met, no := add("open-eins"), add("open-zwei"), add("open-drei"), add("kontakt"), add("nein")
+	open1, open2, open3, met, no, later := add("open-eins"), add("open-zwei"), add("open-drei"), add("kontakt"), add("nein"), add("spaeter")
 	met.Connected = true
+	later.SnoozedUntil = t0.AddDate(0, 3, 0)
 	no.LinkedIn.Review = "rejected"
-	text := fmt.Sprintf("Speaker Trail round 5\nreject: %d %d %d %d %d 99999", open1.ID, open2.ID, open3.ID, met.ID, no.ID)
+	text := fmt.Sprintf("Speaker Trail round 5\nreject: %d %d %d %d %d %d 99999", open1.ID, open2.ID, open3.ID, met.ID, no.ID, later.ID)
 	r, err := d.ApplyRound(text, t0)
 	if err != nil {
 		t.Fatal(err)
@@ -419,7 +420,7 @@ func TestARoundRejectsOpenPeopleAndTakeBackOpensThem(t *testing.T) {
 	if fmt.Sprint(r.Rejected) != fmt.Sprint([]int64{open1.ID, open2.ID, open3.ID}) {
 		t.Errorf("rejected %v", r.Rejected)
 	}
-	if !open1.Rejected() || !open2.Rejected() || !open3.Rejected() || met.Rejected() || !no.Rejected() {
+	if !open1.Rejected() || !open2.Rejected() || !open3.Rejected() || met.Rejected() || !no.Rejected() || later.Rejected() {
 		t.Errorf("reviews: %s %s %s %s %s", open1.LinkedIn.Review, open2.LinkedIn.Review, open3.LinkedIn.Review, met.LinkedIn.Review, no.LinkedIn.Review)
 	}
 	// Since, Tim brought one back himself and connected with another.
@@ -437,8 +438,8 @@ func TestARoundRejectsOpenPeopleAndTakeBackOpensThem(t *testing.T) {
 	}
 }
 
-// Rounds that reject people, applied and taken back from several
-// goroutines, each reject whom they name, once.
+// Rounds that reject people, applied from several goroutines, each
+// reject whom they name, once.
 func TestRejectingRoundsFromSeveralGoroutines(t *testing.T) {
 	dir := t.TempDir()
 	st := open(t, dir)

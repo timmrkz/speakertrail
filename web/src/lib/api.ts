@@ -373,8 +373,9 @@ export interface Round {
   adds: string[]
   pauses: string[]
   paused: number
-  // How many people it rejected.
+  // How many people it rejected, and their names, which are personal.
   rejected: number
+  rejected_names: string[]
   points: PointsOf[]
   taken_back?: string
   newest: boolean

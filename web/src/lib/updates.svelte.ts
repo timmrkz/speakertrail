@@ -123,7 +123,7 @@ export function standing(
         return {
           mark: 'warn',
           head: 'The newest commit did not build',
-          more: `${unbuilt}. Its build stopped on GitHub, so this is the build before it, the newest of ${followingName}. ${when(u.checked, now)}`.trim(),
+          more: `${unbuilt}. GitHub did not finish its build, so this is the build before it, the newest of ${followingName}. The next push is built again. ${when(u.checked, now)}`.trim(),
         }
       if (conflicted(u))
         return {

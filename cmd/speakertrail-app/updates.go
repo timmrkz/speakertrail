@@ -1026,8 +1026,9 @@ func updateProblem(err error, downloading bool) string {
 	case has("answered 429", "answered 5"):
 		return "GitHub is busy. Try again in a few minutes."
 	// A code HTTP does not define is GitHub's own trouble, not a no: it
-	// answered 618 to the channel list and to a build's download on 1
-	// December 2026, and the page said GitHub turned the request down.
+	// answered 618 to the channel list on 1 December 2026, and to the
+	// build workflow's download of the speech library that day, and the
+	// page said GitHub turned the request down.
 	case has("a code http does not define"):
 		return "GitHub had a problem on its side. Try again in a few minutes."
 	case has("answered "):

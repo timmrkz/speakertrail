@@ -241,8 +241,10 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
 - **A failure is a clear red.** `--bad` marks what went wrong, the
   triangle on Updates and the dot in the sidebar among them. In the light
   theme it is `#d11c1c`, bright enough to read as wrong by its colour
-  alone and still 4.5 to 1 on every ground it lies on. Tim found
-  `#b3261e` too dark to tell on 1 December 2026.
+  alone and still 4.5 to 1 on `--bg`, `--surface`, `--surface-2`,
+  `--side` and `--bad-soft`. Tim found `#b3261e` too dark to tell on 1
+  December 2026. Over the red wash of Removed on a picture in Report it
+  reads at 3.2 to 1, as `#b3261e` did at 3.6, both under 4.5.
 - **A button in focus wears a ring, a field its edge.** A button, a
   chip or a switch reached with the keyboard wears FrameFairy's ring,
   2 px wide and 1 px out from its edge, in the button's own colour,

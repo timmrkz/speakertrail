@@ -275,7 +275,8 @@ func (p FitPerson) points() Points {
 // running their own business are not counted here: the first two have
 // parts of their own, and everyone kept runs their own business.
 var who = map[string]bool{
-	"works_with_people": true, "bootstrapped": true, "runs_events": true, "author": true,
+	"works_with_people": true, "makes_things": true, "brings_together": true,
+	"bootstrapped": true, "runs_events": true, "author": true, "coaching": true,
 	"athlete": true, "career_switch": true, "funded": true, "enterprise": true, "backed": true,
 	"studies": true, "employed": true, "social_media": true, "ai": true,
 }

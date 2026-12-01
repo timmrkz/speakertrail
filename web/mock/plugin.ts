@@ -246,10 +246,11 @@ const START_POINTS: MockPoints = { who: 40, active: 30, near: 20, younger: 10, s
 const PARTS: Record<string, string> = { who: 'Who they are', active: 'Active lately', near: 'Near you', younger: 'Younger' }
 // The signals Who they are counts, in the order of the rubric.
 const WHO_SIGNALS: Record<string, string> = {
-  works_with_people: 'Works with people', bootstrapped: 'Built it from own means', runs_events: 'Runs their own events',
+  works_with_people: 'Works with people', makes_things: 'Makes things', brings_together: 'Brings people together',
+  bootstrapped: 'Built it from own means', runs_events: 'Runs their own events',
   author: 'Author', athlete: 'Athlete', career_switch: 'Switched careers towards people', funded: 'Raised money',
   enterprise: 'Sells to companies', backed: 'Backed by a startup programme', studies: 'Studies or in training',
-  employed: 'Employed elsewhere', social_media: 'Social media work', ai: 'Builds on AI',
+  employed: 'Employed elsewhere', social_media: 'Social media work', ai: 'Builds on AI', coaching: 'Coaching or treatment',
 }
 const pointsName = (k: string) => PARTS[k] ?? WHO_SIGNALS[k] ?? k
 const pointsKey = (name: string) => Object.entries({ ...PARTS, ...WHO_SIGNALS }).find(([, l]) => l.toLowerCase() === name.toLowerCase())?.[0]
@@ -454,7 +455,7 @@ function km(a: string, b: string): number | null {
 }
 
 // The fit's four parts, the way rubric.Fit gives them.
-const WHO = new Set(['works_with_people', 'bootstrapped', 'runs_events', 'author', 'athlete', 'career_switch', 'funded', 'enterprise', 'backed', 'studies', 'employed', 'social_media', 'ai'])
+const WHO = new Set(Object.keys(WHO_SIGNALS))
 function fitParts(s: State, p: Person): FitPart[] {
   // Who they are 40, active lately 30, near you 20, younger 10, as in
   // internal/rubric/fit.go.

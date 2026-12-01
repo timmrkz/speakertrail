@@ -93,7 +93,10 @@ walks keep every core busy. Inside a file the walks run side by side
 too, four at once, `walks/lib/side.mjs`, since a walk mostly waits on
 Chromium. The mock keeps a state for every browser context, by a cookie
 it hands out with the first answer, so every walk starts from a fresh
-one and finds nothing another walk left, #96. A walk that needs
+one and finds nothing another walk left, #96. A request without the
+cookie gets a fresh mock, so a walk asks the mock through its page,
+`page.request` or the page's own `fetch`, never Node's `fetch`, which
+would move the clock of a mock no page reads. A walk that needs
 something, a snoozed person or a draft, makes it itself. One that copies
 gets a browser of its own, since a browser has one clipboard for all its
 contexts. `WALKS_AT_ONCE=1` runs the walks of each file one after

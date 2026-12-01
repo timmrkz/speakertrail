@@ -144,9 +144,10 @@ func needsBuildCommand(args []string) error {
 
 // decideBuild is needsBuild against the channel's build, or for a pull
 // request with none yet against main where the pull request leaves it.
-// Every push to main is built, so a pull request whose first commit only
-// changes the docs against main is main's app with nothing in it to try,
-// and gets no build. #130 changed one Markdown file and still took a Mac
+// main is built on every push, and a build cut short by the next push
+// leaves its app to the build of that one, so a pull request whose first
+// commit only changes the docs against main is main's app with nothing in
+// it to try, and gets no build. #130 changed one Markdown file and still took a Mac
 // to build it and another to publish it. Its first push that changes the
 // app finds no build either, and is built. Every doubt builds, as in
 // needsBuild: an entry that cannot be read may hide a build of the
@@ -164,7 +165,7 @@ func decideBuild(gh releaseHub, t trees, channel, commit string) (string, string
 		return needed, fmt.Sprintf("The channel has no build yet, and where %s leaves main cannot be read: %v", commit, err)
 	}
 	answer, why := needsBuild(t, base, commit)
-	return answer, fmt.Sprintf("The channel has no build yet, so %s is compared with main at %s, which was built. %s", commit, base, why)
+	return answer, fmt.Sprintf("The channel has no build yet, so %s is compared with main at %s, whose app main's builds carry. %s", commit, base, why)
 }
 
 // builtCommit is the commit the channel's build was made from, as its

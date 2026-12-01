@@ -6,7 +6,7 @@
 // would have. `make walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { sideBySide } from './lib/side.mjs'
+import { browserFor, sideBySide } from './lib/side.mjs'
 import { drawn, reads } from './lib/settled.mjs'
 
 const first = 'Hallo Mara, danke fürs Vernetzen! Dein Studio in Köln hat mich neugierig gemacht. Hättest du Lust auf ein Gespräch? Tim'
@@ -98,8 +98,7 @@ const walks = [
     // While the model writes, the box takes nothing, a paste from a page
     // like LinkedIn's message field neither (review of #84).
     name: 'A paste goes nowhere while the model writes the message',
-    // It copies, and the clipboard is the browser's, so it gets a
-    // browser of its own, see clipboard below.
+    // It copies, so it gets a browser of its own, see browserFor.
     clipboard: true,
     async run(page) {
       await page.setContent('<meta charset="utf-8"><style>p { margin: 0 }</style><div contenteditable="true"><p>Hallo,</p><p><br></p><p>bis bald</p></div>')
@@ -532,10 +531,8 @@ const walks = [
 const browser = await chromium.launch()
 let failed = 0
 await sideBySide(walks, async (w) => {
-  // A walk that copies gets a browser of its own: the walks run side by
-  // side, and one browser has one clipboard for all its contexts.
-  const own = w.clipboard ? await chromium.launch() : undefined
-  const context = await (own ?? browser).newContext({ viewport: w.viewport ?? { width: 1440, height: 860 } })
+  const own = await browserFor(w, browser)
+  const context = await own.browser.newContext({ viewport: w.viewport ?? { width: 1440, height: 860 } })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -549,7 +546,7 @@ await sideBySide(walks, async (w) => {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await context.close()
-  await own?.close()
+  await own.done()
 })
 await browser.close()
 await server.close()

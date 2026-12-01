@@ -49,9 +49,9 @@ then on every build comes from GitHub.
    commit that only changes the docs against the build there is gets no
    build of its own and starts no Mac, `speakertrail-release
    needs-build`, asked on Linux. A pull request with no build yet is
-   compared with main where it leaves it, since every push to main is
-   built, so one that only changes the docs gets no build and is not on
-   the Updates page. The build leaves a zip
+   compared with main where it leaves it, whose app main's builds carry,
+   so one that only changes the docs gets no build and is not on the
+   Updates page. The build leaves a zip
    and nothing else. It gets no secret, because a branch runs its own
    copy of this file.
 2. `.github/workflows/publish.yml` runs from main whenever a build starts

@@ -5,7 +5,7 @@
 // asked for it on 29 November 2026. `make walks` runs it, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { sideBySide } from './lib/side.mjs'
+import { queue } from './lib/side.mjs'
 
 let failed = 0
 async function run(name, fn) {
@@ -22,8 +22,7 @@ async function run(name, fn) {
 }
 
 // The walks below, run side by side once all are named, see side.mjs.
-const queued = []
-const walk = (name, fn) => queued.push([name, fn])
+const { walk, run: runAll } = queue()
 
 function expect(what, ok) {
   if (!ok) throw new Error(what)
@@ -162,7 +161,7 @@ walk('With room the filters stand even in one row, with no scrolling', async (br
   expect(`the filters ${JSON.stringify(row)}`, !row.scrolls && Math.max(...row.widths) - Math.min(...row.widths) <= 1)
 })
 
-await sideBySide(queued, ([name, fn]) => run(name, fn))
+await runAll(run)
 await server.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)

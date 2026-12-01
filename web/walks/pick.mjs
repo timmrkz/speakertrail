@@ -7,7 +7,7 @@
 // that still fits a window 390 px wide. `make walks` runs it.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { sideBySide } from './lib/side.mjs'
+import { queue } from './lib/side.mjs'
 import { drawn } from './lib/settled.mjs'
 
 let failed = 0
@@ -25,8 +25,7 @@ async function run(name, fn) {
 }
 
 // The walks below, run side by side once all are named, see side.mjs.
-const queued = []
-const walk = (name, fn) => queued.push([name, fn])
+const { walk, run: runAll } = queue()
 
 function expect(what, ok) {
   if (!ok) throw new Error(what)
@@ -78,7 +77,7 @@ walk('A model picked is named at once, and Download fetches it', async (browser)
   // app keeps it.
   await page.reload()
   await page.waitForFunction(() => document.querySelector('#language button.pick .said > span:not(.room)')?.textContent === 'Qwen3 14B')
-  // Back to the one downloaded, for the walks after this one.
+  // Back to the one downloaded.
   await trigger(page).click()
   await page.locator('.pick-row', { hasText: 'Gemma 4 26B A4B' }).click()
   await page.waitForFunction(() => document.querySelector('#language button.pick .said > span:not(.room)')?.textContent === 'Gemma 4 26B A4B')
@@ -145,7 +144,7 @@ walk('At 390 px the row fits, with the list under the words', async (browser) =>
   expect(`the open list runs off the window: ${JSON.stringify(open)}`, open.x >= 0 && open.x + open.width <= 390)
 })
 
-await sideBySide(queued, ([name, fn]) => run(name, fn))
+await runAll(run)
 await server.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)

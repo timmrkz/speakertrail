@@ -5,7 +5,7 @@
 // it, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { sideBySide } from './lib/side.mjs'
+import { queue } from './lib/side.mjs'
 
 const browser = await chromium.launch()
 let failed = 0
@@ -27,8 +27,7 @@ async function run(name, fn) {
 }
 
 // The walks below, run side by side once all are named, see side.mjs.
-const queued = []
-const walk = (name, fn) => queued.push([name, fn])
+const { walk, run: runAll } = queue()
 
 // The label of the field that has the keyboard, and what of it is
 // selected.
@@ -162,7 +161,7 @@ walk('The arrow keys leave People alone while a person is open in a sheet over i
   return at === '/app/people/1003' ? '' : `ArrowDown under the sheet went to ${at}`
 })
 
-await sideBySide(queued, ([name, fn]) => run(name, fn))
+await runAll(run)
 await browser.close()
 await server.close()
 if (failed) {

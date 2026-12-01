@@ -12,7 +12,7 @@
 // `make walks` runs it.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { sideBySide } from './lib/side.mjs'
+import { queue } from './lib/side.mjs'
 import { drawn } from './lib/settled.mjs'
 
 let failed = 0
@@ -30,8 +30,7 @@ async function run(name, fn) {
 }
 
 // The walks below, run side by side once all are named, see side.mjs.
-const queued = []
-const walk = (name, fn) => queued.push([name, fn])
+const { walk, run: runAll } = queue()
 
 function expect(what, ok) {
   if (!ok) throw new Error(what)
@@ -441,6 +440,6 @@ walk('At 390 px the search, Add 2 and the filters fit with no sideways scrolling
   expect(`the page scrolls ${over} px sideways`, over <= 0)
 })
 
-await sideBySide(queued, ([name, fn]) => run(name, fn))
+await runAll(run)
 await server.close()
 process.exit(failed ? 1 : 0)

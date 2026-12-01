@@ -11,6 +11,8 @@
 // working, so a few walks of each file at once fill the time in between.
 // WALKS_AT_ONCE=1 runs them one after another, to measure or to find a
 // walk that leans on another.
+import { chromium } from 'playwright'
+
 export const AT_ONCE = Number(process.env.WALKS_AT_ONCE) || 4
 
 export async function sideBySide(walks, fn, at = AT_ONCE) {
@@ -22,4 +24,24 @@ export async function sideBySide(walks, fn, at = AT_ONCE) {
     }
   }
   await Promise.all(Array.from({ length: Math.min(at, walks.length) }, lane))
+}
+
+// For a file that names its walks one by one, walk(name, fn): each is
+// kept, and run(each) runs them side by side once all are named.
+export function queue() {
+  const kept = []
+  return {
+    walk: (name, fn) => kept.push([name, fn]),
+    run: (each) => sideBySide(kept, ([name, fn]) => each(name, fn)),
+  }
+}
+
+// The browser a walk opens its context in: the file's own, or for a walk
+// that copies, `clipboard: true`, one of its own, since one browser has
+// one clipboard for all its contexts and a walk beside it would paste
+// what this one copied. done closes a browser of its own.
+export async function browserFor(w, shared) {
+  if (!w.clipboard) return { browser: shared, done: async () => {} }
+  const own = await chromium.launch()
+  return { browser: own, done: () => own.close() }
 }

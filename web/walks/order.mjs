@@ -5,7 +5,7 @@
 // made from another says so on Searches. `make walks` runs it.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { sideBySide } from './lib/side.mjs'
+import { queue } from './lib/side.mjs'
 
 let failed = 0
 async function run(name, fn) {
@@ -22,8 +22,7 @@ async function run(name, fn) {
 }
 
 // The walks below, run side by side once all are named, see side.mjs.
-const queued = []
-const walk = (name, fn) => queued.push([name, fn])
+const { walk, run: runAll } = queue()
 
 function expect(what, ok) {
   if (!ok) throw new Error(what)
@@ -90,7 +89,7 @@ walk('A search a run made says which search it was made from', async (browser) =
   expect(`Searches scrolls sideways by ${sideways} px`, sideways <= 0)
 })
 
-await sideBySide(queued, ([name, fn]) => run(name, fn))
+await runAll(run)
 await server.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)

@@ -2,8 +2,10 @@
 // interface the bridge serves is the one built for development, and a
 // file the page cannot load ends a walk file at once, saying which,
 // rather than keeping it waiting until WALK_LIMIT, as titlebar.mjs did
-// on #133 (#134). `make bridge-walks` runs it, and so does CI.
+// on #133 (#134), and no walk file lies where make never runs it.
+// `make bridge-walks` runs it, and so does CI.
 import { spawn } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { url, bridge } from '../lib/bridge.mjs'
@@ -23,6 +25,17 @@ function run(name, text) {
 }
 
 const walks = [
+  {
+    // make bridge-walks runs walks/bridge/*.mjs. A walk file beside it,
+    // where the walks on the mock were until #152, would never run while
+    // CI stayed green.
+    name: 'Every walk file is in walks/bridge, where make runs it',
+    async run() {
+      const stray = readdirSync(new URL('..', import.meta.url), { recursive: true })
+        .filter((f) => f.endsWith('.mjs') && !f.startsWith('bridge/') && !f.startsWith('lib/'))
+      return stray.length ? `make never runs ${stray.map((f) => `walks/${f}`).join(', ')}: move it to walks/bridge/` : ''
+    },
+  },
   {
     // Svelte built for development marks every element it made with where
     // in which component it was made, and throws what its checks find,

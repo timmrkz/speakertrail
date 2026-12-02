@@ -122,7 +122,10 @@ started by hand, Run workflow on the CI workflow's page on GitHub, on a
 branch, before it is called ready when it touches what no file marks. The walks need Playwright's
 headless shell of Chromium alone. `bridge` needs Go, GTK and WebKit,
 which its test program links, and Chromium, so it restores what `go`
-keeps and keeps Chromium's packages itself.
+keeps and keeps Chromium's packages itself, saved as soon as apt put
+them in. It runs as two jobs, each half the walk files, `make
+bridge-walks WALK_SHARD=1/2` and `2/2`, since all of them after a fetch
+from apt ran past the limit of one.
 
 The system packages the jobs need, GTK and WebKit for `go` and what
 Chromium needs for `bridge`, came from Ubuntu's mirror on every run, in 30

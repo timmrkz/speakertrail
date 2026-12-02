@@ -45,6 +45,12 @@ const walks = [
     // name a person, so the log names them by their kind alone.
     name: 'Acts name the control and never a person',
     async run(page) {
+      // The ids the window gave its acts, as it sent them, since in the
+      // log the lines an act sets off carry its id too.
+      const ids = []
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && r.url().endsWith('/api/log/acted')) ids.push(JSON.parse(r.postData() ?? '{}').id)
+      })
       await page.goto(`${url}/app/people`)
       await page.locator('.prow').first().waitFor()
       const names = await page.evaluate(() => fetch('/api/people').then((r) => r.json()).then((d) => d.people.flatMap((p) => [p.name, p.headline ?? ''].filter(Boolean))))
@@ -59,6 +65,7 @@ const walks = [
       const whats = h.acts.map((a) => a.what)
       if (!whats.some((w) => /^pressed a\.prow$/.test(w))) return `no act for the row, as "pressed a.prow": ${whats.join(' | ')}`
       if (!whats.some((w) => /^pressed button\.btn "(Connect|Connected)"$/.test(w))) return `no act for Connect by its words: ${whats.join(' | ')}`
+      if (new Set(ids).size !== ids.length) return `two acts share an id: ${ids.join(', ')}`
       if (!h.said.some((l) => l.text.startsWith('window: started'))) return 'the window did not say it started'
       return ''
     },

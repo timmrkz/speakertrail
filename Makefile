@@ -240,13 +240,15 @@ interface: web/node_modules/.package-lock.json
 # cores but one, in the order of their names, see web/walks/lib/bridge.mjs.
 # A file that takes longer than WALK_LIMIT is stopped and fails, well
 # inside the limit of CI's bridge job. make bridge-walks
-# WALKS=walks/bridge/look.mjs runs one file.
+# WALKS=walks/bridge/look.mjs runs one file, and WALK_SHARD=1/2 the first
+# of two halves, every other file by name, as CI's two bridge jobs do.
 WALK_LIMIT := 120000
 WALKS := walks/bridge/*.mjs
+WALK_SHARD :=
 bridge-walks: toolchain web/node_modules/.package-lock.json
 	@cd web && NODE_ENV=development $(NPM) exec -- vite build --config bridge/vite.config.ts --logLevel error
 	@$(GO) test -c -race -o $(BIN)/bridge.test ./cmd/speakertrail-app
-	@cd web && SPEAKERTRAIL_BRIDGE_TEST=../$(BIN)/bridge.test SPEAKERTRAIL_BRIDGE_DIST=node_modules/.bridge node --test --test-reporter=spec --test-timeout=$(WALK_LIMIT) $(WALKS)
+	@cd web && SPEAKERTRAIL_BRIDGE_TEST=../$(BIN)/bridge.test SPEAKERTRAIL_BRIDGE_DIST=node_modules/.bridge node --test --test-reporter=spec --test-timeout=$(WALK_LIMIT) $(if $(WALK_SHARD),--test-shard=$(WALK_SHARD)) $(WALKS)
 
 check:
 	@$(GO) run ./cmd/speakertrail-release toolchain -all

@@ -147,11 +147,16 @@ connected, and `open` is the person to open: the one here when the
 links lead to that person alone, or the one they add when they add one
 person and lead to nobody else, no one here and no other link (Tim, 27
 November 2026, #115). For that one person the app also starts the first
-message, as `POST /api/people/{id}/draft` does, and `drafting` says it
-did. The draft waits for the run's read of their profile rather than
-ask Exa for it again, so one profile is one read, and is written from
-the name the read found. Without the Exa key or budget, or without a
-language model, the person still opens and no draft starts. Several
+message, as `POST /api/people/{id}/draft` does, when they have none yet,
+also when they were here already (Tim, 2 December 2026), and `drafting`
+says it did. A first message they have stays as it is, since Tim may have
+changed it, and Draft writes a new one. The draft waits for the run's
+read of their profile rather than ask Exa for it again, so one profile
+is one read, and is written from the name the read found. Without the
+Exa key or budget a profile still to read waits for the next run, so
+the person opens and no draft starts, and one the app has is drafted
+from. Without a language model the person still opens and no draft
+starts. Undo of the links stops the draft, if it still runs. Several
 links, or one new person with any other link, open nobody and start no
 draft. `run` is 0 when there is no profile to read: without the
 Exa key or budget the people are added all the same, and `wait` says why
@@ -201,9 +206,9 @@ like when they were last active, since Exa's copy is older. It answers `{"person
 the one in their link, which makes sure the page is theirs. A page whose
 name is not is read all the same, its name the line LinkedIn puts above
 "· 1st". `drafting` says the paste started the first message, as Draft
-does, see [Drafts](#drafts): for someone with no first message yet whose
-draft failed because Exa had no copy, or who is connected, so a paste
-does the whole thing. It is a step that `POST /api/undo` takes back, see
+does, see [Drafts](#drafts), for anyone with no first message yet, new or
+here already, connected or not, so a paste does the whole thing (Tim, 2
+December 2026). A first message they have stays as it is. It is a step that `POST /api/undo` takes back, see
 [Undo](#undo), which also stops the draft it started, if it still
 runs. 400 for a paste with no text, 404 for an id nobody has.
 
@@ -836,8 +841,9 @@ comes back with its id. A search a run took since, one a run under way
 takes, or one that found someone, stays, and so does an exclusion whose words were added again
 since: the undo answers 409, as below.
 
-An undo of a pasted page stops the draft the paste started, if it
-still runs, see `draft.Drafter.Undone`. An undo puts back only the
+An undo of a pasted page, or of a link that marked someone here
+connected, stops the draft it started, if it still runs, see
+`draft.Drafter.Undone`. An undo puts back only the
 fields the step changed, so what a run changed since stays. When one of those fields changed again since, it
 writes nothing and answers 409, "This has changed since, so it cannot be
 taken back", and every step behind it in the same list goes, since they

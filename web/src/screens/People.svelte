@@ -304,14 +304,19 @@
     const step = e.key === 'ArrowDown' ? 1 : -1
     const next = at >= 0 ? at + step : left >= 0 ? (step > 0 ? left : left - 1) : 0
     const to = Math.max(0, Math.min(list.length - 1, next))
-    navigate(`/app/people/${list[to].id}`, { replace: at >= 0 || left >= 0 })
     // The keyboard goes with the person, so a row the pointer clicked
     // does not stay marked as the one in hand.
-    const inList = !!t?.closest('.prow')
+    show(list[to].id, { replace: at >= 0 || left >= 0, focus: !!t?.closest('.prow') })
+  }
+
+  // Opens a person from the list and scrolls their row into view, once
+  // it is drawn as chosen.
+  function show(id: number, how: { replace: boolean; focus?: boolean }) {
+    navigate(`/app/people/${id}`, { replace: how.replace })
     requestAnimationFrame(() => {
-      const row = document.getElementById(`person-row-${list[to].id}`)
+      const row = document.getElementById(`person-row-${id}`)
       row?.scrollIntoView({ block: 'nearest' })
-      if (inList) row?.focus({ preventScroll: true })
+      if (how.focus) row?.focus({ preventScroll: true })
     })
   }
 
@@ -442,11 +447,39 @@
   // back, and the counts follow. Where they stood is kept, so the arrow
   // keys go on from there.
   let gone = $state<{ id: number; at: number; name: string } | null>(null)
-  function moved() {
+  // After a reject the list opens whom it shows next, once it read
+  // again, see below.
+  let after = $state<{ id: number; at: number; answers: number } | null>(null)
+  function moved(next = false) {
     const at = people.data?.findIndex((x) => x.id === openId) ?? -1
     if (openId !== null && at >= 0) gone = { id: openId, at, name: people.data![at].name }
+    after = next && openId !== null && at >= 0 ? { id: openId, at, answers: people.answers } : null
     people.run(fetchPeople({ q: query, sort, filter }), { quiet: true })
   }
+
+  // Once the list read again after a reject, whoever took the person's
+  // place opens, or the one above when they were last, the neighbour the
+  // arrow keys pick, chosen and scrolled to, so Tim goes on without a
+  // click (Tim, 2 December 2026, #155). With nobody left the person
+  // closes. A person still in the list, as under Rejected, stays open,
+  // and so does another person Tim opened meanwhile. Any answer that
+  // comes counts, since an older request's is never shown once the
+  // list asked again.
+  $effect(() => {
+    const n = people.answers
+    if (!after || n === after.answers) return
+    untrack(() => {
+      const { id, at } = after!
+      after = null
+      const list = people.data ?? []
+      if (openId !== id || list.some((x) => x.id === id)) return
+      if (!list.length) {
+        navigate('/app/people', { replace: true })
+        return
+      }
+      show(list[Math.min(at, list.length - 1)].id, { replace: true })
+    })
+  })
 
   // The open person's name, from the person once loaded, and from the
   // list until then. A person can be open who is not in the list shown.

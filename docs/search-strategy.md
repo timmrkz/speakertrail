@@ -112,9 +112,9 @@ practices, most of them between 30 and 50. A founder who writes
   shrink to whom he can still reach out to. A person's view has
   Draft, which writes a first message to them on the Mac.
 - **Searches**, the profile searches. Add one, pause one, see how many
-  people each found and how many of them Tim connected with, those that
-  led to the most connections on top. A search Tim adds runs before the
-  starting ones. The exclusions sit here too, behind one click.
+  people each found and how many of them Tim connected with, in the
+  order runs take them, see below. The exclusions sit here too, behind
+  one click.
 - **Settings**, the Exa key, the settings for profile searches, and the
   language model with the prompt it writes the hook of a first message
   from, and the template the rest of the message is picked from.
@@ -141,8 +141,11 @@ takes, in this order, `RankSearches` in `internal/store/rank.go`:
 3. Searches whose people Tim never connected with, those that found more
    people first. A search that found nobody runs only when there is room.
 
-The Searches screen shows the same: those that led to the most
-connections on top, with how many, then those that found the most people.
+The Searches screen shows them in the order runs take them, as the
+server sends it, `InRunOrder` in `internal/store/searches.go`: the due
+searches in this order on top, so the first ones are those the next run
+takes, then those waiting for their day, the soonest first, and the
+paused ones last.
 
 **Exclusions.** Some searches brought mostly online and LinkedIn
 marketing experts, and Tim wants more kinds of people. An **exclusion**

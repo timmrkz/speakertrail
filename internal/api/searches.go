@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -52,12 +51,13 @@ type searchJSON struct {
 	PeopleConnected int `json:"people_connected"`
 }
 
-func searchOf(d *store.Data, s *store.Search) searchJSON {
+func searchOf(s *store.Search, y store.SearchYield) searchJSON {
 	out := searchJSON{
 		ID: s.ID, Name: s.Query, Kind: "profile_search", Query: s.Query, Category: "Profile search",
 		City: place.CityOf(s.Query), Status: s.Status, FetchMode: "auto", Notes: s.Notes,
 		LastCheckedAt: ptrTime(s.LastRun), NextCheckAt: ptrTime(s.NextRun), Checks: s.Runs,
 		EmptyInRow: s.EmptyInRow, Points: s.Points, Health: "never", MadeFrom: s.From, Round: s.Round,
+		People: y.People, PeopleConnected: y.Connected,
 	}
 	if c := s.Last; c != nil {
 		out.LastCheck = &lastCheckJSON{PeopleFound: c.PeopleFound, Mode: "search", Error: c.Error, HTTPStatus: 200}
@@ -67,23 +67,21 @@ func searchOf(d *store.Data, s *store.Search) searchJSON {
 			out.Health, out.HealthNote = "error", "The last run of this search failed: "+c.Error
 		}
 	}
-	for _, p := range d.People {
-		for _, f := range p.FoundBy {
-			if f.SearchID == s.ID {
-				out.People++
-				if p.Connected {
-					out.PeopleConnected++
-				}
-			}
-		}
-	}
 	return out
 }
 
+// searches lists the profile searches in the order runs take them, see
+// store.Data.InRunOrder, those whose words hold q if it is given. The
+// counts are of every search, whatever q is.
 func (a *API) searches(w http.ResponseWriter, r *http.Request) {
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	var out struct {
 		Sources []searchJSON `json:"sources"`
+		// All is how many searches there are, LedToConnections how many
+		// found someone Tim connected with, Paused how many are paused.
+		All              int `json:"all"`
+		LedToConnections int `json:"led_to_connections"`
+		Paused           int `json:"paused"`
 		// Top is the line on Searches: of the last connections from the
 		// order of open people, up to Of, how many were in its top Of then.
 		Top struct {
@@ -95,16 +93,20 @@ func (a *API) searches(w http.ResponseWriter, r *http.Request) {
 	a.Store.Read(func(d *store.Data) {
 		out.Top.Of = store.TopOf
 		out.Top.Last, out.Top.Top = d.TopByFit()
+		yields := d.Yields()
 		out.Sources = make([]searchJSON, 0, len(d.Searches))
-		for _, s := range d.Searches {
+		for _, s := range d.InRunOrder(a.Store.Now()) {
+			out.All++
+			if yields[s.ID].Connected > 0 {
+				out.LedToConnections++
+			}
+			if s.Status == "retired" {
+				out.Paused++
+			}
 			if q == "" || strings.Contains(strings.ToLower(s.Query), q) {
-				out.Sources = append(out.Sources, searchOf(d, s))
+				out.Sources = append(out.Sources, searchOf(s, yields[s.ID]))
 			}
 		}
-	})
-	// The newest first, as a search just added shows at the top.
-	slices.SortStableFunc(out.Sources, func(a, b searchJSON) int {
-		return int(b.ID - a.ID)
 	})
 	send(w, http.StatusOK, out)
 }
@@ -113,7 +115,7 @@ func (a *API) sendSearch(w http.ResponseWriter, status int, id int64) {
 	var out *searchJSON
 	a.Store.Read(func(d *store.Data) {
 		if s := d.Search(id); s != nil {
-			v := searchOf(d, s)
+			v := searchOf(s, d.Yields()[id])
 			out = &v
 		}
 	})
@@ -155,15 +157,15 @@ func (a *API) addSearch(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// patchSearch pauses a search, status retired, or resumes it, any other
-// status, and changes its notes. Undo in the Edit menu takes it back.
+// patchSearch pauses a search, paused true, or resumes it, paused false,
+// and changes its notes. Undo in the Edit menu takes it back.
 func (a *API) patchSearch(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
 	var body struct {
-		Status *string `json:"status"`
+		Paused *bool   `json:"paused"`
 		Notes  *string `json:"notes"`
 	}
 	if !decode(w, r, &body) {
@@ -175,8 +177,8 @@ func (a *API) patchSearch(w http.ResponseWriter, r *http.Request) {
 			return errNotFound
 		}
 		now := a.Store.Now()
-		if body.Status != nil {
-			if *body.Status == "retired" {
+		if body.Paused != nil {
+			if *body.Paused {
 				s.Pause(now)
 			} else {
 				s.Resume(now)

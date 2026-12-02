@@ -487,6 +487,24 @@ func (b *bridge) handler(dist string) http.Handler {
 		b.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// The lines of the app's log, every file of it, oldest first, as the
+	// JSON objects they are written as, so a walk reads what the window
+	// and the Go side wrote there.
+	mux.HandleFunc("GET /bridge/log", func(w http.ResponseWriter, _ *http.Request) {
+		lines := []json.RawMessage{}
+		for _, path := range theLog.files() {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				continue
+			}
+			for line := range bytes.Lines(data) {
+				if json.Valid(line) {
+					lines = append(lines, json.RawMessage(bytes.TrimSpace(line)))
+				}
+			}
+		}
+		answer(w, http.StatusOK, lines)
+	})
 	// What the app has made of the walk so far: the reports on the
 	// Desktop and what was shown in Finder.
 	mux.HandleFunc("GET /bridge/made", func(w http.ResponseWriter, _ *http.Request) {

@@ -1,11 +1,26 @@
-// Walks through the app's log against the mock, in Chromium, the way
-// walks/bridge/person.mjs does: what the window tells the log, and Settings,
-// Logs. `make walks` runs them, and so does CI.
+// Walks through the app's log against the real Go side, in Chromium: what
+// the window tells the log, read from the log's file, and Settings, Logs.
+// `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
-// What the mock heard from the window for the app's log.
-const heard = (page) => page.evaluate(() => fetch('/api/log/heard').then((r) => r.json()))
+// What the log holds of the window since the walk began: its acts, one
+// line each written the moment the window tells of it, before any line it
+// sets off, so the first line of each act's id, and every line it said.
+// Each page numbers its acts from a1, so only the lines written since the
+// walk's page opened are read, the walk's own.
+let since = 0
+async function heard() {
+  const window = (await bridge.log()).slice(since).filter((l) => l.from === 'window')
+  const acts = []
+  const seen = new Set()
+  for (const l of window) {
+    if (!l.act || seen.has(l.act)) continue
+    seen.add(l.act)
+    acts.push({ id: l.act, what: l.msg })
+  }
+  return { acts, said: window.map((l) => ({ level: l.level, text: l.msg, act: l.act })), window }
+}
 // Waits until the log heard what is asked, since the window sends its
 // lines within a quarter of a second. The wait for the window's next
 // line starts before the mock is asked, never after: a line sent while
@@ -14,10 +29,10 @@ const heard = (page) => page.evaluate(() => fetch('/api/log/heard').then((r) => 
 // walks run side by side.
 async function until(page, ok) {
   for (;;) {
-    const next = page.waitForResponse((r) => r.url().includes('/api/log/') && !r.url().endsWith('/api/log/heard'))
+    const next = page.waitForResponse((r) => /\/api\/log\/(said|acted)$/.test(r.url()))
     // A wait no longer needed ends with the page, and says nothing.
     next.catch(() => {})
-    const h = await heard(page)
+    const h = await heard()
     if (ok(h)) return h
     await next
   }
@@ -44,7 +59,6 @@ const walks = [
       const whats = h.acts.map((a) => a.what)
       if (!whats.some((w) => /^pressed a\.prow$/.test(w))) return `no act for the row, as "pressed a.prow": ${whats.join(' | ')}`
       if (!whats.some((w) => /^pressed button\.btn "(Connect|Connected)"$/.test(w))) return `no act for Connect by its words: ${whats.join(' | ')}`
-      if (new Set(h.acts.map((a) => a.id)).size !== h.acts.length) return `two acts share an id: ${h.acts.map((a) => a.id).join(', ')}`
       if (!h.said.some((l) => l.text.startsWith('window: started'))) return 'the window did not say it started'
       return ''
     },
@@ -58,7 +72,8 @@ const walks = [
       await page.goto(`${url}/app/people`)
       await page.locator('.prow').first().waitFor()
       // A link added is read in a run straight away, named by its handle
-      // until its profile is read.
+      // until its profile is read, which Exa holds.
+      await bridge.holdExa()
       await page.locator('main .search input').fill('https://www.linkedin.com/in/rike-probe-91')
       await page.locator('main .search input').press('Enter')
       const reading = page.locator('button.start[title^="Reading the profile of"]')
@@ -66,6 +81,7 @@ const walks = [
       const title = await reading.getAttribute('title')
       if (!title.startsWith('Reading the profile of rike-probe-91')) return `Stop said "${title}", want the person read`
       await reading.click()
+      await bridge.releaseExa()
       const h = await until(page, (h) => h.acts.some((a) => /Stop/.test(a.what)))
       const stop = h.acts.find((a) => /Stop/.test(a.what)).what
       if (stop !== 'pressed button.btn "Stop"') return `pressing Stop was logged as ${stop}`
@@ -119,11 +135,15 @@ const walks = [
     name: 'Settings shows the log and removes it after asking',
     async run(page) {
       await page.setViewportSize({ width: 390, height: 844 })
+      // A toast that ran out, as the window says it to the log.
       await page.goto(`${url}/app/settings`)
+      await page.evaluate(() => fetch('/api/log/said', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify([{ at: Date.now(), level: 'warn', toast: true, text: 'Could not reach the app. Try again.' }]) }))
+      await page.reload()
       const head = page.locator('section.group:has(h2:text-is("Logs")) .desc')
-      await head.filter({ hasText: 'lines' }).waitFor()
+      await head.filter({ hasText: 'line' }).waitFor()
       const text = (await head.innerText()).trim()
-      if (text !== '2 files, 2 MB, 9,812 lines') return `the log says ${text}`
+      if (!/^1 file, \d+ KB, [\d,]+ lines$/.test(text)) return `the log says ${text}`
       if ((await page.locator('.logged .text').innerText()).trim() !== 'Could not reach the app. Try again.') return 'the toast that ran out is not listed'
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
       if (wide > 0) return `the page is ${wide} px wider than the window`
@@ -136,9 +156,15 @@ const walks = [
       if ((await page.evaluate(() => document.activeElement?.textContent?.trim())) !== 'Cancel') return 'the keyboard does not start on Cancel'
       await box.getByRole('button', { name: 'Remove them' }).click()
       await page.locator('dialog[open]').waitFor({ state: 'detached' })
-      await head.filter({ hasText: '1 line' }).waitFor()
+      // The log starts again with the line that says it was removed, and
+      // whatever the window said since.
+      await page.locator('.logged').first().waitFor({ state: 'detached' })
       const after = (await head.innerText()).trim()
-      if (after !== '1 file, 1 KB, 1 line') return `after removing, the log says ${after}`
+      const lines = Number(/(\d+) lines?$/.exec(after)?.[1])
+      if (!/^1 file, 1 KB, \d+ lines?$/.test(after) || !(lines < 10)) return `after removing, the log says ${after}`
+      if (!(await bridge.log()).some((l) => l.msg === "the app's log was removed")) return 'the new log does not say the log was removed'
+      const shown = (await bridge.made()).shown
+      if (!shown.some((s) => s.endsWith('/logs/app.log'))) return `Finder was asked to show ${JSON.stringify(shown)}`
       if ((await page.locator('.logged').count()) !== 0) return 'the toasts are still listed'
       return ''
     },
@@ -148,6 +174,7 @@ const walks = [
 const browser = await chromium.launch()
 let failed = 0
 for (const w of walks) {
+  since = (await bridge.log()).length
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
   const errors = []
   page.on('pageerror', (e) => { if (!e.message.includes('a walk threw this')) errors.push(e.message) })
@@ -163,5 +190,5 @@ for (const w of walks) {
   await page.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

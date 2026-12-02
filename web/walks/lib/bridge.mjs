@@ -135,6 +135,10 @@ export const bridge = {
     const r = await fetch(`${url}/bridge/updates/${how}`, { method: 'POST' })
     if (!r.ok) throw new Error(`the bridge did not make the list say ${how}: ${r.status}`)
   },
+  // log is every line of the app's log, as the objects it writes.
+  async log() {
+    return (await fetch(`${url}/bridge/log`)).json()
+  },
   // made is what the app made: the reports on the Desktop, what it
   // showed in Finder and the links it opened in Chrome.
   async made() {

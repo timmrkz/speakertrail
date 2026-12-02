@@ -83,8 +83,13 @@ then on every build comes from GitHub.
    updates before they are there takes the piece of each file whose
    patch is missing. A build that is not published, whatever failed, says
    why in that status, `not-published`. A branch publishes one build at a
-   time, and a publish waits for a Mac on GitHub, 5 to 15 minutes since
-   30 November 2026. So once a build left its zip, `supersede`, on Linux,
+   time, and a publish waits for a Mac on GitHub, 5 to 15 minutes on
+   GitHub's Apple silicon Macs since 30 November 2026. So the publish
+   runs on an Intel Mac, `macos-15-intel`, which is said to come in
+   seconds. Nothing in it runs the app, and Apple's tools sign and check
+   programs for Apple silicon on either. The build and CI's `macos` job
+   stay on Apple silicon, since they run what they build. And once a
+   build left its zip, `supersede`, on Linux,
    cancels the publish of an older build of the same branch that has not
    found a Mac yet, and the newer one waits for a Mac once instead of
    after the older one. Each run of `publish.yml` is titled with the

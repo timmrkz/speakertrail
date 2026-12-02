@@ -43,7 +43,9 @@ import (
 var stamped, stampedFrom string
 
 // toolSystems are the systems the tool runs on: Linux for the list jobs,
-// macOS for publish, which signs with codesign.
+// macOS for publish, which signs with codesign. The processor changes no
+// folder of the module the tool is built from, so the Mac's two builds,
+// for Apple silicon and for the Intel Mac publish runs on, share a key.
 var toolSystems = []string{"linux", "darwin"}
 
 // toolInputs are what the program in pkg is built from, as go list says

@@ -178,8 +178,13 @@ jobs:
       github.event.workflow_run.path == '.github/workflows/builds.yml' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     # On a Mac, for codesign and the keychain, see "Sign it with the
-    # Developer ID" below.
-    runs-on: macos-15
+    # Developer ID" below. An Intel Mac, since nothing here runs the app,
+    # whose programs are for Apple silicon: Apple's tools in /usr/bin sign
+    # and check them on either. GitHub's Apple silicon Macs kept a publish
+    # waiting 5 to 15 minutes from 30 November 2026, and an Intel Mac is
+    # said to come in seconds, #160. Back to macos-15 is this line alone,
+    # since release-tool.yml builds the tool for both.
+    runs-on: macos-15-intel
     timeout-minutes: 20
     environment: updates
     concurrency:

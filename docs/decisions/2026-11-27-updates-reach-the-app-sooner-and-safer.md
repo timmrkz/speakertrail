@@ -460,7 +460,13 @@ design above:
   minutes on 2 December, as long as it signs with Apple's `codesign`.
   The split into a Mac job and a Linux job, dropped above, would not
   change that. Only `rcodesign` on Linux, also dropped above, or a Mac
-  that waits less would.
+  that waits less would. Tim chose to try the second first, on 2
+  December: #160 runs the publish on GitHub's Intel Mac,
+  `macos-15-intel`, which others reported in November gets a runner in
+  seconds while the Apple silicon ones queue. If the wait stays, the
+  limit is the account's five Mac jobs, which count Intel ones too, and
+  only `rcodesign` takes it away. GitHub has said `macos-15-intel` is
+  its last Intel image, so this holds until 2027 at the latest.
 - 8. FrameFairy keeps one build of the tool, for Linux. Here publish
   signs on a Mac, so `release-tool.yml` builds and signs one for Linux
   and one for the Mac, and the key is over what the tool is built from

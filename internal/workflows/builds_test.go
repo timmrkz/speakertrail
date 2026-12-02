@@ -172,3 +172,59 @@ func TestAPublishRunSaysWhichBuildItPublishes(t *testing.T) {
 		t.Error("supersede does not run speakertrail-release supersede with the build's branch and run")
 	}
 }
+
+// Every job that puts the release tool on its path finds main's signed
+// build of it for its runner, named the way runner.os and runner.arch
+// name the runner, so it never builds the tool itself, about 15 s, on
+// every publish. publish runs on an Intel Mac since #160, which needs
+// one of its own. Every workflow is read, so a new one is too.
+func TestTheReleaseToolIsBuiltForEveryRunnerThatRunsIt(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join("..", "..", ".github", "workflows")
+	tools, err := os.ReadFile(filepath.Join(dir, "release-tool.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{
+		"ubuntu-24.04":   "speakertrail-release-Linux-X64",
+		"macos-15":       "speakertrail-release-macOS-ARM64",
+		"macos-15-intel": "speakertrail-release-macOS-X64",
+	}
+	for _, name := range names {
+		if !strings.Contains(string(tools), name) {
+			t.Errorf("release-tool.yml builds no %s", name)
+		}
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "*.yml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no workflows in %s: %v", dir, err)
+	}
+	for _, file := range files {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wf struct {
+			Jobs map[string]struct {
+				RunsOn string `yaml:"runs-on"`
+				Steps  []struct {
+					Uses string            `yaml:"uses"`
+					With map[string]string `yaml:"with"`
+				} `yaml:"steps"`
+			} `yaml:"jobs"`
+		}
+		if err := yaml.Unmarshal(b, &wf); err != nil {
+			t.Fatal(err)
+		}
+		for id, job := range wf.Jobs {
+			for _, s := range job.Steps {
+				if s.Uses != "./.github/actions/release-tool" || s.With["download"] == "false" {
+					continue
+				}
+				if _, ok := names[job.RunsOn]; !ok {
+					t.Errorf("%s's job %s takes the release tool on %q, for which release-tool.yml builds none", file, id, job.RunsOn)
+				}
+			}
+		}
+	}
+}

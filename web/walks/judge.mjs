@@ -43,6 +43,7 @@ const walks = [
       if ((await b.innerText()).trim() !== 'Judge') return `the button reads ${JSON.stringify(await b.innerText())}`
       if (!(await b.getAttribute('title')).includes('not judged yet')) return `its title says ${await b.getAttribute('title')}`
       const ids = await page.locator('.prow').evaluateAll((rows) => rows.slice(0, 2).map((r) => Number(r.id.replace('person-row-', ''))))
+      const line = (await page.locator(`#person-row-${ids[0]} .sub`).innerText()).trim()
 
       // A click shows at once: the button says what it does and holds the
       // beam while the model loads.
@@ -53,12 +54,15 @@ const walks = [
       await page.locator(`#person-row-${ids[0]}.reading .beam`).waitFor()
       if (!(await b.getAttribute('title')).startsWith('Judging 0 of 3')) return `while it judges the title says ${await b.getAttribute('title')}`
 
-      // A verdict shows on its row as it comes, before its line.
+      // A verdict shows on its row as it comes, before its line, which
+      // stays, and why waits in its title.
       verdicts[ids[0]] = { verdict: 'ask', label: 'Worth asking', why: 'Runs a ceramics studio and posts about her workshops.' }
       await say(page, job({ person_id: ids[1], done: 1, fraction: 0.4 }))
       const row = page.locator(`#person-row-${ids[0]} .sub`)
-      await page.waitForFunction((id) => document.querySelector(`#person-row-${id} .sub`)?.innerText.startsWith('Worth asking · Runs a ceramics studio'), ids[0])
+      await page.waitForFunction((id) => document.querySelector(`#person-row-${id} .sub`)?.innerText.startsWith('Worth asking · '), ids[0])
+      if ((await row.innerText()).trim() !== `Worth asking · ${line}`) return `the row reads ${JSON.stringify(await row.innerText())}, not the verdict before ${JSON.stringify(line)}`
       if (!(await row.locator('.verdict.ask').count())) return 'the verdict is not marked as one to ask'
+      if (!(await row.locator('.verdict').getAttribute('title')).includes('Runs a ceramics studio')) return `the verdict's title says ${await row.locator('.verdict').getAttribute('title')}`
       if (await page.locator(`#person-row-${ids[0]}.reading`).count()) return 'the row judged still holds the beam'
       verdicts[ids[1]] = { verdict: 'no', label: 'Not for the podcast', why: 'Personal training, no product of their own.' }
       await say(page, job({ state: 'done', done: 3, fraction: 1, seconds_left: 0 }))

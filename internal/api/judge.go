@@ -48,19 +48,21 @@ func (v *verdictsJSON) add(verdict string) {
 	}
 }
 
-// agreement counts what the model made of the people Tim decided on.
-// A round's rejections were Claude's guesses, so they do not count.
+// agreement counts what the model made of the people Tim decided on, on
+// the brief and the profile text there are now. A round's rejections
+// were Claude's guesses, so they do not count.
 func agreement(d *store.Data) agreementJSON {
 	var out agreementJSON
 	for _, p := range d.People {
-		connected, rejected := p.Connected, p.Rejected() && !d.RoundRejected(p.ID)
 		switch {
-		case !connected && !rejected:
-		case p.Judgement == nil:
+		case !d.Decided(p):
+		case !d.Judged(p):
+			// Not judged, or judged on another brief or text: Compare
+			// asks again for whoever counts here.
 			if p.LinkedIn.Text != "" {
 				out.Unjudged++
 			}
-		case connected:
+		case p.Connected:
 			out.Connected.add(p.Judgement.Verdict)
 		default:
 			out.Rejected.add(p.Judgement.Verdict)

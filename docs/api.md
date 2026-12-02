@@ -690,12 +690,18 @@ to be an element of intelligence, and this is exactly why we have the
 local language model for". It is the model that drafts, loaded once for
 both. It reads the brief in Settings, `judge_brief`, and Tim's own
 decisions so far as examples, `judge.Decisions`: up to 12 people he
-connected with, with the reason of the first message in his notes, the
-words after "weil", and up to 12 whose profile he rejected himself,
-with his note, those with his words first, then the newest. Someone a
-round rejected is no example, since a round was Claude's guess, and
-nobody is an example for themselves. Then Tim's note on the person and
-their profile text, as the user's turn. It answers in JSON held to
+connected with, with the reason of the first message in his notes or
+in the draft the app kept, the words after "weil", and up to 12 whose
+profile he rejected himself, with his note, those with his words
+first, then the newest. Someone a round rejected is no example, since
+a round was Claude's guess, and nobody is an example for themselves.
+The brief is the system turn. The examples, framed as examples and not
+instructions since they hold other people's headlines, Tim's note on
+the person and their profile text are the user's turn. His note on
+someone he connected with or rejected is left out: it is mostly the
+first message he sent or why he turned them down, so the model would
+read his decision rather than judge, and Compare would only count it
+back. It answers in JSON held to
 `judge.Schema`, and an answer that does not fit is asked for once more.
 See `internal/judge`.
 
@@ -705,7 +711,8 @@ See `internal/judge`.
 | `POST /api/judge` | `{"from": "open"}` judges every open person not judged yet, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
 | `POST /api/judge/cancel` | `{}` stops the judging, 204. Whom it judged keeps the verdict. 409 when none is under way |
 
-One judging runs at a time. People asked for while it runs join it. A
+One judging runs at a time. People asked for while it runs join it,
+and once it found nothing left to judge they start one of their own. A
 run's end starts one for whom it found new or read the profile of, if
 they are open and not judged, `from` `run`, and nothing when no model
 is downloaded. Open is whom All shows: not connected, rejected, snoozed
@@ -734,9 +741,12 @@ himself, counted by verdict:
 { "connected": { "ask": 62, "maybe": 12, "no": 6 }, "rejected": { "ask": 3, "maybe": 7, "no": 25 }, "unjudged": 4 }
 ```
 
-`unjudged` counts those of them with a profile text it has not judged.
-A person judged while open and then decided on counts too, which is the
-truest test, since the model judged before Tim did.
+Only verdicts on the brief and the profile text there are now count.
+`unjudged` counts the rest of them with a profile text, also those
+judged on an earlier brief, so after a change to the brief Compare asks
+again. A person judged while open and then decided on counts too. The
+model judged them before Tim decided, but he may have seen its verdict
+then, so they are no blind test.
 
 A verdict is kept on the person as `judgement` in the file, with the
 model and when. People shows it on the row as `judgement`, `{ "verdict":

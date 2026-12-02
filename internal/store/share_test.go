@@ -40,6 +40,8 @@ func carry(d *Data, out **Person) error {
 	p.Notes, p.Draft = "Wiebke is older than the app says, see https://www.linkedin.com/in/wiebke-quandtmann-7a1", "Hallo Wiebke"
 	p.Signals = []Signal{{Key: "owner", Label: "Runs Yoga Quandtmann", For: true, Passage: "wiebke-quandtmann-7a1 owns the studio", FoundIn: "roles"}}
 	p.Score = 72
+	// The model's why may name them, whatever the brief says.
+	p.Judgement = &Judgement{Verdict: Ask, Why: "Wiebke runs her own studio, see wiebke-quandtmann-7a1.", At: t0}
 	p.Connect(true, t0)
 	*out = p
 	return nil
@@ -57,6 +59,9 @@ func check(t *testing.T, p *Person, shared []Shared) {
 	}
 	if got.Headline != "Inhaberin Yoga [name] | Yogalehrerin" || got.Roles != "Inhaberin, Yoga [name]" {
 		t.Errorf("headline %q, roles %q", got.Headline, got.Roles)
+	}
+	if got.Verdict != Ask || got.VerdictWhy != "[name] runs her own studio, see [name]." {
+		t.Errorf("verdict %q, why %q", got.Verdict, got.VerdictWhy)
 	}
 	if got.Notes != "[name] is older than the app says, see [link]" || got.Draft != "Hallo [name]" {
 		t.Errorf("notes %q, draft %q", got.Notes, got.Draft)

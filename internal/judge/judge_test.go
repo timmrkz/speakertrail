@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,6 +34,10 @@ func TestParse(t *testing.T) {
 	v, why, err := Parse(" {\"verdict\":\"ask\",\"why\":\"Runs a ceramics studio\\nand  posts about it.\"}\n")
 	if err != nil || v != store.Ask || why != "Runs a ceramics studio and posts about it." {
 		t.Errorf("Parse = %q, %q, %v", v, why, err)
+	}
+	// Control and bidi characters never reach the window.
+	if _, why, err := Parse("{\"verdict\":\"no\",\"why\":\"Coach\\u0007ing,\\u202e no\\u200b product.\"}"); err != nil || why != "Coaching, no product." {
+		t.Errorf("Parse kept what cannot be written: %q, %v", why, err)
 	}
 	for _, bad := range []string{
 		`{"verdict":"yes","why":"Runs a ceramics studio."}`,
@@ -80,6 +85,9 @@ func TestDecisionsAreTimsOwn(t *testing.T) {
 		guessed := person(d, s, 3, "Social Media Beraterin")
 		guessed.LinkedIn.Review = "rejected"
 		d.Rounds = append(d.Rounds, &store.Round{N: 1, At: t0, Rejected: []int64{guessed.ID}})
+		roaster := person(d, s, 5, "Inhaber, Probe Rösterei")
+		roaster.Draft = "Hallo Probe, freut mich. Du bist mir aufgefallen, weil du in Bonn Kaffee röstest."
+		d.Connect(roaster, true, t0)
 		self := person(d, s, 4, "Gründer, Probe Brauerei")
 		d.Connect(self, true, t0)
 		judged = self.ID
@@ -92,6 +100,7 @@ func TestDecisionsAreTimsOwn(t *testing.T) {
 		got := Decisions(d, judged)
 		for _, want := range []string{
 			"- ask: Inhaberin, Probe Keramik. Tim: du in Köln Tassen töpferst\n",
+			"- ask: Inhaber, Probe Rösterei. Tim: du in Bonn Kaffee röstest\n",
 			"- no: Personal Trainer. Tim: Just another personal trainer.\n",
 		} {
 			if !strings.Contains(got, want) {
@@ -123,8 +132,11 @@ type rig struct {
 	blocked chan struct{}
 	// garbled makes the model answer what fits no schema.
 	garbled atomic.Bool
+	host    *language.Host
 	mu      sync.Mutex
 	told    []Job
+	// prompts is every user turn the model was asked.
+	prompts []string
 }
 
 func newRig(t *testing.T) *rig {
@@ -142,12 +154,18 @@ func newRig(t *testing.T) *rig {
 		Idle: func(time.Duration, func()) func() bool { return func() bool { return true } },
 	}
 	t.Cleanup(host.Close)
+	r.host = host
 	m := language.Models()[0]
 	r.j = &Judger{
 		Store: st, Host: host,
 		Model: func() (language.Model, string, error) { return m, "/models/" + m.Name, nil },
 		Ask: func(ctx context.Context, _ *language.Server, msgs []language.Message, schema json.RawMessage, _ func(string)) (language.Answer, error) {
 			r.asks.Add(1)
+			if len(msgs) == 2 {
+				r.mu.Lock()
+				r.prompts = append(r.prompts, msgs[1].Content)
+				r.mu.Unlock()
+			}
 			if r.block.Load() {
 				select {
 				case r.blocked <- struct{}{}:
@@ -162,11 +180,14 @@ func newRig(t *testing.T) *rig {
 			if len(msgs) != 2 || !strings.Contains(msgs[0].Content, "My First Memory") {
 				return language.Answer{}, errors.New("the brief is not the system turn")
 			}
+			if strings.Contains(msgs[0].Content, "Tim's own decisions") {
+				return language.Answer{}, errors.New("other people's headlines are in the system turn")
+			}
 			r.clock.Add(4 * time.Second)
 			if r.garbled.Load() {
 				return language.Answer{Text: `{"verdict":"perhaps"}`}, nil
 			}
-			profile := msgs[1].Content
+			_, profile, _ := strings.Cut(msgs[1].Content, "Their LinkedIn profile:")
 			switch {
 			case strings.Contains(profile, "Keramik"):
 				return language.Answer{Text: `{"verdict":"ask","why":"Makes ceramics by hand in Köln."}`}, nil
@@ -390,5 +411,82 @@ func TestARunsPeopleAreJudged(t *testing.T) {
 	}
 	if now := r.j.Now(); now.From != "run" || now.Total != 2 {
 		t.Errorf("job %+v", now)
+	}
+}
+
+// Tim's note on someone he connected with is mostly the first message he
+// sent, and on someone he rejected why he did, so the model never reads
+// it when it judges them, or Compare would count his own decision back.
+// His note on someone open it reads.
+func TestTimsNoteOnWhomHeDecidedOnStaysOut(t *testing.T) {
+	r := newRig(t)
+	var open int64
+	err := r.st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Gründer Köln", 0, t0)
+		c := person(d, s, 1, "Inhaberin, Probe Keramik")
+		c.Notes = "Hallo Probe, freut mich mit dir zu connecten, weil du Tassen töpferst."
+		d.Connect(c, true, t0)
+		x := person(d, s, 2, "Personal Trainer")
+		x.LinkedIn.Review, x.Notes = "rejected", "Just another trainer, no thanks."
+		o := person(d, s, 3, "Gründer, Probe Labs")
+		o.Notes = "Met at the Probe market."
+		open = o.ID
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job, err := r.j.Decided(); err != nil || job.Total != 2 {
+		t.Fatalf("Decided = %+v, %v", job, err)
+	}
+	r.j.Wait()
+	if _, err := r.j.Open(); err != nil {
+		t.Fatal(err)
+	}
+	r.j.Wait()
+	r.mu.Lock()
+	prompts := slices.Clone(r.prompts)
+	r.mu.Unlock()
+	if len(prompts) != 3 {
+		t.Fatalf("%d asks, want 3", len(prompts))
+	}
+	for _, p := range prompts[:2] {
+		note, _, _ := strings.Cut(p, "Their LinkedIn profile:")
+		note = note[strings.Index(note, "Tim's note on them:"):]
+		if strings.TrimSpace(note) != "Tim's note on them: none" {
+			t.Errorf("judging whom he decided on, the model read %q", note)
+		}
+	}
+	if !strings.Contains(prompts[2], "Tim's note on them: Met at the Probe market.") {
+		t.Errorf("judging %d, the model did not read his note:\n%s", open, prompts[2])
+	}
+}
+
+// Someone asked for just as a judging ends, here as the model is let
+// go, starts a judging of their own rather than join the one that is
+// over and never be judged.
+func TestAPersonAskedForAsAJudgingEnds(t *testing.T) {
+	r := newRig(t)
+	ids := r.people(t)
+	var once sync.Once
+	r.host.Idle = func(time.Duration, func()) func() bool {
+		once.Do(func() {
+			if _, err := r.j.Start("run", ids[2:]); err != nil {
+				t.Error(err)
+			}
+		})
+		return func() bool { return true }
+	}
+	if _, err := r.j.Start("open", ids[:2]); err != nil {
+		t.Fatal(err)
+	}
+	r.j.Wait()
+	for _, id := range ids {
+		if r.judgement(id) == nil {
+			t.Errorf("person %d was never judged", id)
+		}
+	}
+	if now := r.j.Now(); now == nil || now.State != "done" || now.From != "run" || now.Done != 1 || now.Total != 1 {
+		t.Errorf("the last judging %+v", now)
 	}
 }

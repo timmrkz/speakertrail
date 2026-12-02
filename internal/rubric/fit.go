@@ -333,7 +333,8 @@ func whoPart(p FitPerson, say bool) Part {
 	pt := p.points()
 	// The language model's verdict, once there, is the whole part: all
 	// of it for ask, half for maybe, and all of it taken away for no, so
-	// whom it turns down sinks below everyone else. Tim, 2 December
+	// whom it turns down sinks far, below everyone worth asking. The fit
+	// never goes below 0, so it can meet a maybe there. Tim, 2 December
 	// 2026: matching words "is not good enough. There needs to be an
 	// element of intelligence".
 	if p.Verdict != "" {

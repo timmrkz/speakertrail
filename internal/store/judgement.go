@@ -80,6 +80,13 @@ func (d *Data) Judged(p *Person) bool {
 	return p.Judgement != nil && p.Judgement.Of == JudgedOf(d.Brief(), p.LinkedIn.Text)
 }
 
+// Decided says whether Tim decided on the person himself: he connected
+// with them, or rejected their profile by his own hand. A round's
+// rejections were Claude's guesses, see RoundRejected.
+func (d *Data) Decided(p *Person) bool {
+	return p.Connected || p.Rejected() && !d.RoundRejected(p.ID)
+}
+
 // KeptJudgeTimes is how many of the last judgements are kept to tell the
 // time left by.
 const KeptJudgeTimes = 20

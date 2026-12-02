@@ -14,7 +14,8 @@ import (
 )
 
 // Job is the judging under way, as the window shows it. One runs at a
-// time: people asked for while it runs join it.
+// time: people asked for while it runs join it, and once it found nothing
+// left to judge they start one of their own.
 type Job struct {
 	// State is loading (the model), judging, done, failed or cancelled.
 	State string `json:"state"`
@@ -157,7 +158,7 @@ func (j *Judger) Decided() (Job, error) {
 	var ids []int64
 	j.Store.Read(func(d *store.Data) {
 		for _, p := range d.People {
-			if (p.Connected || p.Rejected() && !d.RoundRejected(p.ID)) && p.LinkedIn.Text != "" && !d.Judged(p) {
+			if d.Decided(p) && p.LinkedIn.Text != "" && !d.Judged(p) {
 				ids = append(ids, p.ID)
 			}
 		}
@@ -191,7 +192,7 @@ func (j *Judger) Start(from string, ids []int64) (Job, error) {
 			j.idle = make(chan struct{})
 			ctx, cancel := context.WithCancel(context.Background())
 			j.cancel = cancel
-			go j.work(ctx)
+			go j.work(ctx, j.job, j.idle)
 		}
 	}
 	out := j.changed()
@@ -211,14 +212,24 @@ func (j *Judger) Cancel() error {
 	return nil
 }
 
-// Wait returns once nothing is judged and every change is told. The app
-// does not need it, a test does.
+// Wait returns once nothing is judged and every change is told, also
+// what a job asked for as the one before it ended. The app does not need
+// it, a test does.
 func (j *Judger) Wait() {
-	j.mu.Lock()
-	idle := j.idle
-	j.mu.Unlock()
-	if idle != nil {
+	for {
+		j.mu.Lock()
+		idle := j.idle
+		j.mu.Unlock()
+		if idle == nil {
+			break
+		}
 		<-idle
+		j.mu.Lock()
+		same := j.idle == idle
+		j.mu.Unlock()
+		if same {
+			break
+		}
 	}
 	j.mu.Lock()
 	for j.telling {
@@ -302,9 +313,11 @@ func middle(ns []int64) int64 {
 	return s[len(s)/2]
 }
 
-// work judges what is queued, one after the other, until nothing is or
-// it is stopped.
-func (j *Judger) work(ctx context.Context) {
+// work judges what is queued for job, one after the other, until nothing
+// is or it is stopped, then closes idle. The job ends under j.mu, in the
+// same hold that finds the queue empty, so people asked for after it
+// start a job of their own rather than join one that is over.
+func (j *Judger) work(ctx context.Context, job *Job, idle chan struct{}) {
 	stop := make(chan struct{})
 	ticked := make(chan struct{})
 	go func() {
@@ -317,8 +330,11 @@ func (j *Judger) work(ctx context.Context) {
 				var times []int64
 				j.Store.Read(func(d *store.Data) { times = slices.Clone(d.JudgeTimes) })
 				j.mu.Lock()
-				j.measure(times)
-				j.changed()
+				// Once this job is over, the next one is told by its own.
+				if j.job == job && !job.Ended() {
+					j.measure(times)
+					j.changed()
+				}
 				j.mu.Unlock()
 				j.tell()
 			}
@@ -327,24 +343,35 @@ func (j *Judger) work(ctx context.Context) {
 	err := j.judgeAll(ctx)
 	close(stop)
 	<-ticked
-	j.update(func(job *Job) {
-		job.PersonID, job.SecondsLeft = 0, nil
-		switch {
-		case err == nil:
-			job.State, job.Fraction = "done", 1
-		case ctx.Err() != nil:
-			job.State, job.Fraction = "cancelled", -1
-		default:
-			job.State, job.Fraction, job.Error = "failed", -1, Sentence(err.Error())
+	if err != nil {
+		j.mu.Lock()
+		if ctx.Err() != nil {
+			j.end("cancelled", "")
+		} else {
+			j.end("failed", Sentence(err.Error()))
 		}
-	})
-	if err != nil && ctx.Err() == nil {
-		j.log().Warn("judging stopped", "error", err)
+		j.mu.Unlock()
+		j.tell()
+		if ctx.Err() == nil {
+			j.log().Warn("judging stopped", "error", err)
+		}
 	}
-	j.mu.Lock()
-	j.cancel = nil
-	close(j.idle)
-	j.mu.Unlock()
+	close(idle)
+}
+
+// end ends the job in state, with what went wrong. j.mu is held.
+func (j *Judger) end(state, problem string) {
+	job := j.job
+	job.State, job.PersonID, job.SecondsLeft, job.Error = state, 0, nil, problem
+	job.Fraction = -1
+	if state == "done" {
+		job.Fraction = 1
+	}
+	if j.cancel != nil {
+		j.cancel()
+		j.cancel = nil
+	}
+	j.changed()
 }
 
 // judgeAll holds the model while it judges one person after another.
@@ -377,7 +404,9 @@ func (j *Judger) judgeAll(ctx context.Context) error {
 	for {
 		j.mu.Lock()
 		if len(j.queue) == 0 {
+			j.end("done", "")
 			j.mu.Unlock()
+			j.tell()
 			return nil
 		}
 		id := j.queue[0]
@@ -422,8 +451,15 @@ func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model
 	j.Store.Read(func(d *store.Data) {
 		p := d.Person(id)
 		if found = p != nil; found {
-			brief, notes, text = d.Brief(), p.Notes, p.LinkedIn.Text
+			brief, text = d.Brief(), p.LinkedIn.Text
 			decisions = Decisions(d, id)
+			// Tim's note on someone he decided on is mostly the first
+			// message he sent or why he turned them down, so the model
+			// would read his decision rather than judge. Compare would
+			// then only count it back.
+			if !p.Connected && !p.Rejected() {
+				notes = p.Notes
+			}
 		}
 	})
 	if !found || text == "" {

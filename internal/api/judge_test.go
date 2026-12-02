@@ -45,7 +45,9 @@ func TestJudgePeople(t *testing.T) {
 	a.Judge = &judge.Judger{Store: st, Host: host,
 		Model: func() (language.Model, string, error) { return language.Model{}, "", judge.ErrNoModel },
 		Ask: func(_ context.Context, _ *language.Server, msgs []language.Message, _ json.RawMessage, _ func(string)) (language.Answer, error) {
-			if strings.Contains(msgs[1].Content, "Keramik") || strings.Contains(msgs[1].Content, "Café") {
+			// Only the profile, not Tim's decisions before it.
+			_, profile, _ := strings.Cut(msgs[1].Content, "Their LinkedIn profile:")
+			if strings.Contains(profile, "Keramik") || strings.Contains(profile, "Café") {
 				return language.Answer{Text: `{"verdict":"ask","why":"Makes ceramics in Köln."}`}, nil
 			}
 			return language.Answer{Text: `{"verdict":"no","why":"Coaching, no product."}`}, nil
@@ -98,6 +100,23 @@ func TestJudgePeople(t *testing.T) {
 			t.Error("judged whom a round rejected, or not whom Tim decided on")
 		}
 	})
+	// A new brief makes every verdict on the old one unjudged, so
+	// Compare asks again rather than count the old.
+	if code := call(t, a, "PATCH", "/api/settings/"+store.JudgeBrief, `{"value":"Judge for My First Memory, anew."}`, nil); code != http.StatusOK {
+		t.Fatalf("a new brief: %d", code)
+	}
+	call(t, a, "GET", "/api/judge", "", &got)
+	if want := (agreementJSON{Unjudged: 2}); got.Agreement != want {
+		t.Errorf("after a new brief %+v, want %+v", got.Agreement, want)
+	}
+	if code := call(t, a, "POST", "/api/judge", `{"from":"decided"}`, &job); code != http.StatusOK || job.Total != 2 {
+		t.Fatalf("decided again: %d %+v", code, job)
+	}
+	a.Judge.Wait()
+	call(t, a, "GET", "/api/judge", "", &got)
+	if got.Agreement != want {
+		t.Errorf("judged on the new brief %+v, want %+v", got.Agreement, want)
+	}
 	if code := call(t, a, "POST", "/api/judge/cancel", "{}", nil); code != http.StatusConflict {
 		t.Errorf("Stop with nothing under way: %d", code)
 	}

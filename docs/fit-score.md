@@ -66,6 +66,18 @@ learns from Tim and grows as he connects with people.
 
 ### 1. Who they are
 
+Once the language model judged them, its verdict is the whole part: all
+of it for worth asking, half for maybe, and all of it taken away for not
+for the podcast, so whom it turns down sinks below everyone else. Why
+is the model's line on why, and the person shows it as the one line
+under Who they are, marked with a tick, a dash or a cross, with the
+signals, which then count nothing, left out. Tim, 2 December 2026: "it's
+great that we can find 1,000 profiles, but if we're just like matching
+strings and put a number on something because something in the
+description says the profile or the person works with people, like,
+this is not good enough." How it judges, and how often it agrees with
+Tim, is in [api.md](api.md#judging). Until it judged them:
+
 The rubric's signals, as today, without age and activity, which have
 parts of their own. Works with people, Makes things, Brings people
 together, Built it from own means, Runs their own events, Author,
@@ -524,8 +536,9 @@ revisited with the counts per part.
   `connected_place`. What the profile text says, the newest
   post of their own so far, is read from the text whenever it is set or
   the file is read, never kept beside it.
-- No language model, no paid service, no request to LinkedIn. Only
-  counting what the file holds.
+- No paid service, no request to LinkedIn. The one reading is the
+  language model's verdict, made on the Mac, see
+  [api.md](api.md#judging), kept on the person as `judgement`.
 - The app's log never names a person or a word from their headline.
 
 ## Order of work
@@ -543,6 +556,8 @@ One pull request each, as in the issue's Progress list:
 
 - The fit never hides anyone. It only orders. The rules for who is
   kept stay as they are.
-- A local language model reading each profile for fit. A draft already
-  takes a while on the Mac, doing it for every person found would make
-  runs far longer than Tim wants to watch.
+- Until 2 December 2026, a local language model reading each profile
+  for fit, since doing it for every person found would make runs far
+  longer than Tim wants to watch. Judging now runs after a run, not in
+  it, about 4 seconds a person, as a draft reads a profile in Tim's log
+  of 29 November 2026, and can be stopped.

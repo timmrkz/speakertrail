@@ -6,7 +6,7 @@
 
 import type { Plugin, PreviewServer, ViteDevServer } from 'vite'
 import type {
-  Activity, Appearance, DraftJob, FitLine, FitPart, FitSignal, Json, Person, PersonDetail, PrivateEvent, Profile,
+  Activity, Appearance, DraftJob, FitLine, FitPart, JudgeJob, Judgement, FitSignal, Json, Person, PersonDetail, PrivateEvent, Profile,
   Run, RunFailure, Setting, Source, SourceStatus, UpdateChannel, UpdateState,
   FirstMessageTemplate, TemplateField, TemplatePart, UndoThing,
 } from '../src/lib/api.ts'
@@ -118,6 +118,8 @@ interface PersonRow {
   // A LinkedIn page Tim pasted as their profile, and when.
   text?: string
   text_at?: string
+  // What the language model made of them, see judgeNow.
+  judgement?: Judgement
 }
 
 function createState() {
@@ -472,7 +474,12 @@ function fitParts(s: State, p: Person): FitPart[] {
   const pro = counted.filter((x) => x.for).map((x) => x.label)
   const contra = counted.filter((x) => !x.for).map((x) => x.label)
   const why = [...pro, ...contra].join(', ')
-  const who = { key: 'who', label: 'Who they are', points: Math.round(40 * Math.max(-1, Math.min(1, (pro.length - contra.length) / 3))), why: why || 'Nothing beyond running their own business' }
+  // The language model's verdict, once there, is the whole part, as in
+  // rubric.whoPart.
+  const j = p.judgement
+  const who = j
+    ? { key: 'who', label: 'Who they are', points: j.verdict === 'ask' ? 40 : j.verdict === 'maybe' ? 20 : -40, why: j.why }
+    : { key: 'who', label: 'Who they are', points: Math.round(40 * Math.max(-1, Math.min(1, (pro.length - contra.length) / 3))), why: why || 'Nothing beyond running their own business' }
   const now = clockDate()
   const born = p.linkedin?.born_about
   const age = born ? now.getFullYear() - born : 0
@@ -510,8 +517,9 @@ function fitParts(s: State, p: Person): FitPart[] {
   const whoLines = p.signals
     .filter((x) => !['young', 'active_on_linkedin', 'quiet_on_linkedin'].includes(x.key))
     .map((x): FitLine => ({ mark: x.for ? 'for' : 'against', text: x.label, passage: x.passage, found_in: x.found_in }))
+  const judged: FitLine[] | null = j ? [{ mark: j.verdict === 'ask' ? 'for' : j.verdict === 'no' ? 'against' : 'neither', text: j.label, passage: j.why, found_in: 'Judged by the language model on this Mac' }] : null
   return [
-    { ...who, lines: whoLines.length ? whoLines : [line('neither', who.why)] },
+    { ...who, lines: judged ?? (whoLines.length ? whoLines : [line('neither', who.why)]) },
     { ...active, lines: [line(mark(active.points, 30, true), active.why)] },
     { ...near, lines: [line(mark(near.points, 20, !!home && d !== null), near.why)] },
     { ...younger, lines: [line(mark(younger.points, 10, !!born), younger.why)] },
@@ -556,6 +564,7 @@ function personList(s: State, p: PersonRow): Person {
       ? { ...MOCK_ACTIVITY[p.id % MOCK_ACTIVITY.length], company: p.affiliations[0]?.organisation ?? 'Beispiel GmbH' }
       : null,
     read: p.read ?? '',
+    judgement: p.judgement ?? null,
     ...snoozeOf(s, p),
     read_since: p.read === 'reading' ? p.read_since ?? null : null,
     read_ms: p.read === 'reading' ? READ_MS : null,
@@ -878,10 +887,10 @@ const ROUTES: [string, RegExp, Handler][] = [
       return ok({
         people: here.map((p) => personList(s, p)), counts,
         links: { new: found.profiles.length - here.length, here: here.map((p) => p.id), other: found.other, act: actOf(found.profiles.length - here.length, here.length, found.other) },
-        new_days: newDays,
+        new_days: newDays, to_judge: toJudge(s).length,
       })
     }
-    return ok({ people: list, counts, links: null, new_days: newDays })
+    return ok({ people: list, counts, links: null, new_days: newDays, to_judge: toJudge(s).length })
   }],
   ['POST', /^\/api\/people$/, (s, _m, _q, b) => {
     const found = profileLinks(String(b.text ?? ''))
@@ -1175,6 +1184,26 @@ const ROUTES: [string, RegExp, Handler][] = [
     if (why) return err(400, why)
     edit(s, { kind: 'template' }, () => (template = template.filter((p) => p.name !== name)))
     return ok(templateJSON())
+  }],
+  // Judging, like internal/api/judge.go. Each person takes JUDGE_MS, and
+  // where it stands is worked out from the clock whenever it is asked,
+  // as a draft's is.
+  ['GET', /^\/api\/judge$/, (s) => ok({ job: judgeNow(s), agreement: agreementOf(s) })],
+  ['POST', /^\/api\/judge$/, (s, _m, _q, b) => {
+    const using = languageState().models.find((x) => x.inUse)
+    if (!using?.installed) return err(409, 'Download a language model in Settings first. It judges people on this Mac.')
+    if (b.from !== 'open' && b.from !== 'decided') return err(400, 'from is open or decided')
+    const now = judgeNow(s)
+    if (now && !['done', 'failed', 'cancelled'].includes(now.state)) return ok(now)
+    const ids = b.from === 'open' ? toJudge(s) : s.people.filter((p) => !p.judgement && (p.connected || rejectedOf(p))).map((p) => p.id)
+    judging = { from: b.from, ids, start: clockNow(), started_at: clockDate().toISOString(), kept: 0 }
+    return ok(judgeNow(s)!)
+  }],
+  ['POST', /^\/api\/judge\/cancel$/, (s) => {
+    const now = judgeNow(s)
+    if (!now || ['done', 'failed', 'cancelled'].includes(now.state)) return err(409, 'No judging is under way')
+    judging!.cancelled = clockNow()
+    return { status: 204 }
   }],
   ['GET', /^\/api\/drafts$/, (s) => ok([...drafts.values()].map((d) => draftJob(s, d)))],
   ['POST', /^\/api\/people\/(\d+)\/draft$/, (s, m) => {
@@ -1982,6 +2011,57 @@ function draftText(id: string, name: string): string {
   }
   return text
 }
+// Judging, like internal/judge. A person whose headline speaks of a
+// maker or a place that brings people together is worth asking, a
+// trainer, coach or consultant not, anyone else maybe.
+const JUDGE_MS = 2000
+type MockJudging = { from: 'open' | 'decided'; ids: number[]; start: number; started_at: string; kept: number; cancelled?: number }
+let judging: MockJudging | null = null
+let judgeSeq = clockNow()
+function rejectedOf(p: PersonRow) {
+  return p.profiles.some((x) => x.platform === 'linkedin' && x.review === 'rejected')
+}
+// Like store.Data.ToJudge: open, with a profile, not judged yet.
+function toJudge(s: State): number[] {
+  return s.people.filter((p) => !p.connected && !rejectedOf(p) && !snoozeOf(s, p).snoozed_until && !p.judgement && p.linkedin).map((p) => p.id)
+}
+function verdictOf(p: PersonRow): Judgement {
+  const h = p.headline
+  if (/keramik|café|cafe|tanz|studio|manufaktur|brauerei|club|festival/i.test(h)) return { verdict: 'ask', label: 'Worth asking', why: 'Runs a place of their own where people come together.' }
+  if (/trainer|coach|berat|marketing|consult/i.test(h)) return { verdict: 'no', label: 'Not for the podcast', why: 'Sells coaching or advice, no product of their own.' }
+  return { verdict: 'maybe', label: 'Maybe', why: 'The profile shows too little of what they built.' }
+}
+function judgeNow(s: State): JudgeJob | null {
+  if (!judging) return null
+  const j = judging
+  const at = j.cancelled ?? clockNow()
+  const done = Math.min(j.ids.length, Math.floor((at - j.start) / JUDGE_MS))
+  for (; j.kept < done; j.kept++) {
+    const p = s.people.find((x) => x.id === j.ids[j.kept])
+    if (p) p.judgement = verdictOf(p)
+  }
+  const using = languageState().models.find((m) => m.inUse && m.installed)
+  const base = { from: j.from, done, total: j.ids.length, failed: 0, model: using?.title, started_at: j.started_at, seq: ++judgeSeq }
+  if (j.cancelled) return { ...base, state: 'cancelled', fraction: -1, seconds_left: null }
+  if (done >= j.ids.length) return { ...base, state: 'done', fraction: 1, seconds_left: 0 }
+  const whole = j.ids.length * JUDGE_MS
+  const ran = clockNow() - j.start
+  return { ...base, state: 'judging', person_id: j.ids[done], fraction: Math.min(ran / whole, 0.99), seconds_left: Math.max(whole - ran, 0) / 1000 }
+}
+function agreementOf(s: State) {
+  const zero = () => ({ ask: 0, maybe: 0, no: 0 })
+  const out = { connected: zero(), rejected: zero(), unjudged: 0 }
+  for (const p of s.people) {
+    if (!p.connected && !rejectedOf(p)) continue
+    if (!p.judgement) {
+      if (p.linkedin) out.unjudged++
+      continue
+    }
+    out[p.connected ? 'connected' : 'rejected'][p.judgement.verdict]++
+  }
+  return out
+}
+
 function draftJob(s: State, d: MockDraft): DraftJob {
   const p = s.people.find((x) => x.id === d.person_id)
   const using = languageState().models.find((m) => m.inUse && m.installed)

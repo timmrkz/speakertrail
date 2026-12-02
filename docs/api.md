@@ -680,6 +680,73 @@ asks macOS again. Each change is sent as
 the Wails event `draft`, one draft at a time, and once a second while one
 runs. Where the app runs no language model, starting one answers 409.
 
+## Judging
+
+The language model judges a person on the Mac: whether Tim should ask
+them onto the podcast, `ask`, the profile shows too little to tell,
+`maybe`, or they are not for the podcast, `no`, with one line on why.
+Tim, 2 December 2026: matching words "is not good enough. There needs
+to be an element of intelligence, and this is exactly why we have the
+local language model for". It is the model that drafts, loaded once for
+both. It reads the brief in Settings, `judge_brief`, and Tim's own
+decisions so far as examples, `judge.Decisions`: up to 12 people he
+connected with, with the reason of the first message in his notes, the
+words after "weil", and up to 12 whose profile he rejected himself,
+with his note, those with his words first, then the newest. Someone a
+round rejected is no example, since a round was Claude's guess, and
+nobody is an example for themselves. Then Tim's note on the person and
+their profile text, as the user's turn. It answers in JSON held to
+`judge.Schema`, and an answer that does not fit is asked for once more.
+See `internal/judge`.
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/judge` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
+| `POST /api/judge` | `{"from": "open"}` judges every open person not judged yet, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
+| `POST /api/judge/cancel` | `{}` stops the judging, 204. Whom it judged keeps the verdict. 409 when none is under way |
+
+One judging runs at a time. People asked for while it runs join it. A
+run's end starts one for whom it found new or read the profile of, if
+they are open and not judged, `from` `run`, and nothing when no model
+is downloaded. Open is whom All shows: not connected, rejected, snoozed
+or hidden by an exclusion, with a profile text. A person is judged
+again once the brief or their profile text changed, `Judgement.Of`, but
+not for Tim's decisions since, which would ask for everyone each time.
+
+A job is
+
+```json
+{ "state": "judging", "from": "open", "person_id": 7, "done": 12, "total": 120, "failed": 0, "model": "Gemma 4 26B A4B", "started_at": "2026-12-02T14:00:00Z", "fraction": 0.1, "seconds_left": 432, "seq": 40 }
+```
+
+`state` is `loading` (the model, when it is not loaded), `judging`,
+`done`, `failed` or `cancelled`. `person_id` is whom it judges now,
+missing between two. `failed` counts those it judged without a verdict,
+since the answer did not fit twice. `fraction` and `seconds_left` come
+from how long the last 20 judgements took, `judge_times` in the file, -1
+and null before the first. Each change is sent as the Wails event
+`judge`, and once a second while it runs.
+
+`agreement` is what the model made of the people Tim decided on
+himself, counted by verdict:
+
+```json
+{ "connected": { "ask": 62, "maybe": 12, "no": 6 }, "rejected": { "ask": 3, "maybe": 7, "no": 25 }, "unjudged": 4 }
+```
+
+`unjudged` counts those of them with a profile text it has not judged.
+A person judged while open and then decided on counts too, which is the
+truest test, since the model judged before Tim did.
+
+A verdict is kept on the person as `judgement` in the file, with the
+model and when. People shows it on the row as `judgement`, `{ "verdict":
+"ask", "label": "Worth asking", "why": "…" }`, null until judged, and
+the person shows it as Who they are, see
+[fit-score.md](fit-score.md#1-who-they-are). `GET /api/people` says how
+many open people are still to judge, `to_judge`. Why is the model's,
+untrusted, and shown as text. The app's log names the person by id and
+the verdict, never the why.
+
 ## First message template
 
 The template a first message is put together from, as Tracery does it:

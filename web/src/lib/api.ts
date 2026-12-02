@@ -181,6 +181,52 @@ export interface Person {
   // are snoozed now. back says their snooze ended within new_days.
   snoozed_until: string | null
   back: boolean
+  // What the language model made of them, null until it judged them. See
+  // docs/api.md, Judging.
+  judgement: Judgement | null
+}
+
+// The language model's verdict on a person: ask them onto the podcast,
+// maybe, or not for the podcast, with the label the window shows and one
+// line on why. The why is the model's, untrusted, and shown as text.
+export interface Judgement {
+  verdict: 'ask' | 'maybe' | 'no'
+  label: string
+  why: string
+}
+
+// The judging under way, or the last, see docs/api.md, Judging. It comes
+// as the event judge each time it moves on.
+export interface JudgeJob {
+  state: 'loading' | 'judging' | 'done' | 'failed' | 'cancelled'
+  // What started it: Judge on People, a run, or Compare in Settings.
+  from: 'open' | 'run' | 'decided'
+  // Whom it judges now, missing between two.
+  person_id?: number
+  done: number
+  total: number
+  failed: number
+  model?: string
+  started_at: string
+  fraction: number
+  seconds_left: number | null
+  error?: string
+  seq: number
+}
+
+// What the model made of the people Tim decided on himself.
+export interface Verdicts {
+  ask: number
+  maybe: number
+  no: number
+}
+export interface Judging {
+  job: JudgeJob | null
+  agreement: { connected: Verdicts; rejected: Verdicts; unjudged: number }
+}
+
+export function onJudge(fn: (j: JudgeJob) => void): () => void {
+  return Events.On('judge', (ev) => fn(ev.data as JudgeJob))
 }
 
 // What a search that holds links would add: profiles new to the app, the
@@ -880,7 +926,7 @@ export const api = {
   // Every file of the log goes, after Settings asked. It gives the log as
   // it is then: the one line that says so.
   removeAppLog: () => request<LogStatus>('DELETE', '/api/log'),
-  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number }>('GET', `/api/people${qs(q)}`),
+  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number; to_judge: number }>('GET', `/api/people${qs(q)}`),
   addPeople: (text: string) => request<Added>('POST', '/api/people', { text }),
   person: (id: number) => request<PersonDetail>('GET', `/api/people/${id}`),
   // Keeps a LinkedIn page Tim copied in Chrome as a person's profile.
@@ -981,6 +1027,10 @@ export const api = {
   // First messages: the drafts under way and the latest of each person,
   // one started for a person, and stopped again.
   drafts: () => request<DraftJob[]>('GET', '/api/drafts'),
+  judging: () => request<Judging>('GET', '/api/judge'),
+  // Judge the open people not judged yet, or everyone Tim decided on.
+  judge: (from: 'open' | 'decided') => request<JudgeJob>('POST', '/api/judge', { from }),
+  stopJudging: () => request<void>('POST', '/api/judge/cancel', {}),
   template: () => request<FirstMessageTemplate>('GET', '/api/template'),
   // Gives a part its variations, or adds it at a place.
   putTemplatePart: (name: string, variations: string[], at?: number) =>

@@ -1,0 +1,88 @@
+// The judging under way, as the app says it stands: the language model
+// judges one person after another, and the app sends the event judge each
+// time it moves on. See internal/judge and docs/api.md, Judging.
+import { api, onJudge, type JudgeJob, type Judging } from './api'
+import { Problem } from './problem.svelte'
+
+class JudgeWatch {
+  job = $state<JudgeJob | null>(null)
+  agreement = $state<Judging['agreement'] | null>(null)
+  // Whether Judge or Stop was just pressed and the app has not answered.
+  busy = $state(false)
+  // What went wrong when Judge was pressed, said under it.
+  problem = new Problem()
+  // Counts every judgement that ended, so a list reads again.
+  judged = $state(0)
+  private users = 0
+  private off: (() => void) | undefined
+
+  async read() {
+    try {
+      const j = await api.judging()
+      this.agreement = j.agreement
+      if (j.job) this.put(j.job)
+    } catch {
+      // Judge says what went wrong when it is pressed.
+    }
+  }
+
+  // Takes a job the app answered with or told, unless it is older than
+  // the one here.
+  put(j: JudgeJob) {
+    const here = this.job
+    if (here && here.seq > j.seq) return
+    if (here && j.done > here.done) this.judged++
+    const ended = here && !ended_(here) && ended_(j)
+    this.job = j
+    if (ended) void this.read()
+  }
+
+  async start(from: 'open' | 'decided') {
+    if (this.busy) return
+    this.busy = true
+    this.problem.clear()
+    try {
+      this.put(await api.judge(from))
+    } catch (e) {
+      this.problem.say(e)
+    } finally {
+      this.busy = false
+    }
+  }
+
+  async stop() {
+    if (this.busy) return
+    this.busy = true
+    try {
+      await api.stopJudging()
+    } catch {
+      // It ended meanwhile, and the event says so.
+    } finally {
+      this.busy = false
+    }
+  }
+
+  // Follows the event while a screen that shows judging is open. Returns
+  // what stops following.
+  watch(): () => void {
+    if (this.users++ === 0) this.off = onJudge((j) => this.put(j))
+    void this.read()
+    return () => {
+      if (--this.users === 0) {
+        this.off?.()
+        this.off = undefined
+      }
+    }
+  }
+}
+
+function ended_(j: JudgeJob) {
+  return j.state === 'done' || j.state === 'failed' || j.state === 'cancelled'
+}
+
+export const judgeWatch = new JudgeWatch()
+
+// Whether judging is under way.
+export function judging(j: JudgeJob | null): j is JudgeJob {
+  return !!j && !ended_(j)
+}

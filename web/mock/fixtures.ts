@@ -327,6 +327,14 @@ export function buildRuns(sources: MockSource[]): { runs: Run[]; checks: Map<num
 // The prompt the model writes the portrait and the reason of a first
 // message from, as the app has it, see
 // DefaultFirstMessagePrompt in internal/store/settings.go.
+// The brief the language model judges a person by, shorter than the app's
+// in internal/store/judgement.go, which a walk needs not read whole.
+const JUDGE_BRIEF = `You help Tim find guests for his podcast "My First Memory". You read one LinkedIn profile and judge whether Tim should invite this person.
+
+Tim looks for people who build real products, people who bring people together, and people with a story and a business of their own that carries them.
+
+Answer with JSON: verdict, ask, maybe or no, and why, one short sentence.`
+
 const HOOK_PROMPT = `You write one short German line for a LinkedIn message, that  Tim sends to new LinkedIn contacts. It finishes this sentence: "Du bist mir in meinem LinkedIn Feed aufgefallen, weil …"
 
 Tim makes the podcast "My First Memory". He likes real products, sport, people who just start things and people who bring others together.
@@ -428,6 +436,7 @@ export function buildSettings(): Setting[] {
     ['home_city', '', 'Where you are, a city in NRW like Köln. People nearer to it come first'],
     ['new_days', 7, 'Days someone a search found stays under New, until you connect with them or reject the profile'],
     ['hook_prompt', HOOK_PROMPT, 'What the language model is asked, to write the portrait and the reason of a first message. The rest comes from the template. {{profile}} is where the profile goes, {{notes}} your notes on them'],
+    ['judge_brief', JUDGE_BRIEF, 'What the language model is told about whom you look for, when it judges a person. Your own decisions so far are added to it as examples'],
   ]
   // Like the app, a number says the least it takes.
   return rows.map(([key, value, description]) => ({

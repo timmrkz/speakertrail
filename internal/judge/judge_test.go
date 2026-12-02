@@ -320,7 +320,7 @@ func TestNoModel(t *testing.T) {
 	}
 }
 
-// Judge on People, a run's new people and Settings' check can all ask
+// Judge on People, a run's new people and Compare in Settings can all ask
 // at once. They join one job, nobody is judged twice in it, and every
 // change is told in order.
 func TestJudgingFromSeveralGoroutines(t *testing.T) {

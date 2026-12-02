@@ -64,9 +64,10 @@ func TestAPublishTitleReadsBack(t *testing.T) {
 	}
 }
 
-// GitHub's runs of publish.yml, queued and in progress, are read with
-// their jobs, and only a run whose publish job is queued without a
-// runner waits for a Mac. A run listed under both is read once.
+// GitHub's runs of publish.yml, queued, in progress and pending, are read with
+// their jobs, and a run whose publish job has no runner and has not
+// ended waits, for a Mac or for the branch's queue. A run listed under
+// both is read once.
 func TestPublishesWaitingAreReadFromTheirJobs(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
@@ -77,19 +78,23 @@ func TestPublishesWaitingAreReadFromTheirJobs(t *testing.T) {
 		asked = append(asked, r.URL.Path+"?"+r.URL.Query().Get("status"))
 		switch r.URL.Path + "?" + r.URL.Query().Get("status") {
 		case "/repos/o/r/actions/workflows/publish.yml/runs?queued":
-			_, _ = io.WriteString(w, `{"workflow_runs": [{"id": 1, "display_title": "Publish a from run 9"},
-				{"id": 2, "display_title": "Publish b from run 8"}]}`)
+			_, _ = io.WriteString(w, `{"workflow_runs": [{"id": 1, "display_title": "Publish a from run 9"}]}`)
+		case "/repos/o/r/actions/workflows/publish.yml/runs?pending":
+			_, _ = io.WriteString(w, `{"workflow_runs": [{"id": 2, "display_title": "Publish b from run 8"}]}`)
 		case "/repos/o/r/actions/workflows/publish.yml/runs?in_progress":
 			_, _ = io.WriteString(w, `{"workflow_runs": [{"id": 3, "display_title": "Publish c from run 7"},
-				{"id": 1, "display_title": "Publish a from run 9"}]}`)
+				{"id": 1, "display_title": "Publish a from run 9"}, {"id": 4, "display_title": "Publish d from run 6"}]}`)
 		case "/repos/o/r/actions/runs/1/jobs?":
 			_, _ = io.WriteString(w, `{"jobs": [{"name": "built", "status": "completed", "runner_id": 5},
 				{"name": "publish", "status": "queued", "runner_id": 0}]}`)
 		case "/repos/o/r/actions/runs/2/jobs?":
-			// Pending in the branch's queue is waiting for the queue, not a Mac.
+			// Pending in the branch's queue has no runner either.
 			_, _ = io.WriteString(w, `{"jobs": [{"name": "publish", "status": "pending", "runner_id": 0}]}`)
 		case "/repos/o/r/actions/runs/3/jobs?":
 			_, _ = io.WriteString(w, `{"jobs": [{"name": "publish", "status": "queued", "runner_id": 12}]}`)
+		case "/repos/o/r/actions/runs/4/jobs?":
+			// Skipped, a run that built nothing, has ended without a runner.
+			_, _ = io.WriteString(w, `{"jobs": [{"name": "publish", "status": "completed", "runner_id": 0}]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -100,7 +105,7 @@ func TestPublishesWaitingAreReadFromTheirJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(got, []publishWait{{id: 1, title: "Publish a from run 9"}}) {
+	if !slices.Equal(got, []publishWait{{id: 1, title: "Publish a from run 9"}, {id: 2, title: "Publish b from run 8"}}) {
 		t.Errorf("waiting for a Mac: %+v", got)
 	}
 	mu.Lock()

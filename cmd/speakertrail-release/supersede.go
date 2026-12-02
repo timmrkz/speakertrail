@@ -20,7 +20,8 @@ import (
 //
 // supersede cancels such an older publish once a newer build of the
 // same branch has left its zip: one whose publish job has not found a
-// runner yet, so nothing of it ran and nothing is stopped half way. The
+// runner yet, so nothing of it ran and nothing is stopped half way,
+// whether it waits for a Mac or for the branch's queue. The
 // newer publish then takes the queue at once and waits for a Mac only
 // once. A publish that has found a Mac is left to finish. Which build a
 // run publishes is in its title, publishTitle, which publish.yml's
@@ -56,9 +57,11 @@ func readPublishTitle(title string) (branch string, run int64, ok bool) {
 // still waits for a runner and that publishes a build of an older run
 // of builds.yml than run. Run numbers grow with each run made, and a run
 // made again keeps its number, so a build run again never cancels the
-// publish of one made after it. A cancel that fails, as when the run
-// found a Mac a moment before, is said and costs only the wait it would
-// have saved.
+// publish of one made after it. A run that finds a Mac in the moment
+// between the read and the cancel is still cancelled, and stops before
+// its first upload, since the checkout and the release tool come first.
+// A cancel that fails is said and costs only the wait it would have
+// saved.
 func supersede(gh releaseHub, branch string, run int64, log io.Writer) error {
 	waiting, err := gh.publishesWaiting()
 	if err != nil {

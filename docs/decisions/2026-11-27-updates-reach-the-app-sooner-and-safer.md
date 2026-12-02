@@ -447,16 +447,20 @@ design above:
 
   The builds and CI's `macos` job waited as long, and on 2 December 18
   Mac jobs were cancelled before any runner took them. This repository
-  never ran more than two Mac jobs at once that day, with up to twelve
-  waiting, so the limit is outside it: the five Mac jobs at a time
+  ran at most three Mac jobs at once that day, and from 16:00 to 16:40
+  never more than two, with up to twelve waiting, so the limit is
+  outside it: the five Mac jobs at a time
   Tim's account shares with FrameFairy, or GitHub's own Macs. A branch
   publishes one build at a time, so a build after one still waiting
   waited for a Mac twice, 98cd3b0 of PR #151 for 20 minutes. #160
   cancels such an older publish once the newer build is there,
   `supersede`, and starts CI's `macos` job only when Go changed, not for
   the interface alone, which the build in `builds.yml` makes on a Mac
-  already. The split into a Mac job and a Linux job, dropped above,
-  would not help, since the Developer ID still needs a Mac.
+  already. The publish itself still waits for a Mac once, 5 to 15
+  minutes on 2 December, as long as it signs with Apple's `codesign`.
+  The split into a Mac job and a Linux job, dropped above, would not
+  change that. Only `rcodesign` on Linux, also dropped above, or a Mac
+  that waits less would.
 - 8. FrameFairy keeps one build of the tool, for Linux. Here publish
   signs on a Mac, so `release-tool.yml` builds and signs one for Linux
   and one for the Mac, and the key is over what the tool is built from

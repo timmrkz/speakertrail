@@ -77,7 +77,7 @@ type releaseHub interface {
 	// environment updates, and since when.
 	waiting() ([]waitingRun, error)
 	// publishesWaiting are the runs of publish.yml whose publish job has
-	// not found a runner yet, with their titles.
+	// not found a runner yet and has not ended, with their titles.
 	publishesWaiting() ([]publishWait, error)
 	// cancel stops a run of a workflow.
 	cancel(run int64) error
@@ -530,9 +530,10 @@ func (g *restGitHub) publishesWaiting() ([]publishWait, error) {
 	var all []publishWait
 	seen := map[int64]bool{}
 	// A run whose publish job waits for a runner is queued, or in
-	// progress once a job of it ran, so both are asked. Few runs of
-	// publish.yml are unfinished at a time, so one page each holds them.
-	for _, status := range []string{"queued", "in_progress"} {
+	// progress once a job of it ran, and one that waits for the branch's
+	// queue is pending, so all three are asked. Few runs of publish.yml
+	// are unfinished at a time, so one page each holds them.
+	for _, status := range []string{"queued", "in_progress", "pending"} {
 		var runs struct {
 			Runs []struct {
 				ID    int64  `json:"id"`
@@ -558,7 +559,9 @@ func (g *restGitHub) publishesWaiting() ([]publishWait, error) {
 				return nil, err
 			}
 			for _, j := range jobs.Jobs {
-				if j.Name == "publish" && j.Status == "queued" && j.RunnerID == 0 {
+				// Queued for a runner, or pending in the branch's queue, which
+				// GitHub would end anyway once a newer publish joins it.
+				if j.Name == "publish" && j.RunnerID == 0 && j.Status != "in_progress" && j.Status != "completed" {
 					all = append(all, publishWait{id: r.ID, title: r.Title})
 					break
 				}

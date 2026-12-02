@@ -125,3 +125,50 @@ func TestAPullRequestIsBuiltWhenItOpens(t *testing.T) {
 		}
 	}
 }
+
+// supersede in cmd/speakertrail-release tells which build a run of
+// publish.yml publishes by the run's title, so the title is the one it
+// reads, publishTitle, and it runs once a build left a zip, on Linux, so
+// it starts no Mac and never cancels a publish for a run that built
+// nothing.
+func TestAPublishRunSaysWhichBuildItPublishes(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var publish struct {
+		RunName string `yaml:"run-name"`
+		Jobs    map[string]struct {
+			If     string `yaml:"if"`
+			Needs  any    `yaml:"needs"`
+			RunsOn string `yaml:"runs-on"`
+			Steps  []struct {
+				Run string            `yaml:"run"`
+				Env map[string]string `yaml:"env"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &publish); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Publish ${{ github.event.workflow_run.head_branch }} from run ${{ github.event.workflow_run.id }}"; publish.RunName != want {
+		t.Errorf("publish.yml's run-name is %q, want %q, the title supersede reads", publish.RunName, want)
+	}
+	job, ok := publish.Jobs["supersede"]
+	if !ok {
+		t.Fatal("publish.yml has no job supersede")
+	}
+	if job.Needs != "built" || job.If != "needs.built.outputs.zip == 'true'" || !strings.HasPrefix(job.RunsOn, "ubuntu") {
+		t.Errorf("supersede needs %v, if %q, runs on %q", job.Needs, job.If, job.RunsOn)
+	}
+	found := false
+	for _, s := range job.Steps {
+		if strings.Contains(s.Run, "speakertrail-release supersede") {
+			found = s.Env["BRANCH"] == "${{ github.event.workflow_run.head_branch }}" && s.Env["RUN"] == "${{ github.event.workflow_run.id }}"
+		}
+	}
+	if !found {
+		t.Error("supersede does not run speakertrail-release supersede with the build's branch and run")
+	}
+}

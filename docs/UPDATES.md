@@ -82,7 +82,14 @@ then on every build comes from GitHub.
    pull request, and only then do the patches it lacks go up. An app that
    updates before they are there takes the piece of each file whose
    patch is missing. A build that is not published, whatever failed, says
-   why in that status, `not-published`.
+   why in that status, `not-published`. A branch publishes one build at a
+   time, and a publish waits for a Mac on GitHub, 5 to 15 minutes since
+   30 November 2026. So once a build left its zip, `supersede`, on Linux,
+   cancels the publish of an older build of the same branch that has not
+   found a Mac yet, and the newer one waits for a Mac once instead of
+   after the older one. Each run of `publish.yml` is titled with the
+   branch and the run of `builds.yml` it publishes, which is how
+   `supersede` tells.
 3. `speakertrail-release channels` writes the channel list again from every
    entry, as `channels-a.json` and `channels-b.json` in `dev`. A pull
    request that closed leaves the list. Of the newest two hundred that are

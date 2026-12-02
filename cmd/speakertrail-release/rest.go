@@ -76,6 +76,9 @@ type releaseHub interface {
 	// waiting are the runs of publish.yml that wait to enter the
 	// environment updates, and since when.
 	waiting() ([]waitingRun, error)
+	// publishesWaiting are the runs of publish.yml whose publish job has
+	// not found a runner yet, with their titles.
+	publishesWaiting() ([]publishWait, error)
 	// cancel stops a run of a workflow.
 	cancel(run int64) error
 }
@@ -102,6 +105,11 @@ type hubAsset struct {
 type waitingRun struct {
 	id      int64
 	created time.Time
+}
+
+type publishWait struct {
+	id    int64
+	title string
 }
 
 // restGitHub asks GitHub's REST API, as the token and the repository in
@@ -514,6 +522,48 @@ func (g *restGitHub) waiting() ([]waitingRun, error) {
 	all := make([]waitingRun, 0, len(runs.Runs))
 	for _, r := range runs.Runs {
 		all = append(all, waitingRun{id: r.ID, created: r.Created})
+	}
+	return all, nil
+}
+
+func (g *restGitHub) publishesWaiting() ([]publishWait, error) {
+	var all []publishWait
+	seen := map[int64]bool{}
+	// A run whose publish job waits for a runner is queued, or in
+	// progress once a job of it ran, so both are asked. Few runs of
+	// publish.yml are unfinished at a time, so one page each holds them.
+	for _, status := range []string{"queued", "in_progress"} {
+		var runs struct {
+			Runs []struct {
+				ID    int64  `json:"id"`
+				Title string `json:"display_title"`
+			} `json:"workflow_runs"`
+		}
+		if err := g.get("actions/workflows/publish.yml/runs?status="+status+"&per_page=100", &runs); err != nil {
+			return nil, err
+		}
+		for _, r := range runs.Runs {
+			if seen[r.ID] {
+				continue
+			}
+			seen[r.ID] = true
+			var jobs struct {
+				Jobs []struct {
+					Name     string `json:"name"`
+					Status   string `json:"status"`
+					RunnerID int64  `json:"runner_id"`
+				} `json:"jobs"`
+			}
+			if err := g.get("actions/runs/"+strconv.FormatInt(r.ID, 10)+"/jobs?per_page=100", &jobs); err != nil {
+				return nil, err
+			}
+			for _, j := range jobs.Jobs {
+				if j.Name == "publish" && j.Status == "queued" && j.RunnerID == 0 {
+					all = append(all, publishWait{id: r.ID, title: r.Title})
+					break
+				}
+			}
+		}
 	}
 	return all, nil
 }

@@ -1,10 +1,10 @@
-// Walks snoozing against the mock, in Chromium: someone out of Tim's
+// Walks snoozing against the real Go side, in Chromium: someone out of Tim's
 // reach for now is snoozed from the person for 3 months, 6 or a year,
 // leaves All and New for Snoozed, says there when they come back, and
 // comes back under New as if just found when brought back early. Tim
-// asked for it on 29 November 2026. `make walks` runs it, and so does CI.
+// asked for it on 29 November 2026. `make bridge-walks` runs it, and so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 let failed = 0
 async function walk(name, fn) {
@@ -155,7 +155,7 @@ await walk('With room the filters stand even in one row, with no scrolling', asy
   expect(`the filters ${JSON.stringify(row)}`, !row.scrolls && Math.max(...row.widths) - Math.min(...row.widths) <= 1)
 })
 
-await server.close()
+await bridge.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
   process.exit(1)

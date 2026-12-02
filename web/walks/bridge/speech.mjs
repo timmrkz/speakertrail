@@ -1,9 +1,9 @@
-// Walks through the speech model in Settings against the mock, in
+// Walks through the speech model in Settings against the real Go side, in
 // Chromium, the way walks/logs.mjs does. The download and its unpacking
 // are answered by the walk itself, so nothing waits on the clock.
-// `make walks` runs them, and so does CI.
+// `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 // Settings with the speech model's download where the walk puts it.
 async function installing(page, progress) {
@@ -81,5 +81,5 @@ for (const w of walks) {
   await page.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

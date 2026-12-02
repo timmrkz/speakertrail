@@ -74,6 +74,19 @@ export const bridge = {
     const r = await fetch(`${url}/bridge/exa/release`, { method: 'POST' })
     if (!r.ok) throw new Error(`the bridge did not release Exa: ${r.status}`)
   },
+  // menu is Undo or Redo in the Edit menu, how being undo or redo, once
+  // the page hears the Go side, so the event reaches it.
+  async menu(page, how) {
+    await page.evaluate(() => window.__listening)
+    const r = await fetch(`${url}/bridge/menu/${how}`, { method: 'POST' })
+    if (!r.ok) throw new Error(`the bridge did not ${how}: ${r.status}`)
+  },
+  // quit is Cmd+Q, once the page hears the Go side.
+  async quit(page) {
+    await page.evaluate(() => window.__listening)
+    const r = await fetch(`${url}/bridge/quit`, { method: 'POST' })
+    if (!r.ok) throw new Error(`the bridge did not quit: ${r.status}`)
+  },
   // made is what the app made: the reports on the Desktop and what it
   // showed in Finder.
   async made() {

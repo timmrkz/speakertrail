@@ -103,10 +103,13 @@ func invent(dir string, now time.Time) error {
 			d.Searches = append(d.Searches, search)
 			d.LastID = max(d.LastID, s.id)
 		}
+		// The people are 1000 on, as in the mock, and their links name them
+		// by that, example-1000 on.
+		d.LastID = 999
 		for _, p := range inventedPeople {
 			d.LastID++
 			seen := now.Add(-time.Duration(p.seen) * time.Hour)
-			handle := strings.ToLower(strings.ReplaceAll(p.name, " ", "-")) + fmt.Sprintf("-%d", d.LastID)
+			handle := fmt.Sprintf("example-%d", d.LastID)
 			query := ""
 			for _, s := range inventedSearches {
 				if s.id == p.search {

@@ -1,11 +1,11 @@
-// Walks what goes wrong against the mock, in Chromium: each control that
+// Walks what goes wrong against the real Go side, in Chromium: each control that
 // fails says so at itself, in words that say what to do, never in a toast
 // over the window (Tim, testing #60 on 22 November 2026, #72). The app
 // refuses with page.route, as it does when it cannot write its file. A
 // person's row of buttons is walked in walks/person.mjs, the first
-// message in walks/draft.mjs. `make walks` runs them, and so does CI.
+// message in walks/draft.mjs. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 const refuse = (page, glob, method, error = 'The file could not be written.') =>
   page.route(glob, (route) => route.request().method() === method
@@ -143,7 +143,7 @@ const walks0 = [
       await page.route('**/api/undo', (route) => route.fulfill({ status: 500, json: { error: 'The file could not be written.' } }))
       await page.goto(`${url}/app/searches`)
       await page.locator('li.search').first().waitFor()
-      await page.evaluate(() => window._wails.dispatchWailsEvent({ name: 'undo', data: 'undo' }))
+      await bridge.menu(page, 'undo')
       await page.locator('.toast.bad', { hasText: 'The file could not be written.' }).waitFor()
       if (await page.locator('.problem').count()) return 'it shows at a control too'
       return ''
@@ -171,5 +171,5 @@ for (const w of walks) {
   await context.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

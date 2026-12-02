@@ -1,8 +1,8 @@
-// Walks what Tim's report of 27 November 2026 found, against the mock,
+// Walks what Tim's report of 27 November 2026 found, against the real Go side,
 // in Chromium: New follows the order picked, Best fit first like every
 // list, rather than always the newest first, adding links shows them
 // newest first for a while without losing Tim's order, and a search a run
-// made from another says so on Searches. `make walks` runs it.
+// made from another says so on Searches. `make bridge-walks` runs it.
 import { chromium } from 'playwright'
 import { url, bridge } from '../lib/bridge.mjs'
 

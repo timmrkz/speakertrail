@@ -239,11 +239,14 @@ func (b *bridge) show(path string) error {
 // reset starts the next walk from an empty report: the report window
 // closed, as its red button closes it, the recording it had dropped, the
 // draft let go of, as a report made from it lets go, and Finder working.
+// The next Cmd+Q asks again.
 func (b *bridge) reset() {
 	b.mu.Lock()
 	b.showFails = ""
 	b.mu.Unlock()
 	b.wired.report.closeWindow("window")
+	// A question Cmd+Q asked is gone, as it is once its time ran out.
+	b.wired.leave.stay()
 	b.wired.dictate.CancelListening()
 	ids, _ := b.wired.report.reportPictures()
 	b.wired.report.clear(ids)
@@ -263,6 +266,22 @@ func (b *bridge) handler(dist string) http.Handler {
 	})
 	mux.HandleFunc("POST /bridge/exa/release", func(w http.ResponseWriter, _ *http.Request) {
 		b.exa.release()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// Undo or Redo in the Edit menu, which tells the window as appMenu
+	// does, see menu.go.
+	mux.HandleFunc("POST /bridge/menu/{how}", func(w http.ResponseWriter, r *http.Request) {
+		how := r.PathValue("how")
+		if how != "undo" && how != "redo" {
+			http.Error(w, `{"error":"undo or redo"}`, http.StatusBadRequest)
+			return
+		}
+		b.bus.emit("undo", how)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// Cmd+Q, which asks the app as macOS does, see quit.go.
+	mux.HandleFunc("POST /bridge/quit", func(w http.ResponseWriter, _ *http.Request) {
+		b.wired.leave.shouldQuit()
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /bridge/reset", func(w http.ResponseWriter, _ *http.Request) {

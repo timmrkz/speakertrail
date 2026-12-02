@@ -239,9 +239,8 @@ interface: web/node_modules/.package-lock.json
 # them first, in development mode so Svelte's checks stay in, into
 # web/node_modules/.walks, as FrameFairy's do, see walks/lib/walks.config.mjs.
 # Node's own test runner runs them side by side, each file in a process
-# of its own with its own mock server and Chromium, as many at once as
-# the machine has cores but one, in the order of their names, and the
-# walks of a file side by side too, see walks/lib/side.mjs. A file that
+# of its own with its own mock and Chromium, as many at once as the
+# machine has cores but one, in the order of their names. A file that
 # takes longer than WALK_LIMIT is stopped and fails, well inside the
 # limit of CI's web job. make walks WALKS=walks/look.mjs runs one file.
 WALK_LIMIT := 120000

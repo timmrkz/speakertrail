@@ -5,7 +5,6 @@
 // answered on Tim's Mac: a title bar 30 high, the buttons from 12 to 72.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { sideBySide } from './lib/side.mjs'
 import { drawn, reads } from './lib/settled.mjs'
 
 // What the bar and the name are on screen, once the page has read what
@@ -48,7 +47,7 @@ const walks = [
 
 const browser = await chromium.launch()
 let failed = 0
-await sideBySide(walks, async (w) => {
+for (const w of walks) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -62,7 +61,7 @@ await sideBySide(walks, async (w) => {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await page.close()
-})
+}
 await browser.close()
 await server.close()
 process.exit(failed ? 1 : 0)

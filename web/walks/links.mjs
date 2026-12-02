@@ -12,11 +12,10 @@
 // `make walks` runs it.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { queue } from './lib/side.mjs'
 import { drawn } from './lib/settled.mjs'
 
 let failed = 0
-async function run(name, fn) {
+async function walk(name, fn) {
   const browser = await chromium.launch()
   try {
     await fn(browser)
@@ -28,9 +27,6 @@ async function run(name, fn) {
     await browser.close()
   }
 }
-
-// The walks below, run side by side once all are named, see side.mjs.
-const { walk, run: runAll } = queue()
 
 function expect(what, ok) {
   if (!ok) throw new Error(what)
@@ -78,7 +74,7 @@ async function done(page) {
   await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Run')
 }
 
-walk('Links in the search turn Run into Add 2, Open, or a greyed Add, and the list answers them', async (browser) => {
+await walk('Links in the search turn Run into Add 2, Open, or a greyed Add, and the list answers them', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/greta-probe-71 www.linkedin.com/in/hugo-muster-72/')
   await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Add 2')
@@ -99,7 +95,7 @@ walk('Links in the search turn Run into Add 2, Open, or a greyed Add, and the li
   await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Run')
 })
 
-walk('Enter adds the people, shows them under Connected on top, fills each row while its profile is read, and Connected counts how far', async (browser) => {
+await walk('Enter adds the people, shows them under Connected on top, fills each row while its profile is read, and Connected counts how far', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/greta-probe-71 https://www.linkedin.com/in/neu-probe-73')
   await add(page)
@@ -131,7 +127,7 @@ walk('Enter adds the people, shows them under Connected on top, fills each row w
   expect(`Connected counted "${settled}" once the run was done`, /^\d+$/.test(settled))
 })
 
-walk('Links added while a search run goes show under Connected, which counts the run', async (browser) => {
+await walk('Links added while a search run goes show under Connected, which counts the run', async (browser) => {
   const page = await people(browser)
   await start(page).click()
   await page.locator('main .filters button[title*="of this run"]', { hasText: 'New' }).waitFor()
@@ -149,7 +145,7 @@ walk('Links added while a search run goes show under Connected, which counts the
   await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Run')
 })
 
-walk('Enter on a greyed Add adds nobody and marks nobody connected', async (browser) => {
+await walk('Enter on a greyed Add adds nobody and marks nobody connected', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/example-1002 https://www.linkedin.com/in/example-1003')
   await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Add')
@@ -164,7 +160,7 @@ walk('Enter on a greyed Add adds nobody and marks nobody connected', async (brow
   expect(`the filter moved to ${await pressed(page).textContent()}`, (await pressed(page).textContent()).startsWith('All'))
 })
 
-walk('One link opens the person it adds, under Connected, with their first message drafted while Exa reads their profile', async (browser) => {
+await walk('One link opens the person it adds, under Connected, with their first message drafted while Exa reads their profile', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/pia-probe-82')
   await add(page)
@@ -196,7 +192,7 @@ walk('One link opens the person it adds, under Connected, with their first messa
   await page.waitForFunction(() => document.querySelector('main .first-message textarea')?.value.startsWith('Hallo Pia,'))
 })
 
-walk('One link Exa lacks opens the person, who says once to paste their page', async (browser) => {
+await walk('One link Exa lacks opens the person, who says once to paste their page', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/neu-probe-83')
   await add(page)
@@ -213,7 +209,7 @@ walk('One link Exa lacks opens the person, who says once to paste their page', a
   expect(`the person says ${said} times that Exa has no copy`, said === 1)
 })
 
-walk('Undo in the Edit menu takes whom one link brought in out again, stops their draft, says so, and Redo puts them back', async (browser) => {
+await walk('Undo in the Edit menu takes whom one link brought in out again, stops their draft, says so, and Redo puts them back', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/olaf-probe-78')
   await search(page).press('Enter')
@@ -235,7 +231,7 @@ walk('Undo in the Edit menu takes whom one link brought in out again, stops thei
   await done(page)
 })
 
-walk('A run is one step: Undo in the Edit menu takes out whom it found, from any page, and Redo puts them back', async (browser) => {
+await walk('A run is one step: Undo in the Edit menu takes out whom it found, from any page, and Redo puts them back', async (browser) => {
   const page = await people(browser)
   const found = () => page.evaluate(() => fetch('/api/people?filter=new').then((r) => r.json()).then((j) => j.people.length))
   const before = await found()
@@ -256,7 +252,7 @@ walk('A run is one step: Undo in the Edit menu takes out whom it found, from any
   expect('Redo did not put them back', (await found()) === after)
 })
 
-walk('Links pasted on People, not into a field, go into the search', async (browser) => {
+await walk('Links pasted on People, not into a field, go into the search', async (browser) => {
   const page = await people(browser)
   await page.evaluate(() => {
     document.activeElement?.blur()
@@ -268,7 +264,7 @@ walk('Links pasted on People, not into a field, go into the search', async (brow
   expect('the search does not hold the link', (await search(page).inputValue()) === 'https://www.linkedin.com/in/ida-beispiel-74')
 })
 
-walk('A LinkedIn page pasted on someone Exa lacks becomes their profile, and Undo in the Edit menu puts back their link name', async (browser) => {
+await walk('A LinkedIn page pasted on someone Exa lacks becomes their profile, and Undo in the Edit menu puts back their link name', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/neu-probe-79')
   await add(page)
@@ -304,7 +300,7 @@ walk('A LinkedIn page pasted on someone Exa lacks becomes their profile, and Und
   await hint.waitFor()
 })
 
-walk('A LinkedIn page pasted on People, or into the search, opens whose it is and drafts their first message, and on another page it is left alone', async (browser) => {
+await walk('A LinkedIn page pasted on People, or into the search, opens whose it is and drafts their first message, and on another page it is left alone', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/eva-s-neu-80')
   await add(page)
@@ -404,7 +400,7 @@ walk('A LinkedIn page pasted on People, or into the search, opens whose it is an
   expect('a person opened', !/\/app\/people\/\d+$/.test(page.url()))
 })
 
-walk('Links dropped on the window light all of it and are added, from any page', async (browser) => {
+await walk('Links dropped on the window light all of it and are added, from any page', async (browser) => {
   const page = await people(browser)
   await page.goto(`${url}/app/searches`)
   await page.locator('main').waitFor()
@@ -432,7 +428,7 @@ walk('Links dropped on the window light all of it and are added, from any page',
   await done(page)
 })
 
-walk('At 390 px the search, Add 2 and the filters fit with no sideways scrolling', async (browser) => {
+await walk('At 390 px the search, Add 2 and the filters fit with no sideways scrolling', async (browser) => {
   const page = await people(browser, 390)
   await search(page).fill('https://www.linkedin.com/in/kai-probe-76 https://www.linkedin.com/in/lou-probe-77')
   await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Add 2')
@@ -440,6 +436,5 @@ walk('At 390 px the search, Add 2 and the filters fit with no sideways scrolling
   expect(`the page scrolls ${over} px sideways`, over <= 0)
 })
 
-await runAll(run)
 await server.close()
 process.exit(failed ? 1 : 0)

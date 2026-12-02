@@ -6,7 +6,6 @@
 // and no walk that uses them, issue #17.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { sideBySide } from './lib/side.mjs'
 
 // How long the question stays, which the Go side says with it, quitAgain
 // in quit.go.
@@ -179,7 +178,7 @@ const walks = [
 
 const browser = await chromium.launch()
 let failed = 0
-await sideBySide(walks, async (w) => {
+for (const w of walks) {
   const page = await browser.newPage({ viewport: w.viewport ?? { width: 1280, height: 900 }, userAgent: mac })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -193,7 +192,7 @@ await sideBySide(walks, async (w) => {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await page.close()
-})
+}
 await browser.close()
 await server.close()
 process.exit(failed ? 1 : 0)

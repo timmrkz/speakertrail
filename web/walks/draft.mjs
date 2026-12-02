@@ -6,7 +6,6 @@
 // would have. `make walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { browserFor, sideBySide } from './lib/side.mjs'
 import { drawn, reads } from './lib/settled.mjs'
 
 const first = 'Hallo Mara, danke fürs Vernetzen! Dein Studio in Köln hat mich neugierig gemacht. Hättest du Lust auf ein Gespräch? Tim'
@@ -79,14 +78,8 @@ const walks = [
       const value = await box(page).inputValue()
       if (value !== 'Hallo Mara,') return `the box shows ${JSON.stringify(value)} while it is written`
       if (!(await box(page).evaluate((t) => t.readOnly))) return 'the box can be typed in while the model writes'
-      // The time left counts down from the newest tell, 4 s, not from the
-      // 12 s of the one before. The page's clock ticks once a second, so
-      // until it does the time left may still be counted from an older
-      // tick, more so with other walks beside this one, and the walk
-      // waits for the tick rather than reading the line once.
-      const meta = page.locator('.first-message .meta')
-      await meta.filter({ hasText: /^\d+ s so far, about [1-5] s left$/ }).waitFor()
-        .catch(async () => { throw new Error(`the time reads ${JSON.stringify(await meta.innerText())}`) })
+      const meta = (await page.locator('.first-message .meta').innerText()).trim()
+      if (!/^\d+ s so far, about 5 s left$/.test(meta)) return `the time reads ${JSON.stringify(meta)}`
       // One progress, the fill in Cancel, and no second bar beside it.
       if (await page.locator('.first-message .progress').count()) return 'a bar of its own shows beside Cancel'
       const fill = await act(page).locator('.fill i').evaluate((i) => i.style.transform)
@@ -98,8 +91,6 @@ const walks = [
     // While the model writes, the box takes nothing, a paste from a page
     // like LinkedIn's message field neither (review of #84).
     name: 'A paste goes nowhere while the model writes the message',
-    // It copies, so it gets a browser of its own, see browserFor.
-    clipboard: true,
     async run(page) {
       await page.setContent('<meta charset="utf-8"><style>p { margin: 0 }</style><div contenteditable="true"><p>Hallo,</p><p><br></p><p>bis bald</p></div>')
       await page.locator('[contenteditable]').click()
@@ -530,9 +521,8 @@ const walks = [
 
 const browser = await chromium.launch()
 let failed = 0
-await sideBySide(walks, async (w) => {
-  const own = await browserFor(w, browser)
-  const context = await own.browser.newContext({ viewport: w.viewport ?? { width: 1440, height: 860 } })
+for (const w of walks) {
+  const context = await browser.newContext({ viewport: w.viewport ?? { width: 1440, height: 860 } })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -546,8 +536,7 @@ await sideBySide(walks, async (w) => {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await context.close()
-  await own.done()
-})
+}
 await browser.close()
 await server.close()
 process.exit(failed ? 1 : 0)

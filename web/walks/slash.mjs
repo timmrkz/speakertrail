@@ -5,11 +5,10 @@
 // it, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { queue } from './lib/side.mjs'
 
 const browser = await chromium.launch()
 let failed = 0
-async function run(name, fn) {
+async function walk(name, fn) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -26,9 +25,6 @@ async function run(name, fn) {
   if (wrong) failed++
 }
 
-// The walks below, run side by side once all are named, see side.mjs.
-const { walk, run: runAll } = queue()
-
 // The label of the field that has the keyboard, and what of it is
 // selected.
 const focused = (page) => page.evaluate(() => {
@@ -44,7 +40,7 @@ const pages = [
 ]
 
 for (const p of pages) {
-  walk(`/ puts the cursor in ${p.label} and selects what it holds`, async (page) => {
+  await walk(`/ puts the cursor in ${p.label} and selects what it holds`, async (page) => {
     await page.goto(`${url}${p.path}`)
     const field = page.getByRole('searchbox', { name: p.label })
     await field.waitFor()
@@ -66,7 +62,7 @@ for (const p of pages) {
 // Escape gives the keyboard back to the page, with the words kept, so
 // the arrow keys go up and down People again. Tim, testing #139 on 29
 // November 2026.
-walk('Escape in the search field gives the keyboard back, keeping its words', async (page) => {
+await walk('Escape in the search field gives the keyboard back, keeping its words', async (page) => {
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
   await page.keyboard.press('/')
@@ -82,7 +78,7 @@ walk('Escape in the search field gives the keyboard back, keeping its words', as
 })
 
 // An Escape that ends Dictation, or one held with ⌘, is not for the field.
-walk('Escape while text is composed, or with ⌘ held, leaves the keyboard in the search field', async (page) => {
+await walk('Escape while text is composed, or with ⌘ held, leaves the keyboard in the search field', async (page) => {
   await page.goto(`${url}/app/people`)
   const field = page.getByRole('searchbox', { name: 'Search people' })
   await field.waitFor()
@@ -96,7 +92,7 @@ walk('Escape while text is composed, or with ⌘ held, leaves the keyboard in th
 })
 
 // On a German keyboard / is Shift-7, so the key comes with Shift held.
-walk('/ with Shift held, as on a German keyboard, puts the cursor in the search field', async (page) => {
+await walk('/ with Shift held, as on a German keyboard, puts the cursor in the search field', async (page) => {
   await page.goto(`${url}/app/people`)
   await page.getByRole('searchbox', { name: 'Search people' }).waitFor()
   await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Digit7', shiftKey: true, bubbles: true, cancelable: true })))
@@ -104,7 +100,7 @@ walk('/ with Shift held, as on a German keyboard, puts the cursor in the search 
   return f.label === 'Search people' ? '' : `the keyboard went to ${f.label || 'nothing'}`
 })
 
-walk('/ with ⌘, Ctrl or Alt held leaves the search field alone', async (page) => {
+await walk('/ with ⌘, Ctrl or Alt held leaves the search field alone', async (page) => {
   await page.goto(`${url}/app/people`)
   await page.getByRole('searchbox', { name: 'Search people' }).waitFor()
   for (const mod of ['metaKey', 'ctrlKey', 'altKey']) {
@@ -119,7 +115,7 @@ walk('/ with ⌘, Ctrl or Alt held leaves the search field alone', async (page) 
   return ''
 })
 
-walk('A / typed in a note stays in the note', async (page) => {
+await walk('A / typed in a note stays in the note', async (page) => {
   await page.goto(`${url}/app/people/1003`)
   const notes = page.locator('#notes-1003')
   await notes.waitFor()
@@ -135,7 +131,7 @@ walk('A / typed in a note stays in the note', async (page) => {
 
 // At 390 px a person opens in a sheet over the list, and the search
 // field under it is not the page's to give the keyboard to.
-walk('/ leaves the search field alone while a person is open in a sheet over it', async (page) => {
+await walk('/ leaves the search field alone while a person is open in a sheet over it', async (page) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${url}/app/people/1003`)
   const sheet = page.locator('.sheet[role="dialog"]')
@@ -149,7 +145,7 @@ walk('/ leaves the search field alone while a person is open in a sheet over it'
 
 // People's arrow keys ask the same pageKey, so they leave the list under
 // a sheet alone too.
-walk('The arrow keys leave People alone while a person is open in a sheet over it', async (page) => {
+await walk('The arrow keys leave People alone while a person is open in a sheet over it', async (page) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
@@ -161,7 +157,6 @@ walk('The arrow keys leave People alone while a person is open in a sheet over i
   return at === '/app/people/1003' ? '' : `ArrowDown under the sheet went to ${at}`
 })
 
-await runAll(run)
 await browser.close()
 await server.close()
 if (failed) {

@@ -7,7 +7,6 @@
 // clock. `make walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { sideBySide } from './lib/side.mjs'
 
 // What is wrong with where the beam of work in hand lies, for every beam
 // on screen, said in words, or nothing when every beam is right. The
@@ -224,7 +223,7 @@ const walks = [
 
 const browser = await chromium.launch()
 let failed = 0
-await sideBySide(walks, async (w) => {
+for (const w of walks) {
   const page = await browser.newPage({ viewport: w.viewport })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -238,7 +237,7 @@ await sideBySide(walks, async (w) => {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await page.close()
-})
+}
 await browser.close()
 await server.close()
 process.exit(failed ? 1 : 0)

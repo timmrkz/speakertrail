@@ -5,10 +5,9 @@
 // asked for it on 29 November 2026. `make walks` runs it, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'
-import { queue } from './lib/side.mjs'
 
 let failed = 0
-async function run(name, fn) {
+async function walk(name, fn) {
   const browser = await chromium.launch()
   try {
     await fn(browser)
@@ -20,9 +19,6 @@ async function run(name, fn) {
     await browser.close()
   }
 }
-
-// The walks below, run side by side once all are named, see side.mjs.
-const { walk, run: runAll } = queue()
 
 function expect(what, ok) {
   if (!ok) throw new Error(what)
@@ -49,7 +45,7 @@ async function pick(page, label) {
   await page.locator('.pick-row', { hasText: label }).click()
 }
 
-walk('Snoozed for 6 months, a person leaves All and New and waits under Snoozed, saying when they come back', async (browser) => {
+await walk('Snoozed for 6 months, a person leaves All and New and waits under Snoozed, saying when they come back', async (browser) => {
   const { page, name } = await open(browser, 1280)
   const all = await count(page, 'All')
   const before = await count(page, 'Snoozed')
@@ -78,12 +74,10 @@ walk('Snoozed for 6 months, a person leaves All and New and waits under Snoozed,
   expect(`${name} is under New while snoozed`, !(await page.locator('main .prow .who b', { hasText: name }).count()))
 })
 
-walk('Brought back early, a person is under New on top of the newest, marked back from a snooze', async (browser) => {
-  // Every walk starts from a mock of its own, so this one snoozes
-  // someone itself first.
-  const { page } = await open(browser, 1280)
-  await pick(page, 'For 3 months')
-  await page.waitForFunction(() => document.querySelector('.person button.pick[aria-label="Snooze"]')?.textContent.trim().startsWith('Until '))
+await walk('Brought back early, a person is under New on top of the newest, marked back from a snooze', async (browser) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await page.goto(`${url}/app/people`)
+  await page.locator('main .prow').first().waitFor()
   // Whom Snoozed holds, as the app answers, rather than the rows of the
   // list shown before it, which stay until the answer is in.
   const answer = page.waitForResponse((r) => r.url().includes('/api/people?') && r.url().includes('filter=snoozed'))
@@ -107,7 +101,7 @@ walk('Brought back early, a person is under New on top of the newest, marked bac
   expect(`the newest under New is ${first.name}, not ${name}`, first.id === id && first.back)
 })
 
-walk('Someone connected has no Snooze, and a snooze outside 3, 6 and 12 months is refused', async (browser) => {
+await walk('Someone connected has no Snooze, and a snooze outside 3, 6 and 12 months is refused', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(`${url}/app/people`)
   await filter(page, 'Connected').click()
@@ -124,7 +118,7 @@ walk('Someone connected has no Snooze, and a snooze outside 3, 6 and 12 months i
 // Tim, 29 November 2026: Snoozed at the right end, the filters in one
 // even row, and where it runs out of room the row scrolls sideways and
 // Snoozed goes out of sight first, never a second line.
-walk('At 390 px the filters stand in one row that scrolls sideways inside itself, Snoozed last', async (browser) => {
+await walk('At 390 px the filters stand in one row that scrolls sideways inside itself, Snoozed last', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
@@ -150,7 +144,7 @@ walk('At 390 px the filters stand in one row that scrolls sideways inside itself
   expect('Snoozed cannot be scrolled into sight', after.snoozedIn && !after.page)
 })
 
-walk('With room the filters stand even in one row, with no scrolling', async (browser) => {
+await walk('With room the filters stand even in one row, with no scrolling', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
@@ -161,7 +155,6 @@ walk('With room the filters stand even in one row, with no scrolling', async (br
   expect(`the filters ${JSON.stringify(row)}`, !row.scrolls && Math.max(...row.widths) - Math.min(...row.widths) <= 1)
 })
 
-await runAll(run)
 await server.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)

@@ -101,7 +101,11 @@ func TestANoRejectsOnlyWhomIsOpen(t *testing.T) {
 	if !ModelRejected(open) || ModelRejected(byTim) || !d.Decided(byTim) || d.Decided(open) {
 		t.Errorf("model rejected: %v and %v, decided by Tim: %v and %v", ModelRejected(open), ModelRejected(byTim), d.Decided(open), d.Decided(byTim))
 	}
-	if n := d.TakeBackJudged(nil, t0); n != 1 || open.Rejected() || !open.Judgement.TakenBack || !byTim.Rejected() {
+	// The model's no lives on the judgement alone, never in the review.
+	if open.LinkedIn.Review != "confirmed" || !open.Rejected() {
+		t.Errorf("review %q, rejected %v", open.LinkedIn.Review, open.Rejected())
+	}
+	if n := d.TakeBackJudged(t0); n != 1 || open.Rejected() || !open.Judgement.TakenBack || !byTim.Rejected() {
 		t.Errorf("took back %d: the open one rejected %v, Tim's rejected %v", n, open.Rejected(), byTim.Rejected())
 	}
 	// Taken back, a no never rejects them again, and when Tim rejects
@@ -112,5 +116,83 @@ func TestANoRejectsOnlyWhomIsOpen(t *testing.T) {
 	d.Reviewed(open, "rejected", t0)
 	if ModelRejected(open) || !d.Decided(open) {
 		t.Error("Tim's own rejection counts as the model's")
+	}
+	// Opened by hand on the person, a rejection of the model's is taken
+	// back too.
+	other := add(6)
+	d.Judge(other, no, t0)
+	d.Reviewed(other, "confirmed", t0)
+	if other.Rejected() || !other.Judgement.TakenBack || d.Judge(other, no, t0) {
+		t.Errorf("opened on the person, rejected %v, %+v", other.Rejected(), other.Judgement)
+	}
+	// A build that drops the judgement when it saves leaves the person
+	// open, never rejected by Tim.
+	dropped := add(7)
+	d.Judge(dropped, no, t0)
+	dropped.Judgement = nil
+	if dropped.Rejected() || d.Decided(dropped) {
+		t.Errorf("without its judgement: rejected %v, Tim's decision %v", dropped.Rejected(), d.Decided(dropped))
+	}
+}
+
+// Take back in Settings is one step of Undo, which rejects them all
+// again.
+func TestTakeBackIsOneStepOfUndo(t *testing.T) {
+	st, err := Open(t.TempDir(), func() time.Time { return t0 })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	if err := st.Update(func(d *Data) error {
+		s, _ := d.AddSearch("Coach Köln", 0, t0)
+		for i := range 3 {
+			p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-%d", i), Name: fmt.Sprintf("Probe Person%d", i), Headline: "Coach", Text: "Coach."}, s, 1, t0)
+			d.Judge(p, Judgement{Verdict: No, Why: "Coaching, no product.", At: t0}, t0)
+			ids = append(ids, p.ID)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	err = st.Bring(func(d *Data) []Thing { return d.ModelRejectedPeople() }, func(d *Data) ([]int64, error) {
+		n = d.TakeBackJudged(t0)
+		return nil, nil
+	})
+	if err != nil || n != 3 {
+		t.Fatalf("took back %d, %v", n, err)
+	}
+	if _, err := st.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *Data) {
+		for _, id := range ids {
+			if p := d.Person(id); !ModelRejected(p) {
+				t.Errorf("person %d after Undo: %+v", id, p.Judgement)
+			}
+		}
+	})
+}
+
+// A report says whom the model rejected, so a later look at it can tell
+// the model's no from Tim's.
+func TestAReportSaysWhomTheModelRejected(t *testing.T) {
+	st, err := Open(t.TempDir(), func() time.Time { return t0 })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Update(func(d *Data) error {
+		s, _ := d.AddSearch("Coach Köln", 0, t0)
+		for i, verdict := range []string{No, Maybe} {
+			p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-%d", i), Name: fmt.Sprintf("Probe Person%d", i), Headline: "Coach", Text: "Coach."}, s, 1, t0)
+			d.Judge(p, Judgement{Verdict: verdict, Why: "Coaching, no product.", At: t0}, t0)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	shared := st.Share()
+	if len(shared) != 2 || !shared[0].ModelRejected || shared[1].ModelRejected {
+		t.Errorf("shared %+v", shared)
 	}
 }

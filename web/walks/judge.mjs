@@ -123,9 +123,9 @@ const walks = [
   },
   {
     // Whom the model turns down is rejected at once, and Take back in
-    // Settings opens them all again, after asking, since the model never
-    // rejects them again (Tim, 2 December 2026).
-    name: 'Settings says how many the model rejected, and Take back opens them again after asking',
+    // Settings opens them all again with one click, which Undo takes back
+    // (Tim, 2 December 2026).
+    name: 'Settings says how many the model rejected, and Take back opens them again at once',
     async run(page) {
       let rejected = 3
       let took = 0
@@ -138,14 +138,10 @@ const walks = [
         return route.fulfill({ json: { taken_back: n } })
       })
       await page.goto(`${url}/app/settings`)
-      await page.waitForFunction(() => [...document.querySelectorAll('.agreement .said')].some((x) => x.innerText.startsWith('It rejected 3 people it turned down')))
+      await page.waitForFunction(() => [...document.querySelectorAll('.agreement .said')].some((x) => x.innerText === 'It turned down 3 people, now under Rejected.'))
       await page.locator('.agreement').getByRole('button', { name: 'Take back' }).click()
-      const dialog = page.getByRole('dialog')
-      await dialog.waitFor()
-      if (!(await dialog.innerText()).includes('never rejects them again')) return `the question says ${JSON.stringify(await dialog.innerText())}`
-      if (took) return 'Take back did not ask first'
-      await dialog.getByRole('button', { name: 'Take back' }).click()
-      await page.waitForFunction(() => ![...document.querySelectorAll('.agreement .said')].some((x) => x.innerText.startsWith('It rejected')))
+      await page.waitForFunction(() => ![...document.querySelectorAll('.agreement .said')].some((x) => x.innerText.startsWith('It turned down')))
+      if (await page.getByRole('dialog').count()) return 'Take back asked first, though Undo takes it back'
       if (took !== 1) return `Take back was asked ${took} times`
       return ''
     },
@@ -175,7 +171,7 @@ const walks = [
       await page.goto(`${url}/app/people/1001`)
       const line = page.locator('p.rejected')
       await line.waitFor()
-      if (!(await line.innerText()).startsWith('Rejected by the language model')) return `the line says ${JSON.stringify(await line.innerText())}`
+      if ((await line.innerText()) !== 'Rejected by the language model as not for the podcast.') return `the line says ${JSON.stringify(await line.innerText())}`
       const notThem = page.getByRole('button', { name: 'Not this person' })
       if (!(await notThem.getAttribute('title')).includes('language model')) return `its title says ${await notThem.getAttribute('title')}`
       await notThem.click()

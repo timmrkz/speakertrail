@@ -191,6 +191,8 @@ func newRig(t *testing.T) *rig {
 			switch {
 			case strings.Contains(profile, "Keramik"):
 				return language.Answer{Text: `{"verdict":"ask","why":"Makes ceramics by hand in Köln."}`}, nil
+			case strings.Contains(profile, "Personal Trainer") && strings.Contains(msgs[0].Content, "Trainers welcome"):
+				return language.Answer{Text: `{"verdict":"ask","why":"Trains people in a studio of their own."}`}, nil
 			case strings.Contains(profile, "Personal Trainer"):
 				return language.Answer{Text: `{"verdict":"no","why":"A personal trainer, no product."}`}, nil
 			}
@@ -276,14 +278,15 @@ func TestJudgeOpenPeople(t *testing.T) {
 	if job, _ := r.j.Open(); job.Total != 0 || job.State != "done" {
 		t.Errorf("judged again: %+v", job)
 	}
-	// A new brief asks for everyone open again, not whom it rejected.
+	// A new brief asks for everyone open again, and whom it rejected
+	// itself, so a looser brief can open them.
 	err = r.st.Update(func(d *store.Data) error {
 		return d.SetSetting(store.JudgeBrief, json.RawMessage(`"You help Tim find guests for My First Memory. Makers only."`), t0)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if job, _ := r.j.Open(); job.Total != 2 {
+	if job, _ := r.j.Open(); job.Total != 3 {
 		t.Errorf("after a new brief: %+v", job)
 	}
 	r.j.Wait()
@@ -544,6 +547,35 @@ func TestWhomTheModelTurnsDownIsRejectedUntilTakenBack(t *testing.T) {
 		p := d.Person(trainer)
 		if p.Rejected() || p.Judgement.Verdict != store.No || !p.Judgement.TakenBack || !p.Judgement.At.After(t0.Add(12*time.Second)) {
 			t.Errorf("judged again after Tim took it back: rejected %v, %+v", p.Rejected(), p.Judgement)
+		}
+	})
+}
+
+// A looser brief judges again whom the model rejected, and opens whoever
+// it no longer turns down.
+func TestALooserBriefOpensWhomItNoLongerTurnsDown(t *testing.T) {
+	r := newRig(t)
+	ids := r.people(t)
+	trainer := ids[1]
+	if _, err := r.j.Open(); err != nil {
+		t.Fatal(err)
+	}
+	r.j.Wait()
+	if j := r.judgement(trainer); j == nil || !j.Rejected {
+		t.Fatalf("not rejected: %+v", j)
+	}
+	if err := r.st.Update(func(d *store.Data) error {
+		return d.SetSetting(store.JudgeBrief, json.RawMessage(`"You help Tim find guests for My First Memory. Trainers welcome."`), t0)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.j.Open(); err != nil {
+		t.Fatal(err)
+	}
+	r.j.Wait()
+	r.st.Read(func(d *store.Data) {
+		if p := d.Person(trainer); p.Rejected() || p.Judgement.Verdict != store.Ask {
+			t.Errorf("on the looser brief: rejected %v, %+v", p.Rejected(), p.Judgement)
 		}
 	})
 }

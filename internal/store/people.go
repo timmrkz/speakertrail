@@ -364,9 +364,10 @@ func (d *Data) Connect(p *Person, connected bool, at time.Time) {
 }
 
 // Rejected says whether Tim said the LinkedIn profile a search found is
-// not this person's.
+// not this person's, a round rejected them, or the language model turned
+// them down, see ModelRejected.
 func (p *Person) Rejected() bool {
-	return p.LinkedIn.Review == "rejected"
+	return p.LinkedIn.Review == "rejected" || ModelRejected(p)
 }
 
 // Filters are the ways People can be narrowed, and Sorts the orders it

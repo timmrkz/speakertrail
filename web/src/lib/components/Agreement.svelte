@@ -5,16 +5,23 @@
   // Counted, never promised. Under it, how many people the model's no
   // rejected, and Take back, which opens them all again, so a judging
   // started with one click is undone with one (Tim chose on 2 December
-  // 2026 that a no rejects at once). See internal/judge and
-  // docs/fit-score.md.
+  // 2026 that a no rejects at once). Take back is one step of Undo in the
+  // Edit menu. See internal/judge and docs/fit-score.md.
+  import { untrack } from 'svelte'
+  import { undoHistory } from '../history.svelte'
   import { judging, judgeWatch } from '../judging.svelte'
   import { fmtLeft, plural } from '../format'
   import Busy from './Busy.svelte'
-  import Confirm from './Confirm.svelte'
   import Icon from './Icon.svelte'
   import ProblemNote from './ProblemNote.svelte'
 
   $effect(() => judgeWatch.watch())
+  // Undo or Redo of Take back changes whom the model rejected.
+  const undoneAt = undoHistory.changed
+  $effect(() => {
+    if (undoHistory.changed === undoneAt) return
+    untrack(() => void judgeWatch.read())
+  })
   let a = $derived(judgeWatch.agreement)
   let job = $derived(judging(judgeWatch.job) && judgeWatch.job.from === 'decided' ? judgeWatch.job : null)
   // Another judging under way, Judge on People or a run's, which the
@@ -23,9 +30,7 @@
   let connected = $derived(a ? a.connected.ask + a.connected.maybe + a.connected.no : 0)
   let rejected = $derived(a ? a.rejected.ask + a.rejected.maybe + a.rejected.no : 0)
   let label = $derived(job ? 'Comparing' : 'Compare')
-  // Take back asks first: it is not a step of Undo, and the model never
-  // rejects them again.
-  let asking = $state(false)
+
   let title = $derived.by(() => {
     if (job) return `Judging ${job.done} of ${job.total}${job.seconds_left !== null ? `, ${fmtLeft(job.seconds_left)}` : ''}. Click to stop`
     if (other) return 'The language model is judging other people now. Compare once it is done'
@@ -53,26 +58,14 @@
 </div>
 {#if judgeWatch.rejected}
   <div class="agreement">
-    <p class="said">It rejected <b class="num">{judgeWatch.rejected}</b> {judgeWatch.rejected === 1 ? 'person' : 'people'} it turned down. They are under Rejected in People.</p>
-    <button class="btn" type="button" disabled={judgeWatch.takingBack} aria-haspopup="dialog"
-      title="Open again everyone the language model rejected"
-      onclick={() => (asking = true)}>
+    <p class="said">It turned down <b class="num">{judgeWatch.rejected}</b> {judgeWatch.rejected === 1 ? 'person' : 'people'}, now under Rejected.</p>
+    <button class="btn" type="button" disabled={judgeWatch.takingBack}
+      title="Open again everyone the language model rejected. It never rejects them again. Undo in the Edit menu rejects them again"
+      onclick={() => void judgeWatch.takeBack()}>
       {#if judgeWatch.takingBack}<Busy />{/if}
       {judgeWatch.takingBack ? 'Taking back' : 'Take back'}
     </button>
   </div>
-{/if}
-{#if asking}
-  <Confirm title="Take back what the language model rejected?" oncancel={() => (asking = false)}>
-    <p>
-      The {judgeWatch.rejected === 1 ? 'person' : `${judgeWatch.rejected} people`} it turned down {judgeWatch.rejected === 1 ? 'is' : 'are'} open again.
-      It keeps its verdict on them, but never rejects them again, also after you change the brief. Undo cannot bring the rejections back.
-    </p>
-    {#snippet actions()}
-      <button class="btn" type="button" onclick={() => (asking = false)}>Cancel</button>
-      <button class="btn danger" type="button" onclick={() => { asking = false; void judgeWatch.takeBack() }}>Take back</button>
-    {/snippet}
-  </Confirm>
 {/if}
 <ProblemNote of={judgeWatch.problem} />
 

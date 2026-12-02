@@ -286,7 +286,7 @@
         {#if profile?.review === 'rejected' && p.judgement?.rejected}
           <!-- Whom the language model turns down is rejected at once, and
                the same button opens them again (Tim, 2 December 2026). -->
-          <p class="rejected small">Rejected by the language model as not for the podcast. The crossed button takes it back.</p>
+          <p class="rejected small">Rejected by the language model as not for the podcast.</p>
         {:else if profile?.review === 'rejected'}
           <p class="rejected small">LinkedIn profile rejected as not this person.</p>
         {/if}

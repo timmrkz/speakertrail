@@ -710,7 +710,7 @@ See `internal/judge`.
 | `GET /api/judge` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
 | `POST /api/judge` | `{"from": "open"}` judges every open person not judged yet, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
 | `POST /api/judge/cancel` | `{}` stops the judging, 204. Whom it judged keeps the verdict. 409 when none is under way |
-| `POST /api/judge/take-back` | `{}` opens again everyone the model rejected, Take back in Settings, and answers `{"taken_back": 12}`. The model never rejects them again |
+| `POST /api/judge/take-back` | `{}` opens again everyone the model rejected, Take back in Settings, one step of Undo, and answers `{"taken_back": 12}`. The model never rejects them again |
 
 One judging runs at a time. People asked for while it runs join it,
 and once it found nothing left to judge they start one of their own. A
@@ -759,17 +759,21 @@ many open people are still to judge, `to_judge`. Why is the model's,
 untrusted, and shown as text. The app's log names the person by id and
 the verdict, never the why.
 
-A `no` rejects the person's profile at once, Tim's choice of 2 December
-2026, `store.Data.Judge`, so they move to Rejected. Only someone still
-open when the verdict comes: whom Tim connected with, rejected or
-snoozed meanwhile keeps that. `rejected` on the judgement says it holds.
+A `no` rejects the person at once, Tim's choice of 2 December 2026,
+`store.Data.Judge`, so they move to Rejected. Only someone still open
+when the verdict comes: whom Tim connected with, rejected or snoozed
+meanwhile keeps that. The rejection lives on the judgement alone,
+`rejected` there, never in the profile's own review, so a build that
+drops judgements when it saves leaves them open, never rejected by
+Tim. The person's profile shows `review` `rejected` while it holds.
 Not this person on the person, pressed, opens them again, and so does
-Take back in Settings for everyone at once, after asking. Either marks
-the judgement `taken_back`, and the model never rejects them again,
-also on a new brief. A rejection of the model's is no decision of Tim's:
-it is no example and Compare does not count it, `store.Data.Decided`.
-`GET /api/judge` says how many it rejected, not taken back, as
-`rejected`.
+Take back in Settings for everyone at once, one step of Undo. Either
+marks the judgement `taken_back`, and the model never rejects them
+again. A new brief judges again whom it rejected and Tim did not take
+back, and whoever it no longer turns down is open again. A rejection of
+the model's is no decision of Tim's: it is no example and Compare does
+not count it, `store.Data.Decided`. `GET /api/judge` says how many it
+rejected, not taken back, as `rejected`.
 
 ## First message template
 

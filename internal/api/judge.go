@@ -91,13 +91,16 @@ func (a *API) judging(w http.ResponseWriter, r *http.Request) {
 }
 
 // takeBackJudged opens again everyone the model's no rejected, so it
-// never rejects them again, and says how many.
+// never rejects them again, and says how many. Undo in the Edit menu
+// takes it back.
 func (a *API) takeBackJudged(w http.ResponseWriter, r *http.Request) {
 	n := 0
-	if !a.update(w, r, func(d *store.Data) error {
-		n = d.TakeBackJudged(nil, a.Store.Now())
-		return nil
-	}) {
+	// One step of Undo, which rejects them all again.
+	err := a.Store.Bring(func(d *store.Data) []store.Thing { return d.ModelRejectedPeople() }, func(d *store.Data) ([]int64, error) {
+		n = d.TakeBackJudged(a.Store.Now())
+		return nil, nil
+	})
+	if !a.answered(w, r, err) {
 		return
 	}
 	a.Log.Info("the language model's rejections were taken back", "people", n)

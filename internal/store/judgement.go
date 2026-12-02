@@ -89,55 +89,68 @@ func (d *Data) Judged(p *Person) bool {
 // Decided says whether Tim decided on the person himself: he connected
 // with them, or rejected their profile by his own hand. A round's
 // rejections were Claude's guesses, see RoundRejected, and the language
-// model's its own, see ModelRejected.
+// model's never touch the profile, see ModelRejected.
 func (d *Data) Decided(p *Person) bool {
-	return p.Connected || p.Rejected() && !d.RoundRejected(p.ID) && !ModelRejected(p)
+	return p.Connected || p.LinkedIn.Review == "rejected" && !d.RoundRejected(p.ID)
 }
 
-// ModelRejected says whether the person's profile is rejected because the
-// language model turned them down, and Tim has not taken it back.
+// ModelRejected says whether the person is rejected because the language
+// model turned them down, and Tim has not taken it back. It lives on the
+// judgement alone, never in the profile's review, so a build that drops
+// judgements when it saves leaves them open rather than rejected by Tim.
 func ModelRejected(p *Person) bool {
 	j := p.Judgement
-	return !p.Connected && p.Rejected() && j != nil && j.Rejected && !j.TakenBack
+	return !p.Connected && p.LinkedIn.Review != "rejected" && j != nil && j.Verdict == No && j.Rejected && !j.TakenBack
 }
 
 // Judge keeps the language model's judgement on the person. A no rejects
 // someone open at once, unless Tim took back an earlier rejection of the
 // model's. Whom he connected with, rejected or snoozed meanwhile keeps
-// that. It says whether it rejected them.
+// that. Judged again on a new brief, whom it rejected before is open
+// again unless it still says no. It says whether it rejected them.
 func (d *Data) Judge(p *Person, j Judgement, now time.Time) bool {
 	if old := p.Judgement; old != nil && old.TakenBack {
 		j.TakenBack = true
 	}
-	j.Rejected = j.Verdict == No && !j.TakenBack && !p.Connected && !p.Rejected() && !p.Snoozed(now)
+	j.Rejected = j.Verdict == No && !j.TakenBack && !p.Connected && p.LinkedIn.Review != "rejected" && !p.Snoozed(now)
 	if j.Rejected {
-		p.LinkedIn.Review, p.UpdatedAt = "rejected", now
+		p.UpdatedAt = now
 	}
 	p.Judgement = &j
 	return j.Rejected
 }
 
-// TakeBackJudged opens again the person the language model rejected, or
-// everyone it rejected when p is nil, and says how many. It never rejects
-// them again.
-func (d *Data) TakeBackJudged(p *Person, now time.Time) int {
+// ModelRejectedPeople is everyone the language model rejected, which Tim
+// has not taken back, as Undo names them.
+func (d *Data) ModelRejectedPeople() []Thing {
+	var out []Thing
+	for _, p := range d.People {
+		if ModelRejected(p) {
+			out = append(out, PersonThing(p.ID))
+		}
+	}
+	return out
+}
+
+// TakeBackJudged opens again everyone the language model rejected, and
+// says how many. It never rejects them again.
+func (d *Data) TakeBackJudged(now time.Time) int {
 	n := 0
-	for _, x := range d.People {
-		if (p == nil || x == p) && ModelRejected(x) {
-			d.takeBack(x, now)
+	for _, p := range d.People {
+		if ModelRejected(p) {
+			takeBack(p, now)
 			n++
 		}
 	}
 	return n
 }
 
-// takeBack marks the model's rejection of p taken back, and opens their
-// profile again.
-func (d *Data) takeBack(p *Person, now time.Time) {
+// takeBack marks the model's rejection of p taken back, so they are open
+// and it never rejects them again.
+func takeBack(p *Person, now time.Time) {
 	j := *p.Judgement
 	j.TakenBack = true
-	p.Judgement = &j
-	p.LinkedIn.Review, p.UpdatedAt = "confirmed", now
+	p.Judgement, p.UpdatedAt = &j, now
 }
 
 // Reviewed is Tim saying by hand whether a profile is the person's own.
@@ -145,7 +158,7 @@ func (d *Data) takeBack(p *Person, now time.Time) {
 // again.
 func (d *Data) Reviewed(p *Person, review string, now time.Time) {
 	if review != "rejected" && ModelRejected(p) {
-		d.takeBack(p, now)
+		takeBack(p, now)
 	}
 	p.LinkedIn.Review, p.UpdatedAt = review, now
 }
@@ -179,8 +192,10 @@ func (d *Data) RoundRejected(id int64) bool {
 // All shows, not connected, rejected, snoozed or hidden by an exclusion,
 // with a profile text, and not judged on the brief and text there are
 // now. hidden is what Hidden gives.
+// Whom the model rejected itself is judged again on a new brief, so a
+// looser brief opens them again.
 func (d *Data) Judgeable(p *Person, now time.Time, hidden map[int64]string) bool {
-	return !p.Connected && !p.Rejected() && !p.Snoozed(now) && hidden[p.ID] == "" && p.LinkedIn.Text != "" && !d.Judged(p)
+	return !p.Connected && p.LinkedIn.Review != "rejected" && !p.Snoozed(now) && hidden[p.ID] == "" && p.LinkedIn.Text != "" && !d.Judged(p)
 }
 
 // ToJudge is every person Judgeable now, by id, the people Judge on

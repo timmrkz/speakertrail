@@ -449,28 +449,36 @@
   let gone = $state<{ id: number; at: number; name: string } | null>(null)
   // After a reject the list opens whom it shows next, once it read
   // again, see below.
-  let after = $state<{ id: number; at: number; answers: number } | null>(null)
+  let after = $state<{ id: number; at: number; answers: number; list: string } | null>(null)
+  const listKey = () => JSON.stringify([query, sort, filter])
   function moved(next = false) {
     const at = people.data?.findIndex((x) => x.id === openId) ?? -1
     if (openId !== null && at >= 0) gone = { id: openId, at, name: people.data![at].name }
-    after = next && openId !== null && at >= 0 ? { id: openId, at, answers: people.answers } : null
-    people.run(fetchPeople({ q: query, sort, filter }), { quiet: true })
+    const waits = next && openId !== null && at >= 0 ? { id: openId, at, answers: people.answers, list: listKey() } : null
+    after = waits
+    // A list that could not be read leaves the person open, so a later
+    // answer never opens someone in another place.
+    void people.run(fetchPeople({ q: query, sort, filter }), { quiet: true }).then(() => {
+      if (after === waits && people.error) after = null
+    })
   }
 
   // Once the list read again after a reject, whoever took the person's
   // place opens, or the one above when they were last, the neighbour the
   // arrow keys pick, chosen and scrolled to, so Tim goes on without a
   // click (Tim, 2 December 2026, #155). With nobody left the person
-  // closes. A person still in the list, as under Rejected, stays open,
-  // and so does another person Tim opened meanwhile. Any answer that
-  // comes counts, since an older request's is never shown once the
-  // list asked again.
+  // closes. A rejected person still in the list, as under Connected,
+  // stays open, and so does another person Tim opened meanwhile. Any
+  // answer to the same list counts, since an older request's is never
+  // shown once the list asked again. Another search, order or filter
+  // meanwhile is another list, where the place says nothing.
   $effect(() => {
     const n = people.answers
     if (!after || n === after.answers) return
     untrack(() => {
-      const { id, at } = after!
+      const { id, at, list: was } = after!
       after = null
+      if (listKey() !== was) return
       const list = people.data ?? []
       if (openId !== id || list.some((x) => x.id === id)) return
       if (!list.length) {

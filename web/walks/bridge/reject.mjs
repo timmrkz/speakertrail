@@ -6,6 +6,7 @@
 // from the same list. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, bridge } from '../lib/bridge.mjs'
+import { drawn } from '../lib/settled.mjs'
 
 // Short, so the list scrolls beside the person, and the narrowest window.
 const WIDE = { width: 1280, height: 500 }
@@ -163,6 +164,70 @@ walks.push(
     },
   },
   {
+    // The note is what Tim wrote on why, so a note the app did not save
+    // keeps the person open with the words in the field. The reject went
+    // through, and Undo takes it back.
+    name: 'A note the app does not save keeps the person open with the words still in the field',
+    viewport: WIDE,
+    async run(page) {
+      await page.goto(`${url}/app/people`)
+      await page.locator('main .prow').nth(9).waitFor()
+      const { id } = await open(page, 5)
+      await page.route(`**/api/people/${id}`, (route) => route.request().method() === 'PATCH'
+        ? route.fulfill({ status: 500, json: { error: 'The file could not be written.' } })
+        : route.fallback())
+      const note = 'Eine andere Person mit dem gleichen Namen'
+      const field = page.locator(`#notes-${id}`)
+      await field.fill(note)
+      // The list reads again once the reject is in, and only then could
+      // the next person open.
+      const read = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/people')
+      await notThem(page).click()
+      await read
+      await drawn(page)
+      await page.locator('.detail-pane button[aria-label="Not this person"][aria-pressed="true"]').waitFor()
+      const wrong = []
+      if ((await page.evaluate(() => location.pathname)) !== `/app/people/${id}`) wrong.push('another person opened though the note was not saved')
+      if ((await field.inputValue()) !== note) wrong.push(`the field reads ${JSON.stringify(await field.inputValue())}`)
+      if (!(await page.locator('.note-state', { hasText: 'Not saved' }).count())) wrong.push('the note does not say Not saved')
+      if ((await review(page, id)) !== 'rejected') wrong.push('the reject did not go through')
+      await page.unroute(`**/api/people/${id}`)
+      wrong.push(...(await undo(page, id)))
+      return wrong.join('\n\t')
+    },
+  },
+  {
+    // A list that could not be read after a reject leaves the person
+    // open, so a later answer, here to another search and then to the
+    // search emptied again, never opens whoever stands in their place by
+    // then.
+    name: 'A list that cannot be read after a reject leaves the person open, and later answers too',
+    viewport: WIDE,
+    async run(page) {
+      await page.goto(`${url}/app/people`)
+      await page.locator('main .prow').nth(9).waitFor()
+      const { ids, id } = await open(page, 1)
+      const list = (u) => u.pathname === '/api/people'
+      await page.route(list, (route) => route.fulfill({ status: 500, json: { error: 'The file could not be read.' } }))
+      const refused = page.waitForResponse((r) => list(new URL(r.url())) && r.status() === 500)
+      await notThem(page).click()
+      await refused
+      await page.locator('.detail-pane button[aria-label="Not this person"][aria-pressed="true"]').waitFor()
+      await page.unroute(list)
+      const search = page.getByLabel('Search people').first()
+      await search.fill('Probe')
+      await page.waitForFunction(() => document.querySelectorAll('main .prow').length < 9)
+      await search.fill('')
+      await page.waitForFunction((n) => document.querySelectorAll('main .prow').length === n, ids.length - 1)
+      const wrong = []
+      if ((await page.evaluate(() => location.pathname)) !== `/app/people/${id}`) wrong.push(`${await page.evaluate(() => location.pathname)} opened after the list could not be read`)
+      // Undo with the caret in the search would take back its words.
+      await search.blur()
+      wrong.push(...(await undo(page, id)))
+      return wrong.join('\n\t')
+    },
+  },
+  {
     name: 'A reject the app refuses keeps the person open with the problem under the buttons',
     viewport: WIDE,
     async run(page) {
@@ -188,7 +253,7 @@ walks.push(
 
 const browser = await chromium.launch()
 let failed = 0
-for (const w of walks) {
+for (const w of walks.filter((w) => !process.env.ONLY || w.name.includes(process.env.ONLY))) {
   const context = await browser.newContext({ viewport: w.viewport })
   const page = await context.newPage()
   const errors = []

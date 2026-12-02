@@ -217,6 +217,9 @@ for (const w of walks) {
   if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
+  // A request still on its way when a walk ends finds the page gone, so
+  // the routes that read answers go first.
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
   await context.close()
 }
 await browser.close()

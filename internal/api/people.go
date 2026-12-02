@@ -60,6 +60,17 @@ type personJSON struct {
 	// the days someone counts as new, see store.Person.BackFromSnooze.
 	SnoozedUntil *time.Time `json:"snoozed_until"`
 	Back         bool       `json:"back"`
+	// Judgement is the language model's verdict on them and why, null
+	// until it judged them. Why is the model's, untrusted, and shown as
+	// text.
+	Judgement *judgementJSON `json:"judgement"`
+}
+
+type judgementJSON struct {
+	// Verdict is ask, maybe or no, and Label what the window calls it.
+	Verdict string `json:"verdict"`
+	Label   string `json:"label"`
+	Why     string `json:"why"`
 }
 
 // snooze says whether the person is snoozed or back from a snooze, as
@@ -116,16 +127,24 @@ type fitLineJSON struct {
 	FoundIn string `json:"found_in"`
 }
 
+// verdicts are what the window calls a verdict of the language model.
+var verdicts = map[string]string{store.Ask: "Worth asking", store.Maybe: "Maybe", store.No: "Not for the podcast"}
+
 // fitParts gives the parts of a fit with the lines under each, so the
 // person shows one list: every signal under the part it belongs to, see
 // rubric.PartOf. A signal under Active lately or Younger says what the
 // part's why says, so only Who they are shows its signals.
-func fitParts(parts []rubric.Part, signals []store.Signal) []fitPartJSON {
+func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judgement) []fitPartJSON {
 	marks := map[int]string{1: "for", 0: "neither", -1: "against"}
 	out := make([]fitPartJSON, 0, len(parts))
 	for _, pt := range parts {
 		f := fitPartJSON{Key: pt.Key, Label: pt.Label, Points: pt.Points, Why: pt.Why, Lines: []fitLineJSON{}}
-		if pt.Key == "who" {
+		if pt.Key == "who" && judgement != nil {
+			// The verdict is the whole part, so the signals, which no
+			// longer count, are not listed under it.
+			f.Lines = append(f.Lines, fitLineJSON{Mark: marks[pt.Mark], Text: verdicts[judgement.Verdict], Passage: judgement.Why, FoundIn: "Language model"})
+		}
+		if pt.Key == "who" && judgement == nil {
 			for _, s := range signals {
 				if rubric.PartOf(s.Key) == "who" {
 					m := "against"
@@ -152,6 +171,9 @@ func listPerson(p *store.Person, fit int) personJSON {
 	}
 	if out.Signals == nil {
 		out.Signals = []store.Signal{}
+	}
+	if j := p.Judgement; j != nil {
+		out.Judgement = &judgementJSON{Verdict: j.Verdict, Label: verdicts[j.Verdict], Why: j.Why}
 	}
 	if l := p.LinkedIn; l.URL != "" {
 		// A person has one profile, so it goes by the person's id.
@@ -222,7 +244,7 @@ func detailPerson(d *store.Data, p *store.Person, now time.Time) personDetail {
 	if p.LinkedIn.Text != "" {
 		out.ProfileReadAt = ptrTime(p.LinkedIn.TextAt)
 	}
-	out.FitParts = fitParts(parts, p.Signals)
+	out.FitParts = fitParts(parts, p.Signals, p.Judgement)
 	out.snooze(p, now, d.Days(store.NewDays))
 	for _, s := range p.FoundBy {
 		name := "a search since removed"

@@ -422,6 +422,9 @@ func fitOf(p *Person, home string, now time.Time, sigs []rubric.Signal) rubric.F
 		LastActive: p.LinkedIn.LastActive, LastWrote: p.LinkedIn.LastWrote, Wrote: p.LinkedIn.Wrote,
 		City: p.City, Home: home, Now: now,
 	}
+	if j := p.Judgement; j != nil {
+		in.Verdict, in.VerdictWhy = j.Verdict, j.Why
+	}
 	for _, s := range p.Signals {
 		sigs = append(sigs, rubric.Signal{Key: s.Key, For: s.For})
 	}

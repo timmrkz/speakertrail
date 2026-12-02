@@ -82,6 +82,10 @@ type Data struct {
 	// next one says about how long is left from earlier work rather than
 	// from a guess. See internal/draft.
 	DraftTimes []DraftTime `json:"draft_times,omitempty"`
+	// JudgeTimes are how long the last judgements took, in
+	// milliseconds, newest last, so judging says how long is left,
+	// measured rather than guessed. See KeptDraftTimes.
+	JudgeTimes []int64 `json:"judge_times,omitempty"`
 	// LanguageModel is the file name of the language model picked in
 	// Settings to draft with, downloaded or not. Empty until Tim picks one,
 	// and then the largest on the Mac drafts.
@@ -180,6 +184,10 @@ type Person struct {
 	// LinkedIn and sends it himself. See internal/draft.
 	Draft     string    `json:"draft,omitempty"`
 	DraftedAt time.Time `json:"drafted_at,omitzero"`
+	// Judgement is what the language model made of them, whether Tim
+	// should ask them onto the podcast, nil until it judged them. See
+	// internal/judge.
+	Judgement *Judgement `json:"judgement,omitempty"`
 	// Signals are the fit rubric's reasons for and against, and Score
 	// what they add up to.
 	Signals []Signal `json:"signals"`

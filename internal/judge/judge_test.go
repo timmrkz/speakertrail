@@ -1,0 +1,354 @@
+package judge
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/timmrkz/speakertrail/internal/language"
+	"github.com/timmrkz/speakertrail/internal/store"
+)
+
+var t0 = time.Date(2026, 12, 2, 14, 0, 0, 0, time.UTC)
+
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *clock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
+func (c *clock) Add(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+func TestParse(t *testing.T) {
+	v, why, err := Parse(" {\"verdict\":\"ask\",\"why\":\"Runs a ceramics studio\\nand  posts about it.\"}\n")
+	if err != nil || v != store.Ask || why != "Runs a ceramics studio and posts about it." {
+		t.Errorf("Parse = %q, %q, %v", v, why, err)
+	}
+	for _, bad := range []string{
+		`{"verdict":"yes","why":"Runs a ceramics studio."}`,
+		`{"verdict":"no"}`,
+		`{"why":"Runs a ceramics studio."}`,
+		`{"verdict":"no","why":"Coach.","score":3}`,
+		`{"verdict":"no","why":"Coach."} more`,
+		`{"verdict":"no","why":"Co"}`,
+		`{"verdict":"no","why":"` + strings.Repeat("a", whyMost) + `"}`,
+		`not json`,
+	} {
+		if _, _, err := Parse(bad); err == nil {
+			t.Errorf("Parse took %s", bad)
+		}
+	}
+}
+
+// person adds an invented person with a profile text.
+func person(d *store.Data, s *store.Search, n int, headline string) *store.Person {
+	p, _ := d.AddFound(store.Found{
+		URL: fmt.Sprintf("https://www.linkedin.com/in/probe-%d", n), Name: fmt.Sprintf("Probe Person%d", n),
+		Headline: headline, Roles: headline, City: "Köln",
+		Text: fmt.Sprintf("# Probe Person%d\n\n%s\n\n## About\n\nKöln.", n, headline),
+	}, s, 1, t0)
+	return p
+}
+
+// Tim's own decisions are the examples: whom he connected with, with
+// the reason of his first message, and whom he rejected himself, with
+// his note. A round's rejections were guesses, and the person judged is
+// never their own example.
+func TestDecisionsAreTimsOwn(t *testing.T) {
+	st, err := store.Open(t.TempDir(), func() time.Time { return t0 })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var judged int64
+	err = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		maker := person(d, s, 1, "Inhaberin, Probe Keramik")
+		maker.Notes = "Hallo Probe, schön mit dir zu connecten. Du bist mir aufgefallen, weil du in Köln Tassen töpferst. Ich würde dich gern einladen."
+		d.Connect(maker, true, t0)
+		trainer := person(d, s, 2, "Personal Trainer")
+		trainer.LinkedIn.Review, trainer.Notes = "rejected", "Just another personal trainer."
+		guessed := person(d, s, 3, "Social Media Beraterin")
+		guessed.LinkedIn.Review = "rejected"
+		d.Rounds = append(d.Rounds, &store.Round{N: 1, At: t0, Rejected: []int64{guessed.ID}})
+		self := person(d, s, 4, "Gründer, Probe Brauerei")
+		d.Connect(self, true, t0)
+		judged = self.ID
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		got := Decisions(d, judged)
+		for _, want := range []string{
+			"- ask: Inhaberin, Probe Keramik. Tim: du in Köln Tassen töpferst\n",
+			"- no: Personal Trainer. Tim: Just another personal trainer.\n",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("the decisions lack %q:\n%s", want, got)
+			}
+		}
+		for _, never := range []string{"Social Media Beraterin", "Probe Brauerei", "Probe Person"} {
+			if strings.Contains(got, never) {
+				t.Errorf("the decisions hold %q:\n%s", never, got)
+			}
+		}
+	})
+	empty, _ := store.Open(t.TempDir(), func() time.Time { return t0 })
+	empty.Read(func(d *store.Data) {
+		if got := Decisions(d, 0); got != "" {
+			t.Errorf("nobody decided on, yet %q", got)
+		}
+	})
+}
+
+type rig struct {
+	st    *store.Store
+	clock *clock
+	j     *Judger
+	asks  atomic.Int32
+	// block makes the model wait until the ask is stopped.
+	block atomic.Bool
+	// garbled makes the model answer what fits no schema.
+	garbled atomic.Bool
+	mu      sync.Mutex
+	told    []Job
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	r := &rig{clock: &clock{now: t0}}
+	st, err := store.Open(t.TempDir(), r.clock.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.st = st
+	host := &language.Host{
+		Launch: func(context.Context, string) (*language.Server, error) {
+			return &language.Server{URL: "http://127.0.0.1:1"}, nil
+		},
+		Idle: func(time.Duration, func()) func() bool { return func() bool { return true } },
+	}
+	t.Cleanup(host.Close)
+	m := language.Models()[0]
+	r.j = &Judger{
+		Store: st, Host: host,
+		Model: func() (language.Model, string, error) { return m, "/models/" + m.Name, nil },
+		Ask: func(ctx context.Context, _ *language.Server, msgs []language.Message, schema json.RawMessage, _ func(string)) (language.Answer, error) {
+			r.asks.Add(1)
+			if r.block.Load() {
+				<-ctx.Done()
+				return language.Answer{}, ctx.Err()
+			}
+			if string(schema) != Schema {
+				return language.Answer{}, errors.New("the model was not held to the schema")
+			}
+			if len(msgs) != 2 || !strings.Contains(msgs[0].Content, "My First Memory") {
+				return language.Answer{}, errors.New("the brief is not the system turn")
+			}
+			r.clock.Add(4 * time.Second)
+			if r.garbled.Load() {
+				return language.Answer{Text: `{"verdict":"perhaps"}`}, nil
+			}
+			profile := msgs[1].Content
+			switch {
+			case strings.Contains(profile, "Keramik"):
+				return language.Answer{Text: `{"verdict":"ask","why":"Makes ceramics by hand in Köln."}`}, nil
+			case strings.Contains(profile, "Personal Trainer"):
+				return language.Answer{Text: `{"verdict":"no","why":"A personal trainer, no product."}`}, nil
+			}
+			return language.Answer{Text: `{"verdict":"maybe","why":"The profile shows too little."}`}, nil
+		},
+		Told: func(j Job) {
+			r.mu.Lock()
+			r.told = append(r.told, j)
+			r.mu.Unlock()
+		},
+		Tick: func() <-chan time.Time { return nil },
+	}
+	return r
+}
+
+// people adds three open people with a profile text, one without, and
+// one Tim connected with.
+func (r *rig) people(t *testing.T) (ids []int64) {
+	t.Helper()
+	err := r.st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Gründer Köln", 0, t0)
+		for i, h := range []string{"Inhaberin, Probe Keramik", "Personal Trainer", "Gründer, Probe Labs"} {
+			ids = append(ids, person(d, s, i+1, h).ID)
+		}
+		bare, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/probe-bare", Name: "Probe Bare", Headline: "Inhaber"}, s, 1, t0)
+		_ = bare
+		d.Connect(person(d, s, 9, "Inhaber, Probe Café"), true, t0)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+func (r *rig) judgement(id int64) *store.Judgement {
+	var out *store.Judgement
+	r.st.Read(func(d *store.Data) {
+		if p := d.Person(id); p != nil && p.Judgement != nil {
+			j := *p.Judgement
+			out = &j
+		}
+	})
+	return out
+}
+
+// Judge on People judges every open person with a profile text, keeps
+// the verdict on each, and the fit reads it: whom it turns down sinks.
+func TestJudgeOpenPeople(t *testing.T) {
+	r := newRig(t)
+	ids := r.people(t)
+	job, err := r.j.Open()
+	if err != nil || job.Total != 3 || job.From != "open" || job.Ended() {
+		t.Fatalf("Open = %+v, %v", job, err)
+	}
+	r.j.Wait()
+	if now := r.j.Now(); now == nil || now.State != "done" || now.Done != 3 || now.Failed != 0 || now.Fraction != 1 {
+		t.Fatalf("after judging: %+v", now)
+	}
+	want := []string{store.Ask, store.No, store.Maybe}
+	for i, id := range ids {
+		j := r.judgement(id)
+		if j == nil || j.Verdict != want[i] || j.Model == "" || !j.At.After(t0) {
+			t.Errorf("person %d: %+v, want %s", i, j, want[i])
+		}
+	}
+	r.st.Read(func(d *store.Data) {
+		if len(d.JudgeTimes) != 3 || d.JudgeTimes[0] != 4000 {
+			t.Errorf("judge times %v", d.JudgeTimes)
+		}
+		maker, trainer := d.Person(ids[0]), d.Person(ids[1])
+		fm, parts := d.Fit(maker, r.clock.Now())
+		ft, _ := d.Fit(trainer, r.clock.Now())
+		if parts[0].Why != "Makes ceramics by hand in Köln." || parts[0].Points <= 0 || ft >= fm || ft > 20 {
+			t.Errorf("fit of the maker %d %+v, of the trainer %d", fm, parts[0], ft)
+		}
+	})
+	// Judged on this brief and text, nobody is judged again.
+	if job, _ := r.j.Open(); job.Total != 0 || job.State != "done" {
+		t.Errorf("judged again: %+v", job)
+	}
+	// A new brief asks for everyone again.
+	err = r.st.Update(func(d *store.Data) error {
+		return d.SetSetting(store.JudgeBrief, json.RawMessage(`"You help Tim find guests for My First Memory. Makers only."`), t0)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job, _ := r.j.Open(); job.Total != 3 {
+		t.Errorf("after a new brief: %+v", job)
+	}
+	r.j.Wait()
+	// Every change was told, and the last is what Now says.
+	r.mu.Lock()
+	last := r.told[len(r.told)-1]
+	r.mu.Unlock()
+	if now := r.j.Now(); last.Seq != now.Seq || last.State != "done" {
+		t.Errorf("told last %+v, now %+v", last, now)
+	}
+}
+
+// An answer that does not fit twice leaves the person without a verdict
+// and counts as failed. The job goes on.
+func TestAnAnswerThatDoesNotFit(t *testing.T) {
+	r := newRig(t)
+	ids := r.people(t)
+	r.garbled.Store(true)
+	if _, err := r.j.Start("open", ids[:2]); err != nil {
+		t.Fatal(err)
+	}
+	r.j.Wait()
+	now := r.j.Now()
+	if now.State != "done" || now.Done != 2 || now.Failed != 2 || r.asks.Load() != 4 {
+		t.Errorf("after garbled answers: %+v, %d asks", now, r.asks.Load())
+	}
+	if r.judgement(ids[0]) != nil {
+		t.Error("a garbled answer was kept")
+	}
+}
+
+// Stop ends the job, and whom it judged keeps the verdict.
+func TestCancel(t *testing.T) {
+	r := newRig(t)
+	ids := r.people(t)
+	r.block.Store(true)
+	if _, err := r.j.Start("open", ids); err != nil {
+		t.Fatal(err)
+	}
+	for r.asks.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if err := r.j.Cancel(); err != nil {
+		t.Fatal(err)
+	}
+	r.j.Wait()
+	if now := r.j.Now(); now.State != "cancelled" || now.Done != 0 {
+		t.Errorf("after Stop: %+v", now)
+	}
+	if err := r.j.Cancel(); err == nil {
+		t.Error("Stop with nothing under way")
+	}
+}
+
+// Without a model nothing starts.
+func TestNoModel(t *testing.T) {
+	r := newRig(t)
+	r.j.Model = func() (language.Model, string, error) { return language.Model{}, "", ErrNoModel }
+	if _, err := r.j.Open(); !errors.Is(err, ErrNoModel) {
+		t.Errorf("Open without a model: %v", err)
+	}
+}
+
+// Judge on People, a run's new people and Settings' check can all ask
+// at once. They join one job, nobody is judged twice in it, and every
+// change is told in order.
+func TestJudgingFromSeveralGoroutines(t *testing.T) {
+	r := newRig(t)
+	ids := r.people(t)
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			switch i % 4 {
+			case 0:
+				_, _ = r.j.Open()
+			case 1:
+				_, _ = r.j.Start("run", ids)
+			case 2:
+				_, _ = r.j.Decided()
+			default:
+				_ = r.j.Now()
+			}
+		})
+	}
+	wg.Wait()
+	r.j.Wait()
+	for _, id := range ids {
+		if r.judgement(id) == nil {
+			t.Errorf("person %d not judged", id)
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := 1; i < len(r.told); i++ {
+		if r.told[i].Seq <= r.told[i-1].Seq {
+			t.Fatalf("told out of order: %d after %d", r.told[i].Seq, r.told[i-1].Seq)
+		}
+	}
+}

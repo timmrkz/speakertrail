@@ -70,6 +70,10 @@ type Shared struct {
 	// Draft is the first message as the app drafted it and Tim changed it
 	// since, names and links taken out, empty when there is none.
 	Draft string `json:"draft,omitempty"`
+	// Verdict and VerdictWhy are the language model's judgement of
+	// them, see Judgement, names and links taken out of why.
+	Verdict    string `json:"verdict,omitempty"`
+	VerdictWhy string `json:"verdict_why,omitempty"`
 	// HasDraft says a first message was drafted for them.
 	HasDraft  bool          `json:"has_draft"`
 	FirstSeen time.Time     `json:"first_seen"`
@@ -104,7 +108,7 @@ func (s *Store) Share() []Shared {
 		clean := unnamed(names[i][0], names[i][1])
 		sh := &out[i]
 		sh.Headline, sh.Roles, sh.AgeReason, sh.Text, sh.Notes = clean(sh.Headline), clean(sh.Roles), clean(sh.AgeReason), clean(sh.Text), clean(sh.Notes)
-		sh.Draft = clean(sh.Draft)
+		sh.Draft, sh.VerdictWhy = clean(sh.Draft), clean(sh.VerdictWhy)
 		for j := range sh.Signals {
 			sh.Signals[j].Label, sh.Signals[j].Passage = clean(sh.Signals[j].Label), clean(sh.Signals[j].Passage)
 		}
@@ -132,6 +136,9 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 			ConnectedFit: p.ConnectedFit, ConnectedPlace: p.ConnectedPlace,
 			Text: l.Text, TextAt: when(l.TextAt), Notes: p.Notes, Draft: p.Draft, HasDraft: p.Draft != "",
 			FirstSeen: p.FirstSeen, FoundBy: make([]SharedFound, 0, len(p.FoundBy)),
+		}
+		if j := p.Judgement; j != nil {
+			s.Verdict, s.VerdictWhy = j.Verdict, j.Why
 		}
 		fit, parts := d.Fit(p, now)
 		s.Fit, s.FitParts, s.LastWrote, s.Wrote = fit, make([]SharedPart, 0, len(parts)), when(l.LastWrote), l.Wrote

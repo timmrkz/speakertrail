@@ -22,7 +22,7 @@ func TestFitPartsAreOneList(t *testing.T) {
 		{Key: "active_on_linkedin", Label: "Active on LinkedIn", For: true, Passage: "Last active on 22 June 2026"},
 		{Key: "studies", Label: "Studies or in training", Passage: "Student Business Law @Probe"},
 	}
-	got := fitParts(parts, signals)
+	got := fitParts(parts, signals, nil)
 	want := [][]fitLineJSON{
 		{{Mark: "for", Text: "Runs their own business", Passage: "Inhaber, Probe Shop", FoundIn: "LinkedIn profile"},
 			{Mark: "against", Text: "Studies or in training", Passage: "Student Business Law @Probe"}},
@@ -41,7 +41,7 @@ func TestFitPartsAreOneList(t *testing.T) {
 		}
 	}
 	// Without a signal, Who they are says why it has none.
-	if l := fitParts(parts[:1], nil)[0].Lines; len(l) != 1 || l[0] != (fitLineJSON{Mark: "neither", Text: "Studies or in training"}) {
+	if l := fitParts(parts[:1], nil, nil)[0].Lines; len(l) != 1 || l[0] != (fitLineJSON{Mark: "neither", Text: "Studies or in training"}) {
 		t.Errorf("no signals: %+v", l)
 	}
 }

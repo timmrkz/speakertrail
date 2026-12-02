@@ -261,6 +261,11 @@ type FitPerson struct {
 	Now        time.Time
 	// Points are what the parts and signals give, nil where they start.
 	Points *Points
+	// Verdict is the language model's judgement of them, ask, maybe or
+	// no, empty until it judged them, and VerdictWhy its line on why.
+	// Once there, Who they are reads it rather than the signals, see
+	// whoPart.
+	Verdict, VerdictWhy string
 }
 
 // points are the points the fit gives this person by.
@@ -326,6 +331,23 @@ func points(most int, share float64) int {
 // Each part says why only when say is true.
 func whoPart(p FitPerson, say bool) Part {
 	pt := p.points()
+	// The language model's verdict, once there, is the whole part: all
+	// of it for ask, half for maybe, and all of it taken away for no, so
+	// whom it turns down sinks below everyone else. Tim, 2 December
+	// 2026: matching words "is not good enough. There needs to be an
+	// element of intelligence".
+	if p.Verdict != "" {
+		part := Part{Key: "who", Label: "Who they are", Why: p.VerdictWhy}
+		switch p.Verdict {
+		case "ask":
+			part.Points, part.Mark = pt.Who, 1
+		case "maybe":
+			part.Points = pt.Who / 2
+		default:
+			part.Points, part.Mark = -pt.Who, -1
+		}
+		return part
+	}
 	// Each signal gives a third of the part, unless a round set its points.
 	total := 0.0
 	var pro, contra []string

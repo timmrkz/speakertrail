@@ -1,0 +1,106 @@
+package store
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"slices"
+	"time"
+)
+
+// The language model judges a person: whether Tim should ask them onto
+// the podcast, from the brief in Settings, his own decisions so far and
+// their profile text. Tim, 2 December 2026: "There needs to be an
+// element of intelligence, and this is exactly why we have the local
+// language model for". The fit then reads the verdict rather than the
+// words of the rubric, see rubric.FitPerson. See internal/judge.
+
+// Verdicts a judgement can have: Tim should ask them, the profile shows
+// too little to tell, or they are not for the podcast.
+const (
+	Ask   = "ask"
+	Maybe = "maybe"
+	No    = "no"
+)
+
+// Judgement is what the language model made of a person.
+type Judgement struct {
+	// Verdict is Ask, Maybe or No, and Why one line on what in the
+	// profile decides it. Why is the model's, untrusted, and shown as
+	// text.
+	Verdict string `json:"verdict"`
+	Why     string `json:"why"`
+	// Model is the file of the model that judged, At when.
+	Model string    `json:"model"`
+	At    time.Time `json:"at"`
+	// Of is a short hash of the brief and the profile text it read, so a
+	// person whose brief or text changed since is judged again, see
+	// JudgedOf. Tim's decisions since do not count: each one would ask
+	// for everyone again.
+	Of string `json:"of"`
+}
+
+// JudgeBrief is the setting that holds the brief: whom Tim looks for,
+// as the language model is told it when it judges a person.
+const JudgeBrief = "judge_brief"
+
+// DefaultJudgeBrief is the brief until Tim writes his own, in his words
+// of 1 and 2 December 2026 and his notes on the people he rejected.
+const DefaultJudgeBrief = `You help Tim find guests for his podcast "My First Memory". Each episode tells the story of one person in North Rhine-Westphalia who built something of their own. You read one LinkedIn profile and judge whether Tim should invite this person.
+
+Tim looks for:
+- People who build real products you can touch, wear, experience or enjoy, like a fashion label, a café, a brewery, ceramics, jewellery, a sports product, hardware or food.
+- People who bring people together, like a dance school, a sports club, a martial arts school, a festival, a community or events.
+- People with a story: someone who found their way and makes a living from what they believe in.
+- A business of their own that carries them, so they need no job elsewhere. It does not have to sell for millions. It has to work.
+- People who post on LinkedIn themselves, about what they do. Comments, likes and reposts are not posts.
+
+Not for the podcast:
+- Personal trainers, coaches, consultants, therapists and treatments of every kind.
+- Marketing, social media, influencers and agencies.
+- Someone open to work or looking for a job, an employee whose own business comes second, a student with an idea but no business yet.
+- Big claims and sensations without a business that works.
+
+Answer with JSON:
+- verdict: "ask" when Tim should invite them, "maybe" when the profile shows too little to tell, "no" when they are not for the podcast.
+- why: one short English sentence with what in the profile decides it, under 120 characters. Name what they do, never their name.`
+
+// JudgedOf is the hash a judgement keeps of the brief and the profile
+// text it read, see Judgement.Of.
+func JudgedOf(brief, text string) string {
+	sum := sha256.Sum256([]byte(brief + "\x00" + text))
+	return hex.EncodeToString(sum[:6])
+}
+
+// Brief is the brief as Settings holds it now.
+func (d *Data) Brief() string { return d.Text(JudgeBrief) }
+
+// Judged says whether the person has a judgement of the brief and the
+// profile text there are now.
+func (d *Data) Judged(p *Person) bool {
+	return p.Judgement != nil && p.Judgement.Of == JudgedOf(d.Brief(), p.LinkedIn.Text)
+}
+
+// KeptJudgeTimes is how many of the last judgements are kept to tell the
+// time left by.
+const KeptJudgeTimes = 20
+
+// JudgedIn keeps how long a judgement took, so the next says how long is
+// left.
+func (d *Data) JudgedIn(ms int64) {
+	d.JudgeTimes = append(d.JudgeTimes, ms)
+	if n := len(d.JudgeTimes); n > KeptJudgeTimes {
+		d.JudgeTimes = slices.Clone(d.JudgeTimes[n-KeptJudgeTimes:])
+	}
+}
+
+// RoundRejected says whether a round rejected the person, one that holds,
+// rather than Tim by his own hand. A round's rejections were Claude's
+// guesses, so they are no decision of his to learn from.
+func (d *Data) RoundRejected(id int64) bool {
+	for _, r := range d.Rounds {
+		if r.TakenBack.IsZero() && slices.Contains(r.Rejected, id) {
+			return true
+		}
+	}
+	return false
+}

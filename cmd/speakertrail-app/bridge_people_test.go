@@ -111,6 +111,21 @@ func invent(dir string) error {
 			d.Searches = append(d.Searches, search)
 			d.LastID = max(d.LastID, s.id)
 		}
+		// The checks of six hours ago were one run, which read two
+		// profiles too, of people taken out since. How long its checks and
+		// reads took tells how long the next run has left.
+		earlier := &store.Run{ID: 900, Kind: "manual", StartedAt: now.Add(-6 * time.Hour), FinishedAt: now.Add(-6*time.Hour + time.Minute),
+			Searches: []int64{}, Checks: []store.Check{},
+			Links: []int64{901, 902}, Reads: []store.Read{
+				{PersonID: 901, At: now.Add(-6 * time.Hour), DurationMS: 2500},
+				{PersonID: 902, At: now.Add(-6 * time.Hour), DurationMS: 3500}}}
+		for _, s := range d.Searches {
+			if s.Last != nil {
+				earlier.Searches = append(earlier.Searches, s.ID)
+				earlier.Checks = append(earlier.Checks, *s.Last)
+			}
+		}
+		d.Runs = append(d.Runs, earlier)
 		// The people are 1000 on, as in the mock, and their links name them
 		// by that, example-1000 on.
 		d.LastID = 999

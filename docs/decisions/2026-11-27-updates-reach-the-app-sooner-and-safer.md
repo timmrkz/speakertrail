@@ -418,9 +418,20 @@ design above:
   Check and Developer ID now takes the earlier copies of the libraries
   first, about 4 s, which buys their bytes kept, as 2. says. How long a
   Relaunch takes on Tim's Mac, which now also waits for the load check
-  and the copies of the app's files, is read from the app's log, from
-  "Relaunch puts the build in place once the app has quit" to the line
-  "started" of the new build, and is still to be measured there, #132.
+  and the copies of the app's files, read from the app's log in Tim's
+  report of 2 December 2026 at 16:36, from the press of Relaunch to the
+  line "started" of the new build and to its "window: shown", #132:
+
+  | Relaunch on Tim's Mac (s) | before #130 | after #130 | change |
+  | --- | ---: | ---: | --- |
+  | the press to the new build started, median | 0.95 | 0.97 | the same |
+  | the press to its window shown, median | 1.30 | 1.48 | 0.18 s slower |
+  | the press to its window shown, slowest | 2.61 | 2.10 | |
+  | Relaunches read | 55 | 16 | |
+
+  Before #130 is 15 November to 28 November, Wails' helper, after is
+  29 November to 2 December. The load check and the copies cost about a
+  fifth of a second, and a Relaunch still takes about a second and a half.
 - 8. FrameFairy keeps one build of the tool, for Linux. Here publish
   signs on a Mac, so `release-tool.yml` builds and signs one for Linux
   and one for the Mac, and the key is over what the tool is built from

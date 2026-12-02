@@ -454,13 +454,8 @@
   function moved(next = false) {
     const at = people.data?.findIndex((x) => x.id === openId) ?? -1
     if (openId !== null && at >= 0) gone = { id: openId, at, name: people.data![at].name }
-    const waits = next && openId !== null && at >= 0 ? { id: openId, at, answers: people.answers, list: listKey() } : null
-    after = waits
-    // A list that could not be read leaves the person open, so a later
-    // answer never opens someone in another place.
-    void people.run(fetchPeople({ q: query, sort, filter }), { quiet: true }).then(() => {
-      if (after === waits && people.error) after = null
-    })
+    after = next && openId !== null && at >= 0 ? { id: openId, at, answers: people.answers, list: listKey() } : null
+    people.run(fetchPeople({ q: query, sort, filter }), { quiet: true })
   }
 
   // Once the list read again after a reject, whoever took the person's

@@ -198,10 +198,10 @@ walks.push(
   },
   {
     // A list that could not be read after a reject leaves the person
-    // open, so a later answer, here to another search and then to the
-    // search emptied again, never opens whoever stands in their place by
-    // then.
-    name: 'A list that cannot be read after a reject leaves the person open, and later answers too',
+    // open, and an answer to another search later, and then to the
+    // search emptied again, never opens whoever stands in their place
+    // there.
+    name: 'A list that cannot be read after a reject leaves the person open, and answers to another search too',
     viewport: WIDE,
     async run(page) {
       await page.goto(`${url}/app/people`)

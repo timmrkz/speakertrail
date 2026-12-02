@@ -127,12 +127,12 @@ type Drafter struct {
 	mu     sync.Mutex
 	jobs   map[int64]*Job
 	cancel map[int64]context.CancelFunc
-	// pasted are the drafts a pasted page started, by person, with when
-	// the page was kept, see Pasted and Undone.
-	pasted map[int64]time.Time
-	queue  []int64
-	going  bool
-	n      int
+	// started are the drafts a pasted page or a link started, by
+	// person, with what started them, see Pasted, Linked and Undone.
+	started map[int64]starter
+	queue   []int64
+	going   bool
+	n       int
 	// seq numbers the changes, see Job.Seq.
 	seq int64
 	// measure works out how far the job under way is, see draft.
@@ -195,8 +195,8 @@ func (d *Drafter) Start(personID int64) (Job, error) {
 		d.mu.Unlock()
 		return out, nil
 	}
-	// Tim asked for this one, so no undo of a paste stops it.
-	delete(d.pasted, personID)
+	// Tim asked for this one, so no undo of a paste or a link stops it.
+	delete(d.started, personID)
 	out := d.queued(personID)
 	d.mu.Unlock()
 	d.tell()
@@ -221,18 +221,50 @@ func (d *Drafter) queued(personID int64) Job {
 	return d.changed(j)
 }
 
-// Pasted starts the draft a page Tim pasted as a person's profile was
-// missing for, so a paste does the whole thing (Tim's report of 24
-// November 2026, #88): for someone with no first message yet whose
-// draft failed because Exa has no copy, or who is connected, since a
-// draft is what Tim does next for them. ok says one started, or was
-// under way. Without a model none starts, and Draft says why.
+// starter is what started a draft Tim did not ask for with Draft, a
+// pasted page or a link he added, so an undo of it stops the draft, see
+// Undone.
+type starter struct {
+	// kept is when the pasted page was kept as their profile.
+	kept time.Time
+	// link says a link started it, which marked them connected.
+	link bool
+}
+
+// still says what started the draft is still there on p.
+func (s starter) still(p *store.Person) bool {
+	if s.link {
+		return p.Connected
+	}
+	return p.LinkedIn.TextAt.Equal(s.kept)
+}
+
+// Pasted starts the draft of someone whose LinkedIn page Tim pasted as
+// their profile, so a paste does the whole thing (Tim's report of 24
+// November 2026, #88), for anyone with no first message yet, also when
+// they were here already (Tim, 2 December 2026). ok says one started, or
+// was under way. A first message there stays as it is, since Tim may
+// have changed it, and Draft writes a new one. Without a model none
+// starts, and Draft says why.
 func (d *Drafter) Pasted(personID int64) (j Job, ok bool) {
-	empty, connected := false, false
-	var kept time.Time
+	return d.missing(personID, false)
+}
+
+// Linked starts the draft of the one person a link Tim added leads to,
+// new or here already, as Pasted does for a page (Tim, 27 November and 2
+// December 2026, #115).
+func (d *Drafter) Linked(personID int64) (j Job, ok bool) {
+	return d.missing(personID, true)
+}
+
+// missing starts the draft of a person who has no first message yet,
+// for Pasted, or for Linked when link is set.
+func (d *Drafter) missing(personID int64, link bool) (j Job, ok bool) {
+	empty := false
+	var by starter
 	d.Store.Read(func(data *store.Data) {
 		if p := data.Person(personID); p != nil {
-			empty, connected, kept = p.Draft == "", p.Connected, p.LinkedIn.TextAt
+			empty, by = p.Draft == "", starter{kept: p.LinkedIn.TextAt, link: link}
 		}
 	})
 	if _, _, err := d.Model(); errors.Is(err, ErrNoModel) {
@@ -248,48 +280,44 @@ func (d *Drafter) Pasted(personID int64) (j Job, ok bool) {
 		out := *was
 		d.mu.Unlock()
 		return out, true
-	case there && was.State == "done":
-		d.mu.Unlock()
-		return Job{}, false
-	}
-	noCopy := there && was.State == "failed" && was.NoCopy
-	if !empty || !connected && !noCopy {
+	case there && was.State == "done", !empty:
 		d.mu.Unlock()
 		return Job{}, false
 	}
 	out := d.queued(personID)
-	if d.pasted == nil {
-		d.pasted = map[int64]time.Time{}
+	if d.started == nil {
+		d.started = map[int64]starter{}
 	}
-	d.pasted[personID] = kept
+	d.started[personID] = by
 	d.mu.Unlock()
 	d.tell()
 	return out, true
 }
 
 // Undone hears of an undo in the Edit menu that changed a person. When
-// it took back the page whose paste started their draft, the draft
-// stops if it still runs, since nothing asks for it any more, as the
-// paste's Undo toast did before Undo moved into the Edit menu. An undo
-// of anything else on them, like their notes, leaves it.
+// it took back the page whose paste started their draft, or the link
+// that did, the draft stops if it still runs, since nothing asks for it
+// any more, as the paste's Undo toast did before Undo moved into the
+// Edit menu. An undo of anything else on them, like their notes, leaves
+// it.
 func (d *Drafter) Undone(personID int64) {
 	d.mu.Lock()
-	kept, ok := d.pasted[personID]
+	by, ok := d.started[personID]
 	d.mu.Unlock()
 	if !ok {
 		return
 	}
-	var now time.Time
+	still := false
 	d.Store.Read(func(data *store.Data) {
 		if p := data.Person(personID); p != nil {
-			now = p.LinkedIn.TextAt
+			still = by.still(p)
 		}
 	})
-	if now.Equal(kept) {
+	if still {
 		return
 	}
 	d.mu.Lock()
-	delete(d.pasted, personID)
+	delete(d.started, personID)
 	d.mu.Unlock()
 	// A draft that already ended has nothing to stop.
 	_ = d.Cancel(personID)

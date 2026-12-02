@@ -545,10 +545,10 @@ func TestEachChangeHasAHigherNumber(t *testing.T) {
 }
 
 // A page pasted after Draft said Exa has no copy finishes that draft,
-// once however many times it is pasted at once, and so does a page
-// pasted for someone connected who has no first message yet. Anyone
-// else gets no draft from a paste (Tim's report of 24 November 2026,
-// #88).
+// once however many times it is pasted at once (Tim's report of 24
+// November 2026, #88). A page pasted for anyone else here who has no
+// first message yet drafts one too, connected or not (Tim, 2 December
+// 2026). A first message there stays.
 func TestAPastedPageDraftsWhatDraftLacked(t *testing.T) {
 	r := newRig(t)
 	r.finder.none.Store(true)
@@ -596,14 +596,15 @@ func TestAPastedPageDraftsWhatDraftLacked(t *testing.T) {
 
 	other := r.person(t, "Jonas Probe", "")
 	paste(other)
-	if _, ok := r.d.Pasted(other); ok {
-		t.Error("a paste drafted for someone not connected who never asked")
-	}
-	_ = r.st.Update(func(d *store.Data) error { d.Person(other).Connect(true, t0); return nil })
 	if _, ok := r.d.Pasted(other); !ok {
-		t.Error("a paste drafted nothing for someone connected without a first message")
+		t.Error("a paste drafted nothing for someone here, not connected, without a first message")
 	}
 	r.d.Wait()
+	r.st.Read(func(d *store.Data) {
+		if p := d.Person(other); p.Draft != written {
+			t.Errorf("draft of someone not connected %q", p.Draft)
+		}
+	})
 }
 
 // A draft of someone whose profile a run reads asks Exa nothing itself

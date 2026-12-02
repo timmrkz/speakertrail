@@ -222,8 +222,8 @@ build before and the copies go.
   same way, and opens it.
 
 The files go back with the build, because an older build refuses a
-file of a newer `store.Version`, and a build made before 2 December 2026
-drops the fields it does not know when it writes. Since then a build
+file of a newer `store.Version`, and a build from a commit before #154
+drops the fields it does not know when it writes. From #154 on a build
 keeps them and writes them back as they came, see `store.Data.Unknown`. A build that did not start is written down in
 `update-failed.json`, and the app never takes it again, not even when
 Tim picks its channel on Updates.

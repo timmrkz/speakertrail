@@ -118,8 +118,10 @@ interface PersonRow {
   // A LinkedIn page Tim pasted as their profile, and when.
   text?: string
   text_at?: string
-  // What the language model made of them, see judgeNow.
+  // What the language model made of them, see judgeNow, and whether Tim
+  // took back its rejection, so it never rejects them again.
   judgement?: Judgement
+  takenBack?: boolean
 }
 
 function createState() {
@@ -1033,6 +1035,7 @@ const ROUTES: [string, RegExp, Handler][] = [
     if (!p || !prof) return err(404, 'No such profile')
     if (b.review !== 'open' && b.review !== 'confirmed' && b.review !== 'rejected') return err(400, 'review must be open, confirmed or rejected')
     edit(s, { kind: 'person', id: p.id }, () => {
+      if (b.review !== 'rejected' && p.judgement?.rejected && rejectedOf(p)) takeBackJudged(p)
       p.profiles = p.profiles.map((x) => (x === prof ? { ...x, review: b.review as Profile['review'] } : x))
     })
     return { status: 204 }
@@ -1188,7 +1191,16 @@ const ROUTES: [string, RegExp, Handler][] = [
   // Judging, like internal/api/judge.go. Each person takes JUDGE_MS, and
   // where it stands is worked out from the clock whenever it is asked,
   // as a draft's is.
-  ['GET', /^\/api\/judge$/, (s) => ok({ job: judgeNow(s), agreement: agreementOf(s) })],
+  ['GET', /^\/api\/judge$/, (s) => ok({ job: judgeNow(s), agreement: agreementOf(s), rejected: s.people.filter((p) => p.judgement?.rejected && rejectedOf(p)).length })],
+  ['POST', /^\/api\/judge\/take-back$/, (s) => {
+    let n = 0
+    for (const p of s.people) {
+      if (!p.judgement?.rejected || !rejectedOf(p)) continue
+      takeBackJudged(p)
+      n++
+    }
+    return ok({ taken_back: n })
+  }],
   ['POST', /^\/api\/judge$/, (s, _m, _q, b) => {
     const using = languageState().models.find((x) => x.inUse)
     if (!using?.installed) return err(409, 'Download a language model in Settings first. It judges people on this Mac.')
@@ -2027,9 +2039,16 @@ function toJudge(s: State): number[] {
 }
 function verdictOf(p: PersonRow): Judgement {
   const h = p.headline
-  if (/keramik|café|cafe|tanz|studio|manufaktur|brauerei|club|festival/i.test(h)) return { verdict: 'ask', label: 'Worth asking', why: 'Runs a place of their own where people come together.' }
-  if (/trainer|coach|berat|marketing|consult/i.test(h)) return { verdict: 'no', label: 'Not for the podcast', why: 'Sells coaching or advice, no product of their own.' }
-  return { verdict: 'maybe', label: 'Maybe', why: 'The profile shows too little of what they built.' }
+  if (/keramik|café|cafe|tanz|studio|manufaktur|brauerei|club|festival/i.test(h)) return { verdict: 'ask', label: 'Worth asking', why: 'Runs a place of their own where people come together.', rejected: false }
+  if (/trainer|coach|berat|marketing|consult/i.test(h)) return { verdict: 'no', label: 'Not for the podcast', why: 'Sells coaching or advice, no product of their own.', rejected: false }
+  return { verdict: 'maybe', label: 'Maybe', why: 'The profile shows too little of what they built.', rejected: false }
+}
+// Like store.Data.takeBack: the model's rejection of p is taken back for
+// good, and the profile open again.
+function takeBackJudged(p: PersonRow) {
+  p.takenBack = true
+  if (p.judgement) p.judgement = { ...p.judgement, rejected: false }
+  p.profiles = p.profiles.map((x) => (x.platform === 'linkedin' ? { ...x, review: 'confirmed' } : x))
 }
 function judgeNow(s: State): JudgeJob | null {
   if (!judging) return null
@@ -2038,7 +2057,16 @@ function judgeNow(s: State): JudgeJob | null {
   const done = Math.min(j.ids.length, Math.floor((at - j.start) / JUDGE_MS))
   for (; j.kept < done; j.kept++) {
     const p = s.people.find((x) => x.id === j.ids[j.kept])
-    if (p) p.judgement = verdictOf(p)
+    if (!p) continue
+    // A no rejects someone open at once, as store.Data.Judge does,
+    // unless Tim took back an earlier rejection.
+    const v = verdictOf(p)
+    const takenBack = !!p.takenBack
+    if (v.verdict === 'no' && !takenBack && !p.connected && !rejectedOf(p) && !snoozeOf(s, p).snoozed_until) {
+      v.rejected = true
+      p.profiles = p.profiles.map((x) => (x.platform === 'linkedin' ? { ...x, review: 'rejected' } : x))
+    }
+    p.judgement = v
   }
   const using = languageState().models.find((m) => m.inUse && m.installed)
   const base = { from: j.from, done, total: j.ids.length, failed: 0, model: using?.title, started_at: j.started_at, seq: ++judgeSeq }
@@ -2052,7 +2080,7 @@ function agreementOf(s: State) {
   const zero = () => ({ ask: 0, maybe: 0, no: 0 })
   const out = { connected: zero(), rejected: zero(), unjudged: 0 }
   for (const p of s.people) {
-    if (!p.connected && !rejectedOf(p)) continue
+    if (!p.connected && (!rejectedOf(p) || p.judgement?.rejected)) continue
     if (!p.judgement) {
       if (p.linkedin) out.unjudged++
       continue

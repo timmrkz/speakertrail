@@ -69,7 +69,9 @@ learns from Tim and grows as he connects with people.
 Once the language model judged them, its verdict is the whole part: all
 of it for worth asking, half for maybe, and all of it taken away for not
 for the podcast, so whom it turns down sinks far, to 20 points or
-fewer with the rest of the fit, and below everyone worth asking. Why
+fewer with the rest of the fit, and below everyone worth asking. Its
+profile is rejected at once too, so they move to Rejected until Tim
+opens them again, see [api.md](api.md#judging). Why
 is the model's line on why, and the person shows it as the one line
 under Who they are, marked with a tick, a dash or a cross, with the
 signals, which then count nothing, left out. Tim, 2 December 2026: "it's

@@ -71,6 +71,9 @@ type judgementJSON struct {
 	Verdict string `json:"verdict"`
 	Label   string `json:"label"`
 	Why     string `json:"why"`
+	// Rejected says its no rejected their profile, and Tim has not taken
+	// it back.
+	Rejected bool `json:"rejected"`
 }
 
 // snooze says whether the person is snoozed or back from a snooze, as
@@ -173,7 +176,7 @@ func listPerson(p *store.Person, fit int) personJSON {
 		out.Signals = []store.Signal{}
 	}
 	if j := p.Judgement; j != nil {
-		out.Judgement = &judgementJSON{Verdict: j.Verdict, Label: verdicts[j.Verdict], Why: j.Why}
+		out.Judgement = &judgementJSON{Verdict: j.Verdict, Label: verdicts[j.Verdict], Why: j.Why, Rejected: store.ModelRejected(p)}
 	}
 	if l := p.LinkedIn; l.URL != "" {
 		// A person has one profile, so it goes by the person's id.
@@ -587,7 +590,7 @@ func (a *API) patchProfile(w http.ResponseWriter, r *http.Request) {
 		if p == nil || p.LinkedIn.URL == "" {
 			return errNotFound
 		}
-		p.LinkedIn.Review, p.UpdatedAt = body.Review, a.Store.Now()
+		d.Reviewed(p, body.Review, a.Store.Now())
 		return nil
 	}) {
 		w.WriteHeader(http.StatusNoContent)

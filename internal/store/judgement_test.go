@@ -71,3 +71,46 @@ func TestJoiningKeepsTheLaterJudgement(t *testing.T) {
 		}
 	}
 }
+
+// A no rejects only someone still open when it comes: whom Tim
+// connected with, rejected or snoozed while it judged keeps that. Take
+// back on Settings opens everyone it rejected, and only them.
+func TestANoRejectsOnlyWhomIsOpen(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	add := func(id int64) *Person {
+		p := &Person{ID: id, LinkedIn: LinkedIn{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-%d", id), Review: "confirmed", Text: "Coach in Köln."}}
+		d.People = append(d.People, p)
+		return p
+	}
+	no := Judgement{Verdict: No, Why: "Coaching, no product.", At: t0}
+	open, connected, snoozed, byTim, maybe := add(1), add(2), add(3), add(4), add(5)
+	connected.Connected = true
+	if err := snoozed.Snooze(3, t0); err != nil {
+		t.Fatal(err)
+	}
+	byTim.LinkedIn.Review = "rejected"
+	for _, p := range []*Person{open, connected, snoozed, byTim} {
+		if got := d.Judge(p, no, t0); got != (p == open) {
+			t.Errorf("person %d: rejected %v", p.ID, got)
+		}
+	}
+	if d.Judge(maybe, Judgement{Verdict: Maybe, Why: "Too little to tell.", At: t0}, t0) || maybe.Rejected() {
+		t.Error("a maybe rejected them")
+	}
+	if !ModelRejected(open) || ModelRejected(byTim) || !d.Decided(byTim) || d.Decided(open) {
+		t.Errorf("model rejected: %v and %v, decided by Tim: %v and %v", ModelRejected(open), ModelRejected(byTim), d.Decided(open), d.Decided(byTim))
+	}
+	if n := d.TakeBackJudged(nil, t0); n != 1 || open.Rejected() || !open.Judgement.TakenBack || !byTim.Rejected() {
+		t.Errorf("took back %d: the open one rejected %v, Tim's rejected %v", n, open.Rejected(), byTim.Rejected())
+	}
+	// Taken back, a no never rejects them again, and when Tim rejects
+	// them himself after, it is his own decision.
+	if d.Judge(open, no, t0) || open.Rejected() {
+		t.Error("rejected again after Tim took it back")
+	}
+	d.Reviewed(open, "rejected", t0)
+	if ModelRejected(open) || !d.Decided(open) {
+		t.Error("Tim's own rejection counts as the model's")
+	}
+}

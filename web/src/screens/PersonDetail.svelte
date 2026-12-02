@@ -277,13 +277,17 @@
           {#if profile}
             {@const rejected = profile.review === 'rejected'}
             <button class="btn icon bad" type="button" aria-pressed={rejected} disabled={reviewing} onclick={toggleRejected}
-              title={rejected ? 'Rejected as not this person. Click again to take it back' : "Not this person. The LinkedIn profile the search found is someone else's"}
+              title={rejected ? (p.judgement?.rejected ? 'Rejected by the language model as not for the podcast. Click to take it back, and it never rejects them again' : 'Rejected as not this person. Click again to take it back') : "Not this person. The LinkedIn profile the search found is someone else's"}
               aria-label="Not this person">
               <Icon name="not-them" />
             </button>
           {/if}
         </div>
-        {#if profile?.review === 'rejected'}
+        {#if profile?.review === 'rejected' && p.judgement?.rejected}
+          <!-- Whom the language model turns down is rejected at once, and
+               the same button opens them again (Tim, 2 December 2026). -->
+          <p class="rejected small">Rejected by the language model as not for the podcast. The crossed button takes it back.</p>
+        {:else if profile?.review === 'rejected'}
           <p class="rejected small">LinkedIn profile rejected as not this person.</p>
         {/if}
         {#if p.read === 'not_indexed'}

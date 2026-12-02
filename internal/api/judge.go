@@ -20,6 +20,9 @@ type judgingJSON struct {
 	// Job is null before the first judging since the app started.
 	Job       *judge.Job    `json:"job"`
 	Agreement agreementJSON `json:"agreement"`
+	// Rejected counts the people the model's no rejected, which Tim has
+	// not taken back.
+	Rejected int `json:"rejected"`
 }
 
 // agreementJSON says what the model made of the people Tim decided on
@@ -76,8 +79,29 @@ func (a *API) judging(w http.ResponseWriter, r *http.Request) {
 	if a.Judge != nil {
 		out.Job = a.Judge.Now()
 	}
-	a.Store.Read(func(d *store.Data) { out.Agreement = agreement(d) })
+	a.Store.Read(func(d *store.Data) {
+		out.Agreement = agreement(d)
+		for _, p := range d.People {
+			if store.ModelRejected(p) {
+				out.Rejected++
+			}
+		}
+	})
 	send(w, http.StatusOK, out)
+}
+
+// takeBackJudged opens again everyone the model's no rejected, so it
+// never rejects them again, and says how many.
+func (a *API) takeBackJudged(w http.ResponseWriter, r *http.Request) {
+	n := 0
+	if !a.update(w, r, func(d *store.Data) error {
+		n = d.TakeBackJudged(nil, a.Store.Now())
+		return nil
+	}) {
+		return
+	}
+	a.Log.Info("the language model's rejections were taken back", "people", n)
+	send(w, http.StatusOK, map[string]int{"taken_back": n})
 }
 
 // startJudging starts judging: from open, every open person not judged

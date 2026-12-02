@@ -122,6 +122,69 @@ const walks = [
     },
   },
   {
+    // Whom the model turns down is rejected at once, and Take back in
+    // Settings opens them all again, after asking, since the model never
+    // rejects them again (Tim, 2 December 2026).
+    name: 'Settings says how many the model rejected, and Take back opens them again after asking',
+    async run(page) {
+      let rejected = 3
+      let took = 0
+      await page.route('**/api/judge', (route) =>
+        route.fulfill({ json: { job: null, agreement: { connected: { ask: 0, maybe: 0, no: 0 }, rejected: { ask: 0, maybe: 0, no: 0 }, unjudged: 0 }, rejected } }))
+      await page.route('**/api/judge/take-back', (route) => {
+        took++
+        const n = rejected
+        rejected = 0
+        return route.fulfill({ json: { taken_back: n } })
+      })
+      await page.goto(`${url}/app/settings`)
+      await page.waitForFunction(() => [...document.querySelectorAll('.agreement .said')].some((x) => x.innerText.startsWith('It rejected 3 people it turned down')))
+      await page.locator('.agreement').getByRole('button', { name: 'Take back' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.waitFor()
+      if (!(await dialog.innerText()).includes('never rejects them again')) return `the question says ${JSON.stringify(await dialog.innerText())}`
+      if (took) return 'Take back did not ask first'
+      await dialog.getByRole('button', { name: 'Take back' }).click()
+      await page.waitForFunction(() => ![...document.querySelectorAll('.agreement .said')].some((x) => x.innerText.startsWith('It rejected')))
+      if (took !== 1) return `Take back was asked ${took} times`
+      return ''
+    },
+  },
+  {
+    // On the person, the line under the buttons says the model rejected
+    // them, and Not this person, pressed, opens them again.
+    name: 'A person the model rejected says so, and one click opens them again',
+    async run(page) {
+      let rejected = true
+      let sent = null
+      await page.route('**/api/people/1001', async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback()
+        const r = await route.fetch()
+        const body = await r.json()
+        if (rejected) {
+          body.profiles = body.profiles.map((x) => (x.platform === 'linkedin' ? { ...x, review: 'rejected' } : x))
+          body.judgement = { verdict: 'no', label: 'Not for the podcast', why: 'Sells coaching, no product of their own.', rejected: true }
+        }
+        return route.fulfill({ response: r, json: body })
+      })
+      await page.route('**/api/profiles/*', (route) => {
+        sent = route.request().postDataJSON()
+        rejected = false
+        return route.fulfill({ status: 204 })
+      })
+      await page.goto(`${url}/app/people/1001`)
+      const line = page.locator('p.rejected')
+      await line.waitFor()
+      if (!(await line.innerText()).startsWith('Rejected by the language model')) return `the line says ${JSON.stringify(await line.innerText())}`
+      const notThem = page.getByRole('button', { name: 'Not this person' })
+      if (!(await notThem.getAttribute('title')).includes('language model')) return `its title says ${await notThem.getAttribute('title')}`
+      await notThem.click()
+      await line.waitFor({ state: 'detached' })
+      if (sent?.review !== 'confirmed') return `it sent ${JSON.stringify(sent)}`
+      return ''
+    },
+  },
+  {
     name: 'At 390 px Judge fits beside Run, with nothing to scroll sideways',
     viewport: { width: 390, height: 844 },
     async run(page) {

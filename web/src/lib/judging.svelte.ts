@@ -7,6 +7,10 @@ import { Problem } from './problem.svelte'
 class JudgeWatch {
   job = $state<JudgeJob | null>(null)
   agreement = $state<Judging['agreement'] | null>(null)
+  // How many people the model's no rejected, which Tim has not taken
+  // back, and whether Take back is under way.
+  rejected = $state(0)
+  takingBack = $state(false)
   // Whether Judge or Stop was just pressed and the app has not answered.
   busy = $state(false)
   // What went wrong when Judge was pressed, said under it.
@@ -20,6 +24,7 @@ class JudgeWatch {
     try {
       const j = await api.judging()
       this.agreement = j.agreement
+      this.rejected = j.rejected
       if (j.job) this.put(j.job)
     } catch {
       // Judge says what went wrong when it is pressed.
@@ -47,6 +52,23 @@ class JudgeWatch {
       this.problem.say(e)
     } finally {
       this.busy = false
+    }
+  }
+
+  // Opens again everyone the model rejected, and has the lists read
+  // again.
+  async takeBack() {
+    if (this.takingBack) return
+    this.takingBack = true
+    this.problem.clear()
+    try {
+      await api.takeBackJudged()
+      this.judged++
+      await this.read()
+    } catch (e) {
+      this.problem.say(e)
+    } finally {
+      this.takingBack = false
     }
   }
 

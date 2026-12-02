@@ -238,7 +238,8 @@ func (r *rig) judgement(id int64) *store.Judgement {
 }
 
 // Judge on People judges every open person with a profile text, keeps
-// the verdict on each, and the fit reads it: whom it turns down sinks.
+// the verdict on each, and the fit reads it: whom it turns down sinks,
+// and its profile is rejected at once.
 func TestJudgeOpenPeople(t *testing.T) {
 	r := newRig(t)
 	ids := r.people(t)
@@ -267,19 +268,22 @@ func TestJudgeOpenPeople(t *testing.T) {
 		if parts[0].Why != "Makes ceramics by hand in Köln." || parts[0].Points <= 0 || ft >= fm || ft > 20 {
 			t.Errorf("fit of the maker %d %+v, of the trainer %d", fm, parts[0], ft)
 		}
+		if !store.ModelRejected(trainer) || maker.Rejected() || d.Person(ids[2]).Rejected() {
+			t.Errorf("rejected: the maker %v, the trainer %v, the maybe %v", maker.Rejected(), trainer.Rejected(), d.Person(ids[2]).Rejected())
+		}
 	})
 	// Judged on this brief and text, nobody is judged again.
 	if job, _ := r.j.Open(); job.Total != 0 || job.State != "done" {
 		t.Errorf("judged again: %+v", job)
 	}
-	// A new brief asks for everyone again.
+	// A new brief asks for everyone open again, not whom it rejected.
 	err = r.st.Update(func(d *store.Data) error {
 		return d.SetSetting(store.JudgeBrief, json.RawMessage(`"You help Tim find guests for My First Memory. Makers only."`), t0)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if job, _ := r.j.Open(); job.Total != 3 {
+	if job, _ := r.j.Open(); job.Total != 2 {
 		t.Errorf("after a new brief: %+v", job)
 	}
 	r.j.Wait()
@@ -489,4 +493,57 @@ func TestAPersonAskedForAsAJudgingEnds(t *testing.T) {
 	if now := r.j.Now(); now == nil || now.State != "done" || now.From != "run" || now.Done != 1 || now.Total != 1 {
 		t.Errorf("the last judging %+v", now)
 	}
+}
+
+// Whom the model turns down is rejected at once, Tim's choice of 2
+// December 2026, and a click opens them again for good: a new brief and
+// another no never reject them again. A rejection of the model's is no
+// decision of Tim's, so it is no example and Compare does not count it.
+func TestWhomTheModelTurnsDownIsRejectedUntilTakenBack(t *testing.T) {
+	r := newRig(t)
+	ids := r.people(t)
+	trainer := ids[1]
+	if _, err := r.j.Open(); err != nil {
+		t.Fatal(err)
+	}
+	r.j.Wait()
+	r.st.Read(func(d *store.Data) {
+		p := d.Person(trainer)
+		if !store.ModelRejected(p) || d.Decided(p) {
+			t.Errorf("model rejected %v, decided by Tim %v", store.ModelRejected(p), d.Decided(p))
+		}
+		if strings.Contains(Decisions(d, 0), "Personal Trainer") {
+			t.Error("the model's own rejection is one of Tim's examples")
+		}
+	})
+	if job, _ := r.j.Decided(); job.Total != 1 {
+		t.Errorf("Compare judges %d, want only whom Tim connected with", job.Total)
+	}
+	r.j.Wait()
+	// Tim opens them again with a click on the person.
+	if err := r.st.Update(func(d *store.Data) error {
+		d.Reviewed(d.Person(trainer), "confirmed", r.clock.Now())
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if j := r.judgement(trainer); j == nil || !j.TakenBack || j.Verdict != store.No {
+		t.Fatalf("after Tim took it back: %+v", j)
+	}
+	// A new brief judges them again, no again, and leaves them open.
+	if err := r.st.Update(func(d *store.Data) error {
+		return d.SetSetting(store.JudgeBrief, json.RawMessage(`"You help Tim find guests for My First Memory. Makers only."`), t0)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.j.Open(); err != nil {
+		t.Fatal(err)
+	}
+	r.j.Wait()
+	r.st.Read(func(d *store.Data) {
+		p := d.Person(trainer)
+		if p.Rejected() || p.Judgement.Verdict != store.No || !p.Judgement.TakenBack || !p.Judgement.At.After(t0.Add(12*time.Second)) {
+			t.Errorf("judged again after Tim took it back: rejected %v, %+v", p.Rejected(), p.Judgement)
+		}
+	})
 }

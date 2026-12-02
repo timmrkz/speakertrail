@@ -489,9 +489,10 @@ func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model
 		return false, nil
 	}
 	of := store.JudgedOf(brief, text)
+	rejected := false
 	err = j.Store.Update(func(d *store.Data) error {
 		if p := d.Person(id); p != nil {
-			p.Judgement = &store.Judgement{Verdict: verdict, Why: why, Model: m.Name, At: j.now(), Of: of}
+			rejected = d.Judge(p, store.Judgement{Verdict: verdict, Why: why, Model: m.Name, At: j.now(), Of: of}, j.now())
 		}
 		return nil
 	})
@@ -499,6 +500,6 @@ func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model
 		return false, err
 	}
 	// By id and counts, never by whom or what, which is personal data.
-	j.log().Info("a person was judged", "person", id, "model", m.Name, "verdict", verdict, "read", read, "wrote", wrote)
+	j.log().Info("a person was judged", "person", id, "model", m.Name, "verdict", verdict, "rejected", rejected, "read", read, "wrote", wrote)
 	return true, nil
 }

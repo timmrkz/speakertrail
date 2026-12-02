@@ -193,6 +193,8 @@ export interface Judgement {
   verdict: 'ask' | 'maybe' | 'no'
   label: string
   why: string
+  // Whether its no rejected their profile, not taken back by Tim.
+  rejected: boolean
 }
 
 // The judging under way, or the last, see docs/api.md, Judging. It comes
@@ -223,6 +225,8 @@ export interface Verdicts {
 export interface Judging {
   job: JudgeJob | null
   agreement: { connected: Verdicts; rejected: Verdicts; unjudged: number }
+  // How many people the model's no rejected, not taken back.
+  rejected: number
 }
 
 export function onJudge(fn: (j: JudgeJob) => void): () => void {
@@ -1031,6 +1035,8 @@ export const api = {
   // Judge the open people not judged yet, or everyone Tim decided on.
   judge: (from: 'open' | 'decided') => request<JudgeJob>('POST', '/api/judge', { from }),
   stopJudging: () => request<void>('POST', '/api/judge/cancel', {}),
+  // Open again everyone the model rejected. It never rejects them again.
+  takeBackJudged: () => request<{ taken_back: number }>('POST', '/api/judge/take-back', {}),
   template: () => request<FirstMessageTemplate>('GET', '/api/template'),
   // Gives a part its variations, or adds it at a place.
   putTemplatePart: (name: string, variations: string[], at?: number) =>

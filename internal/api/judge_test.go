@@ -76,13 +76,22 @@ func TestJudgePeople(t *testing.T) {
 		t.Errorf("Who they are %+v", who)
 	}
 	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)
-	if row.Judgement == nil || row.Judgement.Label != "Not for the podcast" || row.FitParts[0].Lines[0].Mark != "against" {
+	if row.Judgement == nil || row.Judgement.Label != "Not for the podcast" || !row.Judgement.Rejected || row.FitParts[0].Lines[0].Mark != "against" {
 		t.Errorf("the trainer %+v %+v", row.Judgement, row.FitParts[0])
 	}
 	var got judgingJSON
 	call(t, a, "GET", "/api/judge", "", &got)
-	if got.Job == nil || got.Job.State != "done" || got.Agreement.Unjudged != 2 || got.Agreement.Connected.Ask != 0 {
+	if got.Job == nil || got.Job.State != "done" || got.Agreement.Unjudged != 2 || got.Agreement.Connected.Ask != 0 || got.Rejected != 1 {
 		t.Errorf("before the check: %+v", got)
+	}
+	// Take back in Settings opens everyone the model rejected.
+	var took map[string]int
+	if code := call(t, a, "POST", "/api/judge/take-back", "{}", &took); code != http.StatusOK || took["taken_back"] != 1 {
+		t.Errorf("Take back: %d %v", code, took)
+	}
+	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)
+	if row.Judgement == nil || row.Judgement.Rejected || row.Judgement.Verdict != "no" {
+		t.Errorf("the trainer after Take back %+v", row.Judgement)
 	}
 	// Check it against his decisions: whom he connected with and whom he
 	// rejected himself, never whom a round rejected.

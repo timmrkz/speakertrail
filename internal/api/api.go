@@ -95,6 +95,7 @@ func New(st *store.Store, e *engine.Engine, keys Keys, log *slog.Logger) *API {
 	m.HandleFunc("GET /api/judge", a.judging)
 	m.HandleFunc("POST /api/judge", a.startJudging)
 	m.HandleFunc("POST /api/judge/cancel", a.cancelJudging)
+	m.HandleFunc("POST /api/judge/take-back", a.takeBackJudged)
 	m.HandleFunc("GET /api/rounds", a.rounds)
 	m.HandleFunc("POST /api/rounds", a.applyRound)
 	m.HandleFunc("POST /api/rounds/{n}/take-back", a.takeBackRound)

@@ -37,6 +37,12 @@ type Judgement struct {
 	// JudgedOf. Tim's decisions since do not count: each one would ask
 	// for everyone again.
 	Of string `json:"of"`
+	// Rejected says the model rejected their profile with this verdict,
+	// as Tim chose on 2 December 2026: whom it turns down goes to
+	// Rejected at once, undone with a click. TakenBack says Tim took that
+	// back, so the model never rejects them again, also on a new brief.
+	Rejected  bool `json:"rejected,omitempty"`
+	TakenBack bool `json:"taken_back,omitempty"`
 }
 
 // JudgeBrief is the setting that holds the brief: whom Tim looks for,
@@ -82,9 +88,66 @@ func (d *Data) Judged(p *Person) bool {
 
 // Decided says whether Tim decided on the person himself: he connected
 // with them, or rejected their profile by his own hand. A round's
-// rejections were Claude's guesses, see RoundRejected.
+// rejections were Claude's guesses, see RoundRejected, and the language
+// model's its own, see ModelRejected.
 func (d *Data) Decided(p *Person) bool {
-	return p.Connected || p.Rejected() && !d.RoundRejected(p.ID)
+	return p.Connected || p.Rejected() && !d.RoundRejected(p.ID) && !ModelRejected(p)
+}
+
+// ModelRejected says whether the person's profile is rejected because the
+// language model turned them down, and Tim has not taken it back.
+func ModelRejected(p *Person) bool {
+	j := p.Judgement
+	return !p.Connected && p.Rejected() && j != nil && j.Rejected && !j.TakenBack
+}
+
+// Judge keeps the language model's judgement on the person. A no rejects
+// someone open at once, unless Tim took back an earlier rejection of the
+// model's. Whom he connected with, rejected or snoozed meanwhile keeps
+// that. It says whether it rejected them.
+func (d *Data) Judge(p *Person, j Judgement, now time.Time) bool {
+	if old := p.Judgement; old != nil && old.TakenBack {
+		j.TakenBack = true
+	}
+	j.Rejected = j.Verdict == No && !j.TakenBack && !p.Connected && !p.Rejected() && !p.Snoozed(now)
+	if j.Rejected {
+		p.LinkedIn.Review, p.UpdatedAt = "rejected", now
+	}
+	p.Judgement = &j
+	return j.Rejected
+}
+
+// TakeBackJudged opens again the person the language model rejected, or
+// everyone it rejected when p is nil, and says how many. It never rejects
+// them again.
+func (d *Data) TakeBackJudged(p *Person, now time.Time) int {
+	n := 0
+	for _, x := range d.People {
+		if (p == nil || x == p) && ModelRejected(x) {
+			d.takeBack(x, now)
+			n++
+		}
+	}
+	return n
+}
+
+// takeBack marks the model's rejection of p taken back, and opens their
+// profile again.
+func (d *Data) takeBack(p *Person, now time.Time) {
+	j := *p.Judgement
+	j.TakenBack = true
+	p.Judgement = &j
+	p.LinkedIn.Review, p.UpdatedAt = "confirmed", now
+}
+
+// Reviewed is Tim saying by hand whether a profile is the person's own.
+// Opening one the model rejected takes that back, so it is never rejected
+// again.
+func (d *Data) Reviewed(p *Person, review string, now time.Time) {
+	if review != "rejected" && ModelRejected(p) {
+		d.takeBack(p, now)
+	}
+	p.LinkedIn.Review, p.UpdatedAt = review, now
 }
 
 // KeptJudgeTimes is how many of the last judgements are kept to tell the

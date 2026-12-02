@@ -710,6 +710,7 @@ See `internal/judge`.
 | `GET /api/judge` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
 | `POST /api/judge` | `{"from": "open"}` judges every open person not judged yet, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
 | `POST /api/judge/cancel` | `{}` stops the judging, 204. Whom it judged keeps the verdict. 409 when none is under way |
+| `POST /api/judge/take-back` | `{}` opens again everyone the model rejected, Take back in Settings, and answers `{"taken_back": 12}`. The model never rejects them again |
 
 One judging runs at a time. People asked for while it runs join it,
 and once it found nothing left to judge they start one of their own. A
@@ -750,12 +751,25 @@ then, so they are no blind test.
 
 A verdict is kept on the person as `judgement` in the file, with the
 model and when. People shows it on the row as `judgement`, `{ "verdict":
-"ask", "label": "Worth asking", "why": "…" }`, null until judged, and
+"no", "label": "Not for the podcast", "why": "…", "rejected": true }`,
+null until judged, and
 the person shows it as Who they are, see
 [fit-score.md](fit-score.md#1-who-they-are). `GET /api/people` says how
 many open people are still to judge, `to_judge`. Why is the model's,
 untrusted, and shown as text. The app's log names the person by id and
 the verdict, never the why.
+
+A `no` rejects the person's profile at once, Tim's choice of 2 December
+2026, `store.Data.Judge`, so they move to Rejected. Only someone still
+open when the verdict comes: whom Tim connected with, rejected or
+snoozed meanwhile keeps that. `rejected` on the judgement says it holds.
+Not this person on the person, pressed, opens them again, and so does
+Take back in Settings for everyone at once, after asking. Either marks
+the judgement `taken_back`, and the model never rejects them again,
+also on a new brief. A rejection of the model's is no decision of Tim's:
+it is no example and Compare does not count it, `store.Data.Decided`.
+`GET /api/judge` says how many it rejected, not taken back, as
+`rejected`.
 
 ## First message template
 

@@ -50,7 +50,9 @@ type Judgement struct {
 const JudgeBrief = "judge_brief"
 
 // DefaultJudgeBrief is the brief until Tim writes his own, in his words
-// of 1 and 2 December 2026 and his notes on the people he rejected.
+// of 1 and 2 December 2026 and his notes on the people he rejected. Why
+// is German, in the model's own words: in English it came out in either
+// language, sometimes as a quote (Tim, 2 December 2026).
 const DefaultJudgeBrief = `You help Tim find guests for his podcast "My First Memory". Each episode tells the story of one person in North Rhine-Westphalia who built something of their own. You read one LinkedIn profile and judge whether Tim should invite this person.
 
 Tim looks for:
@@ -68,7 +70,7 @@ Not for the podcast:
 
 Answer with JSON:
 - verdict: "ask" when Tim should invite them, "maybe" when the profile shows too little to tell, "no" when they are not for the podcast.
-- why: one short English sentence with what in the profile decides it, under 120 characters. Name what they do, never their name.`
+- why: one short sentence in German, in your own words and never a quote from the profile, with what in the profile decides it, under 120 characters. Name what they do, never their name.`
 
 // JudgedOf is the hash a judgement keeps of the brief and the profile
 // text it read, see Judgement.Of.
@@ -196,6 +198,40 @@ func (d *Data) RoundRejected(id int64) bool {
 // looser brief opens them again.
 func (d *Data) Judgeable(p *Person, now time.Time, hidden map[int64]string) bool {
 	return !p.Connected && p.LinkedIn.Review != "rejected" && !p.Snoozed(now) && hidden[p.ID] == "" && p.LinkedIn.Text != "" && !d.Judged(p)
+}
+
+// InListOrder puts the ids in the order People shows them by sort, from
+// the top, the open first, then the rejected, so the model judges from
+// the top down where Tim watches it. Tim, 2 December 2026: "why does it
+// not take top to bottom". An id People does not list goes last.
+func (d *Data) InListOrder(ids []int64, sort string, now time.Time) []int64 {
+	at := map[int64]int{}
+	for _, filter := range []string{"all", "rejected"} {
+		list, _, err := d.ListPeople(PeopleQuery{Sort: sort, Filter: filter, Now: now})
+		if err != nil {
+			list, _, _ = d.ListPeople(PeopleQuery{Filter: filter, Now: now})
+		}
+		for _, p := range list {
+			if _, ok := at[p.ID]; !ok {
+				at[p.ID] = len(at)
+			}
+		}
+	}
+	out := slices.Clone(ids)
+	slices.SortStableFunc(out, func(a, b int64) int {
+		x, okx := at[a]
+		y, oky := at[b]
+		switch {
+		case okx && oky:
+			return x - y
+		case okx:
+			return -1
+		case oky:
+			return 1
+		}
+		return 0
+	})
+	return out
 }
 
 // ToJudge is every person Judgeable now, by id, the people Judge on

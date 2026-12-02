@@ -708,9 +708,15 @@ See `internal/judge`.
 | Request | What it does |
 | --- | --- |
 | `GET /api/judge` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
-| `POST /api/judge` | `{"from": "open"}` judges every open person not judged yet, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
+| `POST /api/judge` | `{"from": "open", "sort": "fit"}` judges every open person not judged yet, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
 | `POST /api/judge/cancel` | `{}` stops the judging, 204. Whom it judged keeps the verdict. 409 when none is under way |
 | `POST /api/judge/take-back` | `{}` opens again everyone the model rejected, Take back in Settings, one step of Undo, and answers `{"taken_back": 12}`. The model never rejects them again |
+
+Judge on People works down the list from the top, in the order People
+shows it, `sort` in the request, the best fit first when left out, so
+the row it judges is where Tim looks. A run's people go by fit. Why is
+one German sentence in the model's own words, as the brief asks, and
+the person shows it as the line under Who they are, never as a quote.
 
 One judging runs at a time. People asked for while it runs join it,
 and once it found nothing left to judge they start one of their own. A

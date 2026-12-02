@@ -1036,7 +1036,8 @@ export const api = {
   drafts: () => request<DraftJob[]>('GET', '/api/drafts'),
   judging: () => request<Judging>('GET', '/api/judge'),
   // Judge the open people not judged yet, or everyone Tim decided on.
-  judge: (from: 'open' | 'decided') => request<JudgeJob>('POST', '/api/judge', { from }),
+  // Judge on People works down the list in the order sort gives it.
+  judge: (from: 'open' | 'decided', sort?: PeopleSort) => request<JudgeJob>('POST', '/api/judge', { from, sort }),
   stopJudging: () => request<void>('POST', '/api/judge/cancel', {}),
   // Open again everyone the model rejected. It never rejects them again.
   takeBackJudged: () => request<{ taken_back: number }>('POST', '/api/judge/take-back', {}),

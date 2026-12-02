@@ -72,7 +72,7 @@ func TestJudgePeople(t *testing.T) {
 	if j := row.Judgement; j == nil || j.Verdict != "ask" || j.Label != "Worth asking" || j.Why != "Makes ceramics in Köln." {
 		t.Errorf("the maker's judgement %+v", row.Judgement)
 	}
-	if who := row.FitParts[0]; who.Key != "who" || len(who.Lines) != 1 || who.Lines[0].Mark != "for" || who.Lines[0].Passage != "Makes ceramics in Köln." {
+	if who := row.FitParts[0]; who.Key != "who" || len(who.Lines) != 1 || who.Lines[0].Mark != "for" || who.Lines[0].Text != "Worth asking: Makes ceramics in Köln." || who.Lines[0].Passage != "" {
 		t.Errorf("Who they are %+v", who)
 	}
 	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)

@@ -113,6 +113,9 @@ func (a *API) takeBackJudged(w http.ResponseWriter, r *http.Request) {
 func (a *API) startJudging(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		From string `json:"from"`
+		// Sort is the order People shows, which Judge works down from
+		// the top, the best fit first when it is left out.
+		Sort string `json:"sort"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -125,7 +128,7 @@ func (a *API) startJudging(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch in.From {
 	case "open":
-		job, err = a.Judge.Open()
+		job, err = a.Judge.Open(in.Sort)
 	case "decided":
 		job, err = a.Judge.Decided()
 	default:

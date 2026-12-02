@@ -519,7 +519,7 @@ function fitParts(s: State, p: Person): FitPart[] {
   const whoLines = p.signals
     .filter((x) => !['young', 'active_on_linkedin', 'quiet_on_linkedin'].includes(x.key))
     .map((x): FitLine => ({ mark: x.for ? 'for' : 'against', text: x.label, passage: x.passage, found_in: x.found_in }))
-  const judged: FitLine[] | null = j ? [{ mark: j.verdict === 'ask' ? 'for' : j.verdict === 'no' ? 'against' : 'neither', text: j.label, passage: j.why, found_in: 'Judged by the language model on this Mac' }] : null
+  const judged: FitLine[] | null = j ? [{ mark: j.verdict === 'ask' ? 'for' : j.verdict === 'no' ? 'against' : 'neither', text: `${j.label}: ${j.why}`, passage: '', found_in: 'Judged by the language model on this Mac' }] : null
   return [
     { ...who, lines: judged ?? (whoLines.length ? whoLines : [line('neither', who.why)]) },
     { ...active, lines: [line(mark(active.points, 30, true), active.why)] },

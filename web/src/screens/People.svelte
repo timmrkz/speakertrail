@@ -133,7 +133,9 @@
     return `Have the language model judge ${plural(toJudge, 'open person', 'open people')} not judged yet: worth asking, maybe, or not for the podcast, and why. It reads each profile on this Mac, a few seconds each`
   })
   function judgeAct() {
-    void (judgeJob ? judgeWatch.stop() : judgeWatch.start('open'))
+    // From the top of the list as it is sorted now, so the row it
+    // judges is where Tim looks (Tim, 2 December 2026).
+    void (judgeJob ? judgeWatch.stop() : judgeWatch.start('open', sort))
   }
 
   // What adding or a pasted profile changed, or Undo and Redo in the Edit

@@ -145,7 +145,9 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 		if pt.Key == "who" && judgement != nil {
 			// The verdict is the whole part, so the signals, which no
 			// longer count, are not listed under it.
-			f.Lines = append(f.Lines, fitLineJSON{Mark: marks[pt.Mark], Text: verdicts[judgement.Verdict], Passage: judgement.Why, FoundIn: "Judged by the language model on this Mac"})
+			// Why is the model's own sentence, not a passage of the
+			// profile, so it is the line itself, never shown as a quote.
+			f.Lines = append(f.Lines, fitLineJSON{Mark: marks[pt.Mark], Text: verdicts[judgement.Verdict] + ": " + judgement.Why, FoundIn: "Judged by the language model on this Mac"})
 		}
 		if pt.Key == "who" && judgement == nil {
 			for _, s := range signals {

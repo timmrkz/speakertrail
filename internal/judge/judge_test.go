@@ -245,7 +245,7 @@ func (r *rig) judgement(id int64) *store.Judgement {
 func TestJudgeOpenPeople(t *testing.T) {
 	r := newRig(t)
 	ids := r.people(t)
-	job, err := r.j.Open()
+	job, err := r.j.Open("fit")
 	if err != nil || job.Total != 3 || job.From != "open" || job.Ended() {
 		t.Fatalf("Open = %+v, %v", job, err)
 	}
@@ -275,7 +275,7 @@ func TestJudgeOpenPeople(t *testing.T) {
 		}
 	})
 	// Judged on this brief and text, nobody is judged again.
-	if job, _ := r.j.Open(); job.Total != 0 || job.State != "done" {
+	if job, _ := r.j.Open("fit"); job.Total != 0 || job.State != "done" {
 		t.Errorf("judged again: %+v", job)
 	}
 	// A new brief asks for everyone open again, and whom it rejected
@@ -286,7 +286,7 @@ func TestJudgeOpenPeople(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if job, _ := r.j.Open(); job.Total != 3 {
+	if job, _ := r.j.Open("fit"); job.Total != 3 {
 		t.Errorf("after a new brief: %+v", job)
 	}
 	r.j.Wait()
@@ -343,7 +343,7 @@ func TestCancel(t *testing.T) {
 func TestNoModel(t *testing.T) {
 	r := newRig(t)
 	r.j.Model = func() (language.Model, string, error) { return language.Model{}, "", ErrNoModel }
-	if _, err := r.j.Open(); !errors.Is(err, ErrNoModel) {
+	if _, err := r.j.Open("fit"); !errors.Is(err, ErrNoModel) {
 		t.Errorf("Open without a model: %v", err)
 	}
 }
@@ -359,7 +359,7 @@ func TestJudgingFromSeveralGoroutines(t *testing.T) {
 		wg.Go(func() {
 			switch i % 4 {
 			case 0:
-				_, _ = r.j.Open()
+				_, _ = r.j.Open("fit")
 			case 1:
 				_, _ = r.j.Start("run", ids)
 			case 2:
@@ -447,7 +447,7 @@ func TestTimsNoteOnWhomHeDecidedOnStaysOut(t *testing.T) {
 		t.Fatalf("Decided = %+v, %v", job, err)
 	}
 	r.j.Wait()
-	if _, err := r.j.Open(); err != nil {
+	if _, err := r.j.Open("fit"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -506,7 +506,7 @@ func TestWhomTheModelTurnsDownIsRejectedUntilTakenBack(t *testing.T) {
 	r := newRig(t)
 	ids := r.people(t)
 	trainer := ids[1]
-	if _, err := r.j.Open(); err != nil {
+	if _, err := r.j.Open("fit"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -539,7 +539,7 @@ func TestWhomTheModelTurnsDownIsRejectedUntilTakenBack(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.j.Open(); err != nil {
+	if _, err := r.j.Open("fit"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -557,7 +557,7 @@ func TestALooserBriefOpensWhomItNoLongerTurnsDown(t *testing.T) {
 	r := newRig(t)
 	ids := r.people(t)
 	trainer := ids[1]
-	if _, err := r.j.Open(); err != nil {
+	if _, err := r.j.Open("fit"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -572,7 +572,7 @@ func TestALooserBriefOpensWhomItNoLongerTurnsDown(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.j.Open(); err != nil {
+	if _, err := r.j.Open("fit"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -586,5 +586,59 @@ func TestALooserBriefOpensWhomItNoLongerTurnsDown(t *testing.T) {
 	r.mu.Unlock()
 	if !read {
 		t.Error("judged again, the model did not read Tim's note")
+	}
+}
+
+// Judge on People works down the list from the top, in the order People
+// shows it, so Tim sees where it is. Tim, 2 December 2026: "why does it
+// not take top to bottom".
+func TestJudgeWorksDownTheListFromTheTop(t *testing.T) {
+	r := newRig(t)
+	err := r.st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Gründer Köln", 0, t0)
+		// Added in the order the list never shows them.
+		for i, h := range []string{"Personal Trainer", "Gründer, Probe Labs", "Inhaberin, Probe Keramik"} {
+			person(d, s, 3-i, h)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sort := range []string{"fit", "name"} {
+		var want []string
+		r.st.Read(func(d *store.Data) {
+			list, _, _ := d.ListPeople(store.PeopleQuery{Sort: sort, Filter: "all", Now: r.clock.Now()})
+			for _, p := range list {
+				want = append(want, p.LinkedIn.Headline)
+			}
+		})
+		r.mu.Lock()
+		r.prompts = nil
+		r.mu.Unlock()
+		// A new brief each time, so everyone is judged again.
+		if err := r.st.Update(func(d *store.Data) error {
+			return d.SetSetting(store.JudgeBrief, json.RawMessage(`"You help Tim find guests for My First Memory, by `+sort+`."`), t0)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.j.Open(sort); err != nil {
+			t.Fatal(err)
+		}
+		r.j.Wait()
+		r.mu.Lock()
+		var got []string
+		for _, p := range r.prompts {
+			_, profile, _ := strings.Cut(p, "Their LinkedIn profile:")
+			for _, h := range want {
+				if strings.Contains(profile, h) {
+					got = append(got, h)
+				}
+			}
+		}
+		r.mu.Unlock()
+		if !slices.Equal(got[:min(len(got), len(want))], want) {
+			t.Errorf("by %s judged %q, People shows %q", sort, got, want)
+		}
 	}
 }

@@ -118,10 +118,14 @@ func (j *Judger) Now() *Job {
 }
 
 // Open judges every open person not judged on the brief and the text
-// they have now, Judge on People, see store.Data.ToJudge.
-func (j *Judger) Open() (Job, error) {
+// they have now, Judge on People, see store.Data.ToJudge, from the top
+// of People as sort orders it.
+func (j *Judger) Open(sort string) (Job, error) {
 	var ids []int64
-	j.Store.Read(func(d *store.Data) { ids = d.ToJudge(j.now()) })
+	j.Store.Read(func(d *store.Data) {
+		now := j.now()
+		ids = d.InListOrder(d.ToJudge(now), sort, now)
+	})
 	return j.Start("open", ids)
 }
 
@@ -146,6 +150,7 @@ func (j *Judger) Run(runID int64) {
 				ids = append(ids, p.ID)
 			}
 		}
+		ids = d.InListOrder(ids, "fit", now)
 	})
 	if len(ids) > 0 {
 		_, _ = j.Start("run", ids)

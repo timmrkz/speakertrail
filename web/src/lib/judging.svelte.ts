@@ -1,7 +1,7 @@
 // The judging under way, as the app says it stands: the language model
 // judges one person after another, and the app sends the event judge each
 // time it moves on. See internal/judge and docs/api.md, Judging.
-import { api, onJudge, type JudgeJob, type Judging } from './api'
+import { api, onJudge, type JudgeJob, type Judging, type PeopleSort } from './api'
 import { Problem } from './problem.svelte'
 
 class JudgeWatch {
@@ -42,12 +42,12 @@ class JudgeWatch {
     if (ended) void this.read()
   }
 
-  async start(from: 'open' | 'decided') {
+  async start(from: 'open' | 'decided', sort?: PeopleSort) {
     if (this.busy) return
     this.busy = true
     this.problem.clear()
     try {
-      this.put(await api.judge(from))
+      this.put(await api.judge(from, sort))
     } catch (e) {
       this.problem.say(e)
     } finally {

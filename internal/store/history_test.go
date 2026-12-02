@@ -592,7 +592,7 @@ func TestUndoTheBrowserProfileLinkedInOpensIn(t *testing.T) {
 	}
 	u, err = s.Undo()
 	mustStep(t, "second undo", u, err)
-	if w := opens(); w != (Where{}) {
+	if w := opens(); !w.IsZero() {
 		t.Errorf("after two undos LinkedIn opens in %+v, want none chosen", w)
 	}
 }

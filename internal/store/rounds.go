@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"github.com/timmrkz/speakertrail/internal/keep"
 	"regexp"
 	"slices"
 	"strconv"
@@ -66,6 +67,9 @@ type Round struct {
 	PointsAfter  *rubric.Points `json:"points_after,omitempty"`
 	// TakenBack is when Tim took the round back, zero while it holds.
 	TakenBack time.Time `json:"taken_back,omitzero"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // RoundText is what a block asks for, read before anything changes.
@@ -84,6 +88,9 @@ type RoundText struct {
 type PointsLine struct {
 	Key    string `json:"key"`
 	Points int    `json:"points"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // The limits on a block. A round is a few lines Claude wrote, so anything

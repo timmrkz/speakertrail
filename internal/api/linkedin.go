@@ -84,7 +84,12 @@ func (a *API) linkedin(w http.ResponseWriter, r *http.Request) {
 // profile that is there now can be chosen, so the choice never names a
 // folder Chrome would quietly make anew.
 func (a *API) setLinkedin(w http.ResponseWriter, r *http.Request) {
-	var in store.Where
+	// Read as the request's own, so nothing else in it lands in the
+	// app's file, see store.Where.Unknown.
+	var in struct {
+		App    string `json:"app"`
+		Folder string `json:"folder"`
+	}
 	if !decode(w, r, &in) {
 		return
 	}
@@ -102,7 +107,7 @@ func (a *API) setLinkedin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.edit(w, r, store.SettingThing(store.LinkedInOpensKey), func(d *store.Data) error {
-		d.LinkedInOpens = in
+		d.LinkedInOpens = store.Where{App: in.App, Folder: in.Folder}
 		return nil
 	}) {
 		return

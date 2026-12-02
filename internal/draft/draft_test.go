@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -213,7 +214,7 @@ func TestADraftIsWrittenAndKept(t *testing.T) {
 		if p.Draft != written || !p.DraftedAt.Equal(t0.Add(30*time.Second)) {
 			t.Errorf("draft %q at %v", p.Draft, p.DraftedAt)
 		}
-		if len(d.DraftTimes) != 1 || d.DraftTimes[0] != (store.DraftTime{LoadMS: 20000, WriteMS: 10000}) {
+		if len(d.DraftTimes) != 1 || !reflect.DeepEqual(d.DraftTimes[0], store.DraftTime{LoadMS: 20000, WriteMS: 10000}) {
 			t.Errorf("times %+v", d.DraftTimes)
 		}
 	})

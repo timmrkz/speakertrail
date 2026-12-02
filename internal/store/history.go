@@ -580,7 +580,7 @@ func (d *Data) fieldsOf(t Thing) (fields, error) {
 func (d *Data) settingFields(key string) (fields, error) {
 	if key == LinkedInOpensKey {
 		f := fields{}
-		if d.LinkedInOpens != (Where{}) {
+		if !d.LinkedInOpens.IsZero() {
 			raw, err := json.Marshal(d.LinkedInOpens)
 			if err != nil {
 				return nil, err

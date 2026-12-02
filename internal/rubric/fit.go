@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/keep"
 )
 
 // The fit is a number from 0 to 100 that orders People, best first. It
@@ -82,6 +84,23 @@ type Points struct {
 	// Signals are the points of a signal of Who they are, by its key,
 	// where a round set them. A signal not here gives a third of Who.
 	Signals map[string]int `json:"signals,omitempty"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see package keep.
+	Unknown keep.Fields `json:"-"`
+}
+
+// UnmarshalJSON reads points and keeps what it does not know, see
+// package keep.
+func (pt *Points) UnmarshalJSON(raw []byte) (err error) {
+	type plain Points
+	pt.Unknown, err = keep.Decode(raw, (*plain)(pt))
+	return err
+}
+
+// MarshalJSON writes points with what they did not know.
+func (pt Points) MarshalJSON() ([]byte, error) {
+	type plain Points
+	return keep.Encode((*plain)(&pt), pt.Unknown)
 }
 
 // StartPoints are the points before any round changed them.

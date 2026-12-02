@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/timmrkz/speakertrail/internal/keep"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -104,6 +105,9 @@ type Data struct {
 	// textsChanged says a profile text arrived since the texts were
 	// written, see SetProfileText.
 	textsChanged bool
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // DraftTime is how long one draft of a first message took: loading the
@@ -111,6 +115,9 @@ type Data struct {
 type DraftTime struct {
 	LoadMS  int64 `json:"load_ms,omitempty"`
 	WriteMS int64 `json:"write_ms"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // KeptDraftTimes is how many of the last drafts are kept to tell the time
@@ -130,12 +137,21 @@ func (d *Data) Drafted(t DraftTime) {
 type Where struct {
 	App    string `json:"app"`
 	Folder string `json:"folder"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
+
+// IsZero says no browser profile is chosen.
+func (w Where) IsZero() bool { return w.App == "" && w.Folder == "" && len(w.Unknown) == 0 }
 
 // SettingValue is a setting Tim changed, and when.
 type SettingValue struct {
 	Value     json.RawMessage `json:"value"`
 	UpdatedAt time.Time       `json:"updated_at"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // Person is someone a profile search found, or Tim connected with.
@@ -196,6 +212,9 @@ type Person struct {
 	// ReadError says why the last read of their profile failed, like a
 	// profile Exa's index does not hold yet.
 	ReadError string `json:"read_error,omitempty"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // LinkedIn is what a LinkedIn profile says, as the search provider's
@@ -232,6 +251,9 @@ type LinkedIn struct {
 	// are read from Text whenever it is set, never kept.
 	LastWrote time.Time `json:"-"`
 	Wrote     bool      `json:"-"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // Signal is one reason for or against a fit, with the passage that shows
@@ -242,12 +264,18 @@ type Signal struct {
 	For     bool   `json:"for"`
 	Passage string `json:"passage"`
 	FoundIn string `json:"found_in"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // Sighting is a search that found a person, and when it last did.
 type Sighting struct {
 	SearchID int64     `json:"search_id"`
 	At       time.Time `json:"at"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // Search is a profile search: a kind of person and a place, like
@@ -278,6 +306,9 @@ type Search struct {
 	EmptyInRow int       `json:"empty_in_row"`
 	// Last is what its last run brought.
 	Last *Check `json:"last,omitempty"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // Run is one pass over the due searches, started by hand.
@@ -296,6 +327,9 @@ type Run struct {
 	// added from links. Reads is what came of each read so far.
 	Links []int64 `json:"links,omitempty"`
 	Reads []Read  `json:"reads,omitempty"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // Read is one profile read from Exa's index in a run.
@@ -304,6 +338,9 @@ type Read struct {
 	At         time.Time `json:"at"`
 	DurationMS int64     `json:"duration_ms"`
 	Error      string    `json:"error,omitempty"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // Check is one search's part in a run.
@@ -314,6 +351,9 @@ type Check struct {
 	PeopleFound int       `json:"people_found"`
 	PeopleNew   int       `json:"people_new"`
 	Error       string    `json:"error,omitempty"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // Store is the open file.

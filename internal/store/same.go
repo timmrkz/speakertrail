@@ -2,6 +2,7 @@ package store
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -386,6 +387,13 @@ func (p *Person) join(o *Person) {
 	}
 	p.LinkedIn.LastActive = later(p.LinkedIn.LastActive, o.LinkedIn.LastActive)
 	p.UpdatedAt = later(p.UpdatedAt, o.UpdatedAt)
+	// What a newer build wrote on either copy stays, the kept copy's
+	// where both have it.
+	if len(o.Unknown) > 0 {
+		u := maps.Clone(o.Unknown)
+		maps.Copy(u, p.Unknown)
+		p.Unknown = u
+	}
 	for _, l := range append([]string{o.LinkedIn.URL}, o.LinkedIn.Also...) {
 		p.knownAs(l)
 	}

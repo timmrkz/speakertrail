@@ -726,7 +726,7 @@ func TestWhereLinkedInOpensMovesOutOfTheSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Read(func(d *Data) {
-		if d.LinkedInOpens != (Where{App: "Brave Browser", Folder: "Profile 1"}) {
+		if w := d.LinkedInOpens; w.App != "Brave Browser" || w.Folder != "Profile 1" || w.Unknown != nil {
 			t.Errorf("where = %+v", d.LinkedInOpens)
 		}
 		if _, ok := d.Settings["linkedin_profile"]; ok || len(d.Settings) != 1 {

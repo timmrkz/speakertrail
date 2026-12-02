@@ -120,7 +120,7 @@ func TestJoinNamesEveryField(t *testing.T) {
 		// Read and dropped when the file opens, before the join.
 		"Decision", "DecidedAt",
 		"Notes", "Evidence", "FirstSeen", "UpdatedAt", "FirstRunID", "LinkedIn", "Draft", "DraftedAt",
-		"Signals", "Score", "Rubric", "FoundBy", "ToRead", "ReadError"}
+		"Signals", "Score", "Rubric", "FoundBy", "ToRead", "ReadError", "Unknown"}
 	for f := range reflect.TypeFor[Person]().Fields() {
 		if !slices.Contains(joined, f.Name) {
 			t.Errorf("Person.%s is new: take it into Person.join, then name it here", f.Name)

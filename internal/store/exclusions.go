@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"errors"
+	"github.com/timmrkz/speakertrail/internal/keep"
 	"slices"
 	"strings"
 	"time"
@@ -21,6 +22,9 @@ type Exclusion struct {
 	ID        int64     `json:"id"`
 	Phrase    string    `json:"phrase"`
 	CreatedAt time.Time `json:"created_at,omitzero"`
+	// Unknown are the fields a newer build wrote that this one does not
+	// know, written back as they came, see keep.go.
+	Unknown keep.Fields `json:"-"`
 }
 
 // startingExclusions are those a new file begins with.

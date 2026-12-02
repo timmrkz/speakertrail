@@ -46,6 +46,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
+	"github.com/timmrkz/speakertrail/internal/engine"
 	"github.com/timmrkz/speakertrail/internal/keys"
 	"github.com/timmrkz/speakertrail/internal/language"
 	"github.com/timmrkz/speakertrail/internal/speech"
@@ -131,6 +132,9 @@ type bridge struct {
 	// showFails is why the next file Finder is asked to show is not
 	// shown, when a walk asked for that, see /bridge/show-fails.
 	showFails string
+	// clipboardFails says the Mac takes nothing on the clipboard next
+	// time, when a walk asked for that, see /bridge/clipboard-fails.
+	clipboardFails bool
 	// channels is the channel list the app updates from, and ups the
 	// app's updating, see bridge_updates_test.go.
 	channels *channelServer
@@ -184,15 +188,24 @@ func openBridge(t *testing.T) *bridge {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The app's Exa client asks the invented Exa, once the app found the
+	// key saved, as it does without one: a walk that takes the key away
+	// sees what the app says then.
 	exa := newInventedExa(t, e.Store.Now)
-	e.Finder = exa.finder
+	keyed := e.Finder
+	e.Finder = func() (engine.Finder, error) {
+		if _, err := keyed(); err != nil {
+			return nil, err
+		}
+		return exa.finder()
+	}
 	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa, model: newInventedModel(t)}
 	answers.Browsers = openingChrome{Mac: answers.Browsers.(apipkg.Mac), b: b}
 	b.wired = wire(answers, e, dir, shell{
 		emit:      b.bus.emit,
 		openURL:   func(string) error { return nil },
 		pick:      b.pick,
-		clipboard: func(string) bool { return true },
+		clipboard: b.clipboard,
 		show:      b.show,
 		speech:    func(string) (speech.Recognizer, error) { return sayingSpeech{}, nil },
 		mic:       func() microphone { return &playingMicrophone{samples: tone(2)} },
@@ -295,6 +308,18 @@ func (b *bridge) pick() ([]string, error) {
 	return []string{path}, nil
 }
 
+// clipboard stands in for the Mac's clipboard. It takes the text, unless
+// a walk asked it to refuse once, so what the app answers then is its own.
+func (b *bridge) clipboard(string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.clipboardFails {
+		b.clipboardFails = false
+		return false
+	}
+	return true
+}
+
 // show stands in for Finder. It fails once with the reason a walk gave,
 // so what the app answers then is the app's own.
 func (b *bridge) show(path string) error {
@@ -314,7 +339,7 @@ func (b *bridge) show(path string) error {
 // The next Cmd+Q asks again.
 func (b *bridge) reset() {
 	b.mu.Lock()
-	b.showFails = ""
+	b.showFails, b.clipboardFails = "", false
 	b.mu.Unlock()
 	b.wired.report.closeWindow("window")
 	// A question Cmd+Q asked is gone, as it is once its time ran out.
@@ -341,7 +366,8 @@ func (b *bridge) handler(dist string) http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	// The language model holds every load and ask, lets the next one go,
-	// lets all go, fails the next load for why, or is let go of, see
+	// lets all go, fails the next load for why, writes answers that do
+	// not fit or that fit, or is let go of, see
 	// bridge_language_test.go.
 	mux.HandleFunc("POST /bridge/language/{how}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("how") {
@@ -351,6 +377,10 @@ func (b *bridge) handler(dist string) http.Handler {
 			b.model.pass()
 		case "release":
 			b.model.release()
+		case "misfit":
+			b.model.fit(false)
+		case "fit":
+			b.model.fit(true)
 		case "unload":
 			// No model is in memory, as when the app has just started.
 			for _, m := range language.Models() {
@@ -367,7 +397,7 @@ func (b *bridge) handler(dist string) http.Handler {
 			}
 			b.model.failNext(body.Why)
 		default:
-			http.Error(w, `{"error":"hold, pass, release, fails or unload"}`, http.StatusBadRequest)
+			http.Error(w, `{"error":"hold, pass, release, fails, misfit, fit or unload"}`, http.StatusBadRequest)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -386,6 +416,18 @@ func (b *bridge) handler(dist string) http.Handler {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// The index lacks the profile of a handle, see inventedExa.lack.
+	mux.HandleFunc("POST /bridge/exa/lacks", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Handle string `json:"handle"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Handle == "" {
+			http.Error(w, `{"error":"name a handle"}`, http.StatusBadRequest)
+			return
+		}
+		b.exa.lack(body.Handle)
 		w.WriteHeader(http.StatusNoContent)
 	})
 	// Undo or Redo in the Edit menu, which tells the window as appMenu
@@ -435,6 +477,13 @@ func (b *bridge) handler(dist string) http.Handler {
 		}
 		b.mu.Lock()
 		b.showFails = body.Why
+		b.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// The Mac takes nothing on the clipboard next time.
+	mux.HandleFunc("POST /bridge/clipboard-fails", func(w http.ResponseWriter, _ *http.Request) {
+		b.mu.Lock()
+		b.clipboardFails = true
 		b.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})

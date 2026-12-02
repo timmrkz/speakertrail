@@ -1,67 +1,76 @@
-// Walks a first message against the mock, in Chromium, the way
-// walks/bridge/quit.mjs does. The app tells the window how a draft stands through
-// the Wails event called draft, and the walk sends it the way the app does,
-// through window._wails.dispatchWailsEvent, so nothing waits on the
-// clock. What the app keeps of a draft the walk saves itself, as the app
-// would have. `make walks` runs them, and so does CI.
+// Walks a first message against the real Go side, in Chromium. The draft
+// is the app's own: it reads the profile from the invented Exa, loads the
+// invented language model and asks it, see bridge_exa_test.go and
+// bridge_language_test.go. A walk that has to see a step on its way holds
+// Exa or the model and lets it go, so nothing waits on the clock.
+// `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
-import { drawn, reads } from './lib/settled.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
+import { drawn, reads } from '../lib/settled.mjs'
 
-const first = 'Hallo Mara, danke fürs Vernetzen! Dein Studio in Köln hat mich neugierig gemacht. Hättest du Lust auf ein Gespräch? Tim'
-const second = 'Hallo Mara, schön, dass wir jetzt vernetzt sind. Magst du mein Gast sein? Tim'
-
-// A person open, with the drafts in the walk's hands: the app has none
-// under way, and Draft gives a queued draft at once, as the app does.
-async function open(page, id) {
-  let n = 0
-  await page.route('**/api/drafts', (route) => route.fulfill({ json: [] }))
-  await page.route(/\/api\/people\/\d+\/draft$/, (route) =>
-    route.fulfill({ json: job(id, ++n, { state: 'queued' }) }))
-  await page.route(/\/api\/people\/\d+\/draft\/cancel$/, (route) => route.fulfill({ status: 204 }))
-  await page.goto(`${url}/app/people/${id}`)
-  await act(page).waitFor()
+// The template the walks draft with, one variation each, so a message is
+// known before it is written. The first is what most walks draft, the
+// second what Draft again writes.
+const firstOrigin = 'Hallo #first_name#, danke fürs Vernetzen! Du bist mir aufgefallen, weil #reason#. Hättest du als #portrait# Lust auf ein Gespräch? Tim'
+const secondOrigin = 'Hallo #first_name#, schön, dass wir jetzt vernetzt sind. Weil #reason#, frage ich dich als #portrait#: Magst du mein Gast sein? Tim'
+// What the invented model writes, see inventedPortrait and inventedReason.
+const hook = { portrait: 'Gründerin aus Köln', reason: 'du dein eigenes Studio aufgebaut hast' }
+// The message the app puts together for first from origin, with the
+// model's part, or … where it has none yet.
+function message(origin, first, part = hook) {
+  return origin.replace('#first_name#', first).replace('#portrait#', part.portrait ?? '…').replace('#reason#', part.reason ?? '…')
 }
+const writing = { portrait: '…', reason: '…' }
 
-// Each change numbered higher than the one before, as Seq in
-// internal/draft is.
-let seq = 0
-function job(id, n, more) {
-  return { id: `draft-${n}`, person_id: id, started_at: new Date(Date.now() - 4000).toISOString(), model: 'Gemma 4 26B A4B', fraction: -1, seconds_left: null, seq: ++seq, ...more }
+async function api(method, path, body) {
+  const r = await fetch(`${url}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
+  if (!r.ok) throw new Error(`${method} ${path} answered ${r.status}: ${await r.text()}`)
+  return r.status === 204 ? undefined : r.json()
 }
+const origin = (text) => api('PUT', '/api/template/parts/origin', { variations: [text] })
+const use = (name) => api('POST', '/api/language/use', { name })
+const gemma = 'gemma-4-26B_q4_0-it.gguf'
+const qwen = 'Qwen3-14B-Q4_K_M.gguf'
 
-// What the Go side says, the way it says it, see Job in internal/draft.
-const say = (page, data) => page.evaluate((data) => window._wails.dispatchWailsEvent({ name: 'draft', data }), data)
-
-// The message the app kept, saved the way the app saves it.
-const keep = (page, id, draft) =>
-  page.evaluate(([id, draft]) => fetch(`/api/people/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft }) }), [id, draft])
-// Undo or Redo from the Edit menu, which the app hands the page as the
-// event undo, see menu.go.
-const menu = (page, how) => page.evaluate((how) => window._wails.dispatchWailsEvent({ name: 'undo', data: how }), how)
-const kept = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).then((r) => r.json()).then((p) => p.draft), id)
+const kept = (id) => api('GET', `/api/people/${id}`).then((p) => p.draft)
+// The draft of a person as the app has it now.
+const job = async (id) => (await api('GET', '/api/drafts')).find((j) => j.person_id === id)
 
 const box = (page) => page.locator('.first-message textarea')
 const act = (page) => page.locator('.person button.act').first()
+const step = (page) => page.locator('.first-message .step')
 
-// A draft written from start to end: Draft, the text as it grows, then
-// the whole message, Tim's to change.
-async function drafted(page, id, n, text) {
+async function open(page, id) {
+  await page.goto(`${url}/app/people/${id}`)
+  await act(page).waitFor()
+  await page.evaluate(() => window.__listening)
+}
+
+// A draft written from start to end with Draft, the whole message,
+// Tim's to change.
+async function drafted(page, text) {
   await act(page).click()
-  await page.locator('.first-message .step').waitFor()
-  await say(page, job(id, n, { state: 'writing', text: ' Hallo', fraction: 0.6, seconds_left: 4 }))
-  await keep(page, id, text)
-  await say(page, job(id, n, { state: 'done', text, fraction: 1, seconds_left: 0 }))
   await page.waitForFunction((text) => {
     const t = document.querySelector('.first-message textarea')
     return t && !t.readOnly && t.value === text
   }, text)
 }
 
+// The page took the event that the draft of id is in state.
+const told = (page, id, state) => page.waitForFunction(([id, state]) => {
+  const j = window.__said.draft
+  return j && j.person_id === id && j.state === state
+}, [id, state])
+
 const walks = [
   {
-    name: 'Draft writes the message where it can be read as it grows',
+    name: 'Draft writes the message where it can be read as it is written',
     async run(page) {
+      // The profile is read from Exa first, and the model loaded, since
+      // the app has just started. Both wait for the walk.
+      await bridge.holdExa()
+      await bridge.language('hold')
+      await bridge.language('unload')
       await open(page, 1003)
       const button = act(page)
       if ((await button.innerText()).trim() !== 'Draft') return `the button reads ${JSON.stringify(await button.innerText())}`
@@ -69,21 +78,29 @@ const walks = [
       // write one himself (Tim, 22 November 2026).
       if ((await box(page).count()) !== 1 || (await box(page).inputValue()) !== '') return 'no empty box stands ready before anything was drafted'
       await button.click()
-      await page.locator('.first-message .step').filter({ hasText: 'Waiting for the draft before it' }).waitFor()
+      await step(page).filter({ hasText: 'Reading their profile from Exa' }).waitFor()
       if ((await act(page).innerText()).trim() !== 'Cancel') return `while it runs the button reads ${await act(page).innerText()}`
-      await say(page, job(1003, 1, { state: 'loading', fraction: 0.2, seconds_left: 12 }))
-      await page.locator('.first-message .step').filter({ hasText: 'Loading Gemma 4 26B A4B' }).waitFor()
-      await say(page, job(1003, 1, { state: 'writing', text: ' Hallo Mara,', fraction: 0.6, seconds_left: 4 }))
-      await page.locator('.first-message .step').filter({ hasText: 'Writing with Gemma 4 26B A4B' }).waitFor()
-      const value = await box(page).inputValue()
-      if (value !== 'Hallo Mara,') return `the box shows ${JSON.stringify(value)} while it is written`
+      await bridge.releaseExa()
+      await step(page).filter({ hasText: 'Loading Gemma 4 26B A4B' }).waitFor()
+      await bridge.language('pass')
+      await step(page).filter({ hasText: 'Writing with Gemma 4 26B A4B' }).waitFor()
+      // The message is there at once, with … where the model's part goes.
+      const want = message(firstOrigin, 'Mia', writing)
+      await page.waitForFunction((want) => document.querySelector('.first-message textarea')?.value === want, want)
       if (!(await box(page).evaluate((t) => t.readOnly))) return 'the box can be typed in while the model writes'
-      const meta = (await page.locator('.first-message .meta').innerText()).trim()
-      if (!/^\d+ s so far, about 5 s left$/.test(meta)) return `the time reads ${JSON.stringify(meta)}`
+      // Earlier drafts say how long one takes, so the time left is known.
+      await page.waitForFunction(() => /^\d+ s so far, about \d+ s left$/.test(document.querySelector('.first-message .meta')?.textContent.trim() ?? ''))
       // One progress, the fill in Cancel, and no second bar beside it.
       if (await page.locator('.first-message .progress').count()) return 'a bar of its own shows beside Cancel'
       const fill = await act(page).locator('.fill i').evaluate((i) => i.style.transform)
-      if (fill !== 'translateX(-40%)') return `Cancel is filled ${JSON.stringify(fill)}, want 60 %`
+      const at = /^translateX\(-([\d.]+)%\)$/.exec(fill)
+      if (!at || !(Number(at[1]) > 0 && Number(at[1]) < 100)) return `Cancel is filled ${JSON.stringify(fill)}`
+      await bridge.language('release')
+      await page.waitForFunction((want) => {
+        const t = document.querySelector('.first-message textarea')
+        return t && !t.readOnly && t.value === want
+      }, message(firstOrigin, 'Mia'))
+      if ((await kept(1003)) !== message(firstOrigin, 'Mia')) return 'the app did not keep the message'
       return ''
     },
   },
@@ -96,15 +113,16 @@ const walks = [
       await page.locator('[contenteditable]').click()
       await page.keyboard.press('Control+A')
       await page.keyboard.press('Control+C')
+      await bridge.language('hold')
       await open(page, 1003)
       await act(page).click()
-      await page.locator('.first-message .step').waitFor()
-      await say(page, job(1003, 2, { state: 'writing', text: ' Hallo Mara,', fraction: 0.6, seconds_left: 4 }))
-      await page.waitForFunction(() => document.querySelector('.first-message textarea')?.value === 'Hallo Mara,')
+      const want = message(firstOrigin, 'Mia', writing)
+      await page.waitForFunction((want) => document.querySelector('.first-message textarea')?.value === want, want)
       await box(page).click()
       await page.keyboard.press('Control+V')
       const value = await box(page).inputValue()
-      if (value !== 'Hallo Mara,') return `a paste while the model writes made it ${JSON.stringify(value)}`
+      await bridge.language('release')
+      if (value !== want) return `a paste while the model writes made it ${JSON.stringify(value)}`
       return ''
     },
   },
@@ -117,11 +135,12 @@ const walks = [
         navigator.clipboard.writeText = () => Promise.reject(new DOMException('The request is not allowed by the user agent or the platform in the current context, possibly because the user denied permission.', 'NotAllowedError'))
       })
       await open(page, 1004)
-      await drafted(page, 1004, 1, first)
+      const first = message(firstOrigin, 'Jan')
+      await drafted(page, first)
       await box(page).fill(`${first} PS`)
       await box(page).blur()
       await page.locator('.first-message .state').filter({ hasText: 'Saved' }).waitFor()
-      if ((await kept(page, 1004)) !== `${first} PS`) return 'the change was not saved'
+      if ((await kept(1004)) !== `${first} PS`) return 'the change was not saved'
       // The copy mark shows only while the pointer is on the box.
       const mark = page.locator('.first-message button.copy')
       await page.mouse.move(0, 0)
@@ -148,12 +167,19 @@ const walks = [
     name: 'A double click selects a word, and held and dragged selects word by word',
     async run(page) {
       await open(page, 1009)
-      await drafted(page, 1009, 1, first)
+      await drafted(page, message(firstOrigin, 'Nele'))
       const b = await box(page).boundingBox()
       const [pad, line] = await box(page).evaluate((t) => [parseFloat(getComputedStyle(t).paddingLeft), parseFloat(getComputedStyle(t).lineHeight)])
       if (b.height < 2.5 * line) return `the message fits ${b.height} px, too few lines to drag down a line`
       const x = b.x + pad + 8
       const y = b.y + line / 2 + 4
+      // Where "danke" is, a little into it, measured in the box's font.
+      const into = await box(page).evaluate((t) => {
+        const c = document.createElement('canvas').getContext('2d')
+        c.font = getComputedStyle(t).font
+        return c.measureText('Hallo Nele, dan').width
+      })
+      const danke = b.x + pad + into
       // A double click at (from) whose second press is held and moved to
       // (to), and what it selected.
       async function drag(from, to) {
@@ -166,17 +192,17 @@ const walks = [
         const [start, end, value] = await box(page).evaluate((t) => [t.selectionStart, t.selectionEnd, t.value])
         return { start, end, value, picked: value.slice(start, end), all: start === 0 && end === value.length }
       }
-      // Into "Hallo", the first word, then forward across "Mara," and a
+      // Into "Hallo", the first word, then forward across "Nele," and a
       // little into "danke", on the first line.
-      let s = await drag([x, y], [x + 110, y])
+      let s = await drag([x, y], [danke, y])
       if (s.all) return 'a double click held and dragged forward selects all of the message'
       if (s.start !== 0) return `the drag from "Hallo" starts its selection at ${s.start}`
-      if (!/^Hallo Mara\b/.test(s.picked)) return `a drag forward over three words selects ${JSON.stringify(s.picked)}`
+      if (!/^Hallo Nele\b/.test(s.picked)) return `a drag forward over three words selects ${JSON.stringify(s.picked)}`
       if (/\w/.test(s.value[s.end] ?? '')) return `the drag forward ends inside a word, at ${JSON.stringify(s.picked)}`
       // From "danke" back to "Hallo": whole words, ending after "danke".
-      s = await drag([x + 110, y], [x, y])
+      s = await drag([danke, y], [x, y])
       if (s.all) return 'a double click held and dragged backward selects all of the message'
-      if (s.start !== 0 || !/^Hallo Mara, danke$/.test(s.picked)) return `a drag backward from "danke" selects ${JSON.stringify(s.picked)}`
+      if (s.start !== 0 || !/^Hallo Nele, danke$/.test(s.picked)) return `a drag backward from "danke" selects ${JSON.stringify(s.picked)}`
       // From "Hallo" straight down onto the second line.
       s = await drag([x, y], [x, y + line])
       if (s.all) return 'a double click held and dragged down a line selects all of the message'
@@ -184,7 +210,7 @@ const walks = [
       if (/\w/.test(s.value[s.end] ?? '')) return `the drag down a line ends inside a word, at ${JSON.stringify(s.picked)}`
       // A plain double click afterwards, on "danke", selects that word
       // and nothing more.
-      await page.mouse.dblclick(x + 110, y)
+      await page.mouse.dblclick(danke, y)
       const [start, end, value] = await box(page).evaluate((t) => [t.selectionStart, t.selectionEnd, t.value])
       const word = value.slice(start, end)
       if (word.trim() !== 'danke') return `a double click on "danke" selects ${JSON.stringify(word)}`
@@ -193,29 +219,33 @@ const walks = [
   },
   {
     // Tim saw the box keep its first size while the model wrote and jump
-    // once it was done, 22 November 2026. It grows with every piece.
-    name: 'The box grows with the draft as the model writes it',
+    // once it was done, 22 November 2026. The app shows the message with
+    // … for the model's part while it writes, and the box is as tall as
+    // that, then as tall as the whole message.
+    name: 'The box is as tall as the message while the model writes it and once it is done',
     async run(page) {
-      await open(page, 1000)
-      await act(page).click()
-      await page.locator('.first-message .step').waitFor()
-      const words = 'Hallo Mara, schön mit dir vernetzt zu sein. Du bist mir aufgefallen, weil du ein Keramikstudio neben dem Studium aufgebaut hast.'.repeat(5).split(' ')
-      let text = ''
-      let grew = 0
-      let before = 0
-      for (let i = 0; i < words.length; i += 5) {
-        text += ` ${words.slice(i, i + 5).join(' ')}`
-        await say(page, job(1000, 1, { state: 'writing', text, fraction: 0.5, seconds_left: 4 }))
-        const m = await page.waitForFunction((want) => {
+      // A long template, so the message takes many lines.
+      const long = `${firstOrigin} ${'Ich spreche mit Menschen über ihre erste Erinnerung, und deine würde mich sehr interessieren. '.repeat(4)}`
+      await origin(long.trim())
+      try {
+        await bridge.language('hold')
+        await open(page, 1000)
+        await act(page).click()
+        const fits = (want) => page.waitForFunction((want) => {
           const t = document.querySelector('.first-message textarea')
           return t && t.value === want && { over: t.scrollHeight - t.clientHeight, h: t.clientHeight }
-        }, text.trimStart()).then((h) => h.jsonValue())
-        if (m.over > 0) return `with ${text.length} letters written the text is ${m.over} px taller than its box`
-        if (m.h > before) grew++
-        before = m.h
+        }, want).then((h) => h.jsonValue())
+        const during = await fits(message(long.trim(), 'Lea', writing))
+        if (during.over > 0) return `while the model writes the text is ${during.over} px taller than its box`
+        await bridge.language('release')
+        const after = await fits(message(long.trim(), 'Lea'))
+        if (after.over > 0) return `once it is done the text is ${after.over} px taller than its box`
+        if (after.h < during.h) return `the box shrank from ${during.h} px to ${after.h} px as the model's part came in`
+        return ''
+      } finally {
+        await bridge.language('release')
+        await origin(firstOrigin)
       }
-      if (grew < 4) return `the box grew only ${grew} times while the draft was written`
-      return ''
     },
   },
   {
@@ -223,9 +253,8 @@ const walks = [
     // over the window, and in words Tim can act on (22 November 2026).
     name: 'A copy the Mac refuses says what to do, over the message, with no toast',
     async run(page) {
-      await page.route('**/api/clipboard', (route) => route.fulfill({ status: 500, json: { error: 'The Mac did not take it on the clipboard. Select the text and press Cmd+C.' } }))
-      await open(page, 1001)
-      await drafted(page, 1001, 1, first)
+      await bridge.clipboardFails()
+      await open(page, 1004)
       await box(page).hover()
       await page.locator('.first-message button.copy').click()
       const line = page.locator('.first-message .box .problem')
@@ -241,7 +270,8 @@ const walks = [
   {
     // A message the app could not save says so over the box, and Draft
     // writes nothing over it. Typing takes the words away, since they
-    // cover the first line of the message (the review of #124).
+    // cover the first line of the message (the review of #124). The app
+    // refuses the save the way it does when it cannot write its file.
     name: 'Draft after a save the app refused says so over the message and starts no draft, and typing takes it away',
     async run(page) {
       await open(page, 1001)
@@ -250,7 +280,7 @@ const walks = [
       await page.route('**/api/people/1001', (route) => route.request().method() === 'PATCH'
         ? route.fulfill({ status: 500, json: { error: 'The file could not be written.' } })
         : route.fallback())
-      await box(page).fill('Hallo Mara')
+      await box(page).fill('Hallo Tom')
       await act(page).click()
       const line = page.locator('.first-message .box .problem')
       await line.waitFor()
@@ -259,6 +289,7 @@ const walks = [
       if (await page.locator('.toast').count()) return 'a toast shows too'
       await drawn(page)
       if (started) return 'Draft started over the message it could not save'
+      if (await job(1001)) return 'the app has a draft for them'
       await box(page).press('End')
       await page.keyboard.type('!')
       await line.waitFor({ state: 'detached' })
@@ -268,20 +299,28 @@ const walks = [
   {
     name: 'Draft again writes a new message, and Undo in the Edit menu brings the one before back',
     async run(page) {
+      const first = message(firstOrigin, 'Nora')
+      const second = message(secondOrigin, 'Nora')
       await open(page, 1005)
-      await drafted(page, 1005, 1, first)
+      await drafted(page, first)
       if ((await act(page).innerText()).trim() !== 'Draft again') return `after a draft the button reads ${await act(page).innerText()}`
-      await drafted(page, 1005, 2, second)
-      await page.evaluate(() => document.activeElement?.blur())
-      await menu(page, 'undo')
-      await page.waitForFunction((text) => document.querySelector('.first-message textarea')?.value === text, first)
-      if ((await kept(page, 1005)) !== first) return 'Undo did not save the message before'
-      // Cmd+Y in the box, with nothing typed in it, does again what Cmd+Z
-      // took back, and the caret stays in the box.
-      await box(page).click()
-      await menu(page, 'redo')
-      await page.waitForFunction((text) => document.querySelector('.first-message textarea')?.value === text, second)
-      if (!(await page.evaluate(() => document.activeElement?.matches('.first-message textarea')))) return 'Cmd+Y took the caret out of the message'
+      // Tim changes the template, and drafts again.
+      await origin(secondOrigin)
+      try {
+        await drafted(page, second)
+        await page.evaluate(() => document.activeElement?.blur())
+        await bridge.menu(page, 'undo')
+        await page.waitForFunction((text) => document.querySelector('.first-message textarea')?.value === text, first)
+        if ((await kept(1005)) !== first) return 'Undo did not save the message before'
+        // Cmd+Y in the box, with nothing typed in it, does again what Cmd+Z
+        // took back, and the caret stays in the box.
+        await box(page).click()
+        await bridge.menu(page, 'redo')
+        await page.waitForFunction((text) => document.querySelector('.first-message textarea')?.value === text, second)
+        if (!(await page.evaluate(() => document.activeElement?.matches('.first-message textarea')))) return 'Cmd+Y took the caret out of the message'
+      } finally {
+        await origin(firstOrigin)
+      }
       return ''
     },
   },
@@ -289,19 +328,21 @@ const walks = [
     name: 'Draft’s answer arriving after the event that the draft failed leaves it failed',
     async run(page) {
       // The app tells that it failed before its answer to Draft reaches
-      // the window, as it did on Tim’s Mac on 20 November 2026.
-      await page.route('**/api/drafts', (route) => route.fulfill({ json: [] }))
-      await page.route(/\/api\/people\/\d+\/draft$/, async (route) => {
-        const queued = job(1008, 1, { state: 'queued' })
-        await say(page, job(1008, 1, { state: 'failed', error: 'The language model stopped answering.' }))
-        await route.fulfill({ json: queued })
+      // the window, as it did on Tim’s Mac on 20 November 2026. The model
+      // fails to load, and the walk holds the app's answer until the page
+      // took the event.
+      await bridge.language('unload')
+      await bridge.language('fails', 'The language model stopped answering')
+      await open(page, 1008)
+      await page.route(/\/api\/people\/1008\/draft$/, async (route) => {
+        const answer = await route.fetch()
+        await told(page, 1008, 'failed')
+        await route.fulfill({ response: answer })
       })
-      await page.goto(`${url}/app/people/1008`)
-      await act(page).waitFor()
       await act(page).click()
-      await page.locator('.first-message .failed').waitFor()
+      await page.locator('.first-message .failed').filter({ hasText: 'The language model stopped answering' }).waitFor()
       await page.locator('.person button.act', { hasText: /^Draft$/ }).waitFor()
-      if (await page.locator('.first-message .step').count()) return 'the draft still waits after it failed'
+      if (await step(page).count()) return 'the draft still waits after it failed'
       return ''
     },
   },
@@ -309,16 +350,17 @@ const walks = [
     name: 'A draft that failed for want of a copy says nothing once the page is pasted',
     async run(page) {
       // Tim's report of 24 November 2026, #88: Draft said Exa has no
-      // copy, he pasted the page, and the line still said so.
-      const noCopy = 'Exa has no copy of their profile. Open it in Chrome, copy all of the page with ⌘A and ⌘C, and paste it here with ⌘V.'
-      await page.route('**/api/drafts', (route) => route.fulfill({ json: [job(1009, 1, { state: 'failed', error: noCopy })] }))
-      await page.goto(`${url}/app/people/1009`)
+      // copy, he pasted the page, and the line still said so. Exa has no
+      // copy of Ben's profile.
+      await bridge.exaLacks('example-1011')
+      await open(page, 1011)
+      await act(page).click()
       const line = page.locator('.first-message .failed')
       await line.filter({ hasText: 'Exa has no copy' }).waitFor()
       await page.evaluate(() => {
         document.activeElement?.blur()
         const data = new DataTransfer()
-        data.setData('text/plain', 'Mara Beispiel\n· 1st\nGründerin\nAbout\nIch töpfere.')
+        data.setData('text/plain', 'Ben Probe\n· 1st\nGründerin\nAbout\nIch töpfere.')
         document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }))
       })
       await page.locator('.toast-region', { hasText: 'Kept the page' }).waitFor()
@@ -332,22 +374,25 @@ const walks = [
       // The window asks for the drafts as a person opens, and the app
       // tells that the draft is done before that answer arrives, an
       // answer that still says it writes. The newer end stays.
-      await page.route(/\/api\/people\/\d+\/draft\/cancel$/, (route) => route.fulfill({ status: 409, json: { error: 'No draft is under way for them' } }))
+      await bridge.language('hold')
+      await api('POST', '/api/people/1007/draft', {})
+      // The answer the page gets is the one of while it wrote, held until
+      // the draft is done.
       let release
       const held = new Promise((r) => (release = r))
-      const writing = job(1007, 1, { state: 'writing', text: first.slice(0, 20) })
       await page.route('**/api/drafts', async (route) => {
+        const answer = await route.fetch()
         await held
-        await route.fulfill({ json: [writing] })
+        await route.fulfill({ response: answer })
       })
       const answered = await reads(page)
-      await page.goto(`${url}/app/people/1007`)
-      await act(page).waitFor()
-      await say(page, job(1007, 1, { state: 'done', text: first }))
+      await open(page, 1007)
+      await bridge.language('release')
+      await told(page, 1007, 'done')
       release()
       await answered('/api/drafts')
       await drawn(page)
-      if (await page.locator('.first-message .step').count()) return 'the draft went back to writing after it was done'
+      if (await step(page).count()) return 'the draft went back to writing after it was done'
       return ''
     },
   },
@@ -367,81 +412,100 @@ const walks = [
   {
     name: 'Settings in the sidebar wears a red dot without the Exa key',
     async run(page) {
-      await page.route('**/api/keys', (route) => route.fulfill({ json: { keys: [{ provider: 'exa', used: 0, budget: 1000, set: false }] } }))
-      await page.goto(`${url}/app/people/1000`)
-      const settings = page.locator('a.nav[href="/app/settings"]')
-      await settings.locator('.dot.err').waitFor()
-      const title = await settings.getAttribute('title')
-      if (title !== 'Settings. Runs need the Exa key') return `Settings in the sidebar says ${JSON.stringify(title)}`
-      return ''
+      await api('DELETE', '/api/keys/exa', {})
+      try {
+        await page.goto(`${url}/app/people/1000`)
+        const settings = page.locator('a.nav[href="/app/settings"]')
+        await settings.locator('.dot.err').waitFor()
+        const title = await settings.getAttribute('title')
+        if (title !== 'Settings. Runs need the Exa key') return `Settings in the sidebar says ${JSON.stringify(title)}`
+        return ''
+      } finally {
+        await api('PUT', '/api/keys/exa', { key: 'invented' })
+      }
     },
   },
   {
     name: 'Draft without a language model goes to the model in Settings',
     async run(page) {
-      await page.route('**/api/language', (route) => route.fulfill({ json: {
-        models: [{ name: 'gemma-4-26b-a4b', title: 'Gemma 4 26B A4B', maker: 'Google', about: '', download: 15_500_000_000,
-          recommended: true, installed: false, inUse: true, needs: 16_624_595_968, fit: 'fits' }],
-        folder: '~/Library/Application Support/Speaker Trail/models', server: true,
-        standing: { mark: 'warn', why: 'Drafts need Gemma 4 26B A4B. Download it in Settings' } } }))
-      let asked = 0
-      await page.route(/\/api\/people\/\d+\/draft$/, (route) => { asked++; return route.fulfill({ status: 409, json: { error: 'no' } }) })
-      await page.goto(`${url}/app/people/1000`)
-      await act(page).waitFor()
-      await page.waitForFunction(() => /Download it in Settings/.test(document.querySelector('.person button.act')?.title ?? ''))
-      await act(page).click()
-      await page.locator('#language').waitFor()
-      await page.waitForFunction(() => {
-        const r = document.querySelector('#language').getBoundingClientRect()
-        return r.top >= 0 && r.bottom <= innerHeight
-      })
-      if (asked) return 'Draft was asked for with no model'
-      // And Settings in the sidebar says why it is the way, the way
-      // Updates wears its own dot.
-      const settings = page.locator('a.nav[href="/app/settings"]')
-      if (!(await settings.locator('.dot.warn').count())) return 'Settings in the sidebar wears no dot without a model'
-      const title = await settings.getAttribute('title')
-      if (title !== 'Settings. Drafts need Gemma 4 26B A4B. Download it in Settings') return `Settings in the sidebar says ${JSON.stringify(title)}`
-      return ''
+      // The model picked is one not downloaded yet.
+      await use(qwen)
+      try {
+        let asked = 0
+        await page.route(/\/api\/people\/\d+\/draft$/, (route) => { asked++; return route.fallback() })
+        await page.goto(`${url}/app/people/1000`)
+        await act(page).waitFor()
+        await page.waitForFunction(() => /Download it in Settings/.test(document.querySelector('.person button.act')?.title ?? ''))
+        await act(page).click()
+        await page.locator('#language').waitFor()
+        await page.waitForFunction(() => {
+          const r = document.querySelector('#language').getBoundingClientRect()
+          return r.top >= 0 && r.bottom <= innerHeight
+        })
+        if (asked) return 'Draft was asked for with no model'
+        // And Settings in the sidebar says why it is the way, the way
+        // Updates wears its own dot.
+        const settings = page.locator('a.nav[href="/app/settings"]')
+        if (!(await settings.locator('.dot.warn').count())) return 'Settings in the sidebar wears no dot without a model'
+        const title = await settings.getAttribute('title')
+        if (title !== 'Settings. Drafts need Qwen3 14B. Download it in Settings') return `Settings in the sidebar says ${JSON.stringify(title)}`
+        return ''
+      } finally {
+        await use(gemma)
+      }
     },
   },
   {
     // The key is at the top of Settings, not at the language model.
     name: 'A draft that failed for want of the Exa key leads to the key in Settings',
     async run(page) {
-      await open(page, 1002)
-      await act(page).click()
-      await page.locator('.first-message .step').waitFor()
-      await say(page, job(1002, 1, { state: 'failed', error: 'The app has no profile text for them yet, and reading it needs the Exa key. Add it in Settings.' }))
-      const link = page.locator('.first-message .failed').getByRole('link', { name: 'Open Settings' })
-      await link.click()
-      await page.locator('#exa-key').waitFor()
-      if (new URL(page.url()).hash) return `the link went to ${new URL(page.url()).hash}, not the top of Settings`
-      const top = await page.locator('#exa-key').evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })
-      if (!top) return 'the key is not in view'
-      return ''
+      await api('DELETE', '/api/keys/exa', {})
+      try {
+        // Sara's profile was never read, so the draft reads it first.
+        await open(page, 1002)
+        await act(page).click()
+        const link = page.locator('.first-message .failed').getByRole('link', { name: 'Open Settings' })
+        await link.click()
+        await page.locator('#exa-key').waitFor()
+        if (new URL(page.url()).hash) return `the link went to ${new URL(page.url()).hash}, not the top of Settings`
+        const top = await page.locator('#exa-key').evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })
+        if (!top) return 'the key is not in view'
+        return ''
+      } finally {
+        await api('PUT', '/api/keys/exa', { key: 'invented' })
+      }
     },
   },
   {
+    // A draft waits for the one before it, and the model it was to write
+    // with went meanwhile: Tim picked one not downloaded yet.
     name: 'A draft that failed for want of something in Settings leads there',
     async run(page) {
+      await bridge.language('hold')
+      await api('POST', '/api/people/1005/draft', {})
       await open(page, 1006)
       await act(page).click()
-      await page.locator('.first-message .step').waitFor()
-      await say(page, job(1006, 1, { state: 'failed', error: 'Download a language model in Settings first. It writes the message on this Mac.' }))
-      const alert = page.locator('.first-message .failed')
-      await alert.waitFor()
-      if ((await act(page).innerText()).trim() !== 'Draft') return `after it failed the button reads ${await act(page).innerText()}`
-      // Tim saw "Settings.Open Settings", the link stuck to the full stop.
-      const said = (await alert.innerText()).trim()
-      if (!said.endsWith('Mac. Open Settings')) return `the line reads ${JSON.stringify(said)}`
-      await alert.getByRole('link', { name: 'Open Settings' }).click()
-      await page.locator('#language').waitFor()
-      await page.waitForFunction(() => {
-        const r = document.querySelector('#language').getBoundingClientRect()
-        return r.top >= 0 && r.bottom <= innerHeight
-      })
-      return ''
+      await step(page).filter({ hasText: 'Waiting for the draft before it' }).waitFor()
+      await use(qwen)
+      try {
+        await bridge.language('release')
+        const alert = page.locator('.first-message .failed')
+        await alert.waitFor()
+        if ((await act(page).innerText()).trim() !== 'Draft') return `after it failed the button reads ${await act(page).innerText()}`
+        // Tim saw "Settings.Open Settings", the link stuck to the full stop.
+        const said = (await alert.innerText()).trim()
+        if (!said.endsWith('Mac. Open Settings')) return `the line reads ${JSON.stringify(said)}`
+        await alert.getByRole('link', { name: 'Open Settings' }).click()
+        await page.locator('#language').waitFor()
+        await page.waitForFunction(() => {
+          const r = document.querySelector('#language').getBoundingClientRect()
+          return r.top >= 0 && r.bottom <= innerHeight
+        })
+        return ''
+      } finally {
+        await bridge.language('release')
+        await use(gemma)
+      }
     },
   },
   {
@@ -449,11 +513,9 @@ const walks = [
     async run(page) {
       await page.goto(`${url}/app/settings`)
       const line = page.locator('.language .line')
-      await line.filter({ hasText: /^By Google\./ }).waitFor()
       // Loaded as the app starts and kept, Tim's choice of 21 November 2026.
-      const said = await line.first().textContent()
-      if (!/Loaded, about 16\.6 GB of memory while the app is open\./.test(said)) return `the line says ${JSON.stringify(said)}`
-      // The model is named in the list to pick it from, see walks/pick.mjs.
+      await line.filter({ hasText: /^By Google\. Loaded, about 16\.6 GB of memory while the app is open\./ }).waitFor()
+      // The model is named in the list to pick it from, see walks/bridge/pick.mjs.
       const title = (await page.locator('.language button.pick .said > span:not(.room)').innerText()).trim()
       if (title !== 'Gemma 4 26B A4B') return `the model reads ${JSON.stringify(title)}`
       // The language model comes before the speech model.
@@ -484,22 +546,24 @@ const walks = [
   {
     name: 'A draft whose hook did not fit has … in its place, and says why until the next',
     async run(page) {
+      await bridge.language('misfit')
       await open(page, 1004)
-      const text = 'Hallo Mara, du bist mir aufgefallen, weil …'
-      await act(page).click()
-      await page.locator('.first-message .step').waitFor()
-      // While the model writes, the message is there with … for its part.
-      await say(page, job(1004, 1, { state: 'writing', text, fraction: 0.5, seconds_left: 2 }))
-      await page.waitForFunction((text) => document.querySelector('.first-message textarea')?.value === text, text)
-      await keep(page, 1004, text)
-      const why = 'The language model\'s answer did not fit, so … marks what it should have written: it left out portrait.'
-      await say(page, job(1004, 1, { state: 'done', text, fraction: 1, seconds_left: 0, problem: why }))
+      const text = message(firstOrigin, 'Jan', writing)
+      try {
+        await act(page).click()
+        await page.waitForFunction((text) => {
+          const t = document.querySelector('.first-message textarea')
+          return t && !t.readOnly && t.value === text
+        }, text)
+      } finally {
+        await bridge.language('fit')
+      }
       const line = page.locator('.first-message .failed')
       await line.filter({ hasText: 'it left out portrait' }).waitFor()
       if ((await line.getAttribute('role')) !== 'alert') return 'the line is not read out'
       if (await box(page).evaluate((t) => t.readOnly)) return 'the message cannot be changed'
       // The next draft that fits says nothing of it.
-      await drafted(page, 1004, 2, first)
+      await drafted(page, message(firstOrigin, 'Jan'))
       if (await line.count()) return `after the next draft it still says ${await line.innerText()}`
       return ''
     },
@@ -508,8 +572,8 @@ const walks = [
     name: 'At 390 px the message fits with nothing to scroll sideways',
     viewport: { width: 390, height: 844 },
     async run(page) {
-      await open(page, 1007)
-      await drafted(page, 1007, 1, first)
+      await open(page, 1010)
+      await drafted(page, message(firstOrigin, 'Ida'))
       const wide = await page.evaluate(() => [document.scrollingElement.scrollWidth, innerWidth])
       if (wide[0] > wide[1]) return `the page is ${wide[0]} px wide in a window of ${wide[1]}`
       const r = await box(page).boundingBox()
@@ -519,6 +583,9 @@ const walks = [
   },
 ]
 
+// Every draft is written with the first template, one variation of each
+// part, so its message is known.
+await origin(firstOrigin)
 const browser = await chromium.launch()
 let failed = 0
 for (const w of walks) {
@@ -536,7 +603,10 @@ for (const w of walks) {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await context.close()
+  // Whatever a walk held, the next starts with the model and Exa free.
+  await bridge.language('release')
+  await bridge.releaseExa()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

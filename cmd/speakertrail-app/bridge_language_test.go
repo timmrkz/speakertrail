@@ -15,7 +15,9 @@ package main
 // a walk sees a draft load, then write, then end, without waiting on the
 // clock. POST /bridge/language/release lets every one go, and those after
 // it answer at once. POST /bridge/language/fails makes the next load fail
-// with the reason a walk gives, as a Mac short of memory does.
+// with the reason a walk gives, as a Mac short of memory does, and POST
+// /bridge/language/misfit makes every answer leave out the portrait,
+// until POST /bridge/language/fit.
 
 import (
 	"context"
@@ -35,7 +37,7 @@ import (
 
 // inventedHook is what the invented model writes, as the hook's schema
 // asks for it.
-const inventedPortrait, inventedReason = "Gründerin aus Köln", "dein Weg zum eigenen Studio hat mich neugierig gemacht"
+const inventedPortrait, inventedReason = "Gründerin aus Köln", "du dein eigenes Studio aufgebaut hast"
 
 // inventedModel is llama-server with a model loaded, invented.
 type inventedModel struct {
@@ -49,6 +51,9 @@ type inventedModel struct {
 	changed chan struct{}
 	// fails is why the next load fails, empty when it does not.
 	fails string
+	// misfit says every answer leaves out the portrait, which the hook's
+	// schema asks for, until it is told to fit again.
+	misfit bool
 	// waiting is told of each load or ask as it starts to wait, for a
 	// test.
 	waiting func()
@@ -80,6 +85,9 @@ func (m *inventedModel) release() { m.set(func() { m.held, m.passes = false, 0 }
 
 // failNext makes the next load fail for why.
 func (m *inventedModel) failNext(why string) { m.set(func() { m.fails = why }) }
+
+// fit says whether the answers fit the hook's schema from now on.
+func (m *inventedModel) fit(fits bool) { m.set(func() { m.misfit = !fits }) }
 
 // wait returns once the model may go on, at once while it is not held,
 // and with ctx's error when ctx ends first.
@@ -139,7 +147,13 @@ func (m *inventedModel) serve(w http.ResponseWriter, r *http.Request) {
 	if err := m.wait(r.Context()); err != nil {
 		return
 	}
-	hook, err := json.Marshal(map[string]string{"portrait": inventedPortrait, "reason": inventedReason})
+	answer := map[string]string{"portrait": inventedPortrait, "reason": inventedReason}
+	m.mu.Lock()
+	if m.misfit {
+		delete(answer, "portrait")
+	}
+	m.mu.Unlock()
+	hook, err := json.Marshal(answer)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

@@ -7,9 +7,13 @@ package main
 //
 //   - a profile search finds two people in the search's city,
 //   - a link is read as the person its handle names, so
-//     /in/greta-probe-71 is Greta Probe,
+//     /in/greta-probe-71 is Greta Probe, and the link of one of the
+//     invented people the bridge starts with as that person,
 //   - a handle with "neu" or "unbekannt" in it is not in the index yet,
 //     by its link nor by its name.
+//
+// POST /bridge/exa/lacks with {"handle": "…"} takes one more out of the
+// index.
 //
 // A walk that has to see a read or a check on its way holds Exa with
 // POST /bridge/exa/hold, and lets every request held go with POST
@@ -39,6 +43,9 @@ type inventedExa struct {
 	gate chan struct{}
 	// held is told of each request as it starts to wait, for a test.
 	held func()
+	// lacking are the handles the index lacks besides those with "neu"
+	// or "unbekannt" in them, see lack.
+	lacking map[string]bool
 }
 
 // newInventedExa serves Exa, with the people last active a week before
@@ -65,6 +72,17 @@ func (x *inventedExa) hold() {
 	if x.gate == nil {
 		x.gate = make(chan struct{})
 	}
+}
+
+// lack takes the profile of handle out of the index, by its link and
+// by the name in it, so a walk sees what the app does without a copy.
+func (x *inventedExa) lack(handle string) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.lacking == nil {
+		x.lacking = map[string]bool{}
+	}
+	x.lacking[handle] = true
 }
 
 // release lets every request held go, and those after it answer at once.
@@ -152,8 +170,18 @@ func (x *inventedExa) search(query string) []map[string]any {
 // them.
 func (x *inventedExa) profile(link string) (map[string]any, bool) {
 	handle := strings.Trim(link[strings.LastIndex(strings.TrimSuffix(link, "/"), "/")+1:], "/")
-	if handle == "" || strings.Contains(handle, "neu") || strings.Contains(handle, "unbekannt") {
+	x.mu.Lock()
+	lacks := x.lacking[handle]
+	x.mu.Unlock()
+	if handle == "" || lacks || strings.Contains(handle, "neu") || strings.Contains(handle, "unbekannt") {
 		return nil, false
+	}
+	// The people the bridge starts with are in the index as the app has
+	// them, see bridge_people_test.go.
+	for i, p := range inventedPeople {
+		if handle == fmt.Sprintf("example-%d", 1000+i) {
+			return x.person(handle, p.name, p.headline, p.city), true
+		}
 	}
 	var name []string
 	for _, w := range strings.Split(handle, "-") {

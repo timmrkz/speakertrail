@@ -88,6 +88,11 @@ export const bridge = {
     const r = await fetch(`${url}/bridge/exa/release`, { method: 'POST' })
     if (!r.ok) throw new Error(`the bridge did not release Exa: ${r.status}`)
   },
+  // exaLacks takes the profile of handle out of the invented Exa's index.
+  async exaLacks(handle) {
+    const r = await fetch(`${url}/bridge/exa/lacks`, { method: 'POST', body: JSON.stringify({ handle }) })
+    if (!r.ok) throw new Error(`the bridge did not take ${handle} out of Exa: ${r.status}`)
+  },
   // language holds the invented language model, how being hold, pass,
   // release, fails or unload, see bridge_language_test.go. While it is
   // held every load and ask waits, and each pass lets the next one go.
@@ -102,6 +107,11 @@ export const bridge = {
   async frameFairy(name) {
     const r = await fetch(`${url}/bridge/framefairy`, { method: 'POST', body: JSON.stringify({ name }) })
     if (!r.ok) throw new Error(`the bridge did not put FrameFairy's copy of ${name} in place: ${r.status}`)
+  },
+  // clipboardFails makes the Mac take nothing on the clipboard next time.
+  async clipboardFails() {
+    const r = await fetch(`${url}/bridge/clipboard-fails`, { method: 'POST' })
+    if (!r.ok) throw new Error(`the bridge did not make the clipboard fail: ${r.status}`)
   },
   // menu is Undo or Redo in the Edit menu, how being undo or redo. It
   // returns once the page took the event the app sent it.

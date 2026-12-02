@@ -90,6 +90,11 @@ func invent(dir string) error {
 	return st.Update(func(d *store.Data) error {
 		// The starting searches are not added, so Searches holds only these.
 		d.Started = true
+		// Earlier drafts took as long as they take on Tim's Mac, so a
+		// draft says how far it is and how long is left.
+		for range 3 {
+			d.Drafted(store.DraftTime{LoadMS: 12_000, WriteMS: 8_000})
+		}
 		for _, s := range inventedSearches {
 			search := &store.Search{ID: s.id, Query: s.query, Status: s.status, StatusChanged: now.Add(-10 * 24 * time.Hour),
 				CreatedAt: now.Add(-10 * 24 * time.Hour), From: s.from, NextRun: now.Add(time.Hour)}

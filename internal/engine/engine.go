@@ -106,6 +106,10 @@ type Engine struct {
 	// writes, however long it goes, the way a job keeps it in
 	// FrameFairy. See docs/LOGGING.md.
 	Act func() string
+	// Ended hears that a run ended, by its id, once its end is saved,
+	// so the language model judges whom it found, see judge.Judger.Run.
+	// Nil hears nothing. It is set before the first run starts.
+	Ended func(runID int64)
 
 	mu    sync.Mutex
 	going *going
@@ -851,6 +855,9 @@ func (e *Engine) run(g *going) {
 	e.going = nil
 	e.mu.Unlock()
 	g.log.Info("a run ended", "run", g.id, "ended", cmpOr(ended, "finished"))
+	if e.Ended != nil {
+		e.Ended(g.id)
+	}
 }
 
 // check asks one search and keeps whom it finds.

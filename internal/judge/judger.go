@@ -117,20 +117,38 @@ func (j *Judger) Now() *Job {
 }
 
 // Open judges every open person not judged on the brief and the text
-// they have now, Judge on People. Open is whom All shows: not connected,
-// not rejected, not snoozed, not hidden by an exclusion.
+// they have now, Judge on People, see store.Data.ToJudge.
 func (j *Judger) Open() (Job, error) {
 	var ids []int64
+	j.Store.Read(func(d *store.Data) { ids = d.ToJudge(j.now()) })
+	return j.Start("open", ids)
+}
+
+// Run judges whom a run found new or read the profile of, who is open
+// and not judged yet, once the run ended. Without a model, nobody is
+// judged and nothing is said: Judge on People says why when pressed.
+func (j *Judger) Run(runID int64) {
+	var ids []int64
 	j.Store.Read(func(d *store.Data) {
+		r := d.Run(runID)
+		if r == nil {
+			return
+		}
+		read := map[int64]bool{}
+		for _, x := range r.Reads {
+			read[x.PersonID] = x.Error == ""
+		}
 		now := j.now()
 		hidden := d.Hidden()
 		for _, p := range d.People {
-			if !p.Connected && !p.Rejected() && !p.Snoozed(now) && hidden[p.ID] == "" && p.LinkedIn.Text != "" && !d.Judged(p) {
+			if (p.FirstRunID == runID || read[p.ID]) && d.Judgeable(p, now, hidden) {
 				ids = append(ids, p.ID)
 			}
 		}
 	})
-	return j.Start("open", ids)
+	if len(ids) > 0 {
+		_, _ = j.Start("run", ids)
+	}
 }
 
 // Decided judges everyone Tim decided on himself who is not judged yet,

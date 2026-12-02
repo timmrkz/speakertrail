@@ -1,0 +1,104 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/timmrkz/speakertrail/internal/judge"
+	"github.com/timmrkz/speakertrail/internal/language"
+	"github.com/timmrkz/speakertrail/internal/store"
+)
+
+// Judge on People judges the open people, each shows the verdict and why
+// on the row and as Who they are on the person, and Settings says how
+// often the model agrees with whom Tim connected with and rejected.
+func TestJudgePeople(t *testing.T) {
+	a, st, _ := newAPI(t)
+	var maker, trainer, connected, rejected, guessed int64
+	st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		add := func(handle, headline string) *store.Person {
+			p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/" + handle, Name: "Probe " + handle,
+				Headline: headline, Text: "# Probe\n\n" + headline}, s, 1, t0)
+			return p
+		}
+		maker, trainer = add("keramik", "Inhaberin, Probe Keramik").ID, add("trainer", "Personal Trainer").ID
+		c := add("cafe", "Inhaber, Probe Café")
+		d.Connect(c, true, t0)
+		r := add("berater", "Berater")
+		r.LinkedIn.Review = "rejected"
+		g := add("social", "Social Media")
+		g.LinkedIn.Review = "rejected"
+		d.Rounds = append(d.Rounds, &store.Round{N: 1, At: t0, Rejected: []int64{g.ID}})
+		connected, rejected, guessed = c.ID, r.ID, g.ID
+		return nil
+	})
+	if code := call(t, a, "POST", "/api/judge", `{"from":"open"}`, nil); code != http.StatusConflict {
+		t.Errorf("without judging: %d", code)
+	}
+	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
+	t.Cleanup(host.Close)
+	m := language.Models()[0]
+	a.Judge = &judge.Judger{Store: st, Host: host,
+		Model: func() (language.Model, string, error) { return language.Model{}, "", judge.ErrNoModel },
+		Ask: func(_ context.Context, _ *language.Server, msgs []language.Message, _ json.RawMessage, _ func(string)) (language.Answer, error) {
+			if strings.Contains(msgs[1].Content, "Keramik") || strings.Contains(msgs[1].Content, "Café") {
+				return language.Answer{Text: `{"verdict":"ask","why":"Makes ceramics in Köln."}`}, nil
+			}
+			return language.Answer{Text: `{"verdict":"no","why":"Coaching, no product."}`}, nil
+		},
+	}
+	var refused map[string]string
+	if code := call(t, a, "POST", "/api/judge", `{"from":"open"}`, &refused); code != http.StatusConflict ||
+		!strings.HasPrefix(refused["error"], "Download a language model in Settings first") {
+		t.Errorf("without a model: %d %v", code, refused)
+	}
+	a.Judge.Model = func() (language.Model, string, error) { return m, "/models/" + m.Name, nil }
+	if code := call(t, a, "POST", "/api/judge", `{"from":"everyone"}`, nil); code != http.StatusBadRequest {
+		t.Errorf("from everyone: %d", code)
+	}
+	var job judge.Job
+	if code := call(t, a, "POST", "/api/judge", `{"from":"open"}`, &job); code != http.StatusOK || job.Total != 2 {
+		t.Fatalf("Judge: %d %+v", code, job)
+	}
+	a.Judge.Wait()
+	var row personDetail
+	call(t, a, "GET", "/api/people/"+itoa(maker), "", &row)
+	if j := row.Judgement; j == nil || j.Verdict != "ask" || j.Label != "Worth asking" || j.Why != "Makes ceramics in Köln." {
+		t.Errorf("the maker's judgement %+v", row.Judgement)
+	}
+	if who := row.FitParts[0]; who.Key != "who" || len(who.Lines) != 1 || who.Lines[0].Mark != "for" || who.Lines[0].Passage != "Makes ceramics in Köln." {
+		t.Errorf("Who they are %+v", who)
+	}
+	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)
+	if row.Judgement == nil || row.Judgement.Label != "Not for the podcast" || row.FitParts[0].Lines[0].Mark != "against" {
+		t.Errorf("the trainer %+v %+v", row.Judgement, row.FitParts[0])
+	}
+	var got judgingJSON
+	call(t, a, "GET", "/api/judge", "", &got)
+	if got.Job == nil || got.Job.State != "done" || got.Agreement.Unjudged != 2 || got.Agreement.Connected.Ask != 0 {
+		t.Errorf("before the check: %+v", got)
+	}
+	// Check it against his decisions: whom he connected with and whom he
+	// rejected himself, never whom a round rejected.
+	if code := call(t, a, "POST", "/api/judge", `{"from":"decided"}`, &job); code != http.StatusOK || job.Total != 2 {
+		t.Fatalf("decided: %d %+v", code, job)
+	}
+	a.Judge.Wait()
+	call(t, a, "GET", "/api/judge", "", &got)
+	want := agreementJSON{Connected: verdictsJSON{Ask: 1}, Rejected: verdictsJSON{No: 1}}
+	if got.Agreement != want {
+		t.Errorf("agreement %+v, want %+v", got.Agreement, want)
+	}
+	st.Read(func(d *store.Data) {
+		if d.Person(guessed).Judgement != nil || d.Person(connected).Judgement == nil || d.Person(rejected).Judgement == nil {
+			t.Error("judged whom a round rejected, or not whom Tim decided on")
+		}
+	})
+	if code := call(t, a, "POST", "/api/judge/cancel", "{}", nil); code != http.StatusConflict {
+		t.Errorf("Stop with nothing under way: %d", code)
+	}
+}

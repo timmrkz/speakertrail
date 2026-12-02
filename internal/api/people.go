@@ -293,6 +293,9 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		// NewDays is how many days someone stays under New, the setting
 		// new_days, for the words that say so.
 		NewDays int `json:"new_days"`
+		// ToJudge is how many open people the language model has still
+		// to judge, for Judge, see store.Data.ToJudge.
+		ToJudge int `json:"to_judge"`
 	}
 	var err error
 	profiles, other := engine.Links(q.Get("q"))
@@ -305,6 +308,7 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 			words = ""
 		}
 		out.NewDays = d.Int(store.NewDays)
+		out.ToJudge = len(d.ToJudge(now))
 		people, out.Counts, err = d.ListPeople(store.PeopleQuery{Q: words, Sort: q.Get("sort"), Filter: q.Get("filter"), Now: now})
 		if len(profiles) > 0 || other > 0 {
 			out.Links = &linksJSON{Here: []int64{}, Other: other}

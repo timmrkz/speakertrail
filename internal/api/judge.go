@@ -1,0 +1,123 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/timmrkz/speakertrail/internal/judge"
+	"github.com/timmrkz/speakertrail/internal/store"
+)
+
+// The language model judges people on the Mac, see internal/judge. The
+// judging under way comes to the window as the event judge, the job as
+// GET /api/judge gives it.
+
+// errNoJudge is judging asked for where no language model can run.
+const errNoJudge = "Judging needs the Mac app"
+
+// judgingJSON is the judging under way or the last, and how often the
+// model agrees with Tim.
+type judgingJSON struct {
+	// Job is null before the first judging since the app started.
+	Job       *judge.Job    `json:"job"`
+	Agreement agreementJSON `json:"agreement"`
+}
+
+// agreementJSON says what the model made of the people Tim decided on
+// himself: whom he connected with, and whose profile he rejected by his
+// own hand. Unjudged counts those of them it has not judged yet.
+type agreementJSON struct {
+	Connected verdictsJSON `json:"connected"`
+	Rejected  verdictsJSON `json:"rejected"`
+	Unjudged  int          `json:"unjudged"`
+}
+
+type verdictsJSON struct {
+	Ask   int `json:"ask"`
+	Maybe int `json:"maybe"`
+	No    int `json:"no"`
+}
+
+func (v *verdictsJSON) add(verdict string) {
+	switch verdict {
+	case store.Ask:
+		v.Ask++
+	case store.Maybe:
+		v.Maybe++
+	default:
+		v.No++
+	}
+}
+
+// agreement counts what the model made of the people Tim decided on.
+// A round's rejections were Claude's guesses, so they do not count.
+func agreement(d *store.Data) agreementJSON {
+	var out agreementJSON
+	for _, p := range d.People {
+		connected, rejected := p.Connected, p.Rejected() && !d.RoundRejected(p.ID)
+		switch {
+		case !connected && !rejected:
+		case p.Judgement == nil:
+			if p.LinkedIn.Text != "" {
+				out.Unjudged++
+			}
+		case connected:
+			out.Connected.add(p.Judgement.Verdict)
+		default:
+			out.Rejected.add(p.Judgement.Verdict)
+		}
+	}
+	return out
+}
+
+func (a *API) judging(w http.ResponseWriter, r *http.Request) {
+	var out judgingJSON
+	if a.Judge != nil {
+		out.Job = a.Judge.Now()
+	}
+	a.Store.Read(func(d *store.Data) { out.Agreement = agreement(d) })
+	send(w, http.StatusOK, out)
+}
+
+// startJudging starts judging: from open, every open person not judged
+// yet, Judge on People, or from decided, everyone Tim decided on, to see
+// how often the model agrees with him.
+func (a *API) startJudging(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		From string `json:"from"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if a.Judge == nil {
+		fail(w, http.StatusConflict, errNoJudge)
+		return
+	}
+	var job judge.Job
+	var err error
+	switch in.From {
+	case "open":
+		job, err = a.Judge.Open()
+	case "decided":
+		job, err = a.Judge.Decided()
+	default:
+		fail(w, http.StatusBadRequest, "from is open or decided")
+		return
+	}
+	if err != nil {
+		fail(w, http.StatusConflict, judge.Sentence(err.Error()))
+		return
+	}
+	send(w, http.StatusOK, job)
+}
+
+func (a *API) cancelJudging(w http.ResponseWriter, r *http.Request) {
+	if a.Judge == nil {
+		fail(w, http.StatusConflict, errNoJudge)
+		return
+	}
+	if err := a.Judge.Cancel(); err != nil {
+		fail(w, http.StatusConflict, "No judging is under way")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

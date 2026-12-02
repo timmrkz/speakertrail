@@ -104,3 +104,24 @@ func (d *Data) RoundRejected(id int64) bool {
 	}
 	return false
 }
+
+// Judgeable says whether the language model should judge p now: someone
+// All shows, not connected, rejected, snoozed or hidden by an exclusion,
+// with a profile text, and not judged on the brief and text there are
+// now. hidden is what Hidden gives.
+func (d *Data) Judgeable(p *Person, now time.Time, hidden map[int64]string) bool {
+	return !p.Connected && !p.Rejected() && !p.Snoozed(now) && hidden[p.ID] == "" && p.LinkedIn.Text != "" && !d.Judged(p)
+}
+
+// ToJudge is every person Judgeable now, by id, the people Judge on
+// People judges.
+func (d *Data) ToJudge(now time.Time) []int64 {
+	hidden := d.Hidden()
+	var out []int64
+	for _, p := range d.People {
+		if d.Judgeable(p, now, hidden) {
+			out = append(out, p.ID)
+		}
+	}
+	return out
+}

@@ -149,6 +149,32 @@ func newEngine(t *testing.T, f *finder) (*Engine, *store.Store) {
 	return e, st
 }
 
+// The end of a run is told once it is saved, with whom it found in the
+// file, so the language model can judge them.
+func TestARunTellsItsEnd(t *testing.T) {
+	e, st := newEngine(t, &finder{profiles: invented})
+	var ended []int64
+	found := 0
+	e.Ended = func(id int64) {
+		ended = append(ended, id)
+		st.Read(func(d *store.Data) {
+			for _, p := range d.People {
+				if p.FirstRunID == id {
+					found++
+				}
+			}
+		})
+	}
+	id, _, err := e.Start("manual", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Wait()
+	if len(ended) != 1 || ended[0] != id || found != 1 {
+		t.Errorf("told %v of run %d, with %d found", ended, id, found)
+	}
+}
+
 func TestARunKeepsOnlyGuests(t *testing.T) {
 	e, st := newEngine(t, &finder{profiles: invented})
 	id, started, err := e.Start("manual", 0)

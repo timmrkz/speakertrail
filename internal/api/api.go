@@ -14,6 +14,7 @@ import (
 
 	"github.com/timmrkz/speakertrail/internal/draft"
 	"github.com/timmrkz/speakertrail/internal/engine"
+	"github.com/timmrkz/speakertrail/internal/judge"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
@@ -39,8 +40,11 @@ type API struct {
 	// Drafts writes first messages on the Mac, nil where no language
 	// model can run.
 	Drafts *draft.Drafter
-	Log    *slog.Logger
-	mux    *http.ServeMux
+	// Judge has the language model judge people on the Mac, nil where
+	// no language model can run.
+	Judge *judge.Judger
+	Log   *slog.Logger
+	mux   *http.ServeMux
 }
 
 // New builds the handler.
@@ -88,6 +92,9 @@ func New(st *store.Store, e *engine.Engine, keys Keys, log *slog.Logger) *API {
 	m.HandleFunc("GET /api/drafts", a.drafts)
 	m.HandleFunc("POST /api/people/{id}/draft", a.startDraft)
 	m.HandleFunc("POST /api/people/{id}/draft/cancel", a.cancelDraft)
+	m.HandleFunc("GET /api/judge", a.judging)
+	m.HandleFunc("POST /api/judge", a.startJudging)
+	m.HandleFunc("POST /api/judge/cancel", a.cancelJudging)
 	m.HandleFunc("GET /api/rounds", a.rounds)
 	m.HandleFunc("POST /api/rounds", a.applyRound)
 	m.HandleFunc("POST /api/rounds/{n}/take-back", a.takeBackRound)

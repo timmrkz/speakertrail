@@ -117,8 +117,10 @@ type rig struct {
 	clock *clock
 	j     *Judger
 	asks  atomic.Int32
-	// block makes the model wait until the ask is stopped.
-	block atomic.Bool
+	// block makes the model wait until the ask is stopped, and blocked
+	// hears that it waits.
+	block   atomic.Bool
+	blocked chan struct{}
 	// garbled makes the model answer what fits no schema.
 	garbled atomic.Bool
 	mu      sync.Mutex
@@ -127,7 +129,7 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	r := &rig{clock: &clock{now: t0}}
+	r := &rig{clock: &clock{now: t0}, blocked: make(chan struct{}, 1)}
 	st, err := store.Open(t.TempDir(), r.clock.Now)
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +149,10 @@ func newRig(t *testing.T) *rig {
 		Ask: func(ctx context.Context, _ *language.Server, msgs []language.Message, schema json.RawMessage, _ func(string)) (language.Answer, error) {
 			r.asks.Add(1)
 			if r.block.Load() {
+				select {
+				case r.blocked <- struct{}{}:
+				default:
+				}
 				<-ctx.Done()
 				return language.Answer{}, ctx.Err()
 			}
@@ -292,9 +298,7 @@ func TestCancel(t *testing.T) {
 	if _, err := r.j.Start("open", ids); err != nil {
 		t.Fatal(err)
 	}
-	for r.asks.Load() == 0 {
-		time.Sleep(time.Millisecond)
-	}
+	<-r.blocked
 	if err := r.j.Cancel(); err != nil {
 		t.Fatal(err)
 	}
@@ -350,5 +354,41 @@ func TestJudgingFromSeveralGoroutines(t *testing.T) {
 		if r.told[i].Seq <= r.told[i-1].Seq {
 			t.Fatalf("told out of order: %d after %d", r.told[i].Seq, r.told[i-1].Seq)
 		}
+	}
+}
+
+// After a run, whom it found new or read the profile of is judged, if
+// open, and nobody else.
+func TestARunsPeopleAreJudged(t *testing.T) {
+	r := newRig(t)
+	var found, read, before int64
+	err := r.st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		run := d.NewID()
+		d.Runs = append(d.Runs, &store.Run{ID: run, Kind: "manual", StartedAt: t0})
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/probe-neu", Name: "Probe Neu", Headline: "Inhaberin, Probe Keramik",
+			Text: "# Probe Neu\n\nInhaberin, Probe Keramik"}, s, run, t0)
+		found = p.ID
+		q := person(d, s, 2, "Gründer, Probe Labs")
+		q.FirstRunID = 0
+		d.Run(run).Reads = append(d.Run(run).Reads, store.Read{PersonID: q.ID, At: t0})
+		read = q.ID
+		o := person(d, s, 3, "Personal Trainer")
+		o.FirstRunID = 0
+		before = o.ID
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run int64
+	r.st.Read(func(d *store.Data) { run = d.Runs[0].ID })
+	r.j.Run(run)
+	r.j.Wait()
+	if r.judgement(found) == nil || r.judgement(read) == nil || r.judgement(before) != nil {
+		t.Errorf("judged %v %v %v", r.judgement(found), r.judgement(read), r.judgement(before))
+	}
+	if now := r.j.Now(); now.From != "run" || now.Total != 2 {
+		t.Errorf("job %+v", now)
 	}
 }

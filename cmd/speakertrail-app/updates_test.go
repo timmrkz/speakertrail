@@ -55,6 +55,8 @@ type channelServer struct {
 	fetched map[string]int
 	// newest is a channel's commit still to be built, as the list says it.
 	newest map[string]string
+	// unbuilt is a channel's newest commit whose build failed.
+	unbuilt map[string]string
 	// conflict is a pull request the list says no longer merges into main.
 	conflict map[string]bool
 	// merged and closed are the pull requests the list says are not open
@@ -125,7 +127,7 @@ func (cs *channelServer) publish(t *testing.T, builds ...[3]string) {
 			Channel: channel, Name: "#" + channel, Version: version, Commit: "abc1234",
 			URL: cs.srv.URL + path, Size: size, SHA256: hex.EncodeToString(digest),
 			Signature: updates.Sign(cs.key, digest), Published: testNow,
-			Newest: cs.newest[channel], Conflict: cs.conflict[channel],
+			Newest: cs.newest[channel], Unbuilt: cs.unbuilt[channel], Conflict: cs.conflict[channel],
 		}
 		entry.Claim = updates.SignClaim(cs.key, entry)
 		l.Channels = append(l.Channels, entry)
@@ -410,6 +412,34 @@ func TestACommitStillToBeBuiltIsSaid(t *testing.T) {
 	}
 }
 
+// A newest commit whose build failed is said, so the page does not call
+// the build before it up to date, and the app looks at its usual pace,
+// since no build is coming. On 1 December 2026 main's build of 8cb6345
+// failed and the page said Up to date.
+func TestACommitThatDidNotBuildIsSaid(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.unbuilt = map[string]string{"main": "8cb63457a5f4"}
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"})
+	c, _ := newTestUpdating(t, cs, false)
+	c.after = never
+	_ = c.Follow("main")
+	s := waitDone(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" })
+	if s.Unbuilt != "8cb63457a5f4" || s.Building != "" {
+		t.Errorf("unbuilt %q, building %q", s.Unbuilt, s.Building)
+	}
+	if got := nextCheck(s); got != checkEvery {
+		t.Errorf("looks again in %v, though nothing is being built", got)
+	}
+	// Once the build is there the list says nothing more, and neither
+	// does the page.
+	cs.unbuilt = nil
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"})
+	c.check()
+	if s := c.State(); s.Unbuilt != "" {
+		t.Errorf("still says %q did not build", s.Unbuilt)
+	}
+}
+
 // A pull request that no longer merges into main is listed and says so,
 // and its build still downloads: it is the branch as it is.
 func TestAPullRequestInConflictIsListedAndSaysSo(t *testing.T) {
@@ -526,6 +556,9 @@ func TestAFailedCheckSaysInWordsWhatTheServerDid(t *testing.T) {
 		{"busy", func(cs *channelServer) { cs.status = http.StatusServiceUnavailable }, "GitHub is busy. Try again in a few minutes."},
 		{"too many", func(cs *channelServer) { cs.status = http.StatusTooManyRequests }, "GitHub is busy. Try again in a few minutes."},
 		{"refused", func(cs *channelServer) { cs.status = http.StatusForbidden }, "GitHub turned the request down. Try again later."},
+		// What GitHub answered on 1 December 2026, a code HTTP does not
+		// define.
+		{"a code nobody knows", func(cs *channelServer) { cs.status = 618 }, "GitHub had a problem on its side. Try again in a few minutes."},
 		{"not a list", func(cs *channelServer) { cs.list = []byte("<html>Sign in to the Wi-Fi</html>") }, "The list of builds could not be read. Try again later."},
 		{"untrusted", func(cs *channelServer) { cs.client = &http.Client{Transport: &http.Transport{}} }, "Could not reach GitHub. Check your internet connection."},
 	} {

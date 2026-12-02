@@ -164,7 +164,7 @@ func TestTheListLeavesOutWhatNoAppWouldTake(t *testing.T) {
 		entries[name] = data
 	}
 	now := time.Date(2026, 11, 27, 21, 0, 0, 500, time.UTC)
-	l, err := makeList(entries, map[string]string{"pr-58": "0123456789abcdef"}, map[string]bool{"pr-58": true}, nil,
+	l, err := makeList(entries, map[string]string{"pr-58": "0123456789abcdef"}, nil, map[string]bool{"pr-58": true}, nil,
 		key.Public().(ed25519.PublicKey), now, io.Discard)
 	if err != nil {
 		t.Fatalf("the app cannot read the list: %v", err)

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/fetch"
 )
 
 // A download that has begun goes on to the end, into the cache, whoever is
@@ -267,7 +269,7 @@ func (s *Source) stream(ctx context.Context, where string, total int64, dst sink
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("the build answered %s", resp.Status)
+		return fmt.Errorf("the build answered %s", fetch.Status(resp))
 	}
 	body := io.LimitReader(resp.Body, total+1)
 	buf := make([]byte, 256<<10)

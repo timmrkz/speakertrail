@@ -53,12 +53,13 @@ func ended(gh releaseHub, commit string) (bool, string) {
 // makeList is the channel list from every channel's entry. Each entry is
 // read with the same rules as the app reads the list, and checked against
 // the public key, so the list never promises a build no app will take.
-// newest holds each channel's commit still to be built, conflict the pull
+// newest holds each channel's commit still to be built, unbuilt each
+// channel's newest commit whose build ended without one, conflict the pull
 // requests that no longer merge into main, and gone the pull requests
 // that are not open any more: the workflow knows them when it writes the
 // list, and the entry, written when the build was made, cannot. It says
 // what it left out, and why, in log.
-func makeList(entries map[string][]byte, newest map[string]string, conflict map[string]bool, gone []endedPull,
+func makeList(entries map[string][]byte, newest, unbuilt map[string]string, conflict map[string]bool, gone []endedPull,
 	public ed25519.PublicKey, now time.Time, log io.Writer) (updates.List, error) {
 	names := make([]string, 0, len(entries))
 	for n := range entries {
@@ -100,6 +101,9 @@ func makeList(entries map[string][]byte, newest map[string]string, conflict map[
 		if n := newest[b.Channel]; n != "" {
 			// Twelve characters, the way the app keeps a commit.
 			b.Newest = n[:min(len(n), 12)]
+		}
+		if n := unbuilt[b.Channel]; n != "" {
+			b.Unbuilt = n[:min(len(n), 12)]
 		}
 		b.Conflict = conflict[b.Channel]
 		l.Channels = append(l.Channels, b)
@@ -168,7 +172,7 @@ func writeChannels(gh releaseHub, t trees, public ed25519.PublicKey, parts func(
 		_ = json.Unmarshal(entries[name], &b)
 		return b.Commit
 	}
-	newest := map[string]string{}
+	newest, unbuilt := map[string]string{}, map[string]string{}
 	conflict := map[string]bool{}
 	// Only when the open pull requests could be read, or a failure to read
 	// them would take every entry away.
@@ -211,6 +215,7 @@ func writeChannels(gh releaseHub, t trees, public ed25519.PublicKey, parts func(
 			if answer, _ := needsBuild(t, builtFrom(a.name), p.head); answer == needed {
 				if gone, why := ended(gh, p.head); gone {
 					fmt.Fprintf(log, "%s: %s\n", channel, why)
+					unbuilt[channel] = p.head
 				} else {
 					fmt.Fprintf(log, "%s has %s still to be built\n", channel, p.head)
 					newest[channel] = p.head
@@ -220,14 +225,16 @@ func writeChannels(gh releaseHub, t trees, public ed25519.PublicKey, parts func(
 	}
 	// main's newest commit, when it is not the one built. Every push to
 	// main is built, docs too, so any other commit is one still to come,
-	// unless its build ended without one. Without this the page said main
-	// was up to date for three days while every publish of main waited
-	// behind one that never started.
+	// unless its build ended without one, and then the list says that.
+	// Without this the page said main was up to date for three days while
+	// every publish of main waited behind one that never started, and
+	// again on 1 December 2026 after main's build of 8cb6345 failed.
 	if _, ok := entries["channel-main.json"]; ok {
 		if head, err := gh.mainCommit(); err == nil {
 			if from := builtFrom("channel-main.json"); from == "" || !strings.HasPrefix(head, from) {
 				if gone, why := ended(gh, head); gone {
 					fmt.Fprintf(log, "main: %s\n", why)
+					unbuilt["main"] = head
 				} else {
 					fmt.Fprintf(log, "main has %s still to be built\n", head)
 					newest["main"] = head
@@ -241,7 +248,7 @@ func writeChannels(gh releaseHub, t trees, public ed25519.PublicKey, parts func(
 	if err != nil {
 		fmt.Fprintf(log, "the pull requests that ended cannot be read: %v\n", err)
 	}
-	l, err := makeList(entries, newest, conflict, gone, public, now, log)
+	l, err := makeList(entries, newest, unbuilt, conflict, gone, public, now, log)
 	if err != nil {
 		return err
 	}

@@ -148,6 +148,36 @@ func TestParseKeepsANewerCommitOnlyWhenItIsOne(t *testing.T) {
 	}
 }
 
+// The newest commit whose build failed is kept only when it is a commit
+// other than the build's own, and never beside one still being built.
+func TestParseKeepsAFailedCommitOnlyWhenItIsOne(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	zipped := appZip(t, "x")
+	for _, c := range []struct{ newest, unbuilt, want string }{
+		{"", "", ""},
+		{"", "def5678", "def5678"},
+		{"", "abc1234", ""},
+		{"", "abc12", ""},
+		{"", "def5678\nsay hi", ""},
+		{"", "../../evil", ""},
+		{"fed9876", "def5678", ""},
+	} {
+		b := build(t, key, "main", "0.3.0-main.abc1234", "https://example.com/a.zip", zipped)
+		b.Newest, b.Unbuilt = c.newest, c.unbuilt
+		list, err := Parse(listJSON(t, b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list.Channels) != 1 {
+			t.Fatalf("%q: the build went with it", c.unbuilt)
+		}
+		if got := list.Channels[0].Unbuilt; got != c.want {
+			t.Errorf("%q beside %q: kept %q, want %q", c.unbuilt, c.newest, got, c.want)
+		}
+	}
+}
+
 func TestParseRefusesWhatIsNotAList(t *testing.T) {
 	t.Parallel()
 	for _, data := range []string{"", "[]", "{", `{"channels": 3}`} {
@@ -520,6 +550,9 @@ func FuzzParse(f *testing.F) {
 			seen[b.Channel] = true
 			if b.Newest != "" && (!commitPattern.MatchString(b.Newest) || strings.HasPrefix(b.Newest, b.Commit)) {
 				t.Fatalf("kept %q as a newer commit than %q", b.Newest, b.Commit)
+			}
+			if b.Unbuilt != "" && (b.Newest != "" || !commitPattern.MatchString(b.Unbuilt) || strings.HasPrefix(b.Unbuilt, b.Commit)) {
+				t.Fatalf("kept %q as a failed commit of %q", b.Unbuilt, b.Commit)
 			}
 			if st := b.Stored; st != nil && (st.PackedSize <= 0 || st.PackedSize > packedBound(st.Size) || st.Size <= 0 || st.Size > MaxBuild) {
 				t.Fatalf("kept a stored zip of %d bytes, %d packed", st.Size, st.PackedSize)

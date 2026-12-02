@@ -134,7 +134,7 @@ func (in Getter) Get(ctx context.Context, url string, expect int64, path, what s
 		// The range was not honoured, so this is the whole file again.
 		have = 0
 	default:
-		return "", fmt.Errorf("%s answered %s", what, res.Status)
+		return "", fmt.Errorf("%s answered %s", what, Status(res))
 	}
 	// Never more than the model is known to weigh, and a little room, so
 	// a server that never stops sending cannot fill the disk.
@@ -338,4 +338,16 @@ func SafeChild(base, name string) (string, error) {
 		return "", fmt.Errorf("refusing to write outside %s: %q", base, name)
 	}
 	return joined, nil
+}
+
+// Status is a server's answer in words for an error: its code and the
+// reason HTTP gives it. Go writes an answer over HTTP/2 as the code, a
+// space and the reason, and a code HTTP does not define has none, so
+// GitHub's 618 on 1 December 2026 read "answered 618 ." on the Updates
+// page. Such a code says so instead.
+func Status(res *http.Response) string {
+	if text := http.StatusText(res.StatusCode); text != "" {
+		return fmt.Sprintf("%d %s", res.StatusCode, text)
+	}
+	return fmt.Sprintf("%d, a code HTTP does not define", res.StatusCode)
 }

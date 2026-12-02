@@ -337,15 +337,14 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 		// they add, when they lead to nobody else (#115).
 		Open int64  `json:"open,omitempty"`
 		Wait string `json:"wait,omitempty"`
-		// Drafting says the first message to the one person added is
-		// being drafted, see draft.Drafter.Start.
+		// Drafting says the first message to the one person the links
+		// lead to is being drafted, see draft.Drafter.Linked.
 		Drafting bool `json:"drafting"`
 	}{Added: added}
 	if actOf(len(added.New), added.Here, added.Other) == "open" {
 		out.Open = added.Here[0]
 	}
-	one := len(added.New) == 1 && len(added.Here) == 0 && added.Other == 0
-	if one {
+	if len(added.New) == 1 && len(added.Here) == 0 && added.Other == 0 {
 		out.Open = added.New[0]
 	}
 	switch {
@@ -361,16 +360,29 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	// The one person added is open, and their first message is what Tim
-	// does next, so it starts now, as a pasted page's does. Its draft
-	// reads the profile the run reads, see draft.Drafter.Await. Without
-	// the Exa key or budget the profile waits for the next run, so no
-	// draft starts, and without a model Draft says why.
-	if one && out.Wait == "" && a.Drafts != nil {
-		_, err := a.Drafts.Start(out.Open)
-		out.Drafting = err == nil
+	// The one person the links lead to is open, and their first message
+	// is what Tim does next, so it starts now, as a pasted page's does,
+	// when they have none yet, also when they were here already (Tim, 2
+	// December 2026). Its draft reads the profile the run reads, see
+	// draft.Drafter.Await. Without the Exa key or budget a profile still
+	// to read waits for the next run, so no draft starts, and without a
+	// model Draft says why.
+	if out.Open != 0 && a.Drafts != nil && (out.Wait == "" || a.hasProfile(out.Open)) {
+		_, out.Drafting = a.Drafts.Linked(out.Open)
 	}
 	send(w, http.StatusOK, out)
+}
+
+// hasProfile says the app has the profile text of person id, which a
+// draft is written from without asking Exa.
+func (a *API) hasProfile(id int64) bool {
+	has := false
+	a.Store.Read(func(d *store.Data) {
+		if p := d.Person(id); p != nil {
+			has = p.LinkedIn.Text != ""
+		}
+	})
+	return has
 }
 
 func (a *API) sendPerson(w http.ResponseWriter, id int64) {

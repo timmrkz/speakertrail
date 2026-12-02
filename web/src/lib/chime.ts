@@ -22,6 +22,11 @@ const NEXT = 0.075
 // How loud, as a gain: quiet beside a voice, and a tone the speech model
 // writes nothing down for if the microphone hears it.
 const LOUD = 0.12
+// How loud the stop sound is when dictation stopped by itself, about 10
+// dB above LOUD. The person did not press Stop and may be talking, and
+// on 21 November 2026 Tim did not hear the quiet one over his voice,
+// issue #95. The microphone is closed by then, so nothing writes it down.
+const ALONE = 0.4
 // How long a note takes to reach LOUD, in seconds, and the gain it falls
 // to by its end.
 const RISE = 0.008
@@ -50,30 +55,45 @@ export function wake() {
 // chime plays the notes going up for on and going down for off, and off
 // only after an on, so a microphone that never opened makes no sound. Off
 // lets the sound rest again once the notes have sounded, so nothing holds
-// the speakers between two dictations.
+// the speakers between two dictations. alone says dictation stopped by
+// itself rather than by the person's hand, and the stop sound is then
+// louder, see ALONE.
+//
+// A sound that rests, suspended, or that WebKit interrupted, plays
+// nothing until it runs again, so it is woken first, and the log says
+// how it found it. When a long recording stopped by itself the log said
+// the stop sound played and Tim heard nothing, and whether the sound
+// rested then was not known, issue #95.
 //
 // The pair is one sound, made whole before it plays and started once, so
 // the second note follows the first however late the window gets to it.
 // Two notes each started at a moment of their own, a hundredth of a
 // second ahead, played nothing in a window that got to them after their
 // end, #654, which chime.test.ts holds.
-export function chime(how: 'on' | 'off') {
+export function chime(how: 'on' | 'off', { alone = false } = {}) {
   if (!context || (how === 'on') === on) return
   on = how === 'on'
   const c = context
+  const state = c.state as string
+  if (state !== 'running') c.resume().catch(() => {})
+  alone &&= how === 'off'
   const sound = c.createBufferSource()
-  sound.buffer = pair(c, how === 'on' ? [LOW, HIGH] : [HIGH, LOW])
+  sound.buffer = pair(c, how === 'on' ? [LOW, HIGH] : [HIGH, LOW], alone ? ALONE : LOUD)
   sound.connect(c.destination)
   const was = ++played
   if (how === 'off') sound.onended = () => was === played && c.suspend().catch(() => {})
   sound.start()
-  said(`dictation: the ${how === 'on' ? 'start' : 'stop'} sound played`)
+  said(
+    `dictation: the ${how === 'on' ? 'start' : 'stop'} sound played${alone ? ' louder, as dictation stopped by itself' : ''}` +
+      (state === 'running' ? '' : `, the sound was ${state} and was woken`),
+    state === 'running' ? {} : { level: 'warn' },
+  )
 }
 
 // pair writes the two notes into one sound, the second NEXT after the
-// first, each with a soft start and a long fall, so it rings rather than
-// clicks.
-function pair(c: AudioContext, notes: number[]): AudioBuffer {
+// first, each rising softly to top and falling long, so it rings rather
+// than clicks.
+function pair(c: AudioContext, notes: number[], top: number): AudioBuffer {
   const rate = c.sampleRate
   const sound = c.createBuffer(1, Math.ceil((NEXT + NOTE) * rate), rate)
   const d = sound.getChannelData(0)
@@ -81,7 +101,7 @@ function pair(c: AudioContext, notes: number[]): AudioBuffer {
     const from = Math.round(n * NEXT * rate)
     for (let i = 0; i < NOTE * rate && from + i < d.length; i++) {
       const t = i / rate
-      const loud = t < RISE ? (LOUD * t) / RISE : LOUD * (QUIET / LOUD) ** ((t - RISE) / (NOTE - RISE))
+      const loud = t < RISE ? (top * t) / RISE : top * (QUIET / top) ** ((t - RISE) / (NOTE - RISE))
       d[from + i] += loud * Math.sin(2 * Math.PI * f * t)
     }
   })

@@ -41,6 +41,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -325,7 +326,8 @@ func trickle(r *http.Request, size int64) *http.Response {
 	body, send := io.Pipe()
 	go func() {
 		chunk := make([]byte, trickleBytes)
-		tick := time.NewTicker(trickleEvery)
+		tick := time.NewTicker(trickleEvery) //nolint:forbidigo // the pace of the bridge's network, which the app's download reads by its own clock, once a second
+
 		defer tick.Stop()
 		for left := size - from; left > 0; {
 			select {
@@ -722,6 +724,10 @@ func TestEveryPageHearsWhatTheBridgeIsTold(t *testing.T) {
 // time from where its range asks, until each is cancelled.
 func TestAModelsDownloadTricklesUntilCancelled(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, aModelsDownloadTrickles)
+}
+
+func aModelsDownloadTrickles(t *testing.T) {
 	link := language.Models()[0].URL
 	size := modelSize(link)
 	if size == 0 || modelSize(speech.Models()[0].URL) == 0 || modelSize("https://example.com/other") != 0 {

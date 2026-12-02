@@ -283,9 +283,15 @@ after Draft.
 The interface calls them sources, so the paths say `sources`. Every one is
 a profile search.
 
-`GET /api/sources?kind=profile_search&q=köln` lists them, with how many
-people each found, `people`, and how many of those Tim connected with,
-`people_connected`. `made_from` is the search a run made this one from, in
+`GET /api/sources?kind=profile_search&q=köln` lists them in the order
+runs take them, and with `q` only those whose words hold it. First the
+searches due now, the way the next run takes them: those that never ran,
+then those that led to connections, then the rest. Then those waiting for
+their day, the soonest first, and the paused ones last, see
+`store.Data.InRunOrder`. Each says how many
+people it found, `people`, and how many of those Tim connected with,
+`people_connected`. `all`, `led_to_connections` and `paused` count every
+search, whatever `q` is, for the line above the list. `made_from` is the search a run made this one from, in
 another city, and missing for a search Tim added. Beside `sources`,
 `top` is `{"of": 20, "last": 20, "top": 13}`, the line on Searches: of
 the last people Tim connected with from People, up to `of`, how many
@@ -297,8 +303,8 @@ answers 201 with it. The same search again, in any case, gets 409.
 
 Only profile searches can be added, another `kind` gets 400.
 
-`PATCH /api/sources/{id}` with `{"status": "retired"}` pauses a search, any
-other status resumes it as a candidate. `{"notes": "..."}` keeps a note.
+`PATCH /api/sources/{id}` with `{"paused": true}` pauses a search, and
+`{"paused": false}` resumes it, due in the next run. `{"notes": "..."}` keeps a note.
 
 `POST /api/sources/{id}/check` asks this one search now, as a run of its
 own, and answers 202. While a run goes it gets 409.

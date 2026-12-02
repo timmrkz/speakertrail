@@ -1039,7 +1039,15 @@ const ROUTES: [string, RegExp, Handler][] = [
     // The line on Searches, like store.Data.TopByFit.
     const placed = s.people.filter((p) => p.connected && p.connected_place)
       .sort((a, b) => (b.connected_at ?? '').localeCompare(a.connected_at ?? '')).slice(0, 20)
-    return ok({ sources: list, top: { of: 20, last: placed.length, top: placed.filter((p) => p.connected_place! <= 20).length } })
+    // The counts on Searches, of every search whatever was looked for.
+    const every = s.sources.filter((x) => !kind || x.kind === kind)
+    return ok({
+      sources: list,
+      all: every.length,
+      led_to_connections: every.filter((x) => sourceOut(x, s).people_connected > 0).length,
+      paused: every.filter((x) => x.status === 'retired').length,
+      top: { of: 20, last: placed.length, top: placed.filter((p) => p.connected_place! <= 20).length },
+    })
   }],
   // The title bar, like chromeAPI in cmd/speakertrail-app/chrome.go, as
   // macOS answered on Tim's Mac in FrameFairy's walks: a title bar 30 high
@@ -1397,6 +1405,9 @@ const ROUTES: [string, RegExp, Handler][] = [
     if (!src) return err(404, 'No such source')
     edit(s, { kind: 'search', id: src.id }, () => {
       if (typeof b.status === 'string') src.status = b.status as SourceStatus
+      // Pause and Resume on Searches, like patchSearch in internal/api.
+      if (b.paused === true) src.status = 'retired'
+      if (b.paused === false && src.status === 'retired') src.status = 'candidate'
       if (b.fetch_mode === 'auto' || b.fetch_mode === 'http' || b.fetch_mode === 'browser') src.fetch_mode = b.fetch_mode
       if (typeof b.notes === 'string') src.notes = b.notes
       if (typeof b.name === 'string') src.name = b.name

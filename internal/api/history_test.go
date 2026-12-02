@@ -87,7 +87,7 @@ func TestUndoSearchesExclusionsTheTemplateAndSettings(t *testing.T) {
 	if code := call(t, a, "POST", "/api/sources", `{"query": "Keramik Köln"}`, &s); code != http.StatusCreated {
 		t.Fatalf("add a search: %d", code)
 	}
-	if code := call(t, a, "PATCH", "/api/sources/"+itoa(s.ID), `{"status": "retired"}`, nil); code != http.StatusOK {
+	if code := call(t, a, "PATCH", "/api/sources/"+itoa(s.ID), `{"paused": true}`, nil); code != http.StatusOK {
 		t.Fatalf("pause: %d", code)
 	}
 	var added exclusionsJSON

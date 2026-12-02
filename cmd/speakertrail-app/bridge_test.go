@@ -47,6 +47,7 @@ import (
 
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
 	"github.com/timmrkz/speakertrail/internal/keys"
+	"github.com/timmrkz/speakertrail/internal/language"
 	"github.com/timmrkz/speakertrail/internal/speech"
 )
 
@@ -118,6 +119,7 @@ type bridge struct {
 	dir   string
 	bus   *bus
 	exa   *inventedExa
+	model *inventedModel
 	wired *wiring
 	mu    sync.Mutex
 	// picked counts the screenshots the open box handed over, so each
@@ -165,6 +167,11 @@ func openBridge(t *testing.T) *bridge {
 	if err := os.WriteFile(filepath.Join(home, "app", keys.File), []byte("invented"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The language model that drafts is downloaded, as on Tim's Mac, and
+	// runs in an invented llama-server, see bridge_language_test.go.
+	if err := inventedModelFile(language.Dir(filepath.Join(home, "app"))); err != nil {
+		t.Fatal(err)
+	}
 	// Chrome has three invented profiles for LinkedIn to open in, which
 	// the app reads where Chrome keeps them, see internal/browser.
 	if err := os.MkdirAll(filepath.Join(home, "Library", "Application Support", "Google", "Chrome"), 0o755); err != nil {
@@ -179,7 +186,7 @@ func openBridge(t *testing.T) *bridge {
 	}
 	exa := newInventedExa(t, e.Store.Now)
 	e.Finder = exa.finder
-	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa}
+	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa, model: newInventedModel(t)}
 	answers.Browsers = openingChrome{Mac: answers.Browsers.(apipkg.Mac), b: b}
 	b.wired = wire(answers, e, dir, shell{
 		emit:      b.bus.emit,
@@ -191,6 +198,11 @@ func openBridge(t *testing.T) *bridge {
 		mic:       func() microphone { return &playingMicrophone{samples: tone(2)} },
 		quit:      func() {},
 	})
+	// The language model runs in the invented llama-server, on a Mac with
+	// Tim's 32 GB, whatever the machine the walks run on.
+	b.wired.writer.Launch = b.model.launch
+	b.wired.writers.memory = 32 << 30
+	b.wired.writers.server = func() bool { return true }
 	// The report window is the page a walk opens at /report. It opens and
 	// closes as the app's does, and closing it is the walk's, /bridge/reset.
 	b.wired.report.make = func(closed func()) (front, shut func()) {
@@ -326,6 +338,54 @@ func (b *bridge) handler(dist string) http.Handler {
 	})
 	mux.HandleFunc("POST /bridge/exa/release", func(w http.ResponseWriter, _ *http.Request) {
 		b.exa.release()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// The language model holds every load and ask, lets the next one go,
+	// lets all go, fails the next load for why, or is let go of, see
+	// bridge_language_test.go.
+	mux.HandleFunc("POST /bridge/language/{how}", func(w http.ResponseWriter, r *http.Request) {
+		switch r.PathValue("how") {
+		case "hold":
+			b.model.hold()
+		case "pass":
+			b.model.pass()
+		case "release":
+			b.model.release()
+		case "unload":
+			// No model is in memory, as when the app has just started.
+			for _, m := range language.Models() {
+				b.wired.writer.Drop(filepath.Join(b.wired.writers.dir, m.Name))
+			}
+			b.wired.writers.tell()
+		case "fails":
+			var body struct {
+				Why string `json:"why"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Why == "" {
+				http.Error(w, `{"error":"say why"}`, http.StatusBadRequest)
+				return
+			}
+			b.model.failNext(body.Why)
+		default:
+			http.Error(w, `{"error":"hold, pass, release, fails or unload"}`, http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// FrameFairy has a copy of the language model called name, which
+	// Download reads through before it takes it, see frameFairyCopy.
+	mux.HandleFunc("POST /bridge/framefairy", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, `{"error":"name a model"}`, http.StatusBadRequest)
+			return
+		}
+		if err := frameFairyCopy(b.home, body.Name); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 	// Undo or Redo in the Edit menu, which tells the window as appMenu

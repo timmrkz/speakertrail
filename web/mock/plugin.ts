@@ -1606,8 +1606,10 @@ function languageState() {
         ? { mark: 'warn', why: `Drafts need ${LANGUAGE_MODELS.find((m) => m.name === using)?.title}. Download it in Settings` }
         : { mark: 'ok', why: '' },
     job,
+    seq: ++languageSeq,
   }
 }
+let languageSeq = 0
 
 // The template, as the app keeps it: parts in Tim's order.
 const TEMPLATE_FIELDS: TemplateField[] = [

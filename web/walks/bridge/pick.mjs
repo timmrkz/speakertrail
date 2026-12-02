@@ -1,13 +1,14 @@
 // Walks the list the language model is picked from in Settings, against
-// the mock, in Chromium, the way walks/draft.mjs does. The list is the
+// the real Go side, in Chromium, with the invented language model, see
+// bridge_language_test.go. The list is the
 // app's own, Pick.svelte, ported from FrameFairy's, so what it promises is
 // walked here: the models largest first with whether each is downloaded,
 // a pick that names the model at once, here or not, a trigger as wide as
 // what is picked, a list that lets go of the keyboard as it closes, and a row
-// that still fits a window 390 px wide. `make walks` runs it.
+// that still fits a window 390 px wide. `make bridge-walks` runs it.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
-import { drawn } from './lib/settled.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
+import { drawn } from '../lib/settled.mjs'
 
 let failed = 0
 async function walk(name, fn) {
@@ -29,6 +30,16 @@ function expect(what, ok) {
 
 const trigger = (page) => page.locator('#language button.pick')
 const shown = (page) => page.locator('#language button.pick .said > span:not(.room)').textContent()
+
+// says waits until the line under the language model reads like re, and
+// says what it read when it never does.
+async function says(page, re) {
+  try {
+    await page.waitForFunction((re) => new RegExp(re).test(document.querySelector('#language .line')?.textContent ?? ''), re.source)
+  } catch {
+    throw new Error(`the line never read like ${re}, it reads ${JSON.stringify(await page.locator('#language .line').first().textContent())}`)
+  }
+}
 
 async function settings(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 800 } })
@@ -94,38 +105,47 @@ await walk('The list lets go of the keyboard as Escape closes it', async (browse
 })
 
 await walk('Checking FrameFairy’s copy says how far it is, on Cancel', async (browser) => {
-  const page = await browser.newPage({ viewport: { width: 900, height: 800 } })
-  await page.route('**/api/language', async (route) => {
-    const st = await (await route.fetch()).json()
-    st.models = st.models.map((m) => ({ ...m, installed: false }))
-    st.job = { id: 'language-9', kind: 'model', title: 'Gemma 4 26B A4B', state: 'running', progress: { text: 'copying', fraction: 0.4, remaining: 4 } }
-    await route.fulfill({ json: st })
-  })
-  await page.goto(`${url}/app/settings#language`)
-  await page.waitForFunction(() => /^Checking FrameFairy/.test(document.querySelector('#language .line')?.textContent ?? ''))
-  const line = await page.locator('#language .line').first().textContent()
-  expect(`the line said "${line}"`, /^Checking FrameFairy’s copy, 5\.8 GB of 14\.4 GB, .+/.test(line))
+  // FrameFairy has Qwen3 14B, which Download reads through before it
+  // takes it.
+  await bridge.frameFairy('Qwen3 14B')
+  const page = await settings(browser, 900)
+  await trigger(page).click()
+  await page.locator('.pick-row', { hasText: 'Qwen3 14B' }).click()
+  await page.locator('#language button.act', { hasText: 'Download' }).click()
+  await says(page, /^Checking FrameFairy’s copy, [\d.]+ (MB|GB) of 9\.0 GB/)
   const fill = await page.locator('#language button.act .fill i').evaluate((i) => getComputedStyle(i).transform)
-  expect(`Cancel is not filled to 40 %: ${fill}`, fill !== 'none')
+  expect(`Cancel is not filled: ${fill}`, fill !== 'none')
   // And Settings in the sidebar pulses, as work in hand does.
   expect('Settings in the sidebar does not pulse while the model comes', await page.locator('a.nav[href="/app/settings"] .dot.busy').count() === 1)
+  // Cancel stops it, and the one downloaded is picked again for the walks
+  // after this one.
+  await page.locator('#language button.act', { hasText: 'Cancel' }).click()
+  await page.locator('#language button.act', { hasText: 'Download' }).waitFor()
+  await trigger(page).click()
+  await page.locator('.pick-row', { hasText: 'Gemma 4 26B A4B' }).click()
+  await page.waitForFunction(() => document.querySelector('#language button.pick .said > span:not(.room)')?.textContent === 'Gemma 4 26B A4B')
 })
 
 await walk('The model loading ahead, and one that could not, say so in Settings', async (browser) => {
-  const page = await browser.newPage({ viewport: { width: 900, height: 800 } })
-  let how = { loaded: false, loading: true }
-  await page.route('**/api/language', async (route) => {
-    const st = await (await route.fetch()).json()
-    st.models = st.models.map((m) => (m.inUse ? { ...m, ...how } : m))
-    await route.fulfill({ json: st })
-  })
-  await page.goto(`${url}/app/settings#language`)
-  await page.waitForFunction(() => /^Loading into memory/.test(document.querySelector('#language .line')?.textContent ?? ''))
+  // Picking a model loads it ahead, which waits while the model is held.
+  await bridge.language('hold')
+  await bridge.language('unload')
+  const page = await settings(browser, 900)
+  await trigger(page).click()
+  await page.locator('.pick-row', { hasText: 'Ministral 3 8B' }).click()
+  await page.waitForFunction(() => document.querySelector('#language button.pick .said > span:not(.room)')?.textContent === 'Ministral 3 8B')
+  await trigger(page).click()
+  await page.locator('.pick-row', { hasText: 'Gemma 4 26B A4B' }).click()
+  await says(page, /^Loading into memory/)
   const busy = await page.locator('#language .mark.busy .dot.busy').count()
   expect('the mark does not pulse while it loads', busy === 1)
-  how = { loaded: false, loading: false, notLoaded: 'Not enough free memory' }
+  // The load fails, as on a Mac short of memory.
+  await bridge.language('fails', 'Not enough free memory')
+  await bridge.language('pass')
+  await says(page, /^Not loaded yet: Not enough free memory\. Draft loads it\.$/)
   await page.reload()
-  await page.waitForFunction(() => /^Not loaded yet: Not enough free memory\. Draft loads it\.$/.test(document.querySelector('#language .line')?.textContent ?? ''))
+  await says(page, /^Not loaded yet: Not enough free memory\. Draft loads it\.$/)
+  await bridge.language('release')
 })
 
 await walk('At 390 px the row fits, with the list under the words', async (browser) => {
@@ -140,7 +160,7 @@ await walk('At 390 px the row fits, with the list under the words', async (brows
   expect(`the open list runs off the window: ${JSON.stringify(open)}`, open.x >= 0 && open.x + open.width <= 390)
 })
 
-await server.close()
+await bridge.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
   process.exit(1)

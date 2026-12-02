@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/timmrkz/speakertrail/internal/draft"
@@ -191,5 +192,49 @@ func TestTheLanguageModelIsLoadedAhead(t *testing.T) {
 	}
 	if len(told) < 2 || !told[0].Models[0].Loading {
 		t.Errorf("Settings was not told the model loads: %+v", told)
+	}
+}
+
+// A pick answers how the models stand while the load ahead it starts
+// tells Settings the same, from another goroutine. Whichever arrives
+// last, the window keeps the newer, by its number: every state made
+// after the load ahead began says so, and is numbered after every state
+// made before it. Without it the answer to a pick, arriving after the
+// event, took Loading into memory away again.
+func TestTheNewerLanguageStateIsTheOneNumberedHigher(t *testing.T) {
+	t.Parallel()
+	s := newLanguageModels(t.TempDir(), nil, nil)
+	s.models = func() []language.Model { return []language.Model{{Name: "probe.gguf", Title: "Probe"}} }
+	const each = 50
+	var mu sync.Mutex
+	var states []LanguageState
+	began := make(chan int64, 1)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range each {
+				st := s.state()
+				mu.Lock()
+				states = append(states, st)
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Go(func() {
+		s.setWarming("probe.gguf", "", "")
+		// The number of the first state made once it loads.
+		began <- s.state().Seq
+	})
+	wg.Wait()
+	first := <-began
+	seen := map[int64]bool{}
+	for _, st := range states {
+		if seen[st.Seq] {
+			t.Fatalf("two states are numbered %d", st.Seq)
+		}
+		seen[st.Seq] = true
+		if loading := st.Models[0].Loading; st.Seq > first && !loading {
+			t.Errorf("state %d, made after the load began at %d, says it does not load", st.Seq, first)
+		}
 	}
 }

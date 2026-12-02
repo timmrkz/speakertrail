@@ -1,12 +1,12 @@
 // Walks over every control that carries the beam of work in hand, against
-// the mock, in Chromium, the way walks/logs.mjs does: Settings, Updates,
+// the real Go side, in Chromium, the way walks/logs.mjs does: Settings, Updates,
 // People, a person and Report a Problem. The light runs on the line round
 // the control, not a pixel inside it, which Tim saw testing #24 on 17
 // November 2026, issue #29. Ported from FrameFairy's beamsOff, its #795.
 // Each walk holds the call the control waits on, so nothing waits on the
-// clock. `make walks` runs them, and so does CI.
+// clock. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 // What is wrong with where the beam of work in hand lies, for every beam
 // on screen, said in words, or nothing when every beam is right. The
@@ -190,6 +190,8 @@ const walks = [
     name: 'Report a Problem: the beams of Dictate, Attach and Report run on their lines',
     viewport: { width: 560, height: 640 },
     async run(page) {
+      // The speech model is there, so Dictate hears.
+      await bridge.speech()
       await page.goto(`${url}/report`)
       await page.evaluate(() => fetch('/api/report/send', { method: 'POST', body: '{}' }))
       await page.reload()
@@ -239,5 +241,5 @@ for (const w of walks) {
   await page.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

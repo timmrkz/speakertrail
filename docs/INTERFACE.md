@@ -115,8 +115,18 @@ walks move there one file at a time, until the mock is gone, see #152.
   the window around it is a stand-in: the open box hands over a
   screenshot it made, the report window is the page the walk opens at
   `/report`, Finder only counts what it was asked to show, the title bar
-  is where macOS put it on Tim's Mac, and the microphone and the speech
-  model hear whatever is said as one invented sentence.
+  is where macOS put it on Tim's Mac, Chrome has three invented
+  profiles, which the app reads where Chrome keeps them, and only counts
+  the links it opens, and the microphone and the speech model hear
+  whatever is said as one invented sentence. The speech model is not
+  downloaded at first, as on a new Mac.
+- **Updates** are the app's own, as main sets them up, over a channel
+  list and builds on a server of the test's, `bridge_updates_test.go`.
+  The app is the build of pull request #9, the newest, so Updates is at
+  rest until a walk picks another channel.
+- **No network.** The bridge reaches this machine and nothing beyond
+  it. A request further away, like a model's download, waits until it
+  is cancelled, so it shows as on its way.
 - **Exa** is an invented one, `bridge_exa_test.go`, which the app's own
   Exa client asks over HTTP. The real Exa is never asked, whatever key
   the machine has. A search finds two people in its city, a link is
@@ -136,9 +146,15 @@ walks move there one file at a time, until the mock is gone, see #152.
   starts from an empty report, `POST /bridge/show-fails`, `{"why": "…"}`,
   makes Finder fail once, so what the app answers then is its own,
   `GET /bridge/made` gives the reports on the Desktop and what was shown
-  in Finder, and `POST /bridge/exa/hold` holds every request to Exa
-  until `POST /bridge/exa/release`, so a walk sees a read on its way
-  without waiting on the clock.
+  in Finder and the links opened in Chrome, `POST /bridge/exa/hold`
+  holds every request to Exa until `POST /bridge/exa/release`, so a walk
+  sees a read on its way without waiting on the clock, `POST
+  /bridge/speech` puts the speech model in place for Dictate, `POST
+  /bridge/menu/undo` and `redo` are Undo and Redo in the Edit menu, and
+  `POST /bridge/quit` is Cmd+Q. `web/walks/lib/bridge.mjs` has a helper
+  for each. Those that make the app send the page an event return once
+  the page took it, which `window.__heard` counts, so a walk goes on as
+  it did when it handed the page the event itself.
 - **Each walk file starts a bridge of its own**, through
   `web/walks/lib/bridge.mjs`, on a free port. `make bridge-walks` builds
   the interface and the test program, under the race detector, once

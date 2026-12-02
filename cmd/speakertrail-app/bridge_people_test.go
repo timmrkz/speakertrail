@@ -8,7 +8,6 @@ package main
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/timmrkz/speakertrail/internal/store"
@@ -43,7 +42,9 @@ var inventedSearches = []inventedSearch{
 
 // inventedPerson is someone a profile search found.
 type inventedPerson struct {
-	name, headline, city string
+	// roles are the roles held now, as a LinkedIn profile lists them, a
+	// title and where, joined by " · ".
+	name, headline, roles, city string
 	// born is the likely year of birth, 0 when unknown, and age the step
 	// on the profile that shows it.
 	born int
@@ -61,29 +62,31 @@ type inventedPerson struct {
 // mock's, found in the last four days, the rest longer ago, so New holds
 // more with 60 days than with 7.
 var inventedPeople = []inventedPerson{
-	{"Lea Probe", "Personal Trainerin | Selbstständig", "Köln", 2000, "Bachelor from 2019", 3, 2, 101, false},
-	{"Tom Muster", "Gründer @ Probe Gym", "Düsseldorf", 1986, "First job from 2008", 40, 11, 102, true},
-	{"Sara Probe", "Gründerin | Online-Marketing für Coaches", "Köln", 1998, "Bachelor from 2017", 5, 20, 104, false},
-	{"Mia Beispiel", "Yogalehrerin mit eigenem Studio", "Bonn", 1999, "Bachelor from 2018", 9, 29, 103, false},
-	{"Jan Probst", "Gen Z Unternehmer | Gründer von Probst Media", "Essen", 2003, "School until 2022", 1, 38, 104, false},
-	{"Nora Muster", "Ernährungsberaterin, eigene Praxis", "Dortmund", 0, "", 21, 47, 105, false},
-	{"Emil Beispiel", "Inhaber, Beispiel Kampfsport Akademie", "Köln", 1994, "Bachelor from 2013", 60, 56, 106, false},
-	{"Lina Probe", "Gründerin direkt nach dem Studium · Probe Interiors", "Düsseldorf", 1998, "Master from 2021", 12, 65, 107, false},
-	{"Paul Muster", "Life Coach | Selbstständig seit 2021", "Bonn", 1991, "Bachelor from 2010", 100, 74, 101, false},
+	{"Lea Probe", "Personal Trainerin | Selbstständig", "Personal Trainerin, Selbstständig", "Köln", 2000, "Bachelor from 2019", 3, 2, 101, false},
+	{"Tom Muster", "Gründer @ Probe Gym", "Gründer, Probe Gym", "Düsseldorf", 1986, "First job from 2008", 40, 11, 102, true},
+	{"Sara Probe", "Gründerin | Online-Marketing für Coaches", "Gründerin, Online-Marketing für Coaches", "Köln", 1998, "Bachelor from 2017", 5, 20, 104, false},
+	{"Mia Beispiel", "Yogalehrerin mit eigenem Studio", "Yogalehrerin und Inhaberin, Studio Beispiel", "Bonn", 1999, "Bachelor from 2018", 9, 29, 103, false},
+	{"Jan Probst", "Gen Z Unternehmer | Gründer von Probst Media", "Gründer, Probst Media", "Essen", 2003, "School until 2022", 1, 38, 104, false},
+	{"Nora Muster", "Ernährungsberaterin, eigene Praxis", "Ernährungsberaterin, eigene Praxis", "Dortmund", 0, "", 21, 47, 105, false},
+	{"Emil Beispiel", "Inhaber, Beispiel Kampfsport Akademie", "Inhaber, Beispiel Kampfsport Akademie", "Köln", 1994, "Bachelor from 2013", 60, 56, 106, false},
+	{"Lina Probe", "Gründerin direkt nach dem Studium · Probe Interiors", "Gründerin, Probe Interiors", "Düsseldorf", 1998, "Master from 2021", 12, 65, 107, false},
+	{"Paul Muster", "Life Coach | Selbstständig seit 2021", "Life Coach, Selbstständig", "Bonn", 1991, "Bachelor from 2010", 100, 74, 101, false},
 	// Founded something, but works at another organisation, so it stands
 	// below the owners (Tim, 22 November 2026).
-	{"Nele Muster", "Mitgründerin, Probe AI und Digitale Projekte beim Beispielverein", "Köln", 2000, "First job from 2021", 14, 83, 101, false},
-	{"Ida Beispiel", "Keramikerin mit eigener Werkstatt", "Köln", 1997, "Bachelor from 2016", 4, 20 * 24, 106, false},
-	{"Ben Probe", "Inhaber, Probe Laufladen", "Essen", 1995, "First job from 2014", 8, 45 * 24, 108, false},
+	{"Nele Muster", "Mitgründerin, Probe AI und Digitale Projekte beim Beispielverein", "Mitgründerin, Probe AI · Digitale Projekte, Beispielverein", "Köln", 2000, "First job from 2021", 14, 83, 101, false},
+	{"Ida Beispiel", "Keramikerin mit eigener Werkstatt", "Keramikerin und Inhaberin, Werkstatt Beispiel", "Köln", 1997, "Bachelor from 2016", 4, 20 * 24, 106, false},
+	{"Ben Probe", "Inhaber, Probe Laufladen", "Inhaber, Probe Laufladen", "Essen", 1995, "First job from 2014", 8, 45 * 24, 108, false},
 }
 
 // invent writes the invented searches and people into the app's file in
-// dir, as of now, before the app opens it.
-func invent(dir string, now time.Time) error {
-	st, err := store.Open(dir, func() time.Time { return now })
+// dir before the app opens it, as of now by the app's own clock, which is
+// the one the bridge runs on.
+func invent(dir string) error {
+	st, err := store.Open(dir, nil)
 	if err != nil {
 		return err
 	}
+	now := st.Now()
 	return st.Update(func(d *store.Data) error {
 		// The starting searches are not added, so Searches holds only these.
 		d.Started = true
@@ -119,7 +122,7 @@ func invent(dir string, now time.Time) error {
 			person := &store.Person{ID: d.LastID, Name: p.name, Headline: p.headline, City: p.city,
 				Evidence: "Found by the profile search " + query, FirstSeen: seen, UpdatedAt: seen,
 				LinkedIn: store.LinkedIn{URL: "https://www.linkedin.com/in/" + handle, Handle: handle, Headline: p.headline,
-					Review: "confirmed", BornAbout: p.born, AgeReason: p.age, Roles: strings.ReplaceAll(p.headline, " | ", ", "),
+					Review: "confirmed", BornAbout: p.born, AgeReason: p.age, Roles: p.roles,
 					LastActive: now.Add(-time.Duration(p.active) * 24 * time.Hour)},
 				FoundBy: []store.Sighting{{SearchID: p.search, At: seen}},
 			}

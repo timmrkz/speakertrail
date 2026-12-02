@@ -1,11 +1,11 @@
-// Walks through focus against the mock, in Chromium, the way
+// Walks through focus against the real Go side, in Chromium, the way
 // walks/logs.mjs does: a control reached with the keyboard has to be
 // found at a glance, in light and in dark. Tim could not tell whether
-// Report had focus, testing #24 on 17 November 2026. `make walks` runs
+// Report had focus, testing #24 on 17 November 2026. `make bridge-walks` runs
 // them, and so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
-import { drawn, reads } from './lib/settled.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
+import { drawn, reads } from '../lib/settled.mjs'
 
 // The pixels of a control's box, painted.
 async function pixels(page, box) {
@@ -285,5 +285,5 @@ for (const w of walks) {
   await page.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

@@ -50,6 +50,20 @@ export const url = await new Promise((found, failed) => {
 // go, so a failure shows what the Go side said about it.
 lines.on('line', (line) => process.stderr.write(`bridge: ${line}\n`))
 
+// told asks the bridge at path for what makes the app send the page the
+// event called name, once the page hears the Go side, and waits until
+// the page took it, see __heard in web/bridge/runtime.ts. So a walk goes
+// on as it did when it handed the page the event itself.
+async function told(page, name, path) {
+  const before = await page.evaluate(async (name) => {
+    await window.__listening
+    return window.__heard[name] ?? 0
+  }, name)
+  const r = await fetch(`${url}${path}`, { method: 'POST' })
+  if (!r.ok) throw new Error(`the bridge did not answer ${path}: ${r.status}`)
+  await page.waitForFunction(([name, before]) => (window.__heard[name] ?? 0) > before, [name, before])
+}
+
 export const bridge = {
   // close stops the bridge, and says how it ended when it failed.
   async close() {
@@ -74,21 +88,23 @@ export const bridge = {
     const r = await fetch(`${url}/bridge/exa/release`, { method: 'POST' })
     if (!r.ok) throw new Error(`the bridge did not release Exa: ${r.status}`)
   },
-  // menu is Undo or Redo in the Edit menu, how being undo or redo, once
-  // the page hears the Go side, so the event reaches it.
+  // menu is Undo or Redo in the Edit menu, how being undo or redo. It
+  // returns once the page took the event the app sent it.
   async menu(page, how) {
-    await page.evaluate(() => window.__listening)
-    const r = await fetch(`${url}/bridge/menu/${how}`, { method: 'POST' })
-    if (!r.ok) throw new Error(`the bridge did not ${how}: ${r.status}`)
+    await told(page, 'undo', `/bridge/menu/${how}`)
   },
-  // quit is Cmd+Q, once the page hears the Go side.
+  // quit is Cmd+Q, and returns once the page took what the app answered.
   async quit(page) {
-    await page.evaluate(() => window.__listening)
-    const r = await fetch(`${url}/bridge/quit`, { method: 'POST' })
-    if (!r.ok) throw new Error(`the bridge did not quit: ${r.status}`)
+    await told(page, 'quit', '/bridge/quit')
   },
-  // made is what the app made: the reports on the Desktop and what it
-  // showed in Finder.
+  // speech puts the speech model where a download leaves it, for
+  // Dictate. The bridge starts without it, as a new Mac does.
+  async speech() {
+    const r = await fetch(`${url}/bridge/speech`, { method: 'POST' })
+    if (!r.ok) throw new Error(`the bridge did not put the speech model in place: ${r.status}`)
+  },
+  // made is what the app made: the reports on the Desktop, what it
+  // showed in Finder and the links it opened in Chrome.
   async made() {
     return (await fetch(`${url}/bridge/made`)).json()
   },

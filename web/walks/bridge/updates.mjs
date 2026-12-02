@@ -1,10 +1,10 @@
-// Walks the Updates page, against the mock, in Chromium, the way
+// Walks the Updates page, against the real Go side, in Chromium, the way
 // walks/pick.mjs does. The page is FrameFairy's, ported as it is, so what
 // Tim found different is walked here: a channel named by what it is,
 // never by its pull request's title, a list only as wide as that name,
-// and a row that still fits a window 390 px wide. `make walks` runs it.
+// and a row that still fits a window 390 px wide. `make bridge-walks` runs it.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 let failed = 0
 async function walk(name, fn) {
@@ -47,7 +47,7 @@ await walk('The list names each channel by what it is, never by the title of its
   await trigger(page).click()
   await page.locator('.pick-list').waitFor()
   const rows = await page.locator('.pick-row').evaluateAll((rows) => rows.map((r) => r.textContent.trim()))
-  expect(`the rows say ${JSON.stringify(rows)}`, JSON.stringify(rows) === JSON.stringify(['Branch main', 'PR #9', 'PR #12, conflicts']))
+  expect(`the rows say ${JSON.stringify(rows)}`, JSON.stringify(rows) === JSON.stringify(['Branch main', 'PR #12, conflicts', 'PR #9']))
 })
 
 await walk('The list is as wide as the channel it names, with How updates work beside it', async (browser) => {
@@ -115,7 +115,7 @@ await walk('A pull request followed that was merged says merged in amber, one cl
   }
 })
 
-await server.close()
+await bridge.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
   process.exit(1)

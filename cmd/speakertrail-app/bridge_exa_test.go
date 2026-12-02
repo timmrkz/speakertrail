@@ -41,8 +41,10 @@ type inventedExa struct {
 	held func()
 }
 
-func newInventedExa(t *testing.T) *inventedExa {
-	x := &inventedExa{now: time.Now}
+// newInventedExa serves Exa, with the people last active a week before
+// now.
+func newInventedExa(t *testing.T, now func() time.Time) *inventedExa {
+	x := &inventedExa{now: now}
 	x.server = httptest.NewServer(http.HandlerFunc(x.serve))
 	t.Cleanup(func() {
 		x.release()
@@ -189,7 +191,7 @@ func (x *inventedExa) person(handle, name, headline, city string) map[string]any
 // side.
 func TestInventedExaHoldsEveryReadUntilReleased(t *testing.T) {
 	t.Parallel()
-	x := newInventedExa(t)
+	x := newInventedExa(t, func() time.Time { return time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC) })
 	const reads = 4
 	waiting := make(chan struct{}, reads)
 	x.held = func() { waiting <- struct{}{} }

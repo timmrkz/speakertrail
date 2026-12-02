@@ -1,16 +1,16 @@
 // Walks Undo and Redo in the Edit menu for searches, exclusions and
-// settings against the mock, in Chromium: each change is one step, the
+// settings against the real Go side, in Chromium: each change is one step, the
 // page it changed opens, what came back shows, and no toast or link
 // offers an Undo of its own. Tim, 22 November 2026, #71. A person's
 // changes are walked in walks/person.mjs, the template's in
 // walks/template.mjs. The exclusions show Go's order and counts after
-// adding and removing one, #105. `make walks` runs them, and so does CI.
+// adding and removing one, #105. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 // Undo or Redo from the Edit menu, which the app hands the page as the
 // event undo, see menu.go.
-const menu = (page, how) => page.evaluate((how) => window._wails.dispatchWailsEvent({ name: 'undo', data: how }), how)
+const menu = (page, how) => bridge.menu(page, how)
 const anyUndo = (page) => page.locator('.toast button, button.link').filter({ hasText: 'Undo' })
 const row = (page, query) => page.locator('li.search').filter({ has: page.locator(`b:text-is("${query}")`) })
 const chip = (page, phrase) => page.locator('li.phrase').filter({ has: page.locator(`span:text-is("${phrase}")`) })
@@ -206,5 +206,5 @@ for (const w of walks) {
   await context.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

@@ -1,5 +1,5 @@
 // Walks the first message template in Settings against the real Go side, in
-// Chromium, the way walks/draft.mjs does: the example, a variation
+// Chromium: the example, a variation
 // changed, refused and undone from the Edit menu, a part added and
 // removed, the first template put back, and 390 px. The app checks
 // changes in internal/store/template.go. `make bridge-walks` runs them,

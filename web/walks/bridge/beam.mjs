@@ -1,6 +1,6 @@
 // Walks over every control that carries the beam of work in hand, against
-// the real Go side, in Chromium, the way walks/logs.mjs does: Settings, Updates,
-// People, a person and Report a Problem. The light runs on the line round
+// the real Go side, in Chromium: Settings, Updates, People, a person and
+// Report a Problem. The light runs on the line round
 // the control, not a pixel inside it, which Tim saw testing #24 on 17
 // November 2026, issue #29. Ported from FrameFairy's beamsOff, its #795.
 // Each walk holds the call the control waits on, so nothing waits on the

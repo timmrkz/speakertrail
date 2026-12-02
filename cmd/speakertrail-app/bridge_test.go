@@ -41,6 +41,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -112,6 +113,7 @@ func (b *bus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // bridge is the app's routes over a folder of its own, and what a walk
 // can ask of it besides what the interface asks, under /bridge/.
 type bridge struct {
+	t     *testing.T
 	home  string
 	dir   string
 	bus   *bus
@@ -127,6 +129,10 @@ type bridge struct {
 	// showFails is why the next file Finder is asked to show is not
 	// shown, when a walk asked for that, see /bridge/show-fails.
 	showFails string
+	// channels is the channel list the app updates from, and ups the
+	// app's updating, see bridge_updates_test.go.
+	channels *channelServer
+	ups      *updating
 }
 
 // openBridge makes the app's folder, its log and its home in a folder of
@@ -173,7 +179,7 @@ func openBridge(t *testing.T) *bridge {
 	}
 	exa := newInventedExa(t, e.Store.Now)
 	e.Finder = exa.finder
-	b := &bridge{home: home, dir: dir, bus: newBus(), exa: exa}
+	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa}
 	answers.Browsers = openingChrome{Mac: answers.Browsers.(apipkg.Mac), b: b}
 	b.wired = wire(answers, e, dir, shell{
 		emit:      b.bus.emit,
@@ -194,6 +200,11 @@ func openBridge(t *testing.T) *bridge {
 	// buttons from 12 to 72.
 	b.wired.chrome.Store(&chromeWatch{tell: func(c Chrome) { b.bus.emit("chrome", c) },
 		ask: func(*application.WebviewWindow) chromeRaw { return chromeRaw{bar: 30, left: 12, right: 72} }})
+	// The second Cmd+Q is timed by a clock that stands still, so it always
+	// comes in time, however slow the machine. The first press after
+	// /bridge/reset asks, since nothing was asked then.
+	still := e.Store.Now()
+	b.wired.leave.now = func() time.Time { return still }
 	b.updates(t)
 	t.Cleanup(func() {
 		b.wired.dictate.CancelListening()
@@ -337,6 +348,14 @@ func (b *bridge) handler(dist string) http.Handler {
 	mux.HandleFunc("POST /bridge/speech", func(w http.ResponseWriter, _ *http.Request) {
 		if err := b.speechModel(); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// What the channel list says, see changeChannels.
+	mux.HandleFunc("POST /bridge/updates/{how}", func(w http.ResponseWriter, r *http.Request) {
+		if err := b.changeChannels(r.PathValue("how")); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

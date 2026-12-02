@@ -1,5 +1,5 @@
-// Walks through the person view against the real Go side, in Chromium, the way
-// walks/sidebar.mjs does. `make bridge-walks` runs them, and so does CI.
+// Walks through the person view against the real Go side, in Chromium.
+// `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, bridge } from '../lib/bridge.mjs'
 import { drawn, quiet } from '../lib/settled.mjs'

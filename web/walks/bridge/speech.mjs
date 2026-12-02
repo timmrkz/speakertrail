@@ -1,5 +1,5 @@
 // Walks through the speech model in Settings against the real Go side, in
-// Chromium, the way walks/logs.mjs does. The download and its unpacking
+// Chromium. The download and its unpacking
 // are answered by the walk itself, so nothing waits on the clock.
 // `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'

@@ -1,5 +1,5 @@
 // Walks the title bar against the real Go side, in Chromium, the way
-// walks/sidebar.mjs does, and the way FrameFairy's "title bar" step in
+// sidebar.mjs beside it does, and the way FrameFairy's "title bar" step in
 // frontend/preview/walks/app/steps.mjs checks its own. `make
 // bridge-walks` runs it, and so does CI. The bridge measures the title
 // bar where macOS put it on Tim's Mac: 30 high, the buttons from 12 to

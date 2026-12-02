@@ -9,6 +9,8 @@ package main
 // app, and quitting into a build quits nothing.
 
 import (
+	"fmt"
+	"net/http"
 	"sync"
 	"testing"
 
@@ -32,8 +34,8 @@ func (b *bridge) updates(t *testing.T) {
 	// TestBridge runs alone in its program, so these are its to set.
 	buildVersion, buildChannel, buildCommit = inventedBuilds[1][1], inventedBuilds[1][0], "e808a87ee3a7"
 	cs := newChannelServer(t)
-	cs.conflict = map[string]bool{"pr-12": true}
-	cs.publish(t, inventedBuilds...)
+	b.channels = cs
+	b.listAsFirst()
 	var mu sync.Mutex
 	picked := ""
 	c := &updating{
@@ -59,5 +61,56 @@ func (b *bridge) updates(t *testing.T) {
 	}
 	t.Cleanup(c.shutDown)
 	b.wired.ups.Store(c)
+	b.ups = c
 	c.start()
+}
+
+// listAsFirst is the channel list as the bridge starts with it: three
+// builds, one of them in conflict, and nothing merged, closed or broken.
+func (b *bridge) listAsFirst() {
+	cs := b.channels
+	cs.mu.Lock()
+	cs.conflict = map[string]bool{"pr-12": true}
+	cs.unbuilt, cs.merged, cs.closed, cs.status = nil, nil, nil, 0
+	cs.mu.Unlock()
+	cs.publish(b.t, inventedBuilds...)
+}
+
+// changeChannels makes the channel list say how, and has the app read it
+// at once, as Check does:
+//
+//   - failed: GitHub is busy and answers with an error,
+//   - unbuilt: the newest commit of pull request #9 did not build,
+//   - merged, closed: the app follows PR #46, which was merged or closed,
+//   - as-first: the list as the bridge starts with it, PR #9 followed.
+func (b *bridge) changeChannels(how string) error {
+	cs, c := b.channels, b.ups
+	b.listAsFirst()
+	follow := buildChannel
+	switch how {
+	case "as-first":
+	case "failed":
+		cs.mu.Lock()
+		cs.status = http.StatusServiceUnavailable
+		cs.mu.Unlock()
+	case "unbuilt":
+		cs.unbuilt = map[string]string{buildChannel: "8cb63457a5f4"}
+		cs.publish(b.t, inventedBuilds...)
+	case "merged", "closed":
+		if how == "merged" {
+			cs.merged = []string{"pr-46"}
+		} else {
+			cs.closed = []string{"pr-46"}
+		}
+		cs.publish(b.t, inventedBuilds...)
+		follow = "pr-46"
+	default:
+		return fmt.Errorf("%q is not a way the list can be", how)
+	}
+	if c.picked() != follow {
+		// Follow looks at once by itself.
+		return c.Follow(follow)
+	}
+	c.checkNow()
+	return nil
 }

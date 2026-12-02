@@ -2,7 +2,7 @@
 // fails says so at itself, in words that say what to do, never in a toast
 // over the window (Tim, testing #60 on 22 November 2026, #72). The app
 // refuses with page.route, as it does when it cannot write its file. A
-// person's row of buttons is walked in walks/person.mjs, the first
+// person's row of buttons is walked in person.mjs beside it, the first
 // message in walks/draft.mjs. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, bridge } from '../lib/bridge.mjs'

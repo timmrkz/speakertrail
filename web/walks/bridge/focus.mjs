@@ -1,5 +1,5 @@
-// Walks through focus against the real Go side, in Chromium, the way
-// walks/logs.mjs does: a control reached with the keyboard has to be
+// Walks through focus against the real Go side, in Chromium: a control
+// reached with the keyboard has to be
 // found at a glance, in light and in dark. Tim could not tell whether
 // Report had focus, testing #24 on 17 November 2026. `make bridge-walks` runs
 // them, and so does CI.

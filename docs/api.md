@@ -156,7 +156,10 @@ is one read, and is written from the name the read found. Without the
 Exa key or budget a profile still to read waits for the next run, so
 the person opens and no draft starts, and one the app has is drafted
 from. Without a language model the person still opens and no draft
-starts. Undo of the links stops the draft, if it still runs. Several
+starts. Undo of links that marked them connected stops the draft, if
+it still runs. Links to someone connected already change nothing Undo
+could take back, so their draft runs on, and Undo takes back the draft
+once it is written. Several
 links, or one new person with any other link, open nobody and start no
 draft. `run` is 0 when there is no profile to read: without the
 Exa key or budget the people are added all the same, and `wait` says why

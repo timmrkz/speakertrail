@@ -57,8 +57,12 @@ func quitSaid(what string) Quitting {
 type leaving struct {
 	mu      sync.Mutex
 	askedAt time.Time
-	going   bool
-	gone    bool
+	// now is the clock the second press is timed by, time.Now when nil.
+	// The bridge holds it still, so a walk's second press always comes in
+	// time however slow the machine, see bridge_test.go.
+	now   func() time.Time
+	going bool
+	gone  bool
 	// windowGone is set once the app's window is closing. Nobody can press
 	// Cmd+Q a second time into a window that is no longer there.
 	windowGone bool
@@ -80,6 +84,14 @@ type leaving struct {
 	quit func()
 }
 
+// clock is the time now, by now when it is set.
+func (l *leaving) clock() time.Time {
+	if l.now != nil {
+		return l.now()
+	}
+	return time.Now()
+}
+
 func (l *leaving) shouldQuit() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -94,8 +106,8 @@ func (l *leaving) shouldQuit() bool {
 		return true
 	case l.going:
 		return false
-	case !l.windowGone && !l.asked() && time.Since(l.askedAt) > quitAgain:
-		l.askedAt = time.Now()
+	case !l.windowGone && !l.asked() && l.clock().Sub(l.askedAt) > quitAgain:
+		l.askedAt = l.clock()
 		l.say("ask")
 		return false
 	}

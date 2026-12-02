@@ -1,5 +1,5 @@
 // Walks through the app's log against the mock, in Chromium, the way
-// walks/person.mjs does: what the window tells the log, and Settings,
+// walks/bridge/person.mjs does: what the window tells the log, and Settings,
 // Logs. `make walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, server } from './lib/mock.mjs'

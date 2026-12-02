@@ -1,14 +1,15 @@
-// Walks the question Cmd+Q asks against the mock, in Chromium, the way
-// walks/titlebar.mjs does. `make walks` runs it, and so does CI. The Go
-// side, cmd/speakertrail-app/quit.go, tells the page through the Wails
-// event called quit, and the walk sends it the way the app does, through
-// window._wails.dispatchWailsEvent. FrameFairy has stub hooks for this
-// and no walk that uses them, issue #17.
+// Walks the question Cmd+Q asks against the real Go side, through the
+// bridge, in Chromium, the way bridge/titlebar.mjs does. `make
+// bridge-walks` runs it, and so does CI. The walk presses Cmd+Q through
+// the bridge, which asks the app's own leaving in
+// cmd/speakertrail-app/quit.go, and that tells the page through the
+// event called quit. FrameFairy has stub hooks for this and no walk that
+// uses them, issue #17.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 // How long the question stays, which the Go side says with it, quitAgain
-// in quit.go.
+// in quit.go. The second press here comes at once, well within it.
 const quitAgain = 3000
 
 // The app's window on Tim's Mac, so the key reads ⌘Q.
@@ -17,6 +18,8 @@ const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.1
 // The page open on People, with the clock the walk moves itself, and every
 // POST /api/quit/stay counted.
 async function open(page, path = '/app/people') {
+  // The question the walk before asked is gone, so the next press asks.
+  await bridge.reset()
   const stays = { n: 0 }
   page.on('request', (r) => {
     if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/quit/stay') stays.n++
@@ -31,9 +34,12 @@ async function open(page, path = '/app/people') {
   return stays
 }
 
-// What the Go side says, the way it says it, see Quitting in quit.go.
-const say = (page, what) =>
-  page.evaluate((data) => window._wails.dispatchWailsEvent({ name: 'quit', data }), what === 'ask' ? { what, ms: quitAgain } : { what })
+// Cmd+Q, and what the app answers on the page: the question, and on the
+// second press Quitting, see Quitting in quit.go.
+async function press(page, words) {
+  await bridge.quit(page)
+  await page.locator('.leaving p', { hasText: words }).waitFor()
+}
 
 // What the layer shows, or null when there is none.
 const shown = (page) =>
@@ -62,7 +68,7 @@ const walks = [
     name: 'The first Cmd+Q asks over the whole app, and Escape takes the question away',
     async run(page) {
       const stays = await open(page)
-      await say(page, 'ask')
+      await press(page, 'Press ⌘Q again')
       const s = await shown(page)
       if (!s) return 'Cmd+Q heard and nothing on screen'
       if (s.words !== 'Press ⌘Q again to quit') return `the question reads "${s.words}"`
@@ -79,7 +85,7 @@ const walks = [
     name: 'A click takes the question away and tells the app',
     async run(page) {
       const stays = await open(page)
-      await say(page, 'ask')
+      await press(page, 'Press ⌘Q again')
       await page.mouse.click(20, 400)
       if (await shown(page)) return 'a click left the question on screen'
       await settled(page)
@@ -91,7 +97,7 @@ const walks = [
     name: 'The question goes by itself when the second press may no longer come',
     async run(page) {
       const stays = await open(page)
-      await say(page, 'ask')
+      await press(page, 'Press ⌘Q again')
       await page.clock.runFor(quitAgain - 1)
       if (!(await shown(page))) return `the question went after ${quitAgain - 1} ms, before the second press may no longer come`
       await page.clock.runFor(1)
@@ -102,33 +108,13 @@ const walks = [
     },
   },
   {
-    name: 'The second Cmd+Q says Quitting, and nothing takes it away',
-    async run(page) {
-      const stays = await open(page)
-      await say(page, 'ask')
-      await page.clock.runFor(quitAgain - 1)
-      await say(page, 'going')
-      let s = await shown(page)
-      if (s?.words !== 'Quitting') return `the second press shows ${s ? `"${s.words}"` : 'nothing'}`
-      // The question's own time ran out here, had it been left to run.
-      await page.clock.runFor(quitAgain)
-      await page.keyboard.press('Escape')
-      await page.mouse.click(20, 400)
-      s = await shown(page)
-      if (s?.words !== 'Quitting') return `Quitting went from the screen, it shows ${s ? `"${s.words}"` : 'nothing'}`
-      await settled(page)
-      if (stays.n !== 0) return `Quitting asked POST /api/quit/stay ${stays.n} times`
-      return ''
-    },
-  },
-  {
     // The question over an open person: Escape takes the question away,
     // and the person goes only on the next press. One Escape did both.
     name: 'Escape takes the question away and leaves the person open',
     async run(page) {
       await open(page, '/app/people/1001')
       await page.locator('.actions a.btn').waitFor()
-      await say(page, 'ask')
+      await press(page, 'Press ⌘Q again')
       // The app moves to a page as it handles the key, so where it is is
       // read from the page, not from a wait for an address that might still
       // come. Not once it has drawn: the page's clock is held here, and with
@@ -152,7 +138,7 @@ const walks = [
       await page.mouse.move(750, 400)
       await page.mouse.move(20, 500)
       if (!(await isOpen())) return 'the pointer on the rail did not open the sidebar'
-      await say(page, 'ask')
+      await press(page, 'Press ⌘Q again')
       await page.keyboard.press('Escape')
       if (await shown(page)) return 'Escape left the question on screen'
       if (!(await isOpen())) return 'the same Escape shut the sidebar'
@@ -166,11 +152,32 @@ const walks = [
     viewport: { width: 390, height: 844 },
     async run(page) {
       await open(page)
-      await say(page, 'ask')
+      await press(page, 'Press ⌘Q again')
       const s = await shown(page)
       if (!s) return 'Cmd+Q heard and nothing on screen'
       if (!s.oneLine) return 'the question wraps'
       if (s.wide) return 'the page scrolls sideways'
+      return ''
+    },
+  },
+  {
+    // Last, since the app is on its way out after it, and asks no more.
+    name: 'The second Cmd+Q says Quitting, and nothing takes it away',
+    async run(page) {
+      const stays = await open(page)
+      await press(page, 'Press ⌘Q again')
+      await page.clock.runFor(quitAgain - 1)
+      await press(page, 'Quitting')
+      let s = await shown(page)
+      if (s?.words !== 'Quitting') return `the second press shows ${s ? `"${s.words}"` : 'nothing'}`
+      // The question's own time ran out here, had it been left to run.
+      await page.clock.runFor(quitAgain)
+      await page.keyboard.press('Escape')
+      await page.mouse.click(20, 400)
+      s = await shown(page)
+      if (s?.words !== 'Quitting') return `Quitting went from the screen, it shows ${s ? `"${s.words}"` : 'nothing'}`
+      await settled(page)
+      if (stays.n !== 0) return `Quitting asked POST /api/quit/stay ${stays.n} times`
       return ''
     },
   },
@@ -194,5 +201,5 @@ for (const w of walks) {
   await page.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

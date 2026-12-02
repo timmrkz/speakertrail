@@ -1,5 +1,5 @@
 // Walks over the look of the app against the mock, in Chromium, the way
-// walks/focus.mjs does, in light and in dark. Tim asked on 21 November
+// walks/bridge/focus.mjs does, in light and in dark. Tim asked on 21 November
 // 2026 for a flat interface, issue #45: no shadows and no frosted glass,
 // solid colours, and the states of every control, at rest, under the
 // pointer, pressed, chosen and greyed out, readable and the same
@@ -173,7 +173,7 @@ for (const theme of ['light', 'dark']) {
       // Every other layer that lies over a page: a toast, plain and bad,
       // an info bubble, the question asked before something is removed,
       // and a button with work running in it. The toasts are those of
-      // Undo in the Edit menu, see walks/undo.mjs, with the app's answer
+      // Undo in the Edit menu, see walks/bridge/undo.mjs, with the app's answer
       // held here, so nothing is taken back: one that says what it put
       // back, and one that could not be taken.
       await page.goto(`${url}/app/settings`)

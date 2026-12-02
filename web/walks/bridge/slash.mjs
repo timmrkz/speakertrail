@@ -1,10 +1,10 @@
-// Walks / against the mock, in Chromium: it puts the cursor in the search
+// Walks / against the real Go side, in Chromium: it puts the cursor in the search
 // field of the page on screen, the way GitHub and Gmail do, with what the
 // field holds selected, and a / typed in a field stays in the field.
-// Tim asked for it on 27 November 2026, issue #117. `make walks` runs
+// Tim asked for it on 27 November 2026, issue #117. `make bridge-walks` runs
 // it, and so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 const browser = await chromium.launch()
 let failed = 0
@@ -158,7 +158,7 @@ await walk('The arrow keys leave People alone while a person is open in a sheet 
 })
 
 await browser.close()
-await server.close()
+await bridge.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
   process.exit(1)

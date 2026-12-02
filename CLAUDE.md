@@ -205,7 +205,7 @@ messages, pull request text, code comments and chat replies.
   reaches it, open over the page while it is there, kept open by the
   button at its top. People and Searches at the top, Settings, Bugs and
   then Updates at the foot. `lib/sidebar.svelte.ts` and its walks in
-  `web/walks/sidebar.mjs` are ported from FrameFairy, so a fix there is a
+  `web/walks/bridge/sidebar.mjs` are ported from FrameFairy, so a fix there is a
   fix here.
 - **Consistency over novelty.** A visual treatment used in one place is used
   for every equivalent element, or not at all. Two things of the same kind

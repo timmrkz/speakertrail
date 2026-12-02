@@ -29,6 +29,9 @@ function later() {
   return [p, keep]
 }
 
+// The speech model is there, as Tim's Mac has it, so Dictate hears.
+await bridge.speech()
+
 const walks = [
   {
     // What is said goes where the cursor is, after what was typed, and

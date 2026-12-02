@@ -1,7 +1,7 @@
 # Builds speakertrail-release from the checkout, for Linux and for the
-# Mac, Apple silicon and Intel, signs each with a build attestation and, on main, keeps them as the
-# assets of the release release-tool that .github/actions/release-tool
-# downloads, so the jobs that hold a key run main's own build of main's
+# Mac, Apple silicon and Intel, signs each with a build attestation and,
+# on main, keeps them as the assets of the release release-tool that
+# .github/actions/release-tool downloads, so the jobs that hold a key run main's own build of main's
 # own code, built from no cache, without each building it again. Ported
 # from FrameFairy, see
 # docs/decisions/2026-11-24-the-release-tool-built-once.md.

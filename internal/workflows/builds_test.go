@@ -185,14 +185,38 @@ func TestTheReleaseToolIsBuiltForEveryRunnerThatRunsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var made struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Run string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(tools, &made); err != nil {
+		t.Fatal(err)
+	}
+	// Each name, by the command that makes it: the Linux build is the
+	// build of the job's own runner, copied under its name, and the Macs'
+	// are made by self for their system and processor.
 	names := map[string]string{
 		"ubuntu-24.04":   "speakertrail-release-Linux-X64",
 		"macos-15":       "speakertrail-release-macOS-ARM64",
 		"macos-15-intel": "speakertrail-release-macOS-X64",
 	}
-	for _, name := range names {
-		if !strings.Contains(string(tools), name) {
-			t.Errorf("release-tool.yml builds no %s", name)
+	makes := map[string]string{
+		"speakertrail-release-Linux-X64":   `cp "$RUNNER_TEMP/release-tool/built/speakertrail-release" "$RUNNER_TEMP/release-tool/built/speakertrail-release-Linux-X64"`,
+		"speakertrail-release-macOS-ARM64": `go run -trimpath ./cmd/speakertrail-release self -goos darwin -goarch arm64 -out "$RUNNER_TEMP/release-tool/built/speakertrail-release-macOS-ARM64"`,
+		"speakertrail-release-macOS-X64":   `go run -trimpath ./cmd/speakertrail-release self -goos darwin -goarch amd64 -out "$RUNNER_TEMP/release-tool/built/speakertrail-release-macOS-X64"`,
+	}
+	for name, command := range makes {
+		found := false
+		for _, s := range made.Jobs["build"].Steps {
+			if strings.TrimSpace(s.Run) == command {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("release-tool.yml's job build does not make %s by %s", name, command)
 		}
 	}
 	files, err := filepath.Glob(filepath.Join(dir, "*.yml"))

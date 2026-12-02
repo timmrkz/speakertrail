@@ -463,13 +463,18 @@ design above:
   that waits less would. Tim chose to try the second first, on 2
   December: #160 runs the publish on GitHub's Intel Mac,
   `macos-15-intel`, which others reported in November gets a runner in
-  seconds while the Apple silicon ones queue. If the wait stays, the
-  limit is the account's five Mac jobs, which count Intel ones too, and
-  only `rcodesign` takes it away. GitHub has said `macos-15-intel` is
-  its last Intel image, so this holds until 2027 at the latest.
+  seconds while the Apple silicon ones queue. It is measured on the
+  first publishes after the merge, the publish job's wait for a runner
+  and its run, against 2 December's median wait of 304 s and slowest of
+  940 s. If the wait stays, the Intel Macs queue too, or the limit is
+  the account's five Mac jobs, which count Intel ones as well, and only
+  `rcodesign` takes it away. GitHub said in September 2025 that its
+  macOS 15 Intel image would be its last, until autumn 2027, but its
+  list of images now also holds `macos-26-intel`. `macos-15-intel`
+  matches the build's `macos-15`, so `codesign` is the same version.
 - 8. FrameFairy keeps one build of the tool, for Linux. Here publish
   signs on a Mac, so `release-tool.yml` builds and signs one for Linux
-  and one for the Mac, and the key is over what the tool is built from
+  and one for the Mac, since #160 one for the Intel Mac too, and the key is over what the tool is built from
   on either. FrameFairy works out the folders the tool reads with a
   parser of the commit's imports, since its action asks before Go is
   set up. Here `self` asks `go list` and stamps the folders into the

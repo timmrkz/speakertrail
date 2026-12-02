@@ -141,8 +141,11 @@ takes, in this order, `RankSearches` in `internal/store/rank.go`:
 3. Searches whose people Tim never connected with, those that found more
    people first. A search that found nobody runs only when there is room.
 
-The Searches screen shows the same: those that led to the most
-connections on top, with how many, then those that found the most people.
+The Searches screen shows them in the order runs take them, as the
+server sends it, `InRunOrder` in `internal/store/searches.go`: the due
+searches in this order on top, so the first ones are those the next run
+takes, then those waiting for their day, the soonest first, and the
+paused ones last.
 
 **Exclusions.** Some searches brought mostly online and LinkedIn
 marketing experts, and Tim wants more kinds of people. An **exclusion**

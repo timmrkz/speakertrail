@@ -85,6 +85,38 @@ await walk('A search a run made says which search it was made from', async (brow
   expect(`Searches scrolls sideways by ${sideways} px`, sideways <= 0)
 })
 
+// Issue #106: Searches drew an order of its own, which put the searches
+// that never ran near the bottom while runs take them first. It draws the
+// order the Go side sends, the order runs take them in.
+await walk('Searches shows the searches in the order runs take them', async (browser) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  await page.goto(`${url}/app/searches`)
+  await page.locator('li.search').first().waitFor()
+  const sent = await page.evaluate(() => fetch('/api/sources?kind=profile_search').then((r) => r.json()))
+  const shown = await page.locator('li.search b').evaluateAll((b) => b.map((x) => x.textContent.trim()))
+  expect(`Searches showed ${shown.join(', ')}, the Go side sent ${sent.sources.map((s) => s.query).join(', ')}`,
+    shown.join('|') === sent.sources.map((s) => s.query).join('|'))
+  // The rows a run takes now come first, never one waiting or paused.
+  const now = Date.now()
+  const due = sent.sources.map((s) => s.status !== 'retired' && (!s.next_check_at || Date.parse(s.next_check_at) <= now))
+  expect(`a search due now came after one not due: ${due}`, due.every((d, i) => i === 0 || d <= due[i - 1]))
+  expect('the counts are missing', sent.all === sent.sources.length && typeof sent.paused === 'number' && typeof sent.led_to_connections === 'number')
+})
+
+await walk('Searches opened on some words shows only the searches that hold them, and the count of every search', async (browser) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
+  const every = await (await fetch(`${url}/api/sources?kind=profile_search`)).json()
+  await page.goto(`${url}/app/searches?q=k%C3%B6ln`)
+  await page.locator('li.search').first().waitFor()
+  const shown = await page.locator('li.search b').evaluateAll((b) => b.map((x) => x.textContent.trim()))
+  expect(`with köln it showed ${shown.join(', ')}`, shown.length > 0 && shown.length < every.all && shown.every((q) => q.toLowerCase().includes('köln')))
+  const summary = (await page.locator('p.summary').first().textContent()).trim()
+  expect(`the line said "${summary}" of ${every.all} searches`, summary.startsWith(`${every.all} searches`))
+  // Typing other words asks the Go side again.
+  await page.getByRole('searchbox', { name: 'Find a search' }).fill('düsseldorf')
+  await page.waitForFunction(() => [...document.querySelectorAll('li.search b')].every((b) => b.textContent.toLowerCase().includes('düsseldorf')))
+})
+
 await bridge.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)

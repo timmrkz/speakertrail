@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/csv"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -77,26 +78,51 @@ func (s *Search) Resume(at time.Time) {
 // Due lists the searches a run takes now: those not paused whose time has
 // come, the best first, see RankSearches. At most limit of them.
 func (d *Data) Due(now time.Time, limit int) []*Search {
-	yields := d.Yields()
-	var due []SearchYield
-	for _, s := range d.Searches {
-		if s.Status == "retired" || s.Query == "" {
-			continue
-		}
-		if !s.NextRun.IsZero() && s.NextRun.After(now) {
-			continue
-		}
-		due = append(due, yields[s.ID])
-	}
-	RankSearches(due)
+	due, _, _ := d.inRunOrder(now)
 	if limit >= 0 && len(due) > limit {
 		due = due[:limit]
 	}
-	out := make([]*Search, 0, len(due))
-	for _, y := range due {
-		out = append(out, d.Search(y.ID))
+	return due
+}
+
+// InRunOrder lists every profile search in the order runs take them, as
+// Searches shows them. First those due now, the way the next run takes
+// them, see Due. Then those waiting for their day, the soonest first,
+// and among those due the same day, the way a run would rank them. Paused
+// ones last, the way a run would rank them once resumed.
+func (d *Data) InRunOrder(now time.Time) []*Search {
+	due, waiting, paused := d.inRunOrder(now)
+	return slices.Concat(due, waiting, paused)
+}
+
+func (d *Data) inRunOrder(now time.Time) (due, waiting, paused []*Search) {
+	yields := d.Yields()
+	var groups [3][]SearchYield
+	for _, s := range d.Searches {
+		g := 0
+		switch {
+		case s.Status == "retired":
+			g = 2
+		case s.Query == "" || !s.NextRun.IsZero() && s.NextRun.After(now):
+			g = 1
+		}
+		groups[g] = append(groups[g], yields[s.ID])
 	}
-	return out
+	byID := make(map[int64]*Search, len(d.Searches))
+	for _, s := range d.Searches {
+		byID[s.ID] = s
+	}
+	var out [3][]*Search
+	for g, ys := range groups {
+		RankSearches(ys)
+		out[g] = make([]*Search, 0, len(ys))
+		for _, y := range ys {
+			out[g] = append(out[g], byID[y.ID])
+		}
+	}
+	// Stable, so searches due the same day keep their rank.
+	slices.SortStableFunc(out[1], func(a, b *Search) int { return a.NextRun.Compare(b.NextRun) })
+	return out[0], out[1], out[2]
 }
 
 // Ran moves a search on after a run took it: active while it finds new

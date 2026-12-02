@@ -432,6 +432,31 @@ design above:
   Before #130 is 15 November to 28 November, Wails' helper, after is
   29 November to 2 December. The load check and the copies cost about a
   fifth of a second, and a Relaunch still takes about a second and a half.
+- The Mac queue, since 30 November 2026. The record's measure of being
+  wrong, over two minutes from the end of a build to Ready to update to,
+  held until 29 November and broke after, from the wait for a Mac alone.
+  How long the publish job waited for a runner, read from GitHub's
+  record of the newest 1,000 runs on 2 December, of each publish job
+  that found one:
+
+  | The publish's wait for a Mac (s) | 27 to 29 November | 30 November | 1 December | 2 December |
+  | --- | ---: | ---: | ---: | ---: |
+  | median | 5 | 569 | 46 | 304 |
+  | slowest | 142 | 606 | 707 | 940 |
+  | publishes | 86 | 5 | 9 | 19 |
+
+  The builds and CI's `macos` job waited as long, and on 2 December 18
+  Mac jobs were cancelled before any runner took them. This repository
+  never ran more than two Mac jobs at once that day, with up to twelve
+  waiting, so the limit is outside it: the five Mac jobs at a time
+  Tim's account shares with FrameFairy, or GitHub's own Macs. A branch
+  publishes one build at a time, so a build after one still waiting
+  waited for a Mac twice, 98cd3b0 of PR #151 for 20 minutes. #160
+  cancels such an older publish once the newer build is there,
+  `supersede`, and starts CI's `macos` job only when Go changed, not for
+  the interface alone, which the build in `builds.yml` makes on a Mac
+  already. The split into a Mac job and a Linux job, dropped above,
+  would not help, since the Developer ID still needs a Mac.
 - 8. FrameFairy keeps one build of the tool, for Linux. Here publish
   signs on a Mac, so `release-tool.yml` builds and signs one for Linux
   and one for the Mac, and the key is over what the tool is built from

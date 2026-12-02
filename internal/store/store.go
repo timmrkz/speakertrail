@@ -34,7 +34,9 @@ import (
 // opened, so an older build never writes over what a newer one kept. A
 // new field needs no new version, since every type keeps the fields it
 // does not know, see Data.Unknown. A new version is for a change an older
-// build cannot carry, like a field whose meaning changes.
+// build cannot carry, like a field whose meaning changes. A field taken
+// out of a type would stay in its Unknown for good, so fill deletes it
+// there, as it does the profile text.
 const Version = 1
 
 // FileName is the file in the app's folder.

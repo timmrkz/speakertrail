@@ -2,6 +2,7 @@ package store
 
 import (
 	"cmp"
+	"encoding/json/jsontext"
 	"maps"
 	"slices"
 	"strings"
@@ -341,6 +342,7 @@ func dedupe(ids []int64) []int64 {
 // lost: a second note is added below, and a second draft that differs
 // goes into the notes.
 func (p *Person) join(o *Person) {
+	pl, ol, took := p.LinkedIn.Unknown, o.LinkedIn.Unknown, false
 	if o.Connected && (!p.Connected || o.ConnectedAt.Before(p.ConnectedAt)) {
 		p.Connected, p.ConnectedAt, p.ConnectedFit, p.ConnectedPlace = true, o.ConnectedAt, o.ConnectedFit, o.ConnectedPlace
 	}
@@ -374,6 +376,7 @@ func (p *Person) join(o *Person) {
 		}
 	}
 	if betterText(o.LinkedIn, p.LinkedIn) {
+		took = true
 		if p.ToRead || p.Name == p.LinkedIn.Handle {
 			p.Name = o.Name
 		}
@@ -388,15 +391,28 @@ func (p *Person) join(o *Person) {
 	p.LinkedIn.LastActive = later(p.LinkedIn.LastActive, o.LinkedIn.LastActive)
 	p.UpdatedAt = later(p.UpdatedAt, o.UpdatedAt)
 	// What a newer build wrote on either copy stays, the kept copy's
-	// where both have it.
-	if len(o.Unknown) > 0 {
-		u := maps.Clone(o.Unknown)
-		maps.Copy(u, p.Unknown)
-		p.Unknown = u
+	// where both have it, and the profile's of the one whose profile
+	// stayed.
+	p.Unknown = joinUnknown(p.Unknown, o.Unknown)
+	if took {
+		p.LinkedIn.Unknown = joinUnknown(ol, pl)
+	} else {
+		p.LinkedIn.Unknown = joinUnknown(pl, ol)
 	}
 	for _, l := range append([]string{o.LinkedIn.URL}, o.LinkedIn.Also...) {
 		p.knownAs(l)
 	}
+}
+
+// joinUnknown is the fields a newer build wrote on two copies, those of
+// first where both have one.
+func joinUnknown(first, second map[string]jsontext.Value) map[string]jsontext.Value {
+	if len(second) == 0 {
+		return first
+	}
+	out := maps.Clone(second)
+	maps.Copy(out, first)
+	return out
 }
 
 // betterText says o's profile text is the one to keep over p's: a page

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -165,6 +166,38 @@ func TestOpeningKeepsASnooze(t *testing.T) {
 	d.joinCopies()
 	if !u.Connected || !u.SnoozedUntil.IsZero() {
 		t.Errorf("connected %v, snoozed until %v", u.Connected, u.SnoozedUntil)
+	}
+}
+
+// What a newer build wrote on either copy stays when they are joined,
+// the kept copy's where both have it, and on the profile that of the
+// copy whose profile stays.
+func TestJoiningKeepsWhatANewerBuildWrote(t *testing.T) {
+	v := func(s string) jsontext.Value { return jsontext.Value(s) }
+	for _, otherBetter := range []bool{false, true} {
+		p := &Person{ID: 1, Name: "Ida Muster", Unknown: map[string]jsontext.Value{"a": v("1"), "both": v(`"p"`)},
+			LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/ida-muster", Unknown: map[string]jsontext.Value{"pl": v("1"), "both": v(`"p"`)}}}
+		o := &Person{ID: 2, Name: "Ida Muster", Unknown: map[string]jsontext.Value{"b": v("2"), "both": v(`"o"`)},
+			LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/Ida-Muster", Unknown: map[string]jsontext.Value{"ol": v("2"), "both": v(`"o"`)}}}
+		if otherBetter {
+			o.LinkedIn.Text = "# Ida Muster\n\nKeramikerin"
+		}
+		d := &Data{}
+		d.fill()
+		d.People = []*Person{p, o}
+		if n := d.joinCopies(); n != 1 {
+			t.Fatalf("joined %d", n)
+		}
+		if len(p.Unknown) != 3 || string(p.Unknown["both"]) != `"p"` {
+			t.Errorf("person kept %v", p.Unknown)
+		}
+		want := `"p"`
+		if otherBetter {
+			want = `"o"`
+		}
+		if l := p.LinkedIn.Unknown; len(l) != 3 || string(l["both"]) != want {
+			t.Errorf("other profile better %v: profile kept %v", otherBetter, l)
+		}
 	}
 }
 

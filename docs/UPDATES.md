@@ -221,9 +221,10 @@ build before and the copies go.
   not say they started, puts the build before and the files back the
   same way, and opens it.
 
-The files go back with the build, because an older build drops the
-fields it does not know when it writes, and refuses a file of a newer
-`store.Version`. A build that did not start is written down in
+The files go back with the build, because an older build refuses a
+file of a newer `store.Version`, and a build made before 2 December 2026
+drops the fields it does not know when it writes. Since then a build
+keeps them and writes them back as they came, see `store.Data.Unknown`. A build that did not start is written down in
 `update-failed.json`, and the app never takes it again, not even when
 Tim picks its channel on Updates.
 Updates says **The newest build did not start**, with the build before

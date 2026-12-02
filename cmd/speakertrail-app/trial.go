@@ -37,9 +37,9 @@ import (
 //     puts the build before and the files back, after two that did not
 //     say they started.
 //
-// The app's files go back with the build because an older build drops
-// what it does not know when it writes, and refuses a file of a newer
-// store.Version. A build that did not start is written down in
+// The app's files go back with the build because an older build refuses
+// a file of a newer store.Version, and one made before 2 December 2026
+// drops what it does not know when it writes, see store.Data.Unknown. A build that did not start is written down in
 // update-failed.json, and the app never takes it again, not even when
 // its channel is picked. See
 // docs/UPDATES.md.

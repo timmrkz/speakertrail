@@ -3,14 +3,13 @@ package store
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/timmrkz/speakertrail/internal/keep"
 )
 
 // newerFile is a file a newer build wrote, with a field this build does
@@ -112,8 +111,6 @@ func TestAnOlderBuildKeepsWhatItDoesNotKnow(t *testing.T) {
 // a type added later cannot forget to. The template is an object of its
 // parts, by name, so every field of it is known.
 func TestEveryTypeKeepsWhatItDoesNotKnow(t *testing.T) {
-	marshaler := reflect.TypeFor[json.Marshaler]()
-	unmarshaler := reflect.TypeFor[json.Unmarshaler]()
 	exempt := map[reflect.Type]bool{reflect.TypeFor[Template](): true, reflect.TypeFor[time.Time](): true}
 	seen := map[reflect.Type]bool{}
 	var walk func(typ reflect.Type, path string)
@@ -131,14 +128,11 @@ func TestEveryTypeKeepsWhatItDoesNotKnow(t *testing.T) {
 		}
 		seen[typ] = true
 		f, ok := typ.FieldByName("Unknown")
-		if !ok || f.Type != reflect.TypeFor[keep.Fields]() || f.Tag.Get("json") != "-" {
-			t.Errorf("%s (%s) has no Unknown keep.Fields `json:\"-\"`", typ, path)
-		}
-		if !typ.Implements(marshaler) || !reflect.PointerTo(typ).Implements(unmarshaler) {
-			t.Errorf("%s (%s) does not read and write itself through package keep", typ, path)
+		if !ok || f.Type != reflect.TypeFor[map[string]jsontext.Value]() || f.Tag.Get("json") != ",embed" {
+			t.Errorf("%s (%s) has no Unknown map[string]jsontext.Value `json:\",embed\"`", typ, path)
 		}
 		for f := range typ.Fields() {
-			if f.IsExported() && f.Tag.Get("json") != "-" {
+			if f.IsExported() && f.Name != "Unknown" && f.Tag.Get("json") != "-" {
 				walk(f.Type, path+"."+f.Name)
 			}
 		}

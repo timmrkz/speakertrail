@@ -17,9 +17,9 @@ package store
 import (
 	"bufio"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
-	"github.com/timmrkz/speakertrail/internal/keep"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -31,7 +31,10 @@ import (
 )
 
 // Version is the shape of the file. A file of a newer version is not
-// opened, so an older build never writes over what a newer one kept.
+// opened, so an older build never writes over what a newer one kept. A
+// new field needs no new version, since every type keeps the fields it
+// does not know, see Data.Unknown. A new version is for a change an older
+// build cannot carry, like a field whose meaning changes.
 const Version = 1
 
 // FileName is the file in the app's folder.
@@ -106,8 +109,12 @@ type Data struct {
 	// written, see SetProfileText.
 	textsChanged bool
 	// Unknown are the fields a newer build wrote that this one does not
-	// know, written back as they came, see keep.go.
-	Unknown keep.Fields `json:"-"`
+	// know, written back as they came. Tim tries the build of any pull
+	// request, and many were made before fields that came later. Such a
+	// build dropped what it did not know when it wrote the file: the
+	// build of #145 dropped three snoozes on 30 November 2026. Every type
+	// in the file has an Unknown, see TestEveryTypeKeepsWhatItDoesNotKnow.
+	Unknown map[string]jsontext.Value `json:",embed"`
 }
 
 // DraftTime is how long one draft of a first message took: loading the
@@ -116,8 +123,8 @@ type DraftTime struct {
 	LoadMS  int64 `json:"load_ms,omitempty"`
 	WriteMS int64 `json:"write_ms"`
 	// Unknown are the fields a newer build wrote that this one does not
-	// know, written back as they came, see keep.go.
-	Unknown keep.Fields `json:"-"`
+	// know, written back as they came, see Data.Unknown.
+	Unknown map[string]jsontext.Value `json:",embed"`
 }
 
 // KeptDraftTimes is how many of the last drafts are kept to tell the time
@@ -138,8 +145,8 @@ type Where struct {
 	App    string `json:"app"`
 	Folder string `json:"folder"`
 	// Unknown are the fields a newer build wrote that this one does not
-	// know, written back as they came, see keep.go.
-	Unknown keep.Fields `json:"-"`
+	// know, written back as they came, see Data.Unknown.
+	Unknown map[string]jsontext.Value `json:",embed"`
 }
 
 // IsZero says no browser profile is chosen.
@@ -150,8 +157,8 @@ type SettingValue struct {
 	Value     json.RawMessage `json:"value"`
 	UpdatedAt time.Time       `json:"updated_at"`
 	// Unknown are the fields a newer build wrote that this one does not
-	// know, written back as they came, see keep.go.
-	Unknown keep.Fields `json:"-"`
+	// know, written back as they came, see Data.Unknown.
+	Unknown map[string]jsontext.Value `json:",embed"`
 }
 
 // Person is someone a profile search found, or Tim connected with.
@@ -213,8 +220,8 @@ type Person struct {
 	// profile Exa's index does not hold yet.
 	ReadError string `json:"read_error,omitempty"`
 	// Unknown are the fields a newer build wrote that this one does not
-	// know, written back as they came, see keep.go.
-	Unknown keep.Fields `json:"-"`
+	// know, written back as they came, see Data.Unknown.
+	Unknown map[string]jsontext.Value `json:",embed"`
 }
 
 // LinkedIn is what a LinkedIn profile says, as the search provider's
@@ -252,8 +259,8 @@ type LinkedIn struct {
 	LastWrote time.Time `json:"-"`
 	Wrote     bool      `json:"-"`
 	// Unknown are the fields a newer build wrote that this one does not
-	// know, written back as they came, see keep.go.
-	Unknown keep.Fields `json:"-"`
+	// know, written back as they came, see Data.Unknown.
+	Unknown map[string]jsontext.Value `json:",embed"`
 }
 
 // Signal is one reason for or against a fit, with the passage that shows
@@ -265,8 +272,8 @@ type Signal struct {
 	Passage string `json:"passage"`
 	FoundIn string `json:"found_in"`
 	// Unknown are the fields a newer build wrote that this one does not
-	// know, written back as they came, see keep.go.
-	Unknown keep.Fields `json:"-"`
+	// know, written back as they came, see Data.Unknown.
+	Unknown map[string]jsontext.Value `json:",embed"`
 }
 
 // Sighting is a search that found a person, and when it last did.
@@ -274,8 +281,8 @@ type Sighting struct {
 	SearchID int64     `json:"search_id"`
 	At       time.Time `json:"at"`
 	// Unknown are the fields a newer build wrote that this one does not
-	// know, written back as they came, see keep.go.
-	Unknown keep.Fields `json:"-"`
+	// know, written back as they came, see Data.Unknown.
+	Unknown map[string]jsontext.Value `json:",embed"`
 }
 
 // Search is a profile search: a kind of person and a place, like
@@ -307,8 +314,8 @@ type Search struct {
 	// Last is what its last run brought.
 	Last *Check `json:"last,omitempty"`
 	// Unknown are the fields a newer build wrote that this one does not
-	// know, written back as they came, see keep.go.
-	Unknown keep.Fields `json:"-"`
+	// know, written back as they came, see Data.Unknown.
+	Unknown map[string]jsontext.Value `json:",embed"`
 }
 
 // Run is one pass over the due searches, started by hand.
@@ -328,8 +335,8 @@ type Run struct {
 	Links []int64 `json:"links,omitempty"`
 	Reads []Read  `json:"reads,omitempty"`
 	// Unknown are the fields a newer build wrote that this one does not
-	// know, written back as they came, see keep.go.
-	Unknown keep.Fields `json:"-"`
+	// know, written back as they came, see Data.Unknown.
+	Unknown map[string]jsontext.Value `json:",embed"`
 }
 
 // Read is one profile read from Exa's index in a run.
@@ -339,8 +346,8 @@ type Read struct {
 	DurationMS int64     `json:"duration_ms"`
 	Error      string    `json:"error,omitempty"`
 	// Unknown are the fields a newer build wrote that this one does not
-	// know, written back as they came, see keep.go.
-	Unknown keep.Fields `json:"-"`
+	// know, written back as they came, see Data.Unknown.
+	Unknown map[string]jsontext.Value `json:",embed"`
 }
 
 // Check is one search's part in a run.
@@ -352,8 +359,8 @@ type Check struct {
 	PeopleNew   int       `json:"people_new"`
 	Error       string    `json:"error,omitempty"`
 	// Unknown are the fields a newer build wrote that this one does not
-	// know, written back as they came, see keep.go.
-	Unknown keep.Fields `json:"-"`
+	// know, written back as they came, see Data.Unknown.
+	Unknown map[string]jsontext.Value `json:",embed"`
 }
 
 // Store is the open file.
@@ -542,6 +549,9 @@ func (d *Data) fill() {
 		}
 	}
 	for _, p := range d.People {
+		// The text is not one the file keeps any more, see readTexts.
+		delete(p.LinkedIn.Unknown, "text")
+		delete(p.LinkedIn.Unknown, "text_at")
 		if p.Decision == "kept" {
 			p.Connected, p.ConnectedAt = true, p.DecidedAt
 		}

@@ -40,6 +40,9 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/timmrkz/speakertrail/internal/speech"
 )
@@ -141,6 +144,11 @@ func openBridge(t *testing.T) *bridge {
 	}
 	theLog.open(filepath.Join(home, "logs", "app.log"))
 	t.Cleanup(theLog.close)
+	// The app's file holds invented people and searches before the app
+	// reads it, see bridge_people_test.go.
+	if err := invent(filepath.Join(home, "app"), time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	answers, e, dir, err := open()
 	if err != nil {
 		t.Fatal(err)
@@ -170,6 +178,10 @@ func openBridge(t *testing.T) *bridge {
 	b.wired.report.make = func(closed func()) (front, shut func()) {
 		return func() {}, closed
 	}
+	// The title bar is where macOS put it on Tim's Mac: 30 high, the
+	// buttons from 12 to 72.
+	b.wired.chrome.Store(&chromeWatch{tell: func(c Chrome) { b.bus.emit("chrome", c) },
+		ask: func(*application.WebviewWindow) chromeRaw { return chromeRaw{bar: 30, left: 12, right: 72} }})
 	t.Cleanup(func() {
 		b.wired.dictate.CancelListening()
 		b.wired.dictate.running.Wait()

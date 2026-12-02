@@ -4,7 +4,7 @@
 // newest first for a while without losing Tim's order, and a search a run
 // made from another says so on Searches. `make walks` runs it.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 let failed = 0
 async function walk(name, fn) {
@@ -85,7 +85,7 @@ await walk('A search a run made says which search it was made from', async (brow
   expect(`Searches scrolls sideways by ${sideways} px`, sideways <= 0)
 })
 
-await server.close()
+await bridge.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
   process.exit(1)

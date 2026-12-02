@@ -4,8 +4,8 @@
 // it, and so does CI. The mock answers /api/chrome with what macOS
 // answered on Tim's Mac: a title bar 30 high, the buttons from 12 to 72.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
-import { drawn, reads } from './lib/settled.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
+import { drawn, reads } from '../lib/settled.mjs'
 
 // What the bar and the name are on screen, once the page has read what
 // macOS laid out and drawn it. A bar that does not take the answer is
@@ -63,5 +63,5 @@ for (const w of walks) {
   await page.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

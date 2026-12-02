@@ -104,7 +104,7 @@ The mock is a second Go side written by hand, and it drifts from the
 first: a walk can pass against it while the app breaks. So the walks of
 Report a Problem, `web/walks/bridge/`, run against the real Go side
 instead, through the bridge, ported from FrameFairy for them (#11). More
-walks can move there one file at a time, see #109.
+walks move there one file at a time, until the mock is gone, see #152.
 
 - **The Go side** is `TestBridge` in `cmd/speakertrail-app/bridge_test.go`.
   It serves the routes the app serves, made by `wire` in `routes.go` for

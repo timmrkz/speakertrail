@@ -44,6 +44,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/timmrkz/speakertrail/internal/keys"
 	"github.com/timmrkz/speakertrail/internal/speech"
 )
 
@@ -112,6 +113,7 @@ func (b *bus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 type bridge struct {
 	home  string
 	bus   *bus
+	exa   *inventedExa
 	wired *wiring
 	mu    sync.Mutex
 	// picked counts the screenshots the open box handed over, so each
@@ -145,14 +147,21 @@ func openBridge(t *testing.T) *bridge {
 	theLog.open(filepath.Join(home, "logs", "app.log"))
 	t.Cleanup(theLog.close)
 	// The app's file holds invented people and searches before the app
-	// reads it, see bridge_people_test.go.
+	// reads it, see bridge_people_test.go, and an Exa key is saved, an
+	// invented one, since the real Exa is never asked.
+	t.Setenv("EXA_API_KEY", "")
 	if err := invent(filepath.Join(home, "app"), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "app", keys.File), []byte("invented"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	answers, e, dir, err := open()
 	if err != nil {
 		t.Fatal(err)
 	}
+	exa := newInventedExa(t)
+	e.Finder = exa.finder
 	// The speech model Dictate hears with is there, with the file the
 	// app looks for, and the stand-in below hears in its place.
 	model := filepath.Join(speech.Dir(dir), speech.Models()[0].Name)
@@ -162,7 +171,7 @@ func openBridge(t *testing.T) *bridge {
 	if err := os.WriteFile(filepath.Join(model, "tokens.txt"), []byte("x 0\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	b := &bridge{home: home, bus: newBus()}
+	b := &bridge{home: home, bus: newBus(), exa: exa}
 	b.wired = wire(answers, e, dir, shell{
 		emit:      b.bus.emit,
 		openURL:   func(string) error { return nil },
@@ -246,6 +255,16 @@ func (b *bridge) reset() {
 func (b *bridge) handler(dist string) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /bridge/events", b.bus)
+	// Exa holds every request until it is released, so a walk sees a read
+	// or a check on its way, see bridge_exa_test.go.
+	mux.HandleFunc("POST /bridge/exa/hold", func(w http.ResponseWriter, _ *http.Request) {
+		b.exa.hold()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /bridge/exa/release", func(w http.ResponseWriter, _ *http.Request) {
+		b.exa.release()
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("POST /bridge/reset", func(w http.ResponseWriter, _ *http.Request) {
 		b.reset()
 		w.WriteHeader(http.StatusNoContent)

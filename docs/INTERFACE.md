@@ -109,11 +109,19 @@ walks move there one file at a time, until the mock is gone, see #152.
 - **The Go side** is `TestBridge` in `cmd/speakertrail-app/bridge_test.go`.
   It serves the routes the app serves, made by `wire` in `routes.go` for
   both, over an app's folder, home and log of its own in a temporary
-  folder. Only what `wire` takes from the window around it is a stand-in:
-  the open box hands over a screenshot it made, the report window is the
-  page the walk opens at `/report`, Finder only counts what it was
-  asked to show, and the microphone and the speech model hear whatever
-  is said as one invented sentence.
+  folder. The app's file starts with invented searches and people,
+  written before the app reads it, see `bridge_people_test.go`, so the
+  rubric scores them as it scores Tim's. Only what `wire` takes from
+  the window around it is a stand-in: the open box hands over a
+  screenshot it made, the report window is the page the walk opens at
+  `/report`, Finder only counts what it was asked to show, the title bar
+  is where macOS put it on Tim's Mac, and the microphone and the speech
+  model hear whatever is said as one invented sentence.
+- **Exa** is an invented one, `bridge_exa_test.go`, which the app's own
+  Exa client asks over HTTP. The real Exa is never asked, whatever key
+  the machine has. A search finds two people in its city, a link is
+  read as the person its handle names, and a handle with `neu` or
+  `unbekannt` in it is not in the index.
 - **The events** the app sends its windows, Wails's `Events`, reach the
   page as server-sent events on `/bridge/events`. `web/bridge/runtime.ts`
   takes the place of `@wailsio/runtime` in a build of the interface for
@@ -126,9 +134,11 @@ walks move there one file at a time, until the mock is gone, see #152.
 - **A walk asks the bridge** under `/bridge/`: `POST /bridge/reset`
   closes the report window and lets go of the draft, so the next walk
   starts from an empty report, `POST /bridge/show-fails`, `{"why": "…"}`,
-  makes Finder fail once, so what the app answers then is its own, and
+  makes Finder fail once, so what the app answers then is its own,
   `GET /bridge/made` gives the reports on the Desktop and what was shown
-  in Finder.
+  in Finder, and `POST /bridge/exa/hold` holds every request to Exa
+  until `POST /bridge/exa/release`, so a walk sees a read on its way
+  without waiting on the clock.
 - **Each walk file starts a bridge of its own**, through
   `web/walks/lib/bridge.mjs`, on a free port. `make bridge-walks` builds
   the interface and the test program, under the race detector, once

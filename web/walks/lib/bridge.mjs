@@ -63,6 +63,17 @@ export const bridge = {
     const r = await fetch(`${url}/bridge/reset`, { method: 'POST' })
     if (!r.ok) throw new Error(`the bridge did not reset: ${r.status}`)
   },
+  // holdExa makes the invented Exa hold every request until releaseExa,
+  // so a walk sees a read or a check on its way, see
+  // bridge_exa_test.go.
+  async holdExa() {
+    const r = await fetch(`${url}/bridge/exa/hold`, { method: 'POST' })
+    if (!r.ok) throw new Error(`the bridge did not hold Exa: ${r.status}`)
+  },
+  async releaseExa() {
+    const r = await fetch(`${url}/bridge/exa/release`, { method: 'POST' })
+    if (!r.ok) throw new Error(`the bridge did not release Exa: ${r.status}`)
+  },
   // made is what the app made: the reports on the Desktop and what it
   // showed in Finder.
   async made() {

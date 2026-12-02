@@ -129,19 +129,25 @@ halves every 30 days:
 | 60 days ago | 25 % |
 | 5 months ago | 3 % |
 
-Writing says more than a like. A reaction counts half as much as a post
-or a comment of the same day, so a comment a week ago can count for
-more than a like yesterday. The kind is read from the profile's
+A post of their own says more than a comment or a like. Tim, 2 December
+2026: "the profiles that we are interested in post themselves", and
+"comments don't count". A comment, a repost or a reaction counts half
+as much as a post of the same day, so a post a week ago can count for
+more than a comment yesterday. The kind is read from the profile's
 activity lines, `rubric.Writing`. Exa's index writes the name first,
 like "Erika Beispiel liked this": "liked this", "reacted on this",
 "loves this", "finds this insightful" and "gefällt das" are a reaction,
 so is an entry that starts with "Gefällt mir" or "Likes". One rule,
-`rubric.Reaction`, reads Exa's text and a page Tim pasted. Anything else, like "posted this", "shared this", "reposted
-this", "commented on a post" or "replied to a comment", is writing. So
-a word for a reaction the app does not know counts as writing. A page
+`rubric.Reaction`, reads Exa's text and a page Tim pasted. "commented
+on a post", "replied to a comment", "reposted this", "Reshared" and an
+entry that starts with "Kommentar" are a comment or a repost,
+`rubric.Posted`. Anything else, like "Posted", "posted this" or "shared
+this", is a post of their own. So a word the app does not know counts
+as a post. A page
 Tim pasted has its ages written as days the same way, a Reaction under
 a line of their name and a reaction, like "Mara Beispiel likes this", a
-Post otherwise, see [api.md](api.md). Whom the
+Comment under one of a comment or a repost, like "Mara Beispiel
+commented on this", a Post otherwise, see [api.md](api.md). Whom the
 app has no profile text of, mostly people found before 20 November
 2026, counts as reacting, since most people on LinkedIn do not post:
 only 11 of 60 had in six months, in a test on 30 September 2026. A
@@ -272,7 +278,7 @@ under each part a tick, a cross or a dash for what it read, for example:
   - ✓ Brings people together, "BJJ-Lehrerin, Probe Kampfsportschule"
   - ✓ Runs their own business, "Inhaberin, Probe Kampfsportschule"
 - +22 Active lately
-  - ✓ Wrote on 18 November 2026
+  - ✓ Posted on 18 November 2026
 - +10 Near you
   - ✓ Bonn, about 24 km
 - +8 Younger
@@ -291,13 +297,13 @@ and put it together").
 ### Worked example
 
 Tim has decided on 20 people, so Like your picks has 20 points and the
-fixed parts 80. A BJJ teacher in Bonn, about 26, who commented 4 days ago,
+fixed parts 80. A BJJ teacher in Bonn, about 26, who posted 4 days ago,
 with the signals Works with people and Athlete:
 
 | Part | Value | Points |
 | --- | --- | --- |
 | Who they are | 2 of 3, of 32 | 21 |
-| Active lately | 91 %, a comment, of 24 | 22 |
+| Active lately | 91 %, a post, of 24 | 22 |
 | Near you | 65 %, of 16 | 10 |
 | Younger | all, of 8 | 8 |
 | Like your picks | 70 %, of 20 | 14 |
@@ -516,7 +522,7 @@ revisited with the counts per part.
   of the fit, `points`, the rounds, `rounds`, and each connected
   person's fit and place at connecting, `connected_fit` and
   `connected_place`. What the profile text says, the newest
-  post or comment so far, is read from the text whenever it is set or
+  post of their own so far, is read from the text whenever it is set or
   the file is read, never kept beside it.
 - No language model, no paid service, no request to LinkedIn. Only
   counting what the file holds.

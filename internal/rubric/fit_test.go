@@ -36,13 +36,13 @@ func TestFitActiveLately(t *testing.T) {
 		points        int
 		why           string
 	}{
-		{"5 days ago", day("2026-11-16"), day("2026-11-16"), true, 27, "Wrote on 16 November 2026"},
-		{"30 days ago", day("2026-10-22"), day("2026-10-22"), true, 15, "Wrote on 22 October 2026"},
-		{"5 months ago", day("2026-06-24"), day("2026-06-24"), true, 1, "Wrote on 24 June 2026"},
-		{"kinds not known", day("2026-11-16"), time.Time{}, false, 13, "Last active on 16 November 2026, not known whether they wrote"},
-		{"only a like", day("2026-11-16"), time.Time{}, true, 13, "Reacted on 16 November 2026, wrote nothing"},
-		{"a like after a comment", day("2026-11-20"), day("2026-11-14"), true, 26, "Wrote on 14 November 2026, reacted since"},
-		{"a like after an old comment", day("2026-11-20"), day("2026-07-01"), true, 15, "Reacted on 20 November 2026, wrote last on 1 July 2026"},
+		{"5 days ago", day("2026-11-16"), day("2026-11-16"), true, 27, "Posted on 16 November 2026"},
+		{"30 days ago", day("2026-10-22"), day("2026-10-22"), true, 15, "Posted on 22 October 2026"},
+		{"5 months ago", day("2026-06-24"), day("2026-06-24"), true, 1, "Posted on 24 June 2026"},
+		{"kinds not known", day("2026-11-16"), time.Time{}, false, 13, "Last active on 16 November 2026, not known whether they posted"},
+		{"only a like", day("2026-11-16"), time.Time{}, true, 13, "Commented or reacted on 16 November 2026, posted nothing"},
+		{"a like after a post", day("2026-11-20"), day("2026-11-14"), true, 26, "Posted on 14 November 2026, commented or reacted since"},
+		{"a comment after an old post", day("2026-11-20"), day("2026-07-01"), true, 15, "Commented or reacted on 20 November 2026, posted last on 1 July 2026"},
 		{"nothing", time.Time{}, time.Time{}, false, 0, "No activity on LinkedIn known"},
 	} {
 		_, parts := Fit(FitPerson{LastActive: tc.active, LastWrote: tc.wrote, Wrote: tc.known, Now: now})
@@ -190,14 +190,34 @@ func TestWriting(t *testing.T) {
 		"- [2026-11-05 · Likes: A post](https://www.linkedin.com/posts/z)\n" +
 		"- [2026-09-01 · Mein erstes Jahr als Trainerin](https://www.linkedin.com/posts/w)\n"
 	got, known := Writing(text)
-	if !known || !got.Equal(day("2026-10-30")) {
-		t.Errorf("Writing = %v, %v, want 30 October", got, known)
+	if !known || !got.Equal(day("2026-09-01")) {
+		t.Errorf("Writing = %v, %v, want 1 September, the post, not the comment", got, known)
 	}
 	if got, known := Writing("- [2026-11-02 · Gefällt mir: Ein Beitrag](x)"); !known || !got.IsZero() {
 		t.Errorf("only a like: %v, %v", got, known)
 	}
 	if _, known := Writing("# Lea Probe\n\nPersonal Trainerin"); known {
 		t.Error("a profile without activity says what kind its activity is")
+	}
+}
+
+// Tim, 2 December 2026: people high up "were just commenting one-liners
+// without actually posting themselves". Only a post of their own is
+// writing, never a comment, a reply or a repost.
+func TestOnlyTheirOwnPostIsWriting(t *testing.T) {
+	text := "## Social\n\n### Linkedin\n\n" +
+		"- [2026-11-20 · Erika Beispiel commented on a post] [Super!](https://www.linkedin.com/posts/a)\n" +
+		"- [2026-11-18 · Erika Beispiel reposted this] [Ein Beitrag...](https://www.linkedin.com/posts/b)\n" +
+		"- [2026-11-15 · Reshared · 4 reactions] [Ein Beitrag...](https://www.linkedin.com/posts/c)\n" +
+		"- [2026-11-12 · Erika Beispiel liked this] [Ein Beitrag...](https://www.linkedin.com/posts/d)\n" +
+		"- [2026-10-01 · Posted · 12 reactions] [Unsere Werkstatt ist offen](https://www.linkedin.com/posts/e)\n"
+	got, known := Writing(text)
+	if !known || !got.Equal(day("2026-10-01")) {
+		t.Errorf("Writing = %v, %v, want 1 October, their own post", got, known)
+	}
+	only := "## Social\n\n### Linkedin\n\n- [2026-11-20 · Erika Beispiel commented on a post] [Super!](https://www.linkedin.com/posts/a)\n"
+	if got, known := Writing(only); !known || !got.IsZero() {
+		t.Errorf("only a comment: %v, %v, want no post", got, known)
 	}
 }
 
@@ -211,13 +231,13 @@ func TestWritingAsExaWritesIt(t *testing.T) {
 		"Erika Beispiel liked this":            false,
 		"Erika Beispiel reacted on this":       false,
 		"Dr. med. Erika Beispiel liked this":   false,
-		"Erika Beispiel commented on a post":   true,
-		"Erika Beispiel replied to a comment":  true,
+		"Erika Beispiel commented on a post":   false,
+		"Erika Beispiel replied to a comment":  false,
 		"Erika Beispiel posted this":           true,
 		"Erika Beispiel shared this":           true,
-		"Erika Beispiel reposted this":         true,
+		"Erika Beispiel reposted this":         false,
 		"Posted · 3 reactions, 2 comments":     true,
-		"Reshared · 4 reactions":               true,
+		"Reshared · 4 reactions":               false,
 		"Erika Beispiel loves this":            false,
 		"Erika Beispiel finds this insightful": false,
 		"Erika Beispiel gefällt das":           false,

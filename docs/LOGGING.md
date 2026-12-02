@@ -256,7 +256,7 @@ what the person screen shows and the profile text. That is the headline,
 the city, the roles, the age guess and why, when they were last active,
 the rubric's signals with their passages, the fit as People orders by it
 on the day of the report with each part's points and why, the newest
-post or comment the profile text shows, whether Tim connected with
+post of their own the profile text shows, whether Tim connected with
 them, and their fit and place in People when he did, whether the
 profile is confirmed or rejected, the exclusion that leaves them out,
 when they were found and by which searches, whether a first message was

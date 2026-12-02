@@ -248,7 +248,7 @@ type FitPerson struct {
 	BornAbout int
 	AgeReason string
 	// LastActive is the newest post, comment or reaction, zero when none
-	// is known. LastWrote is the newest post or comment, and Wrote says
+	// is known. LastWrote is the newest post of their own, and Wrote says
 	// whether the kinds of their activity are known at all.
 	LastActive time.Time
 	LastWrote  time.Time
@@ -410,27 +410,29 @@ func activePart(p FitPerson, say bool) Part {
 		// months in a test on 30 September 2026, so activity of a kind not
 		// known counts as a reaction. Tim saw people high up who did not post, 22 November.
 		part.Points = points(most, fading(p.Now.Sub(p.LastActive), ActiveHalf)/2)
-		part.Why = "Last active on " + day(p.LastActive) + ", not known whether they wrote"
+		part.Why = "Last active on " + day(p.LastActive) + ", not known whether they posted"
 	case !p.LastWrote.Before(p.LastActive):
 		part.Points = points(most, fading(p.Now.Sub(p.LastWrote), ActiveHalf))
-		part.Why = "Wrote on " + day(p.LastWrote)
+		part.Why = "Posted on " + day(p.LastWrote)
 	default:
-		// A reaction counts half as much as a post or a comment of the
-		// same day, so writing a while ago can count for more.
+		// A comment, a repost or a reaction counts half as much as a post
+		// of their own of the same day, so a post a while ago can count
+		// for more. Tim, 2 December 2026: people high up "were just
+		// commenting one-liners without actually posting themselves".
 		reacted := fading(p.Now.Sub(p.LastActive), ActiveHalf) / 2
 		wrote := 0.0
 		if !p.LastWrote.IsZero() {
 			wrote = fading(p.Now.Sub(p.LastWrote), ActiveHalf)
 		}
 		part.Points = points(most, math.Max(reacted, wrote))
-		part.Why = "Reacted on " + day(p.LastActive)
+		part.Why = "Commented or reacted on " + day(p.LastActive)
 		switch {
 		case p.LastWrote.IsZero():
-			part.Why += ", wrote nothing"
+			part.Why += ", posted nothing"
 		case wrote >= reacted:
-			part.Why = "Wrote on " + day(p.LastWrote) + ", reacted since"
+			part.Why = "Posted on " + day(p.LastWrote) + ", commented or reacted since"
 		default:
-			part.Why += ", wrote last on " + day(p.LastWrote)
+			part.Why += ", posted last on " + day(p.LastWrote)
 		}
 	}
 	part.Mark = mark(part.Points, most, true)
@@ -483,9 +485,28 @@ var reaction = regexp.MustCompile(`(?i)^(?:gefällt (?:mir|\w+)|likes?\b|liked\b
 // Exa's text and for a page Tim pasted, see search.Pasted.
 func Reaction(kind string) bool { return reaction.MatchString(strings.TrimSpace(kind)) }
 
+// notPost finds an entry that is their activity but not a post of their
+// own: a comment, a reply or a repost of someone else's post, as Exa's
+// index writes it, like "Erika Beispiel commented on a post" or
+// "Reshared · 4 reactions", and as a page Tim pasted is dated, a
+// "Comment". Tim, 2 December 2026: "the profiles that we are interested
+// in post themselves", and "comments don't count".
+var notPost = regexp.MustCompile(`(?i)^(?:kommentar|comment|reshared|reposted|repost)\b` +
+	`|\b(?:commented on|replied to|reposted|reshared|kommentiert|repostet)\b`)
+
+// Posted says whether an entry of a profile's activity, the words that
+// say what kind it is, is a post of their own, one they wrote or shared
+// themselves, like "posted this", "shared this" or "Posted · 3
+// reactions". A reaction, a comment and a repost are not, see Reaction
+// and notPost.
+func Posted(kind string) bool {
+	kind = strings.TrimSpace(kind)
+	return !Reaction(kind) && !notPost.MatchString(kind)
+}
+
 // Writing reads a profile's text for the newest entry of its activity that
-// is a post or a comment rather than a reaction. Known is false when the
-// text lists no activity, so nothing is known of what kind it is.
+// is a post of their own, see Posted. Known is false when the text lists
+// no activity, so nothing is known of what kind it is.
 func Writing(text string) (newest time.Time, known bool) {
 	for _, m := range activityLine.FindAllStringSubmatch(text, -1) {
 		t, err := time.Parse("2006-01-02", m[1])
@@ -493,7 +514,7 @@ func Writing(text string) (newest time.Time, known bool) {
 			continue
 		}
 		known = true
-		if !Reaction(m[2]) && t.After(newest) {
+		if Posted(m[2]) && t.After(newest) {
 			newest = t
 		}
 	}

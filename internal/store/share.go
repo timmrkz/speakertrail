@@ -41,7 +41,7 @@ type Shared struct {
 	Signals []Signal `json:"signals"`
 	// Fit and FitParts are the fit People orders by, as the person shows
 	// it on the day of the report, see Data.Fit. LastWrote is the newest
-	// post or comment the profile text shows, and Wrote whether its
+	// post of their own the profile text shows, and Wrote whether its
 	// activity says what kind it is.
 	Fit       int          `json:"fit"`
 	FitParts  []SharedPart `json:"fit_parts"`

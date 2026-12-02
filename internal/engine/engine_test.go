@@ -1289,7 +1289,7 @@ func TestAPastedPageSaysWhenTheyWereActive(t *testing.T) {
 		}
 		_, parts := rubric.Fit(rubric.FitPerson{LastActive: l.LastActive, LastWrote: l.LastWrote, Wrote: l.Wrote, Now: t0})
 		for _, part := range parts {
-			if part.Key == "active" && (part.Points <= 0 || part.Why != "Wrote on 3 November 2026, reacted since") {
+			if part.Key == "active" && (part.Points <= 0 || part.Why != "Posted on 3 November 2026, commented or reacted since") {
 				t.Errorf("active lately: %+v", part)
 			}
 		}

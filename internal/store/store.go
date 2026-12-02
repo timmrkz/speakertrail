@@ -227,7 +227,8 @@ type LinkedIn struct {
 	// with Data.SetProfileText.
 	Text   string    `json:"-"`
 	TextAt time.Time `json:"-"`
-	// LastWrote is the newest post or comment Text lists, and Wrote says
+	// LastWrote is the newest post of their own Text lists, see
+	// rubric.Posted, and Wrote says
 	// whether Text lists any activity at all, so its kinds are known. Both
 	// are read from Text whenever it is set, never kept.
 	LastWrote time.Time `json:"-"`

@@ -13,7 +13,7 @@ import (
 func TestFitPartsAreOneList(t *testing.T) {
 	parts := []rubric.Part{
 		{Key: "who", Label: "Who they are", Points: -13, Why: "Studies or in training"},
-		{Key: "active", Label: "Active lately", Points: 0, Why: "Last active on 22 June 2026, not known whether they wrote", Mark: -1},
+		{Key: "active", Label: "Active lately", Points: 0, Why: "Last active on 22 June 2026, not known whether they posted", Mark: -1},
 		{Key: "near", Label: "Near you", Points: 11, Why: "Düsseldorf, about 36 km", Mark: 1},
 		{Key: "younger", Label: "Younger", Points: 0, Why: "Age not known"},
 	}
@@ -26,7 +26,7 @@ func TestFitPartsAreOneList(t *testing.T) {
 	want := [][]fitLineJSON{
 		{{Mark: "for", Text: "Runs their own business", Passage: "Inhaber, Probe Shop", FoundIn: "LinkedIn profile"},
 			{Mark: "against", Text: "Studies or in training", Passage: "Student Business Law @Probe"}},
-		{{Mark: "against", Text: "Last active on 22 June 2026, not known whether they wrote"}},
+		{{Mark: "against", Text: "Last active on 22 June 2026, not known whether they posted"}},
 		{{Mark: "for", Text: "Düsseldorf, about 36 km"}},
 		{{Mark: "neither", Text: "Age not known"}},
 	}

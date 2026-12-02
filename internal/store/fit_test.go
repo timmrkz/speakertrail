@@ -75,15 +75,15 @@ func TestHomeCity(t *testing.T) {
 	}
 }
 
-// A reaction counts half as much as writing, read from the profile text
+// A reaction or a comment counts half as much as a post of their own, read from the profile text
 // whenever it is set, and again when the file is read.
 func TestProfileTextSaysWhoWrites(t *testing.T) {
 	d := &Data{}
 	d.fill()
 	s, _ := d.AddSearch("Yogalehrerin NRW", 0, t0)
-	text := "# Lea Probe\n\n## Activity\n\n- [2026-11-09 · Gefällt mir: Ein Beitrag](https://www.linkedin.com/posts/x)\n- [2026-10-01 · Kommentar: Schön!](https://www.linkedin.com/posts/y)"
+	text := "# Lea Probe\n\n## Activity\n\n- [2026-11-09 · Gefällt mir: Ein Beitrag](https://www.linkedin.com/posts/x)\n- [2026-10-01 · Kommentar: Schön!](https://www.linkedin.com/posts/y)\n- [2026-09-20 · Unsere Werkstatt ist offen](https://www.linkedin.com/posts/z)"
 	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/lea-probe", Name: "Lea Probe", LastActive: t0.Add(-24 * time.Hour), Text: text}, s, 0, t0)
-	want := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	want := time.Date(2026, 9, 20, 0, 0, 0, 0, time.UTC)
 	if !p.LinkedIn.Wrote || !p.LinkedIn.LastWrote.Equal(want) {
 		t.Errorf("after a text arrived: %v, %v", p.LinkedIn.LastWrote, p.LinkedIn.Wrote)
 	}

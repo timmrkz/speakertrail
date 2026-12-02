@@ -77,10 +77,13 @@
       newQuery = ''
       toast.show(`Added ${s.query}. The next run takes it first`)
       // Where the server puts it, in view.
-      await searches.run(load, { quiet: true })
-      await tick()
-      const row = document.querySelector<HTMLElement>(`li.search[data-id="${s.id}"]`)
-      if (row) bringIntoView(row)
+      void searches
+        .run(load, { quiet: true })
+        .then(tick)
+        .then(() => {
+          const row = document.querySelector<HTMLElement>(`li.search[data-id="${s.id}"]`)
+          if (row) bringIntoView(row)
+        })
     } catch (err) {
       // One that is there already is not something that went wrong.
       if (err instanceof ApiError && err.status === 409) addProblem.needs(err.message)
@@ -90,8 +93,9 @@
     }
   }
 
-  // Pausing is undone with the same button, or Undo in the Edit menu. A
-  // paused search moves to where the server puts it, at the end.
+  // Pausing is undone with the same button, or Undo in the Edit menu. The
+  // row shows the answer at once, and moves to where the server puts it,
+  // at the end, once the list is read again.
   let busy = $state<number | null>(null)
   const rowProblem = new Problem()
   let failedOn = $state<number | null>(null)
@@ -100,8 +104,9 @@
     rowProblem.clear()
     failedOn = s.id
     try {
-      await api.patchSource(s.id, { paused: s.status !== 'retired' })
-      await searches.run(load, { quiet: true })
+      const n = await api.patchSource(s.id, { paused: s.status !== 'retired' })
+      if (searches.data) searches.data = { ...searches.data, sources: shown.map((x) => (x.id === n.id ? n : x)) }
+      void searches.run(load, { quiet: true })
     } catch (err) {
       rowProblem.failed(err)
     } finally {

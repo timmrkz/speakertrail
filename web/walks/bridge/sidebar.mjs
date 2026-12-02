@@ -1,13 +1,13 @@
 // Walks through the sidebar the way FrameFairy's walks do, ported from
 // its frontend/preview/walks: what macOS and WebKit hand the app is
 // played to it, and what the sidebar does about it is checked. They run
-// against the interface with invented data, the mock, in Chromium. `make
-// walks` runs them, and so does CI.
+// against the real Go side, through the bridge, with invented data, in
+// Chromium. `make bridge-walks` runs them, and so does CI.
 //
 // No walk waits on the clock: each takes a step and waits for the
 // sidebar to be still, its transitions finished, before it looks.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 // On the rail, under the title bar, and well off it over the page.
 const RAIL = [20, 500]
@@ -244,5 +244,5 @@ for (const w of walks) {
   await page.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

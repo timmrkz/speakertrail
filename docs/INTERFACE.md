@@ -16,11 +16,11 @@ and Interface rules in `CLAUDE.md`.
 
 | The skill says | Here it is |
 | --- | --- |
-| a harness that renders the real interface | the mock, `make mock`, see [The harness](#the-harness) |
+| a harness that renders the real interface | the bridge for the walks, `make bridge-walks`, and the mock, `make mock`, for a look by hand and the walks still on it, see [The harness](#the-harness) |
 | the real back end, where it can be reached | the bridge, the app's own routes served to Chromium, `make bridge-walks`, see [The bridge](#the-bridge) |
 | the stub and its modes | `web/mock/`, which answers the API the way [api.md](api.md) describes |
 | test data that says what it is | invented people in `web/mock/fixtures.ts`, never a real name |
-| the end-to-end tests | the walks in `web/walks/`, `make walks`, in Chromium |
+| the end-to-end tests | the walks in `web/walks/bridge/`, `make bridge-walks`, against the real Go side, and the five still in `web/walks/`, `make walks`, on the mock, in Chromium |
 | the shipped engine | WebKit on a Mac. A session has WebKitGTK's MiniBrowser under `xvfb-run` |
 | one component for work in hand | `Busy.svelte`, its beam and fill, and the pulsing dot in `app.css`, see [Work in hand](#work-in-hand) |
 | one list to pick from | `Pick.svelte` |
@@ -50,8 +50,9 @@ folder of its own, and a probe opens it the way a walk on it does,
 through `web/walks/lib/bridge.mjs`. Never real names, not even in a
 scratch file.
 
-What has to keep working is a walk in `web/walks/`, run by `make walks`
-and by CI: it starts the mock itself, drives Chromium, plays what macOS
+What has to keep working is a walk in `web/walks/bridge/`, run by `make
+bridge-walks` and by CI, see [The bridge](#the-bridge), or one of the five
+still in `web/walks/`, run by `make walks`: it starts the mock itself, drives Chromium, plays what macOS
 and WebKit hand the app, and checks what the interface did, never waiting
 on the clock. The sidebar's walks are ported from FrameFairy's
 `frontend/preview/walks`. A walk is proven by making it fail on the code
@@ -101,19 +102,39 @@ repository.
 ## The bridge
 
 The mock is a second Go side written by hand, and it drifts from the
-first: a walk can pass against it while the app breaks. So the walks of
-Report a Problem, `web/walks/bridge/`, run against the real Go side
-instead, through the bridge, ported from FrameFairy for them (#11). More
-walks can move there one file at a time, see #109.
+first: a walk can pass against it while the app breaks. So the walks in
+`web/walks/bridge/` run against the real Go side instead, through the
+bridge, ported from FrameFairy for Report a Problem (#11). The five
+files still on the mock, draft, links, logs, look and pick, move there
+next, and then the mock goes, see #152.
 
 - **The Go side** is `TestBridge` in `cmd/speakertrail-app/bridge_test.go`.
   It serves the routes the app serves, made by `wire` in `routes.go` for
   both, over an app's folder, home and log of its own in a temporary
-  folder. Only what `wire` takes from the window around it is a stand-in:
-  the open box hands over a screenshot it made, the report window is the
-  page the walk opens at `/report`, Finder only counts what it was
-  asked to show, and the microphone and the speech model hear whatever
-  is said as one invented sentence.
+  folder. The app's file starts with invented searches and people,
+  written before the app reads it, see `bridge_people_test.go`, so the
+  rubric scores them as it scores Tim's. Only what `wire` takes from
+  the window around it is a stand-in: the open box hands over a
+  screenshot it made, the report window is the page the walk opens at
+  `/report`, Finder only counts what it was asked to show, the title bar
+  is where macOS put it on Tim's Mac, Chrome has three invented
+  profiles, which the app reads where Chrome keeps them, and only counts
+  the links it opens, and the microphone and the speech model hear
+  whatever is said as one invented sentence. The speech model is not
+  downloaded at first, as on a new Mac. Cmd+Q is timed by a clock that
+  stands still, so a second press quits however slow the walk.
+- **Updates** are the app's own, as main sets them up, over a channel
+  list and builds on a server of the test's, `bridge_updates_test.go`.
+  The app is the build of pull request #9, the newest, so Updates is at
+  rest until a walk picks another channel or changes the list.
+- **No network.** The bridge reaches this machine and nothing beyond
+  it. A request further away, like a model's download, waits until it
+  is cancelled, so it shows as on its way.
+- **Exa** is an invented one, `bridge_exa_test.go`, which the app's own
+  Exa client asks over HTTP. The real Exa is never asked, whatever key
+  the machine has. A search finds two people in its city, a link is
+  read as the person its handle names, and a handle with `neu` or
+  `unbekannt` in it is not in the index.
 - **The events** the app sends its windows, Wails's `Events`, reach the
   page as server-sent events on `/bridge/events`. `web/bridge/runtime.ts`
   takes the place of `@wailsio/runtime` in a build of the interface for
@@ -126,9 +147,21 @@ walks can move there one file at a time, see #109.
 - **A walk asks the bridge** under `/bridge/`: `POST /bridge/reset`
   closes the report window and lets go of the draft, so the next walk
   starts from an empty report, `POST /bridge/show-fails`, `{"why": "…"}`,
-  makes Finder fail once, so what the app answers then is its own, and
+  makes Finder fail once, so what the app answers then is its own,
   `GET /bridge/made` gives the reports on the Desktop and what was shown
-  in Finder.
+  in Finder and the links opened in Chrome, `POST /bridge/exa/hold`
+  holds every request to Exa until `POST /bridge/exa/release`, so a walk
+  sees a read on its way without waiting on the clock, `POST
+  /bridge/speech` puts the speech model in place for Dictate, `POST
+  /bridge/menu/undo` and `redo` are Undo and Redo in the Edit menu,
+  `POST /bridge/quit` is Cmd+Q, and `POST /bridge/updates/failed`,
+  `unbuilt`, `merged`, `closed` and `as-first` make the channel list
+  answer with an error, say the newest commit of #9 did not build, have
+  the app follow PR #46 once merged or closed, or put it back, and have
+  the app read it at once. `web/walks/lib/bridge.mjs` has a helper
+  for each. Those that make the app send the page an event return once
+  the page took it, which `window.__heard` counts, so a walk goes on as
+  it did when it handed the page the event itself.
 - **Each walk file starts a bridge of its own**, through
   `web/walks/lib/bridge.mjs`, on a free port. `make bridge-walks` builds
   the interface and the test program, under the race detector, once
@@ -180,7 +213,7 @@ FrameFairy's rules, without its styling:
   it, with the fill and the motes inside that line. A control holding a
   beam says how far out its line lies in `--beam-edge`, which is
   `--line-w` for a `.btn`, and never clips with `overflow`, since that
-  cuts the light off at the inside of its border. `walks/beam.mjs`
+  cuts the light off at the inside of its border. `walks/bridge/beam.mjs`
   measures every control that carries one. Tim saw the beam a pixel
   inside the border testing #24, issue #29, and FrameFairy fixed the same
   in its #795.
@@ -238,6 +271,13 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   4.5 to 1 in every state. A list to pick from marks its choice the way
   a Mac menu does, with a tick and the words in `--chosen-ink`, since a
   tint there would read as the row under the pointer.
+- **A failure is a clear red.** `--bad` marks what went wrong, the
+  triangle on Updates and the dot in the sidebar among them. In the light
+  theme it is `#d11c1c`, bright enough to read as wrong by its colour
+  alone and still 4.5 to 1 on `--bg`, `--surface`, `--surface-2`,
+  `--side` and `--bad-soft`. Tim found `#b3261e` too dark to tell on 1
+  December 2026. Over a red fill it would not read, so the word Removed
+  on a picture in Report is in the ink, on its red tile.
 - **A button in focus wears a ring, a field its edge.** A button, a
   chip or a switch reached with the keyboard wears FrameFairy's ring,
   2 px wide and 1 px out from its edge, in the button's own colour,
@@ -258,7 +298,7 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   2 px inside their edge with a faint wash, since a ring would be cut
   off by the list or pane round them. The wash alone was too faint to
   find, Tim said on 17 November 2026. `walks/look.mjs` checks every
-  ring's colour against its button's, and `walks/focus.mjs` measures
+  ring's colour against its button's, and `walks/bridge/focus.mjs` measures
   that the ring or the edge changes by 3 to 1 in both themes, see
   `:focus-visible` in `app.css`.
   What is selected already, like the open person's row, shows nothing
@@ -268,7 +308,7 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   the controls and the list or the next section is `--gap-page`, which
   is `--pad`, on every page, in a pane and in a sheet. More room under
   the last section scrolls a page whose content fits, which Tim found
-  on the person on 22 November 2026, issue #77, and `walks/person.mjs`
+  on the person on 22 November 2026, issue #77, and `walks/bridge/person.mjs`
   measures it.
   The person beside the list mirrors it: the name and the cross on the
   row of the search field, the person's buttons on the row of the filter,
@@ -329,7 +369,7 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   question over the page, `covered`, keeps every such key from the page
   under it, even with the keyboard on nothing. On a German
   keyboard / is Shift-7, so the key is read, never its code.
-  `walks/slash.mjs` walks it on People, Searches and Settings.
+  `walks/bridge/slash.mjs` walks it on People, Searches and Settings.
 - **There is one list to pick from, `Pick.svelte`.** It is FrameFairy's,
   built on bits-ui, so a list looks the same in the window on a Mac as it
   does in the harness, and a row can say more than a name: a size, a
@@ -361,13 +401,13 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   `needs`, and stay out of Settings, Logs, since nothing went wrong. The
   Exa key, a
   setting, where LinkedIn opens, the template and Updates still keep a
-  line of their own at the control, issue #126. `walks/problems.mjs`
+  line of their own at the control, issue #126. `walks/bridge/problems.mjs`
   refuses requests on each kind of place and finds the words there and
   no toast.
 - **Opening something never relays out what is beside it.** A row has the
   same lines at any width, so a person opening only narrows the list. A
   container query on a pane that another pane squeezes brings the shuffle
-  back. `web/walks/person.mjs` checks it.
+  back. `web/walks/bridge/person.mjs` checks it.
 - **Every colour has a light and a dark value.** Check both, and check that
   small text keeps a contrast of at least 4.5 to 1 on `--bg` and `--surface`,
   in every state. `walks/look.mjs` measures the words of the controls at

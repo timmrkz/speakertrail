@@ -304,6 +304,12 @@ jobs:
         with:
           path: .build/llama
           key: llama-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-llama.sh') }}
+      # The speech library, fetched from GitHub, kept the way builds.yml
+      # keeps it, so the job does not stop when GitHub does not answer.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/speech
+          key: speech-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmd/speakertrail-release/carry.go', 'go.sum') }}
       # What make run builds on Tim's Mac, Speaker Trail.app, signed ad hoc
       # and read back by codesign.
       - name: Build the app

@@ -128,6 +128,13 @@ type Build struct {
 	// it as current. Empty when the build is the newest. It is not signed,
 	// like everything else in the entry but the zip.
 	Newest string `json:"newest,omitempty"`
+	// Unbuilt is the channel's newest commit when its build ended without
+	// one, failed or cancelled, so this build is the one before it and no
+	// newer one is coming until the build runs again. Without it the app
+	// said Up to date while main's newest commit had no build, on 1
+	// December 2026. Empty when the build is the newest, or the newest
+	// commit's build is still on its way, see Newest. Not signed either.
+	Unbuilt string `json:"unbuilt,omitempty"`
 	// Conflict is true when the channel is a pull request that no longer
 	// merges into main. Its build is of the branch as it is, so it can
 	// still be installed and tried, and the app says so beside its name.
@@ -282,6 +289,20 @@ func (b Build) Behind() string {
 	return n
 }
 
+// Failed is the channel's newest commit when its build ended without
+// one, or empty, read the way Behind reads Newest. A commit on its way is
+// never one that failed too, so Newest wins.
+func (b Build) Failed() string {
+	if b.Behind() != "" {
+		return ""
+	}
+	n := b.Unbuilt
+	if !commitPattern.MatchString(n) || strings.HasPrefix(n, b.Commit) || strings.HasPrefix(b.Commit, n) {
+		return ""
+	}
+	return n
+}
+
 // Parse reads a channel list. A build the list describes badly is left
 // out, so one bad entry does not take every other channel with it. Two
 // entries for one channel keep the newer.
@@ -300,7 +321,7 @@ func Parse(data []byte) (List, error) {
 		if b.Check() != nil {
 			continue
 		}
-		b.Newest = b.Behind()
+		b.Newest, b.Unbuilt = b.Behind(), b.Failed()
 		if i, ok := seen[b.Channel]; ok {
 			if b.Published.After(out.Channels[i].Published) {
 				out.Channels[i] = b

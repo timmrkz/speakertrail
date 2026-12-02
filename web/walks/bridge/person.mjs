@@ -1,14 +1,14 @@
-// Walks through the person view against the mock, in Chromium, the way
-// walks/sidebar.mjs does. `make walks` runs them, and so does CI.
+// Walks through the person view against the real Go side, in Chromium.
+// `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
-import { drawn, quiet } from './lib/settled.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
+import { drawn, quiet } from '../lib/settled.mjs'
 
 const review = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).then((r) => r.json()).then((p) => p.profiles[0].review), id)
 
 // Undo or Redo from the Edit menu, which the app hands the page as the
 // event undo, see menu.go.
-const menu = (page, how) => page.evaluate((how) => window._wails.dispatchWailsEvent({ name: 'undo', data: how }), how)
+const menu = (page, how) => bridge.menu(page, how)
 const person = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).then((r) => r.json()), id)
 const keepDraft = (page, id, draft) =>
   page.evaluate(([id, draft]) => fetch(`/api/people/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft }) }), [id, draft])
@@ -934,5 +934,5 @@ for (const w of walks) {
   await context.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

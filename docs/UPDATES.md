@@ -48,7 +48,10 @@ then on every build comes from GitHub.
    wait for the next push. A
    commit that only changes the docs against the build there is gets no
    build of its own and starts no Mac, `speakertrail-release
-   needs-build`, asked on Linux. The build leaves a zip
+   needs-build`, asked on Linux. A pull request with no build yet is
+   compared with main where it leaves it, whose app main's builds carry,
+   so one that only changes the docs gets no build and is not on the
+   Updates page. The build leaves a zip
    and nothing else. It gets no secret, because a branch runs its own
    copy of this file.
 2. `.github/workflows/publish.yml` runs from main whenever a build starts
@@ -85,7 +88,10 @@ then on every build comes from GitHub.
    request that closed leaves the list. Of the newest two hundred that are
    not open any more, the list names those merged as `merged` and those
    closed without a merge as `closed`. A newer commit whose build failed
-   is not said to be on its way. It then removes, half an hour after
+   or was cancelled is not said to be on its way, `newest`, but as
+   `unbuilt`, and Updates says **The newest commit did not build**, with
+   a warning dot in the sidebar, rather than Up to date. The next push,
+   or running the build again on GitHub, takes it away. It then removes, half an hour after
    they went up, the zips and
    packed zips no entry points at, the parts of every build that is
    neither listed nor one of the newest three that left the list, the

@@ -23,6 +23,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,7 +41,12 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	apipkg "github.com/timmrkz/speakertrail/internal/api"
+	"github.com/timmrkz/speakertrail/internal/keys"
 	"github.com/timmrkz/speakertrail/internal/speech"
 )
 
@@ -107,18 +113,26 @@ func (b *bus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // bridge is the app's routes over a folder of its own, and what a walk
 // can ask of it besides what the interface asks, under /bridge/.
 type bridge struct {
+	t     *testing.T
 	home  string
+	dir   string
 	bus   *bus
+	exa   *inventedExa
 	wired *wiring
 	mu    sync.Mutex
 	// picked counts the screenshots the open box handed over, so each
 	// has a name of its own.
 	picked int
-	// shown is every file shown in Finder, a report among them.
-	shown []string
+	// shown is every file shown in Finder, a report among them, and
+	// opened every link opened in Chrome.
+	shown, opened []string
 	// showFails is why the next file Finder is asked to show is not
 	// shown, when a walk asked for that, see /bridge/show-fails.
 	showFails string
+	// channels is the channel list the app updates from, and ups the
+	// app's updating, see bridge_updates_test.go.
+	channels *channelServer
+	ups      *updating
 }
 
 // openBridge makes the app's folder, its log and its home in a folder of
@@ -141,20 +155,32 @@ func openBridge(t *testing.T) *bridge {
 	}
 	theLog.open(filepath.Join(home, "logs", "app.log"))
 	t.Cleanup(theLog.close)
+	// The app's file holds invented people and searches before the app
+	// reads it, see bridge_people_test.go, and an Exa key is saved, an
+	// invented one, since the real Exa is never asked.
+	t.Setenv("EXA_API_KEY", "")
+	if err := invent(filepath.Join(home, "app")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "app", keys.File), []byte("invented"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Chrome has three invented profiles for LinkedIn to open in, which
+	// the app reads where Chrome keeps them, see internal/browser.
+	if err := os.MkdirAll(filepath.Join(home, "Library", "Application Support", "Google", "Chrome"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "Library", "Application Support", "Google", "Chrome", "Local State"), []byte(inventedChrome), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	answers, e, dir, err := open()
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The speech model Dictate hears with is there, with the file the
-	// app looks for, and the stand-in below hears in its place.
-	model := filepath.Join(speech.Dir(dir), speech.Models()[0].Name)
-	if err := os.MkdirAll(model, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(model, "tokens.txt"), []byte("x 0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	b := &bridge{home: home, bus: newBus()}
+	exa := newInventedExa(t, e.Store.Now)
+	e.Finder = exa.finder
+	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa}
+	answers.Browsers = openingChrome{Mac: answers.Browsers.(apipkg.Mac), b: b}
 	b.wired = wire(answers, e, dir, shell{
 		emit:      b.bus.emit,
 		openURL:   func(string) error { return nil },
@@ -170,12 +196,67 @@ func openBridge(t *testing.T) *bridge {
 	b.wired.report.make = func(closed func()) (front, shut func()) {
 		return func() {}, closed
 	}
+	// The title bar is where macOS put it on Tim's Mac: 30 high, the
+	// buttons from 12 to 72.
+	b.wired.chrome.Store(&chromeWatch{tell: func(c Chrome) { b.bus.emit("chrome", c) },
+		ask: func(*application.WebviewWindow) chromeRaw { return chromeRaw{bar: 30, left: 12, right: 72} }})
+	// The second Cmd+Q is timed by a clock that stands still, so it always
+	// comes in time, however slow the machine. The first press after
+	// /bridge/reset asks, since nothing was asked then.
+	still := e.Store.Now()
+	b.wired.leave.now = func() time.Time { return still }
+	b.updates(t)
 	t.Cleanup(func() {
 		b.wired.dictate.CancelListening()
 		b.wired.dictate.running.Wait()
 		b.wired.stop()
 	})
 	return b
+}
+
+// speechModel puts the speech model Dictate hears with where a download
+// leaves it, with the file the app looks for. The stand-in below hears
+// in its place.
+func (b *bridge) speechModel() error {
+	model := filepath.Join(speech.Dir(b.dir), speech.Models()[0].Name)
+	if err := os.MkdirAll(model, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(model, "tokens.txt"), []byte("x 0\n"), 0o644)
+}
+
+// inventedChrome is Chrome's Local State with three invented profiles.
+const inventedChrome = `{"profile":{"info_cache":{
+	"Default":{"name":"Privat"},
+	"Profile 1":{"name":"Arbeit"},
+	"Profile 2":{"name":"Kunden, Projekte und alles für den Podcast"}}}}`
+
+// openingChrome reads the Mac's browser profiles as the app does, and
+// stands in for Chrome opening a link, which it only counts.
+type openingChrome struct {
+	apipkg.Mac
+	b *bridge
+}
+
+func (c openingChrome) Open(_ context.Context, app, folder, link string) error {
+	c.b.mu.Lock()
+	defer c.b.mu.Unlock()
+	c.b.opened = append(c.b.opened, app+" "+folder+" "+link)
+	return nil
+}
+
+// offline stands in for the network: the bridge reaches this machine,
+// where the invented Exa answers, and nothing beyond it. A request
+// further away, like a model's download, waits until it is cancelled,
+// so it shows as on its way for as long as a walk looks.
+type offline struct{ local http.RoundTripper }
+
+func (o offline) RoundTrip(r *http.Request) (*http.Response, error) {
+	if ip := net.ParseIP(r.URL.Hostname()); ip != nil && ip.IsLoopback() {
+		return o.local.RoundTrip(r)
+	}
+	<-r.Context().Done()
+	return nil, fmt.Errorf("the bridge reaches no network: %w", r.Context().Err())
 }
 
 // pick stands in for the open box: it hands over a screenshot made for
@@ -218,11 +299,14 @@ func (b *bridge) show(path string) error {
 // reset starts the next walk from an empty report: the report window
 // closed, as its red button closes it, the recording it had dropped, the
 // draft let go of, as a report made from it lets go, and Finder working.
+// The next Cmd+Q asks again.
 func (b *bridge) reset() {
 	b.mu.Lock()
 	b.showFails = ""
 	b.mu.Unlock()
 	b.wired.report.closeWindow("window")
+	// A question Cmd+Q asked is gone, as it is once its time ran out.
+	b.wired.leave.stay()
 	b.wired.dictate.CancelListening()
 	ids, _ := b.wired.report.reportPictures()
 	b.wired.report.clear(ids)
@@ -234,6 +318,48 @@ func (b *bridge) reset() {
 func (b *bridge) handler(dist string) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /bridge/events", b.bus)
+	// Exa holds every request until it is released, so a walk sees a read
+	// or a check on its way, see bridge_exa_test.go.
+	mux.HandleFunc("POST /bridge/exa/hold", func(w http.ResponseWriter, _ *http.Request) {
+		b.exa.hold()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /bridge/exa/release", func(w http.ResponseWriter, _ *http.Request) {
+		b.exa.release()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// Undo or Redo in the Edit menu, which tells the window as appMenu
+	// does, see menu.go.
+	mux.HandleFunc("POST /bridge/menu/{how}", func(w http.ResponseWriter, r *http.Request) {
+		how := r.PathValue("how")
+		if how != "undo" && how != "redo" {
+			http.Error(w, `{"error":"undo or redo"}`, http.StatusBadRequest)
+			return
+		}
+		b.bus.emit("undo", how)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// Cmd+Q, which asks the app as macOS does, see quit.go.
+	mux.HandleFunc("POST /bridge/quit", func(w http.ResponseWriter, _ *http.Request) {
+		b.wired.leave.shouldQuit()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// The speech model is there, as a download leaves it, for Dictate.
+	mux.HandleFunc("POST /bridge/speech", func(w http.ResponseWriter, _ *http.Request) {
+		if err := b.speechModel(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// What the channel list says, see changeChannels.
+	mux.HandleFunc("POST /bridge/updates/{how}", func(w http.ResponseWriter, r *http.Request) {
+		if err := b.changeChannels(r.PathValue("how")); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("POST /bridge/reset", func(w http.ResponseWriter, _ *http.Request) {
 		b.reset()
 		w.WriteHeader(http.StatusNoContent)
@@ -265,8 +391,9 @@ func (b *bridge) handler(dist string) http.Handler {
 		for i, s := range b.shown {
 			shown[i] = strings.TrimPrefix(s, b.home)
 		}
+		opened := append([]string{}, b.opened...)
 		b.mu.Unlock()
-		answer(w, http.StatusOK, map[string][]string{"reports": reports, "shown": shown})
+		answer(w, http.StatusOK, map[string][]string{"reports": reports, "shown": shown, "opened": opened})
 	})
 	mux.Handle("/", handler(os.DirFS(dist), b.wired.api))
 	return mux
@@ -288,6 +415,10 @@ func TestBridge(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dist, "index.html")); err != nil {
 		t.Fatalf("the interface is not built for the bridge in %q: cd web && npx vite build --config bridge/vite.config.ts", dist)
 	}
+	// Nothing the app asks reaches beyond this machine. TestBridge runs
+	// alone in its program, so the default is the bridge's to change, and
+	// it is never put back: a download stopped at the end still reads it.
+	http.DefaultTransport = offline{local: http.DefaultTransport}
 	b := openBridge(t)
 	server := &http.Server{Handler: b.handler(dist)}
 	listener, err := net.Listen("tcp", addr)

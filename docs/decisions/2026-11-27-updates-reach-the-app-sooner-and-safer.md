@@ -386,10 +386,41 @@ design above:
   says. A new piece or patch goes up without the release read first,
   which FrameFairy's upload does for every file, about a second each
   with `dev` at 756 files.
-- The times of the table above are estimates until the first publishes
-  after the merge are measured, and a Relaunch now also waits for the
-  load check and the copies of the app's files, which nobody has timed
-  yet, #132.
+- The times, measured as the ones above, #132. Read from GitHub's record
+  of the 25 newest builds of pull requests that turned Ready to update
+  to, 29 November to 1 December 2026, of 54 since the merge. From the
+  moment the build job started to the status Ready to update to, median
+  of 25, and the 90th percentile, which is the spread.
+
+  | From the build's start (s) | before #130 | after #130 | change |
+  | --- | ---: | ---: | --- |
+  | the build | 72 | 65 | 10 % faster |
+  | the build's end to Ready to update to | 301 | 81 | 73 % faster |
+  | in all, median | 366 | 150 | 59 % faster |
+  | in all, 90th percentile | 670 | 179 | 73 % faster |
+
+  The build is the same work as before, and its 10 % is the spread of
+  the runners. The estimate was about 165 s in all. Two of the 54 took
+  more than two minutes from the end of the build to Ready to update to,
+  681 s and 380 s, and both because the publish job waited 10 and 5
+  minutes for a Mac, not for any step. So by the measure above it was not
+  wrong. The publish job, step by step, median of the 15 newest publishes
+  that uploaded a build, 29 November to 1 December 2026:
+
+  | Step (s) | before #130 | after #130 | change |
+  | --- | ---: | ---: | --- |
+  | the release tool | 16 | 6 | 63 % faster |
+  | check and Developer ID | 5 | 9 | 80 % slower |
+  | pack in parts | 98 | 25 | 74 % faster |
+  | upload | 130 | 16 | 88 % faster |
+  | the whole job | 273 | 69 | 75 % faster |
+
+  Check and Developer ID now takes the earlier copies of the libraries
+  first, about 4 s, which buys their bytes kept, as 2. says. How long a
+  Relaunch takes on Tim's Mac, which now also waits for the load check
+  and the copies of the app's files, is read from the app's log, from
+  "Relaunch puts the build in place once the app has quit" to the line
+  "started" of the new build, and is still to be measured there, #132.
 - 8. FrameFairy keeps one build of the tool, for Linux. Here publish
   signs on a Mac, so `release-tool.yml` builds and signs one for Linux
   and one for the Mac, and the key is over what the tool is built from

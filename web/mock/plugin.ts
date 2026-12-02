@@ -357,7 +357,7 @@ function updateState(): UpdateState {
   const ch = UPDATE_CHANNELS.find((c) => c.id === follows)!
   const base: UpdateState = {
     version: '0.1.0-pr9.e808a87', commit: 'e808a87ee3a7', channel: upd.running, off: '', channels: UPDATE_CHANNELS,
-    picked: upd.picked, follows, gone: '', ended: '', building: '', phase: 'current', next: '', nextName: '', nextCommit: '',
+    picked: upd.picked, follows, gone: '', ended: '', building: '', unbuilt: '', phase: 'current', next: '', nextName: '', nextCommit: '',
     checked: new Date(upd.lookFrom + 600).toISOString(), written: 0, total: 0, problem: '', detail: '',
   }
   if (now - upd.lookFrom < 600) return { ...base, phase: 'checking' }
@@ -1299,7 +1299,7 @@ const ROUTES: [string, RegExp, Handler][] = [
   // The question Cmd+Q asked taken away, like quitAPI in
   // cmd/speakertrail-app/quit.go. The question itself is the Wails event
   // called quit, which a walk sends the way the app does, through
-  // window._wails.dispatchWailsEvent, see walks/quit.mjs.
+  // window._wails.dispatchWailsEvent, see walks/bridge/quit.mjs.
   ['POST', /^\/api\/quit\/stay$/, () => ({ status: 204 })],
   // The app's log, like logAPI in cmd/speakertrail-app/applog_api.go.
   // What the window says and does is kept, so a walk can read what the

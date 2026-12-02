@@ -1,5 +1,5 @@
 // Walks a first message against the mock, in Chromium, the way
-// walks/quit.mjs does. The app tells the window how a draft stands through
+// walks/bridge/quit.mjs does. The app tells the window how a draft stands through
 // the Wails event called draft, and the walk sends it the way the app does,
 // through window._wails.dispatchWailsEvent, so nothing waits on the
 // clock. What the app keeps of a draft the walk saves itself, as the app

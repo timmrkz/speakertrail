@@ -1,11 +1,12 @@
-// Walks the title bar against the mock, in Chromium, the way
-// walks/sidebar.mjs does, and the way FrameFairy's "title bar" step in
-// frontend/preview/walks/app/steps.mjs checks its own. `make walks` runs
-// it, and so does CI. The mock answers /api/chrome with what macOS
-// answered on Tim's Mac: a title bar 30 high, the buttons from 12 to 72.
+// Walks the title bar against the real Go side, in Chromium, the way
+// sidebar.mjs beside it does, and the way FrameFairy's "title bar" step in
+// frontend/preview/walks/app/steps.mjs checks its own. `make
+// bridge-walks` runs it, and so does CI. The bridge measures the title
+// bar where macOS put it on Tim's Mac: 30 high, the buttons from 12 to
+// 72.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
-import { drawn, reads } from './lib/settled.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
+import { drawn, reads } from '../lib/settled.mjs'
 
 // What the bar and the name are on screen, once the page has read what
 // macOS laid out and drawn it. A bar that does not take the answer is
@@ -63,5 +64,5 @@ for (const w of walks) {
   await page.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

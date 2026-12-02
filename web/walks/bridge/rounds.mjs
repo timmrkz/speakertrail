@@ -1,12 +1,12 @@
-// Walks through Rounds in Settings against the mock, in Chromium: a round
+// Walks through Rounds in Settings against the real Go side, in Chromium: a round
 // from Claude pasted, refused for a line the app does not know, applied,
 // shown on Searches and taken back, a round's points shown in Points,
 // set back to the start and undone, the newest three on the page and the
 // whole history in All rounds, and the line on Searches after connecting
 // with the best fit (#68), and a round that rejects people by their id.
-// `make walks` runs them, and so does CI.
+// `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 const ROUND = `Speaker Trail round 1
 add search: Jungunternehmerin Köln
@@ -14,7 +14,7 @@ add search: Gründerin nach dem Master Köln`
 
 // Undo in the Edit menu, which the app sends the window as the Wails
 // event undo, see menu.go.
-const menu = (page, how) => page.evaluate((how) => window._wails.dispatchWailsEvent({ name: 'undo', data: how }), how)
+const menu = (page, how) => bridge.menu(page, how)
 
 const walks = [
   {
@@ -24,7 +24,7 @@ const walks = [
       const field = page.locator('#round-text')
       await field.waitFor()
       const apply = page.locator('form.paste button[type=submit]')
-      // The walks of this file share a mock, so rounds from the one before
+      // The walks of this file share a bridge, so rounds from the one before
       // may be listed, taken back.
       const listed = await page.locator('details.round').count()
       // Apply comes with something to apply.
@@ -186,7 +186,7 @@ const walks = [
       const line = page.locator('p.summary.top')
       await line.waitFor()
       const said = await line.innerText()
-      // The walks share a mock, so the other width connected one already.
+      // The walks share a bridge, so the other width connected one already.
       if (said !== 'Your last connection was in the top 20 by fit' && !/^Of your last (\d+) connections, \1 were in the top 20 by fit$/.test(said)) return `the line says "${said}"`
       return ''
     },
@@ -244,5 +244,5 @@ for (const w of walks) {
   }
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

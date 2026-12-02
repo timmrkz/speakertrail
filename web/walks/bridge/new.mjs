@@ -1,9 +1,9 @@
-// Walks the setting new_days against the mock, in Chromium: it sits under
+// Walks the setting new_days against the real Go side, in Chromium: it sits under
 // People in Settings, and New on People holds and says as many days as it
-// gives. Tim asked for it on 27 November 2026. `make walks` runs it, and
+// gives. Tim asked for it on 27 November 2026. `make bridge-walks` runs it, and
 // so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 const newButton = (page) => page.locator('main .filters button').filter({ hasText: /^New/ })
 
@@ -162,5 +162,5 @@ for (const w of walks) {
   await context.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

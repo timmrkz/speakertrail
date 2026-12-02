@@ -1,17 +1,18 @@
-// Walks the first message template in Settings against the mock, in
-// Chromium, the way walks/draft.mjs does: the example, a variation
+// Walks the first message template in Settings against the real Go side, in
+// Chromium: the example, a variation
 // changed, refused and undone from the Edit menu, a part added and
-// removed, the first template put back, and 390 px. The mock checks changes the way
-// internal/store/template.go does. `make walks` runs them, and so does CI.
+// removed, the first template put back, and 390 px. The app checks
+// changes in internal/store/template.go. `make bridge-walks` runs them,
+// and so does CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 const tpl = (page) => page.locator('section.template')
 const part = (page, name) => tpl(page).locator('details.part').filter({ has: page.locator(`summary .name:text-is("${name}")`) })
 const toastUndo = (page) => page.locator('.toast button').filter({ hasText: 'Undo' })
 // Undo or Redo from the Edit menu, which the app hands the page as the
 // event undo, see menu.go.
-const menu = (page, how) => page.evaluate((how) => window._wails.dispatchWailsEvent({ name: 'undo', data: how }), how)
+const menu = (page, how) => bridge.menu(page, how)
 const saved = (page, name) => page.evaluate((name) => fetch('/api/template').then((r) => r.json()).then((t) => t.parts.find((p) => p.name === name)?.variations), name)
 const example = (page) => tpl(page).locator('.example-text')
 
@@ -441,5 +442,5 @@ for (const w of walks) {
   await context.close()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-// GitHub's REST API as far as an upload, a file of the repository and
-// the open pull requests go: a release that is not there is made by the
+// GitHub's REST API as far as an upload, a file of the repository, where
+// a commit leaves main and the open pull requests go: a release that is not there is made by the
 // first upload, a file of the same name is replaced, a new file goes up
 // without the release read again, a file comes back as
 // it was sent, and a fork's pull request is never one of ours.
@@ -52,6 +52,10 @@ func TestTheRESTClientAsksGitHubAsItAnswers(t *testing.T) {
 			text := base64.StdEncoding.EncodeToString([]byte("const appVersion = \"0.3.0\"\n"))
 			body, _ := json.Marshal(map[string]string{"encoding": "base64", "content": text[:10] + "\n" + text[10:]})
 			_, _ = w.Write(body)
+		case "GET /repos/o/r/compare/refs/heads/main...abc":
+			_, _ = io.WriteString(w, `{"status": "ahead", "merge_base_commit": {"sha": "base1"}}`)
+		case "GET /repos/o/r/compare/refs/heads/main...def":
+			_, _ = io.WriteString(w, `{"status": "ahead"}`)
 		case "GET /repos/o/r/pulls":
 			_, _ = io.WriteString(w, `[{"number": 1, "title": "ours", "head": {"ref": "a", "sha": "s1", "repo": {"full_name": "o/r"}}},
 				{"number": 2, "title": "a fork's", "head": {"ref": "a", "sha": "s2", "repo": {"full_name": "f/r"}}},
@@ -87,6 +91,12 @@ func TestTheRESTClientAsksGitHubAsItAnswers(t *testing.T) {
 	pulls, err := g.openPulls()
 	if err != nil || len(pulls) != 1 || pulls[0].number != 1 || pulls[0].head != "s1" || pulls[0].branch != "a" {
 		t.Errorf("the open pull requests are %+v, %v", pulls, err)
+	}
+	if base, err := g.mainBase("abc"); err != nil || base != "base1" {
+		t.Errorf("abc leaves main at %q, %v", base, err)
+	}
+	if base, err := g.mainBase("def"); err == nil {
+		t.Errorf("an answer without where it leaves main was %q", base)
 	}
 	if _, err := g.mainCommit(); err == nil {
 		t.Error("a 404 was no error")

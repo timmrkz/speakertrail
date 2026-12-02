@@ -27,11 +27,13 @@ type fakeHub struct {
 	// histories holds, for each newest commit, the commits its history
 	// holds.
 	histories map[string][]string
-	statuses  map[string]string
-	runs      map[string][2]string
-	zips      map[string]int
-	tree      map[string][]byte
-	waits     []waitingRun
+	// bases holds, for each newest commit, where it leaves main.
+	bases    map[string]string
+	statuses map[string]string
+	runs     map[string][2]string
+	zips     map[string]int
+	tree     map[string][]byte
+	waits    []waitingRun
 	// refuse makes an upload of a name fail.
 	refuse map[string]bool
 
@@ -40,7 +42,7 @@ type fakeHub struct {
 
 func newFakeHub(now time.Time) *fakeHub {
 	return &fakeHub{files: map[string][]byte{}, created: map[string]time.Time{}, updated: map[string]time.Time{},
-		ids: map[string]int64{}, now: now, conflict: map[int]bool{}, histories: map[string][]string{},
+		ids: map[string]int64{}, now: now, conflict: map[int]bool{}, histories: map[string][]string{}, bases: map[string]string{},
 		statuses: map[string]string{}, runs: map[string][2]string{}, zips: map[string]int{}, tree: map[string][]byte{},
 		refuse: map[string]bool{}}
 }
@@ -84,6 +86,13 @@ func (f *fakeHub) compare(base, head string) (string, error) {
 		}
 	}
 	return "diverged", nil
+}
+
+func (f *fakeHub) mainBase(head string) (string, error) {
+	if b, ok := f.bases[head]; ok {
+		return b, nil
+	}
+	return "", errNotFound
 }
 
 func (f *fakeHub) buildRun(commit string) (string, string, error) {

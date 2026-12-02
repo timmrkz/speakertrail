@@ -115,6 +115,30 @@ func TestALateSecondCmdQAsksAgain(t *testing.T) {
 	}
 }
 
+// The second Cmd+Q is timed by the leaving's own clock when it has one,
+// so the bridge can hold it still and a walk's second press comes in time
+// on however slow a machine: within quitAgain it quits, after it it asks
+// again.
+func TestTheSecondCmdQIsTimedByTheClockHandedIn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+		l, p := newLeaving(false)
+		l.now = func() time.Time { return at }
+		l.shouldQuit()
+		at = at.Add(quitAgain + time.Second)
+		l.shouldQuit()
+		if got := p.words(); len(got) != 2 || got[1] != "ask" {
+			t.Fatalf("a press after quitAgain by the clock handed in: the interface heard %v", got)
+		}
+		at = at.Add(quitAgain)
+		l.shouldQuit()
+		<-p.quit
+		if got := p.words(); len(got) != 3 || got[2] != "going" {
+			t.Errorf("a press at quitAgain by the clock handed in: the interface heard %v", got)
+		}
+	})
+}
+
 // Closing the app's window quits without asking: there is no window left to
 // press Cmd+Q into a second time.
 func TestClosingTheWindowQuitsWithoutAsking(t *testing.T) {

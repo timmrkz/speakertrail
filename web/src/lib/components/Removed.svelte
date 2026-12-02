@@ -31,7 +31,10 @@
     --wash-from: color-mix(in srgb, var(--bad) 12%, transparent);
     --wash-to: color-mix(in srgb, var(--bad) 24%, transparent);
   }
-  .what { font-weight: 600; }
+  /* The word is the ink, not the red: the red over the red of the fill
+     read at 3.2 to 1, 3.6 with the red before #d11c1c, both under 4.5.
+     The tile and its fill still say it in red. */
+  .what { font-weight: 600; color: var(--ink); }
   .back {
     border: 0; background: none; padding: 2px 6px; border-radius: 6px; font: inherit; font-size: 13px;
     color: var(--ink); cursor: pointer; text-decoration: underline; text-underline-offset: 3px;

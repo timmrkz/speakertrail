@@ -58,7 +58,7 @@
   async function follow(channel: string) {
     if (!update || !channel) return
     problem = ''
-    updates.heard({ ...update, picked: channel, gone: '', ended: '', building: '', next: '', phase: 'checking' })
+    updates.heard({ ...update, picked: channel, gone: '', ended: '', building: '', unbuilt: '', next: '', phase: 'checking' })
     try {
       await api.followChannel(channel)
     } catch (e) {

@@ -64,14 +64,14 @@ Where a skill and `CLAUDE.md` disagree, `CLAUDE.md` wins here.
 | the keychain, handed in | the vault in `internal/keys`, memory in a test, and the key's file in a folder of the test's own |
 | a program a test writes and runs | `internal/standin`, the one way to write one |
 | a clock the test moves | `testing/synctest` in Go, as the tests of quitting, Report a Problem and listening in `cmd/speakertrail-app/` use it |
-| the end-to-end tests | the walks in `web/walks/`, `make walks`, on the mock, and the walks in `web/walks/bridge/`, `make bridge-walks`, on the real Go side through the bridge, see [INTERFACE.md](INTERFACE.md#the-bridge) |
+| the end-to-end tests | the walks in `web/walks/bridge/`, `make bridge-walks`, on the real Go side through the bridge, see [INTERFACE.md](INTERFACE.md#the-bridge), and the five still in `web/walks/`, `make walks`, on the mock, until #152 moves them |
 | the interface's own unit tests | Vitest, `*.test.ts` in `web/src/lib/`, in `make interface` |
 | the race detector | on every Go test, `make unit` |
 | the test cache | Go's, kept in CI from main's last run, see CI in [BUILD.md](BUILD.md#ci) |
 | no test waits on the clock or reads it | golangci-lint's `forbidigo` refuses `time.Sleep`, `time.After`, the timers and `time.Now`, `Since` and `Until` in a Go test, except in a synctest bubble, see `.golangci.yml`. The few tests whose code reads the real clock say why with a `//nolint:forbidigo` on the line, and `nolintlint` fails one that stops nothing, so a fixed line loses its exception. A new one is not refused by a tool, only seen in review. The mock answers the walks at once, see `web/walks/lib/mock.mjs` |
 | a test on the real disk says why | a comment that starts with "On the real disk" |
 | invented data | invented people, never a real name, see Personal data in `CLAUDE.md` |
-| a clock the walk moves | the mock's, `POST /api/mock/clock`, and the page's, `page.clock`, see [INTERFACE.md](INTERFACE.md#the-harness). The bridge has none yet, since the walks of Report a Problem need none |
+| a clock the walk moves | the mock's, `POST /api/mock/clock`, and the page's, `page.clock`, see [INTERFACE.md](INTERFACE.md#the-harness). The bridge has none. A walk holds Exa instead, `POST /bridge/exa/hold`, and the second Cmd+Q is timed by a clock that stands still there |
 | the walks wait on no clock | ESLint's own rules in `web/eslint.config.mjs`, in `make interface`, refuse `waitForTimeout`, `networkidle`, a deadline and a timer with a delay in `web/walks/` |
 | not kept yet | The walks of one file share one mock. No mutation testing |
 

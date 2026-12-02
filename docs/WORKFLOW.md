@@ -8,7 +8,8 @@ request. The app on your Mac updates itself to it.
 you describe a task at claude.ai/code
   → Claude works on a branch in the cloud, runs make test, pushes
   → a pull request opens, CI tests it, on Linux and on a Mac
-  → GitHub builds the app for it, Ready to update to turns green
+  → GitHub builds the app for it, Ready to update to turns green,
+    unless it changes only the docs
   → in the app, Updates: pick the pull request, then Relaunch
   → you review and merge
 ```
@@ -35,7 +36,10 @@ session, but the app builds and every test runs.
    commit and keeps pushing to it. It reads `CLAUDE.md` first.
 3. **CI** tests the pull request and builds the app on an Apple silicon
    Mac. A red check is Claude's to fix. A few minutes after each push the
-   status **Ready to update to** turns green.
+   status **Ready to update to** turns green. A push that changes only
+   the docs gets no build of its own, and a pull request of docs alone
+   none at all and no place on Updates, since there is nothing in it to
+   try.
 4. **Try it** in the app: Updates, pick the pull request, and Relaunch
    once its build is downloaded. See [UPDATES.md](UPDATES.md).
 5. **Review** on GitHub or in the session. Merge when it is right, and

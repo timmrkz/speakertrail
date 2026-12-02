@@ -16,11 +16,11 @@ and Interface rules in `CLAUDE.md`.
 
 | The skill says | Here it is |
 | --- | --- |
-| a harness that renders the real interface | the bridge for the walks, `make bridge-walks`, and the mock, `make mock`, for a look by hand and the walks still on it, see [The harness](#the-harness) |
+| a harness that renders the real interface | the bridge, for the walks and for a look by hand, see [The harness](#the-harness) |
 | the real back end, where it can be reached | the bridge, the app's own routes served to Chromium, `make bridge-walks`, see [The bridge](#the-bridge) |
-| the stub and its modes | `web/mock/`, which answers the API the way [api.md](api.md) describes |
-| test data that says what it is | invented people in `web/mock/fixtures.ts`, never a real name |
-| the end-to-end tests | the walks in `web/walks/bridge/`, `make bridge-walks`, against the real Go side, and the five still in `web/walks/`, `make walks`, on the mock, in Chromium |
+| the stub and its modes | none: the bridge serves the app's own routes, and only what the app takes from the world around it is a stand-in, which a walk can hold or make fail, see [The bridge](#the-bridge) |
+| test data that says what it is | invented people in `cmd/speakertrail-app/bridge_people_test.go`, never a real name |
+| the end-to-end tests | the walks in `web/walks/bridge/`, `make bridge-walks`, against the real Go side, in Chromium |
 | the shipped engine | WebKit on a Mac. A session has WebKitGTK's MiniBrowser under `xvfb-run` |
 | one component for work in hand | `Busy.svelte`, its beam and fill, and the pulsing dot in `app.css`, see [Work in hand](#work-in-hand) |
 | one list to pick from | `Pick.svelte` |
@@ -30,70 +30,54 @@ and Interface rules in `CLAUDE.md`.
 
 ## The harness
 
-The interface runs on its own against invented data:
-
-```
-cd web && MOCK=1 npx vite --port 5199 &
-```
-
-The mock in `web/mock/` answers the API as `docs/api.md` describes, with
-invented people, and no login, like the app. When the app's answer changes,
-the mock changes with it, from `docs/api.md`, since data made up by hand
-looks fine in a picture and hides the bug that only the real shape shows. Open it with Playwright,
+The interface runs in Chromium against the real Go side, through the
+bridge, see [The bridge](#the-bridge): it serves the app's own routes
+over an app's folder of its own, with invented people. A probe opens it
+the way a walk does, through `web/walks/lib/bridge.mjs`, with Playwright,
 which is installed globally, and Chromium from `/opt/pw-browsers/chromium`.
 Never run `playwright install`. To see how WebKit draws something, run
-WebKitGTK's MiniBrowser under `xvfb-run`.
-
-To see a change against the real backend instead, use the bridge, see
-[The bridge](#the-bridge): it serves the app's own routes over an app's
-folder of its own, and a probe opens it the way a walk on it does,
-through `web/walks/lib/bridge.mjs`. Never real names, not even in a
+WebKitGTK's MiniBrowser under `xvfb-run`. Never real names, not even in a
 scratch file.
 
+There was a mock in `web/mock/` once, the API written again in
+TypeScript. It drifted from the app, a walk passed against it while the
+app broke, and it is gone since #152.
+
 What has to keep working is a walk in `web/walks/bridge/`, run by `make
-bridge-walks` and by CI, see [The bridge](#the-bridge), or one of the five
-still in `web/walks/`, run by `make walks`: it starts the mock itself, drives Chromium, plays what macOS
-and WebKit hand the app, and checks what the interface did, never waiting
-on the clock. The sidebar's walks are ported from FrameFairy's
-`frontend/preview/walks`. A walk is proven by making it fail on the code
-before the fix.
+bridge-walks` and by CI: it starts a bridge itself, drives Chromium,
+plays what macOS and WebKit hand the app, and checks what the interface
+did, never waiting on the clock. The sidebar's walks are ported from
+FrameFairy's `frontend/preview/walks`. A walk is proven by making it fail
+on the code before the fix.
 
-Every walk file starts the mock through `web/walks/lib/mock.mjs`, where
-the mock answers at once, not a little later as in `make mock`. A walk
-that has to see an answer on its way holds that request with
-`page.route` and lets it go, and one that waits for an answer starts
-listening before the step that asks. Where the interface sends no event
-for a step, `web/walks/lib/settled.mjs` has the page's own: a frame
-drawn, the requests the page sent, and the answers it has read and acted
-on. A walk never sleeps, never waits for the network to be quiet and
-gives no wait a deadline of its own, and `web/eslint.config.mjs`, in
-`make interface`, refuses each.
+The app answers at once where it can, and the stand-ins around it too. A
+walk that has to see work on its way holds what the work waits on: Exa
+with `bridge.holdExa()`, the language model with `bridge.language('hold')`
+and a `pass` for each load or answer it lets go. One that waits for an
+answer starts listening before the step that asks. Where the interface
+sends no event for a step, `web/walks/lib/settled.mjs` has the page's
+own: a frame drawn, the requests the page sent, and the answers it has
+read and acted on. A walk never sleeps, never waits for the network to be
+quiet and gives no wait a deadline of its own, and
+`web/eslint.config.mjs`, in `make interface`, refuses each. Time left is
+measured from earlier work, which the app's file starts with, an earlier
+run and earlier drafts, so a walk sees it without waiting for any.
 
-The mock keeps time by a clock of its own, which runs as the real one
-does, so in `make mock` a run or a download takes the seconds it would.
-A walk moves it on with `POST /api/mock/clock`, `{"ms": 10000}`, and what
-falls due by then happens at once, in order: `walks/links.mjs` moves a
-run past its reads that way, and the page's clock past its next look at
-the run with `page.clock`, rather than wait seconds for both.
+`make bridge-walks` builds the interface for the bridge first, into
+`web/node_modules/.bridge`, see `web/bridge/vite.config.ts`, and the test
+program once, under the race detector. A page loads 8 files from the
+build, where Vite's development server handed it about 165 modules one
+by one, #138. FrameFairy's walks load a build too, with one difference:
+FrameFairy builds for production, and here it is built for development,
+so Svelte's checks still throw where a walk sees them. A walk run alone
+with `node` builds both itself.
 
-`make walks` builds the interface for the walks first, into
-`web/node_modules/.walks`, see `walks/lib/walks.config.mjs`, and each walk
-file serves that build with Vite's preview server and the mock. A page
-loads 8 files from it, where Vite's development server handed it about
-165 modules one by one, and the walks take about 40 % less time, #138.
-FrameFairy's walks load a build too, with two differences. FrameFairy
-builds for production and serves it from Go. Here it is built for
-development, so Svelte's checks still throw where a walk sees them, and
-the walks run against the mock. A walk runs against the build make made
-last, so a change to the interface needs `make walks` again, which builds
-it first.
-
-The files run side by side, each with a mock of its own, as many at once
-as the machine has cores but one. More at once was slower, since the
-walks keep every core busy. The walks of one file share a mock and leave
-it as the next one expects. A file the page cannot load ends the walk
-file at once, saying which, see `walks/harness.mjs`. Run one file with
-`make walks WALKS=walks/look.mjs`.
+The files run side by side, each with a bridge of its own, as many at
+once as the machine has cores but one. More at once was slower, since
+the walks keep every core busy. The walks of one file share a bridge and
+leave it as the next one expects. A file the page cannot load ends the
+walk file at once, saying which, see `walks/bridge/harness.mjs`. Run one
+file with `make bridge-walks WALKS=walks/bridge/look.mjs`.
 
 Look at every change at 390 by 844, the narrowest window, and at 1280 by 900, in
 light and in dark. Probes and screenshots go in the scratchpad, not in the
@@ -101,12 +85,9 @@ repository.
 
 ## The bridge
 
-The mock is a second Go side written by hand, and it drifts from the
-first: a walk can pass against it while the app breaks. So the walks in
-`web/walks/bridge/` run against the real Go side instead, through the
-bridge, ported from FrameFairy for Report a Problem (#11). The five
-files still on the mock, draft, links, logs, look and pick, move there
-next, and then the mock goes, see #152.
+Every walk runs against the real Go side, through the bridge, ported
+from FrameFairy for Report a Problem (#11), and since #152 for every
+walk.
 
 - **The Go side** is `TestBridge` in `cmd/speakertrail-app/bridge_test.go`.
   It serves the routes the app serves, made by `wire` in `routes.go` for
@@ -121,26 +102,39 @@ next, and then the mock goes, see #152.
   profiles, which the app reads where Chrome keeps them, and only counts
   the links it opens, and the microphone and the speech model hear
   whatever is said as one invented sentence. The speech model is not
-  downloaded at first, as on a new Mac. Cmd+Q is timed by a clock that
+  downloaded at first, as on a new Mac. The clipboard takes what it is
+  given, unless a walk makes it fail. Cmd+Q is timed by a clock that
   stands still, so a second press quits however slow the walk.
 - **Updates** are the app's own, as main sets them up, over a channel
   list and builds on a server of the test's, `bridge_updates_test.go`.
   The app is the build of pull request #9, the newest, so Updates is at
   rest until a walk picks another channel or changes the list.
 - **No network.** The bridge reaches this machine and nothing beyond
-  it. A request further away, like a model's download, waits until it
-  is cancelled, so it shows as on its way.
+  it. A request further away waits until it is cancelled, so it shows
+  as on its way. A model's download is the one exception: it trickles
+  zeros at about 2.6 MB a second, so a walk sees it fill and its time left,
+  and it never ends, since zeros are not the model.
+- **The language model** is llama-server invented, `bridge_language_test.go`,
+  which the app starts in place of the real one and asks over HTTP, the
+  way it asks the real one. Gemma 4 26B A4B is in the models folder as a
+  download leaves it, checked, so Draft and Settings take it for the real
+  one. It writes an invented portrait and reason, streamed a few words a
+  piece. A walk holds it, lets one load or answer go at a time, makes
+  the next load fail, makes its answers leave out the portrait, or lets
+  go of the model in memory.
 - **Exa** is an invented one, `bridge_exa_test.go`, which the app's own
   Exa client asks over HTTP. The real Exa is never asked, whatever key
   the machine has. A search finds two people in its city, a link is
-  read as the person its handle names, and a handle with `neu` or
-  `unbekannt` in it is not in the index.
+  read as the person its handle names, the invented people's links as
+  those people, and a handle with `neu` or `unbekannt` in it is not in
+  the index. It answers only while the app has an Exa key, as the real
+  one does.
 - **The events** the app sends its windows, Wails's `Events`, reach the
   page as server-sent events on `/bridge/events`. `web/bridge/runtime.ts`
   takes the place of `@wailsio/runtime` in a build of the interface for
   the bridge, `web/bridge/vite.config.ts`, into `web/node_modules/.bridge`.
   It is built with `NODE_ENV=development` and not minified, so
-  Svelte's checks for development stay in, as for the walks on the mock.
+  Svelte's checks for development stay in.
   The page's `window.__listening` settles once it hears the Go side.
   "The app window hears Report a Problem open and close" is the walk
   that needs the events: it fails when the bridge sends none.
@@ -158,7 +152,14 @@ next, and then the mock goes, see #152.
   `unbuilt`, `merged`, `closed` and `as-first` make the channel list
   answer with an error, say the newest commit of #9 did not build, have
   the app follow PR #46 once merged or closed, or put it back, and have
-  the app read it at once. `web/walks/lib/bridge.mjs` has a helper
+  the app read it at once. `POST /bridge/exa/lacks`, `{"handle": "…"}`,
+  takes a profile out of Exa's index, `POST /bridge/language/hold`,
+  `pass`, `release`, `fails` with `{"why": "…"}`, `misfit`, `fit` and
+  `unload` steer the language model, `POST /bridge/framefairy`,
+  `{"name": "…"}`, puts a copy of a language model in FrameFairy's
+  folder, as large as the real one and not it, `POST
+  /bridge/clipboard-fails` makes the clipboard take nothing once, and
+  `GET /bridge/log` gives every line of the app's log. `web/walks/lib/bridge.mjs` has a helper
   for each. Those that make the app send the page an event return once
   the page took it, which `window.__heard` counts, so a walk goes on as
   it did when it handed the page the event itself.
@@ -168,12 +169,14 @@ next, and then the mock goes, see #152.
   first. Run one file alone with `cd web && node walks/bridge/report.mjs`,
   which builds both itself.
 
-A walk on the bridge is held to the same rules as one on the mock: it
-waits on no clock, and is proven by making it fail on the code before the
-fix, here the Go code too. With the pictures no longer removed by
-`ClearReport` in `bugs.go`, "A picture put back stays, and Undo after
-Clear brings it back" fails with "Clear left a picture", which the same
-walk on the mock never saw.
+A walk on the bridge waits on no clock, and is proven by making it fail
+on the code before the fix, here the Go code too. With the pictures no
+longer removed by `ClearReport` in `bugs.go`, "A picture put back stays,
+and Undo after Clear brings it back" fails with "Clear left a picture",
+which the same walk on the mock never saw. With the language model's
+states unnumbered, the answer to a pick in Settings overtook "Loading
+into memory" and the row never said it, which the mock never did either
+(#152).
 
 ## Work in hand
 
@@ -190,7 +193,7 @@ FrameFairy's rules, without its styling:
   work is on, like a person whose profile is read, several rows at once,
   the way FrameFairy fills a clip's card. A row holding it sets
   `position: relative`, `isolation: isolate` and `--beam-edge`, and its
-  words read over the fill, `walks/look.mjs`. Work that cannot say how
+  words read over the fill, `walks/bridge/look.mjs`. Work that cannot say how
   far it is shows the beam alone, never a fill stuck at a number it does
   not have. The fill never jumps back: count what the work will add, like
   links that join a run, before they are queued. A count says the same
@@ -222,11 +225,11 @@ FrameFairy's rules, without its styling:
   `Busy.svelte`, on a control and on a row alike. A new kind of work gets
   the same beam, fill and pulse, never a new animation.
 
-Check it in the mock: the mock's run checks two searches a second and
-reads profiles four at a time, about 4 s each, like the app's.
-`walks/links.mjs` adds people from links and watches the rows fill and
-Connected count. Probe the fill width and the time left over the whole run and
-see that the fill only grows and the time left only shrinks.
+Check it on the bridge: hold Exa and a run waits on every check and
+read, release it and they finish. `walks/bridge/links.mjs` adds people
+from links and watches the rows fill and Connected count. Probe the fill
+width and the time left over the whole run and see that the fill only
+grows and the time left only shrinks.
 
 ## The look
 
@@ -244,7 +247,7 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   the page under it. Where a line must take no room it is an inset
   box-shadow one pixel wide with no blur in `--line` or `--line-strong`,
   which the walk counts as a line. The light of work in hand, the beam,
-  glows on purpose and is the one exception. `walks/look.mjs` looks for a
+  glows on purpose and is the one exception. `walks/bridge/look.mjs` looks for a
   shadow, a blur or a filter on People, Searches, Settings, Updates and
   Report, with a person open, in a sheet, a list open, a toast, an info
   bubble, the question before removing and a download running.
@@ -297,7 +300,7 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   page in the sidebar and a segment of a choice show their own colour
   2 px inside their edge with a faint wash, since a ring would be cut
   off by the list or pane round them. The wash alone was too faint to
-  find, Tim said on 17 November 2026. `walks/look.mjs` checks every
+  find, Tim said on 17 November 2026. `walks/bridge/look.mjs` checks every
   ring's colour against its button's, and `walks/bridge/focus.mjs` measures
   that the ring or the edge changes by 3 to 1 in both themes, see
   `:focus-visible` in `app.css`.
@@ -314,7 +317,7 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   row of the search field, the person's buttons on the row of the filter,
   and the first section on the line the list starts on. Tim marked each
   place it was off on a screenshot testing #60 on 21 November 2026, and
-  `walks/look.mjs` measures them at 1280 and 390 px.
+  `walks/bridge/look.mjs` measures them at 1280 and 390 px.
 - **Every list looks the same.** People, Searches and Settings read in
   one centred column, `--col-w`, with the controls above a `.list` of
   rows, each a name over one line of what is known, with what is
@@ -327,7 +330,7 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   to `--pick-max`, and cuts the rest with an ellipsis. At 390 px the
   controls that share a line stay as wide as their words too. Tim found
   Run, Add, Check and the LinkedIn profile list too wide twice testing
-  #46, and `walks/look.mjs` adds up what each button and list on every
+  #46, and `walks/bridge/look.mjs` adds up what each button and list on every
   page shows, at 1280 and 390 px, and fails one that is wider.
 - **Two gaps between controls, and no others.** Two controls side by
   side or one over the other, the buttons of a row, a field and its
@@ -338,7 +341,7 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   one chosen. Tim found them touching, and buttons 6, 8 or 10 px apart,
   testing #46, issue #63. Two rows of controls, like the search, the
   order and Run over the filter on People, stand `--gap-control` apart
-  too. `walks/look.mjs` measures every two neighbouring controls and
+  too. `walks/bridge/look.mjs` measures every two neighbouring controls and
   rows of controls on People, Searches with its exclusions open,
   Settings with the question before removing, Updates and Report, at
   1280 and 390 px. A person open is not measured yet. The sidebar's
@@ -376,13 +379,13 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   group, whether a model is downloaded. Never a native `<select>`, which
   the Mac draws in its own box. The People order, the LinkedIn profile,
   the Updates channel and the language model all use it, and
-  `walks/pick.mjs` walks it.
+  `walks/bridge/pick.mjs` walks it.
 - **The sidebar wears a dot where something needs a look.** Updates, from
   where its updates stand, and Settings, from the Exa key and the
   language model's `standing`: red when runs or drafts cannot work, amber
   when a download would do, pulsing while the model comes. The app judges
   it, the window only draws it. Tim asked for the one on Settings on 21
-  November 2026. `walks/draft.mjs` and `walks/pick.mjs` walk its states.
+  November 2026. `walks/bridge/draft.mjs` and `walks/bridge/pick.mjs` walk its states.
 - **What went wrong says so at the control that failed.** Each place
   that can fail keeps a `Problem`, `lib/problem.svelte.ts`, and
   `ProblemNote.svelte` draws it there: a line of red words under a row of
@@ -410,7 +413,7 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   back. `web/walks/bridge/person.mjs` checks it.
 - **Every colour has a light and a dark value.** Check both, and check that
   small text keeps a contrast of at least 4.5 to 1 on `--bg` and `--surface`,
-  in every state. `walks/look.mjs` measures the words of the controls at
+  in every state. `walks/bridge/look.mjs` measures the words of the controls at
   rest, under the pointer and pressed, that a run's fill stands out from
   its track by 3 to 1, and that the band travelling over it, `--sheen`,
   shows on the fill by 1.5 to 1 and stays on it.

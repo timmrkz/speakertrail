@@ -9,7 +9,7 @@
 // SPEAKERTRAIL_BRIDGE_TEST. A walk file run alone, `node
 // walks/bridge/report.mjs`, builds both itself.
 import { execFileSync, spawn } from 'node:child_process'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
@@ -34,7 +34,8 @@ const child = spawn(test, ['-test.run', '^TestBridge$', '-test.count', '1', '-te
   env: { ...process.env, SPEAKERTRAIL_BRIDGE: '127.0.0.1:0', SPEAKERTRAIL_BRIDGE_DIST: dist },
   stdio: ['pipe', 'pipe', 'inherit'],
 })
-const ended = new Promise((done) => child.on('exit', (code, signal) => done({ code, signal })))
+// close rather than exit, so every line the bridge wrote was read first.
+const ended = new Promise((done) => child.on('close', (code, signal) => done({ code, signal })))
 const lines = createInterface({ input: child.stdout })
 const said = []
 export const url = await new Promise((found, failed) => {
@@ -47,8 +48,21 @@ export const url = await new Promise((found, failed) => {
 })
 
 // What the bridge says after it started goes where the walk's own words
-// go, so a failure shows what the Go side said about it.
-lines.on('line', (line) => process.stderr.write(`bridge: ${line}\n`))
+// go, so a failure shows what the Go side said about it. A file of the
+// interface the page could not load ends the walk file at once, saying
+// which, rather than keeping it waiting for a page that cannot run, as
+// titlebar.mjs did on #133 (#134), see unloaded in bridge_test.go.
+const walk = basename(process.argv[1] ?? 'walk', '.mjs')
+lines.on('line', (line) => {
+  const unloaded = /^unloaded (\S+) (\d+)$/.exec(line)
+  if (!unloaded) {
+    process.stderr.write(`bridge: ${line}\n`)
+    return
+  }
+  process.stderr.write(`${walk}: the page could not load ${unloaded[1]}, ${unloaded[2]}, so the walk stops here\n`)
+  child.kill()
+  process.exit(1)
+})
 
 // told asks the bridge at path for what makes the app send the page the
 // event called name, once the page hears the Go side, and waits until

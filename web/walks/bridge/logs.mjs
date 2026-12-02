@@ -23,7 +23,7 @@ async function heard() {
 }
 // Waits until the log heard what is asked, since the window sends its
 // lines within a quarter of a second. The wait for the window's next
-// line starts before the mock is asked, never after: a line sent while
+// line starts before the app is asked, never after: a line sent while
 // the answer was on its way would otherwise be missed, and the wait
 // would last until the walk timed out, as it did in CI on #98 with the
 // walks run side by side.

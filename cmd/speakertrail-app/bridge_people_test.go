@@ -1,7 +1,6 @@
 package main
 
-// The people and searches the bridge starts with, all invented, the way
-// web/mock/fixtures.ts invented them for the walks on the mock. They are
+// The people and searches the bridge starts with, all invented. They are
 // written to the app's file before the app opens it, so the app reads
 // them as it reads Tim's: the rubric scores them as the app starts, see
 // engine.Recover, and every answer about them is the app's own.
@@ -24,8 +23,7 @@ type inventedSearch struct {
 	from string
 }
 
-// inventedSearches are the profile searches of the walks, as the mock had
-// them: one that found nobody, one paused, one not run yet, and one a run
+// inventedSearches are the profile searches of the walks: one that found nobody, one paused, one not run yet, and one a run
 // made from another, in a city near Düsseldorf.
 var inventedSearches = []inventedSearch{
 	{101, "Personal Trainer Köln", "active", 4, ""},
@@ -58,8 +56,8 @@ type inventedPerson struct {
 	connected bool
 }
 
-// inventedPeople are the people of the walks. The first ten are the
-// mock's, found in the last four days, the rest longer ago, so New holds
+// inventedPeople are the people of the walks. The first ten were
+// found in the last four days, the rest longer ago, so New holds
 // more with 60 days than with 7.
 var inventedPeople = []inventedPerson{
 	{"Lea Probe", "Personal Trainerin | Selbstständig", "Personal Trainerin, Selbstständig", "Köln", 2000, "Bachelor from 2019", 3, 2, 101, false},
@@ -126,7 +124,7 @@ func invent(dir string) error {
 			}
 		}
 		d.Runs = append(d.Runs, earlier)
-		// The people are 1000 on, as in the mock, and their links name them
+		// The people are 1000 on, and their links name them
 		// by that, example-1000 on.
 		d.LastID = 999
 		for _, p := range inventedPeople {

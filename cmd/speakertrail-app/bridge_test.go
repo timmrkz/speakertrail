@@ -1,19 +1,20 @@
 package main
 
 // The bridge: the interface in a browser, against the real Go side.
-// Ported from FrameFairy's cmd/framefairy-app/bridge_test.go, for the
-// walks of Report a Problem only so far, issue #11.
+// Ported from FrameFairy's cmd/framefairy-app/bridge_test.go, issue #11,
+// and every walk runs on it since #152.
 //
-// The mock in web/mock answers the interface's requests with a stand-in
-// written in TypeScript. It is quick and it can be made to do anything,
-// but it is a second Go side, and it drifts from the first: a walk can
-// pass against it while the app breaks. The bridge answers them with the
-// routes the app serves, made by wire in routes.go, over an app's folder
-// of its own: the real store, Report a Problem, its draft and its zip,
-// Dictate and the log. Only what wire takes from the window around it
-// is a stand-in: the events, which go to the browser as server-sent
-// events, the open box, the report window, Finder, the microphone and
-// the speech model.
+// A mock in web/mock once answered the interface's requests with a
+// stand-in written in TypeScript. It was a second Go side, and it drifted
+// from the first: a walk could pass against it while the app broke, so it
+// is gone. The bridge answers them with the routes the app serves, made
+// by wire in routes.go, over an app's folder of its own: the real store,
+// the engine and its runs, Draft, Report a Problem, its draft and its
+// zip, Dictate, the updating and the log. Only what wire takes from the
+// window and the world around it is a stand-in: the events, which go to
+// the browser as server-sent events, the open box, the report window,
+// Finder, Chrome, the clipboard, the microphone, the speech model, Exa,
+// llama-server with its language model, and the network beyond.
 //
 // The browser side is web/bridge/runtime.ts, which takes the place of
 // the Wails runtime, built into the interface by web/bridge/vite.config.ts.
@@ -41,6 +42,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/fstest"
 	"testing/synctest"
 	"time"
 
@@ -590,9 +592,38 @@ func (b *bridge) handler(dist string) http.Handler {
 		b.mu.Unlock()
 		answer(w, http.StatusOK, map[string][]string{"reports": reports, "shown": shown, "opened": opened})
 	})
-	mux.Handle("/", handler(os.DirFS(dist), b.wired.api))
+	mux.Handle("/", unloaded(handler(os.DirFS(dist), b.wired.api), os.Stdout))
 	return mux
 }
+
+// unloaded says on said, a line for each, which file of the interface the
+// page asked for and could not have, so walks/lib/bridge.mjs ends the walk
+// file at once, saying which, rather than keeping it waiting for a page
+// that cannot run, as titlebar.mjs did on #133 (#134). What /api answers
+// is the app's to say and a walk's to look at, so it is left out.
+func unloaded(next http.Handler, said io.Writer) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen := &statusSeen{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(seen, r)
+		if seen.status >= http.StatusBadRequest && r.URL.Path != "/api" && !strings.HasPrefix(r.URL.Path, "/api/") {
+			_, _ = fmt.Fprintf(said, "unloaded %s %d\n", r.URL.Path, seen.status)
+		}
+	})
+}
+
+// statusSeen keeps the status a handler answered with.
+type statusSeen struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusSeen) WriteHeader(status int) {
+	s.status = status
+	s.ResponseWriter.WriteHeader(status)
+}
+
+// Unwrap lets http.ResponseController reach the writer beneath, to flush.
+func (s *statusSeen) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 // TestBridge serves the app's routes and the interface built for the
 // bridge on SPEAKERTRAIL_BRIDGE, 127.0.0.1:0 for any free port, until it
@@ -640,7 +671,7 @@ func TestBridge(t *testing.T) {
 
 // sayingSpeech stands in for the speech model in the bridge: whatever it
 // hears that is long enough, it writes down as one invented sentence,
-// spread over what it heard, the way the mock's Stop gives it.
+// spread over what it heard.
 type sayingSpeech struct{}
 
 // sayingSentence is what sayingSpeech hears.
@@ -762,4 +793,20 @@ func aModelsDownloadTrickles(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// A file of the interface the page cannot have is named on the bridge's
+// output, and what /api answers, or a file that is there, is not.
+func TestTheBridgeNamesAFileThePageCannotLoad(t *testing.T) {
+	t.Parallel()
+	ui := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}, "assets/app.js": {Data: []byte("//")}}
+	api := http.HandlerFunc(http.NotFound)
+	var said strings.Builder
+	h := unloaded(handler(ui, api), &said)
+	for _, p := range []string{"/app/people", "/assets/app.js", "/api/people/7", "/assets/not-built.js"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, p, nil))
+	}
+	if got, want := said.String(), "unloaded /assets/not-built.js 404\n"; got != want {
+		t.Errorf("the bridge said %q, want %q", got, want)
+	}
 }

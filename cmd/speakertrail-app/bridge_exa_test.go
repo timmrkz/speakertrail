@@ -3,7 +3,7 @@ package main
 // Exa in the bridge: an invented one, asked by the app's own Exa client,
 // search.Exa, over HTTP on a port of the test's. The bridge never reaches
 // the real Exa, whatever key the machine has, since tests never call it.
-// What it answers is invented, the way the mock invented it:
+// What it answers is invented:
 //
 //   - a profile search finds two people in the search's city,
 //   - a link is read as the person its handle names, so

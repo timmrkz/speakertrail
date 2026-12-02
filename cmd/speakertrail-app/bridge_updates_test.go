@@ -3,7 +3,7 @@ package main
 // Updates in the bridge: the app's own updating, as main makes it, over
 // a channel list and builds on a server of the test's, newChannelServer
 // in updates_test.go, rather than GitHub. The app runs the build of pull
-// request #9, which is the newest, as the mock had it, so the page is at
+// request #9, which is the newest, so the page is at
 // rest until a walk picks another channel. Only what main hands an
 // updating from the window is a stand-in: nothing is put in place of the
 // app, and quitting into a build quits nothing.

@@ -29,8 +29,7 @@
   --warn-soft: #f6ead4;
   /* A clear red, Tim, 1 December 2026: #b3261e read as dark brown on the
      triangle and the dot, not as something wrong. 4.5 to 1 or more on
-     --bg, --surface, --surface-2, --side and --bad-soft still, though
-     not over the wash of Removed, which was under it before too. */
+     --bg, --surface, --surface-2, --side and --bad-soft still. */
   --bad: #d11c1c;
   --bad-soft: #fbeceb;
   --series-1: #326674;

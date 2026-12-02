@@ -105,17 +105,10 @@ const walks = [
     async run(page) {
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.person .actions a.btn').waitFor()
-      await keepDraft(page, 1003, message)
-      // The message was drafted by the model an hour ago.
-      await page.route((u) => u.pathname === '/api/people/1003', async (route) => {
-        if (route.request().method() !== 'GET') return route.continue()
-        const r = await route.fetch()
-        const p = await r.json()
-        return route.fulfill({ response: r, json: { ...p, drafted_at: p.draft ? new Date(Date.now() - 3600e3).toISOString() : p.drafted_at } })
-      })
-      await page.reload()
+      // The language model drafts the message, see bridge_language_test.go.
+      await page.locator('.person button.act', { hasText: /^Draft/ }).click()
       const box = page.locator('.first-message textarea')
-      await box.waitFor()
+      await page.waitForFunction(() => { const t = document.querySelector('.first-message textarea'); return t && !t.readOnly && t.value.startsWith('Hallo') })
       await page.locator('.first-message .state').filter({ hasText: 'Drafted' }).waitFor()
       await box.fill('')
       if (!(await box.count())) return 'the box went away once it was emptied'

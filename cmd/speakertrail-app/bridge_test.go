@@ -271,17 +271,83 @@ func (c openingChrome) Open(_ context.Context, app, folder, link string) error {
 }
 
 // offline stands in for the network: the bridge reaches this machine,
-// where the invented Exa answers, and nothing beyond it. A request
-// further away, like a model's download, waits until it is cancelled,
-// so it shows as on its way for as long as a walk looks.
+// where the invented Exa answers, and nothing beyond it. A model's
+// download is answered by a stand-in that sends a little of it at a time,
+// for as long as it is not cancelled, see trickle, so it shows how far it
+// has come for as long as a walk looks. Any other request further away
+// waits until it is cancelled, so it shows as on its way.
 type offline struct{ local http.RoundTripper }
 
 func (o offline) RoundTrip(r *http.Request) (*http.Response, error) {
 	if ip := net.ParseIP(r.URL.Hostname()); ip != nil && ip.IsLoopback() {
 		return o.local.RoundTrip(r)
 	}
+	if size := modelSize(r.URL.String()); size > 0 && r.Method == http.MethodGet {
+		return trickle(r, size), nil
+	}
 	<-r.Context().Done()
 	return nil, fmt.Errorf("the bridge reaches no network: %w", r.Context().Err())
+}
+
+// modelSize is the size of the speech or language model whose download is
+// at link, 0 when no model is.
+func modelSize(link string) int64 {
+	for _, m := range speech.Models() {
+		if m.URL == link {
+			return m.Download
+		}
+	}
+	for _, m := range language.Models() {
+		if m.URL == link {
+			return m.Download
+		}
+	}
+	return 0
+}
+
+// trickleEvery and trickleBytes are the pace of a model's download in the
+// bridge: 2.5 MB a second, so a download says how far it has come within
+// a second, as the app reports it once a second, and never ends while a
+// walk looks.
+const (
+	trickleEvery = 100 * time.Millisecond
+	trickleBytes = 256 << 10
+)
+
+// trickle answers a model's download of size bytes, from where a range
+// asks, a little at a time until the request is cancelled. The bytes are
+// zeros, so a download that did end would be found not to be the model.
+func trickle(r *http.Request, size int64) *http.Response {
+	from := int64(0)
+	if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-", &from); err != nil || from >= size {
+		from = 0
+	}
+	body, send := io.Pipe()
+	go func() {
+		chunk := make([]byte, trickleBytes)
+		tick := time.NewTicker(trickleEvery)
+		defer tick.Stop()
+		for left := size - from; left > 0; {
+			select {
+			case <-r.Context().Done():
+				send.CloseWithError(r.Context().Err())
+				return
+			case <-tick.C:
+			}
+			n := min(left, int64(len(chunk)))
+			if _, err := send.Write(chunk[:n]); err != nil {
+				return
+			}
+			left -= n
+		}
+		send.Close()
+	}()
+	status := http.StatusOK
+	if from > 0 {
+		status = http.StatusPartialContent
+	}
+	return &http.Response{StatusCode: status, Status: http.StatusText(status), Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
+		Header: http.Header{}, ContentLength: size - from, Body: body, Request: r}
 }
 
 // pick stands in for the open box: it hands over a screenshot made for
@@ -649,4 +715,45 @@ func TestEveryPageHearsWhatTheBridgeIsTold(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Downloads of a model in the bridge, several at once as a speech model
+// and a language model may come side by side, each send a little at a
+// time from where its range asks, until each is cancelled.
+func TestAModelsDownloadTricklesUntilCancelled(t *testing.T) {
+	t.Parallel()
+	link := language.Models()[0].URL
+	size := modelSize(link)
+	if size == 0 || modelSize(speech.Models()[0].URL) == 0 || modelSize("https://example.com/other") != 0 {
+		t.Fatal("the models' downloads are not known by their links")
+	}
+	var wg sync.WaitGroup
+	for i := range 4 {
+		wg.Go(func() {
+			ctx, cancel := context.WithCancel(t.Context())
+			r, _ := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+			from := int64(i) * 1000
+			if from > 0 {
+				r.Header.Set("Range", fmt.Sprintf("bytes=%d-", from))
+			}
+			res, err := offline{}.RoundTrip(r)
+			if err != nil {
+				t.Error(err)
+				cancel()
+				return
+			}
+			defer res.Body.Close()
+			if want := map[bool]int{true: http.StatusPartialContent, false: http.StatusOK}[from > 0]; res.StatusCode != want || res.ContentLength != size-from {
+				t.Errorf("from %d: %d with %d bytes", from, res.StatusCode, res.ContentLength)
+			}
+			if _, err := io.ReadFull(res.Body, make([]byte, trickleBytes)); err != nil {
+				t.Error(err)
+			}
+			cancel()
+			if _, err := io.Copy(io.Discard, res.Body); !errors.Is(err, context.Canceled) {
+				t.Errorf("a cancelled download ended with %v", err)
+			}
+		})
+	}
+	wg.Wait()
 }

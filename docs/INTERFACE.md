@@ -238,6 +238,13 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   4.5 to 1 in every state. A list to pick from marks its choice the way
   a Mac menu does, with a tick and the words in `--chosen-ink`, since a
   tint there would read as the row under the pointer.
+- **A failure is a clear red.** `--bad` marks what went wrong, the
+  triangle on Updates and the dot in the sidebar among them. In the light
+  theme it is `#d11c1c`, bright enough to read as wrong by its colour
+  alone and still 4.5 to 1 on `--bg`, `--surface`, `--surface-2`,
+  `--side` and `--bad-soft`. Tim found `#b3261e` too dark to tell on 1
+  December 2026. Over a red fill it would not read, so the word Removed
+  on a picture in Report is in the ink, on its red tile.
 - **A button in focus wears a ring, a field its edge.** A button, a
   chip or a switch reached with the keyboard wears FrameFairy's ring,
   2 px wide and 1 px out from its edge, in the button's own colour,

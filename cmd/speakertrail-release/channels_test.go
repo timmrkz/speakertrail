@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/ed25519"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -68,8 +69,11 @@ func TestWritingTheListSaysWhatIsComingAndTakesAwayWhatEnded(t *testing.T) {
 	if b, _ := l.Find("pr-58"); b.Newest != headSHA[:12] || !b.Conflict {
 		t.Errorf("pr-58: newest %q, conflict %v", b.Newest, b.Conflict)
 	}
-	if b, _ := l.Find("pr-60"); b.Newest != "" {
-		t.Errorf("pr-60's newest is %q, though its build failed", b.Newest)
+	if b, _ := l.Find("pr-60"); b.Newest != "" || b.Unbuilt != oldSHA[:12] {
+		t.Errorf("pr-60's build failed, and the list says newest %q, unbuilt %q", b.Newest, b.Unbuilt)
+	}
+	if b, _ := l.Find("pr-58"); b.Unbuilt != "" {
+		t.Errorf("pr-58's newest commit is being built, and the list says it failed, %q", b.Unbuilt)
 	}
 	if b, _ := l.Find("main"); b.Newest != "" {
 		t.Errorf("main is built and has %q coming", b.Newest)
@@ -82,6 +86,45 @@ func TestWritingTheListSaysWhatIsComingAndTakesAwayWhatEnded(t *testing.T) {
 	}
 	if !slices.Contains(gh.doneWith("remove"), "remove app-pr-12-0.1.0-pr12.0000000.zip") {
 		t.Errorf("a zip no entry points at stayed: %v", gh.doneWith("remove"))
+	}
+}
+
+// main's newest commit whose build failed is said in the list, so the
+// app does not call the build before it up to date. On 1 December 2026
+// main's build of 8cb6345 stopped when GitHub answered 618, and the page
+// said Up to date.
+//
+// On the real disk: the entry is signed as a file, see signed.
+func TestWritingTheListSaysMainsNewestCommitDidNotBuild(t *testing.T) {
+	key := release(t)
+	for _, c := range []struct {
+		state          [2]string
+		newest, failed string
+	}{
+		{[2]string{"completed", "failure"}, "", headSHA[:12]},
+		{[2]string{"completed", "cancelled"}, "", headSHA[:12]},
+		{[2]string{"in_progress", ""}, headSHA[:12], ""},
+		{[2]string{"completed", "success"}, headSHA[:12], ""},
+	} {
+		gh := newFakeHub(at)
+		data, err := os.ReadFile(signed(t, "main", "main"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		gh.put("channel-main.json", data, at.Add(-time.Hour))
+		gh.main = headSHA
+		gh.runs[headSHA] = c.state
+		none := func([]string) map[string]updates.Parts { return map[string]updates.Parts{} }
+		if err := writeChannels(gh, fakeTrees{}, key.Public().(ed25519.PublicKey), none, at, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		l, err := updates.Parse(gh.files["channels-a.json"])
+		if err != nil {
+			t.Fatalf("the list is not one: %v", err)
+		}
+		if b, _ := l.Find("main"); b.Newest != c.newest || b.Unbuilt != c.failed {
+			t.Errorf("a build %v: newest %q, unbuilt %q, want %q, %q", c.state, b.Newest, b.Unbuilt, c.newest, c.failed)
+		}
 	}
 }
 

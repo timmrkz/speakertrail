@@ -80,7 +80,12 @@ export function standing(
   // A commit pushed to the channel whose build has not come yet. The
   // build there is is still offered, but never as the newest commit.
   const building = u.building ? short(u.building) : ''
-  const stillBuilding = building ? ` ${building} is being built.` : ''
+  // A commit pushed to the channel whose build ended without one, failed
+  // or cancelled on GitHub. Nothing newer comes until it is built again,
+  // so the build there is is never called up to date. Tim saw Up to date
+  // on 1 December 2026 while main's newest commit had no build.
+  const unbuilt = u.unbuilt ? short(u.unbuilt) : ''
+  const stillBuilding = building ? ` ${building} is being built.` : unbuilt ? ` ${unbuilt} did not build.` : ''
   switch (u.phase) {
     case 'checking':
       return { mark: 'look', head: 'Looking for a newer build', more: followingName ? `Of ${followingName}.` : '' }
@@ -113,6 +118,12 @@ export function standing(
           mark: 'look',
           head: 'A newer commit is being built',
           more: `${building}. This is the build before it, the newest of ${followingName} so far. ${when(u.checked, now)}`.trim(),
+        }
+      if (unbuilt)
+        return {
+          mark: 'warn',
+          head: 'The newest commit did not build',
+          more: `${unbuilt}. GitHub did not finish its build, so this is the build before it, the newest of ${followingName}. The next push is built again. ${when(u.checked, now)}`.trim(),
         }
       if (conflicted(u))
         return {

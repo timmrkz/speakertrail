@@ -104,6 +104,9 @@ export interface UpdateState {
   // when the channel list does not say.
   ended: '' | 'merged' | 'closed'
   building: string
+  // The newest commit of the channel followed when its build ended
+  // without one, empty when there is none.
+  unbuilt: string
   phase: UpdatePhase
   next: string
   nextName: string

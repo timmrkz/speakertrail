@@ -196,3 +196,23 @@ func TestAReportSaysWhomTheModelRejected(t *testing.T) {
 		t.Errorf("shared %+v", shared)
 	}
 }
+
+// A file from a build that kept the model's rejection in the review too
+// opens with the review open again, so the model's no stays its own and
+// never counts as Tim's. Tim's and a round's rejections stay.
+func TestAFileWithTheModelsRejectionInTheReviewOpensIt(t *testing.T) {
+	model := &Person{ID: 1, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/probe-1", Review: "rejected"},
+		Judgement: &Judgement{Verdict: No, Why: "Coaching.", Rejected: true}}
+	byTim := &Person{ID: 2, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/probe-2", Review: "rejected"},
+		Judgement: &Judgement{Verdict: No, Why: "Coaching.", Rejected: true, TakenBack: true}}
+	round := &Person{ID: 3, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/probe-3", Review: "rejected"},
+		Judgement: &Judgement{Verdict: No, Why: "Coaching.", Rejected: true}}
+	d := &Data{People: []*Person{model, byTim, round}, Rounds: []*Round{{N: 1, At: t0, Rejected: []int64{3}}}}
+	d.fill()
+	if model.LinkedIn.Review != "confirmed" || !ModelRejected(model) || !model.Rejected() || d.Decided(model) {
+		t.Errorf("the model's: review %q, its own %v, Tim's %v", model.LinkedIn.Review, ModelRejected(model), d.Decided(model))
+	}
+	if byTim.LinkedIn.Review != "rejected" || !d.Decided(byTim) || round.LinkedIn.Review != "rejected" || !d.RoundRejected(3) {
+		t.Errorf("Tim's review %q, the round's %q", byTim.LinkedIn.Review, round.LinkedIn.Review)
+	}
+}

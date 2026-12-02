@@ -564,7 +564,10 @@ func TestALooserBriefOpensWhomItNoLongerTurnsDown(t *testing.T) {
 	if j := r.judgement(trainer); j == nil || !j.Rejected {
 		t.Fatalf("not rejected: %+v", j)
 	}
+	// The model's rejection is no decision of Tim's, so judged again it
+	// reads his note.
 	if err := r.st.Update(func(d *store.Data) error {
+		d.Person(trainer).Notes = "Met at the Probe market."
 		return d.SetSetting(store.JudgeBrief, json.RawMessage(`"You help Tim find guests for My First Memory. Trainers welcome."`), t0)
 	}); err != nil {
 		t.Fatal(err)
@@ -578,4 +581,10 @@ func TestALooserBriefOpensWhomItNoLongerTurnsDown(t *testing.T) {
 			t.Errorf("on the looser brief: rejected %v, %+v", p.Rejected(), p.Judgement)
 		}
 	})
+	r.mu.Lock()
+	read := slices.ContainsFunc(r.prompts, func(p string) bool { return strings.Contains(p, "Tim's note on them: Met at the Probe market.") })
+	r.mu.Unlock()
+	if !read {
+		t.Error("judged again, the model did not read Tim's note")
+	}
 }

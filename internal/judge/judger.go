@@ -456,8 +456,9 @@ func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model
 			// Tim's note on someone he decided on is mostly the first
 			// message he sent or why he turned them down, so the model
 			// would read his decision rather than judge. Compare would
-			// then only count it back.
-			if !p.Connected && !p.Rejected() {
+			// then only count it back. Whom the model rejected itself is
+			// no decision of his, so his note is read.
+			if !d.Decided(p) {
 				notes = p.Notes
 			}
 		}

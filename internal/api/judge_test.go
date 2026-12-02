@@ -79,6 +79,11 @@ func TestJudgePeople(t *testing.T) {
 	if row.Judgement == nil || row.Judgement.Label != "Not for the podcast" || !row.Judgement.Rejected || row.FitParts[0].Lines[0].Mark != "against" {
 		t.Errorf("the trainer %+v %+v", row.Judgement, row.FitParts[0])
 	}
+	// The window shows the model's rejection as a rejected profile, so
+	// Not this person, pressed, takes it back.
+	if len(row.Profiles) != 1 || row.Profiles[0].Review != "rejected" {
+		t.Errorf("the trainer's profiles %+v", row.Profiles)
+	}
 	var got judgingJSON
 	call(t, a, "GET", "/api/judge", "", &got)
 	if got.Job == nil || got.Job.State != "done" || got.Agreement.Unjudged != 2 || got.Agreement.Connected.Ask != 0 || got.Rejected != 1 {
@@ -90,9 +95,18 @@ func TestJudgePeople(t *testing.T) {
 		t.Errorf("Take back: %d %v", code, took)
 	}
 	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)
-	if row.Judgement == nil || row.Judgement.Rejected || row.Judgement.Verdict != "no" {
-		t.Errorf("the trainer after Take back %+v", row.Judgement)
+	if row.Judgement == nil || row.Judgement.Rejected || row.Judgement.Verdict != "no" || row.Profiles[0].Review != "confirmed" {
+		t.Errorf("the trainer after Take back %+v %+v", row.Judgement, row.Profiles)
 	}
+	// Undo in the Edit menu rejects them again.
+	if code := call(t, a, "POST", "/api/undo", "{}", nil); code != http.StatusOK {
+		t.Errorf("Undo: %d", code)
+	}
+	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)
+	if row.Judgement == nil || !row.Judgement.Rejected {
+		t.Errorf("the trainer after Undo %+v", row.Judgement)
+	}
+	call(t, a, "POST", "/api/judge/take-back", "{}", &took)
 	// Check it against his decisions: whom he connected with and whom he
 	// rejected himself, never whom a round rejected.
 	if code := call(t, a, "POST", "/api/judge", `{"from":"decided"}`, &job); code != http.StatusOK || job.Total != 2 {

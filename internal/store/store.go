@@ -515,6 +515,13 @@ func (d *Data) fill() {
 			p.Connected, p.ConnectedAt = true, p.DecidedAt
 		}
 		p.Decision, p.DecidedAt = "", time.Time{}
+		// Builds of pull request 151 before 2 December 2026, 15:10, kept
+		// the language model's rejection in the profile's review too. It
+		// lives on the judgement alone, so the review opens again, or the
+		// model's no would count as Tim's own.
+		if j := p.Judgement; j != nil && j.Rejected && !j.TakenBack && !p.Connected && p.LinkedIn.Review == "rejected" && !d.RoundRejected(p.ID) {
+			p.LinkedIn.Review = "confirmed"
+		}
 	}
 }
 

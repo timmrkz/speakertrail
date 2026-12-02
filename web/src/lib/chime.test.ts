@@ -142,17 +142,30 @@ describe('the stop sound when dictation stopped by itself', () => {
     expect(up).toBeCloseTo(down, 2)
   })
 
-  test('wakes a sound that WebKit interrupted, and the log says so', () => {
+  test('wakes a sound that WebKit interrupted, and the log says so once it ran', async () => {
     chime.wake()
     chime.chime('on')
     const [card] = Card.made
     // WebKit's own state, beside running and suspended.
     card.state = 'interrupted'
-    chime.chime('off', { alone: true })
-    expect(card.state).toBe('running')
+    await chime.chime('off', { alone: true })
     expect(card.started).toHaveLength(2)
+    expect(card.state).toBe('running')
     expect(said).toHaveBeenLastCalledWith(
-      'dictation: the stop sound played louder, as dictation stopped by itself, the sound was interrupted and was woken',
+      'dictation: the stop sound played louder, as dictation stopped by itself, the sound was interrupted and is running now',
+      { level: 'warn' },
+    )
+  })
+
+  test('says so when the sound could not be woken', async () => {
+    chime.wake()
+    chime.chime('on')
+    const [card] = Card.made
+    card.state = 'suspended'
+    card.resume = () => Promise.reject(new Error('not allowed without a click'))
+    await chime.chime('off', { alone: true })
+    expect(said).toHaveBeenLastCalledWith(
+      'dictation: the stop sound played louder, as dictation stopped by itself, the sound was suspended and could not be woken, Error: not allowed without a click',
       { level: 'warn' },
     )
   })
@@ -161,6 +174,6 @@ describe('the stop sound when dictation stopped by itself', () => {
     chime.wake()
     chime.chime('on')
     chime.chime('off')
-    expect(said).toHaveBeenLastCalledWith('dictation: the stop sound played', {})
+    expect(said).toHaveBeenLastCalledWith('dictation: the stop sound played')
   })
 })

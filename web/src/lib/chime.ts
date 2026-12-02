@@ -70,12 +70,11 @@ export function wake() {
 // Two notes each started at a moment of their own, a hundredth of a
 // second ahead, played nothing in a window that got to them after their
 // end, #654, which chime.test.ts holds.
-export function chime(how: 'on' | 'off', { alone = false } = {}) {
-  if (!context || (how === 'on') === on) return
+export function chime(how: 'on' | 'off', { alone = false } = {}): Promise<void> | undefined {
+  if (!context || (how === 'on') === on) return undefined
   on = how === 'on'
   const c = context
   const state = c.state as string
-  if (state !== 'running') c.resume().catch(() => {})
   alone &&= how === 'off'
   const sound = c.createBufferSource()
   sound.buffer = pair(c, how === 'on' ? [LOW, HIGH] : [HIGH, LOW], alone ? ALONE : LOUD)
@@ -83,10 +82,16 @@ export function chime(how: 'on' | 'off', { alone = false } = {}) {
   const was = ++played
   if (how === 'off') sound.onended = () => was === played && c.suspend().catch(() => {})
   sound.start()
-  said(
-    `dictation: the ${how === 'on' ? 'start' : 'stop'} sound played${alone ? ' louder, as dictation stopped by itself' : ''}` +
-      (state === 'running' ? '' : `, the sound was ${state} and was woken`),
-    state === 'running' ? {} : { level: 'warn' },
+  const line = `dictation: the ${how === 'on' ? 'start' : 'stop'} sound played${alone ? ' louder, as dictation stopped by itself' : ''}`
+  if (state === 'running') {
+    said(line)
+    return undefined
+  }
+  // Said once the sound answered, since WebKit may refuse to wake it
+  // without a click. The promise is the line said, for the tests.
+  return c.resume().then(
+    () => said(`${line}, the sound was ${state} and is ${c.state as string} now`, { level: 'warn' }),
+    (e) => said(`${line}, the sound was ${state} and could not be woken, ${e}`, { level: 'warn' }),
   )
 }
 

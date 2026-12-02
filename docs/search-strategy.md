@@ -112,9 +112,9 @@ practices, most of them between 30 and 50. A founder who writes
   shrink to whom he can still reach out to. A person's view has
   Draft, which writes a first message to them on the Mac.
 - **Searches**, the profile searches. Add one, pause one, see how many
-  people each found and how many of them Tim connected with, those that
-  led to the most connections on top. A search Tim adds runs before the
-  starting ones. The exclusions sit here too, behind one click.
+  people each found and how many of them Tim connected with, in the
+  order runs take them, see below. The exclusions sit here too, behind
+  one click.
 - **Settings**, the Exa key, the settings for profile searches, and the
   language model with the prompt it writes the hook of a first message
   from, and the template the rest of the message is picked from.

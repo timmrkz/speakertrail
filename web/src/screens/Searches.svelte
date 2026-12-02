@@ -75,7 +75,7 @@
     try {
       const s = await api.addProfileSearch(input)
       newQuery = ''
-      toast.show(`Added ${s.query}. The next run takes it first`)
+      toast.show(`Added ${s.query}`)
       // Where the server puts it, in view.
       void searches
         .run(load, { quiet: true })

@@ -53,27 +53,50 @@ type Judgement struct {
 const JudgeBrief = "judge_brief"
 
 // DefaultJudgeBrief is the brief until Tim writes his own, in his words
-// of 1, 2 and 3 December 2026 and his notes on the people he rejected.
-// The model answers its four questions, see Checks. How it answers, the
-// JSON and the German why, is judge.Format, so a brief Tim writes cannot
-// break it. Tim, 3 December 2026: with three verdicts alone "the top
-// twenty, thirty people here just have plus forty".
-const DefaultJudgeBrief = `You help Tim find guests for his podcast "My First Memory". Each episode tells the story of one person in North Rhine-Westphalia who built something of their own. You read one LinkedIn profile and answer four questions about the person.
+// of 1, 2 and 3 December 2026 and his notes on the people he rejected:
+// whom he looks for and who is never for the podcast. The questions the
+// model answers about a person are Questions, and how it answers is
+// judge.Format, both in the code, so a brief Tim writes cannot break them.
+const DefaultJudgeBrief = `You help Tim find guests for his podcast "My First Memory". Each episode tells the story of one person in North Rhine-Westphalia who built something of their own.
 
-1. Own business: do they run a business of their own? An employee whose own business comes second, a student with an idea but no business yet, or someone open to work or looking for a job does not.
-2. Something real: does the business make something real you can touch, wear, experience or enjoy, like a fashion label, a café, a brewery, ceramics, jewellery, a sports product, hardware or food, or bring people together, like a dance school, a sports club, a martial arts school, a festival, a community or events? Software, apps and services for other businesses are not.
-3. Lives from it: does the business carry them, so they need no job elsewhere? It does not have to sell for millions. It has to work.
-4. Talks about it: do they talk about what they built, how they started, what they make or what drives them, in posts of their own or in their About? Comments, likes and reposts are not posts of their own.
+Tim looks for:
+- People who build real products you can touch, wear, experience or enjoy, like a fashion label, a café, a brewery, ceramics, jewellery, a sports product, hardware or food. Software, apps and services for other businesses are not what he means.
+- People who bring people together, like a dance school, a sports club, a martial arts school, a festival, a community or events.
+- A business of their own that carries them, so they need no job elsewhere. It does not have to sell for millions. It has to work.
+- People who talk about what they built, how they started, what they make or what drives them.
 
-Not for the podcast, whatever else is true: personal trainers, coaches, consultants, therapists and treatments of every kind, marketing, social media, influencers and agencies, and big claims and sensations without a business that works.`
+Not for the podcast, whatever else is true:
+- Personal trainers, coaches, consultants, therapists and treatments of every kind.
+- Marketing, social media, influencers and agencies.
+- Big claims and sensations without a business that works.`
 
-// Answers a question of the brief can have, besides No.
+// oldBriefAnswer is how the brief of 2 December 2026 asked for the
+// answer, a verdict, which judge.Format asks for now. A brief Tim saved
+// then still ends with it, see fill.
+const oldBriefAnswer = "\n\nAnswer with JSON:\n- verdict:"
+
+// Question is one of the questions the model answers about a person:
+// Key in its answer, judge.Schema, Ask as the model is asked it, and
+// Label as the person's page lists the answer.
+type Question struct{ Key, Ask, Label string }
+
+// Questions are the four questions, in the order of Checks.Answers. Tim
+// agreed to them on 3 December 2026, the fourth as "are they talking
+// about their story".
+var Questions = [4]Question{
+	{"own_business", "Do they run a business of their own? An employee whose own business comes second, a student with an idea but no business yet, or someone open to work or looking for a job does not.", "Runs a business of their own"},
+	{"real_thing", "Does their business make something real or bring people together, as the brief describes whom Tim looks for?", "Makes something real or brings people together"},
+	{"lives_from_it", "Does the business carry them, so they need no job elsewhere?", "Lives from it"},
+	{"tells_story", "Do they talk about what they built, how they started, what they make or what drives them, in posts of their own or in their About? Comments, likes and reposts are not posts of their own.", "Talks about what they built"},
+}
+
+// Answers a question can have, besides No.
 const (
 	Yes     = "yes"
 	Unclear = "unclear"
 )
 
-// Checks are the model's answers to the four questions of the brief,
+// Checks are the model's answers to the four Questions,
 // each Yes, No or Unclear, and whether the person is one of those not
 // for the podcast whatever else is true. The verdict and the points come
 // from them, so Tim sees what decided it.
@@ -98,11 +121,16 @@ func (c Checks) Verdict() string {
 	return Maybe
 }
 
+// Answers are the answers to Questions, in their order.
+func (c Checks) Answers() [4]string {
+	return [4]string{c.OwnBusiness, c.RealThing, c.LivesFromIt, c.TellsStory}
+}
+
 // Share is how much of Who they are the answers give, from 0 to 1: a
 // quarter for each yes, an eighth for each unclear.
 func (c Checks) Share() float64 {
 	sum := 0.0
-	for _, a := range []string{c.OwnBusiness, c.RealThing, c.LivesFromIt, c.TellsStory} {
+	for _, a := range c.Answers() {
 		switch a {
 		case Yes:
 			sum += 1
@@ -115,7 +143,7 @@ func (c Checks) Share() float64 {
 
 // JudgeVersion is how the model is asked, part of every Judgement.Of, so
 // a change to it judges everyone again. 2 is the four questions of 3
-// December 2026.
+// December 2026. A change to Questions or judge.Format raises it.
 const JudgeVersion = "2"
 
 // JudgedOf is the hash a judgement keeps of the brief and the profile

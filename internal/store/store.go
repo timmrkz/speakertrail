@@ -22,6 +22,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -471,6 +472,18 @@ func (d *Data) fill() {
 	d.Version = Version
 	if d.Settings == nil {
 		d.Settings = map[string]SettingValue{}
+	}
+	// A brief Tim saved on 2 December 2026 still asks for a verdict,
+	// which judge.Format now asks for as four answers, so that part goes
+	// and what he wrote about whom he looks for stays.
+	if v, ok := d.Settings[JudgeBrief]; ok {
+		var brief string
+		if json.Unmarshal(v.Value, &brief) == nil {
+			if i := strings.Index(brief, oldBriefAnswer); i > 0 {
+				v.Value = json.RawMessage(mustJSON(strings.TrimSpace(brief[:i])))
+				d.Settings[JudgeBrief] = v
+			}
+		}
 	}
 	// Builds of pull request 12 before 14 November 2026 kept where
 	// LinkedIn opens as two settings. Their choice moves over once.

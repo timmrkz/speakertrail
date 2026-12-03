@@ -267,7 +267,7 @@ type FitPerson struct {
 	// whoPart.
 	Verdict, VerdictWhy string
 	// VerdictShare is how much of Who they are the model's answers give,
-	// above 0 when it answered the questions of the brief, see
+	// above 0 when it answered the four questions, see
 	// store.Checks.Share. 0 on a verdict alone, from before them.
 	VerdictShare float64
 }
@@ -335,31 +335,32 @@ func points(most int, share float64) int {
 // Each part says why only when say is true.
 func whoPart(p FitPerson, say bool) Part {
 	pt := p.points()
-	// The language model's verdict, once there, is the whole part: all
-	// of it for ask, half for maybe, and all of it taken away for no, so
-	// whom it turns down sinks far, below everyone worth asking. The fit
-	// never goes below 0, so it can meet a maybe there. Tim, 2 December
-	// 2026: matching words "is not good enough. There needs to be an
-	// element of intelligence".
+	// The language model's verdict, once there, is the whole part, and
+	// all of it is taken away for no, so whom it turns down sinks far,
+	// below everyone worth asking. The fit never goes below 0, so it can
+	// meet a maybe there. Tim, 2 December 2026: matching words "is not
+	// good enough. There needs to be an element of intelligence".
 	//
-	// With the answers to the questions of the brief, ask and maybe give
-	// the share of the part they come to, so the people worth asking are
-	// told apart too. Tim, 3 December 2026: "all of the top twenty, thirty
-	// people here just have plus forty for who they are".
+	// The verdict sets how much the part can give, all of it for ask,
+	// half for maybe, and the share of the answers to the four questions
+	// places the person within it, so the people worth asking
+	// are told apart too, and a maybe never gives more than an ask. A
+	// verdict from before the questions gives all of what it can. Tim, 3
+	// December 2026: "all of the top twenty, thirty people here just have
+	// plus forty for who they are".
 	if p.Verdict != "" {
 		part := Part{Key: "who", Label: "Who they are", Why: p.VerdictWhy}
-		switch {
-		case p.Verdict == "no":
-			part.Points, part.Mark = -pt.Who, -1
-		case p.VerdictShare > 0:
-			part.Points = points(pt.Who, p.VerdictShare)
-		case p.Verdict == "ask":
-			part.Points = pt.Who
-		default:
-			part.Points = pt.Who / 2
+		share := p.VerdictShare
+		if share <= 0 {
+			share = 1
 		}
-		if p.Verdict == "ask" {
-			part.Mark = 1
+		switch p.Verdict {
+		case "no":
+			part.Points, part.Mark = -pt.Who, -1
+		case "ask":
+			part.Points, part.Mark = points(pt.Who, share), 1
+		default:
+			part.Points = points(pt.Who, share/2)
 		}
 		return part
 	}

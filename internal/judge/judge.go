@@ -28,8 +28,8 @@ import (
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
-// Schema is the JSON the model answers with: the four questions of the
-// brief first, then whether the person is excluded, then why, so it
+// Schema is the JSON the model answers with: the answers to the four
+// questions first, in the order of store.Questions, then whether the person is excluded, then why, so it
 // writes why once it has answered them. llama-server holds the model to
 // it, keeping this order, and Parse checks it again.
 const Schema = `{
@@ -48,12 +48,24 @@ const Schema = `{
   }
 }`
 
-// Format is how the model answers, after the brief in the system turn.
-// It is not part of the brief, so a brief Tim writes cannot break it.
-// Why is German in the third person: in English it came in either
-// language, as a quote, and addressed them as du (Tim, 2 and 3 December
-// 2026).
-const Format = `Answer with JSON. own_business, real_thing, lives_from_it and tells_story answer the four questions above, in order, each "yes", "no", or "unclear" when the profile does not tell. excluded is true when the person is one of those not for the podcast whatever else is true. why is one short sentence in German, in the third person and in your own words, never a quote and never their name, with what decides it, under 120 characters.`
+// Format is what the model answers and how, after the brief in the
+// system turn: the four questions, store.Questions, whether the person is
+// excluded, and why. It is not part of the brief, so a brief Tim writes
+// cannot break it, and the questions, their answers and how the page
+// lists them have one home. Why is German in the third person: in
+// English it came in either language, as a quote, and addressed them as
+// du (Tim, 2 and 3 December 2026).
+var Format = format()
+
+func format() string {
+	var b strings.Builder
+	b.WriteString("You read one LinkedIn profile and answer four questions about the person, each \"yes\", \"no\", or \"unclear\" when the profile does not tell:\n\n")
+	for i, q := range store.Questions {
+		fmt.Fprintf(&b, "%d. %s: %s\n", i+1, q.Key, q.Ask)
+	}
+	b.WriteString("\nexcluded is true when the brief says the person is not for the podcast, whatever else is true. why is one short sentence in German, in the third person and in your own words, never a quote and never their name, with what decides it, under 120 characters. Answer with JSON.")
+	return b.String()
+}
 
 // whyMost is the most letters a why may have. Format asks for under 120,
 // and the schema allows 160, so a why is never cut off by the grammar in

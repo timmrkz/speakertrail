@@ -3,6 +3,7 @@ package store
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"testing"
@@ -258,5 +259,39 @@ func TestANewWayOfAskingJudgesAgain(t *testing.T) {
 	p.Judgement.Of = JudgedOf(d.Brief(), p.LinkedIn.Text)
 	if !d.Judged(p) {
 		t.Error("a judgement of this brief and text does not count")
+	}
+}
+
+// A brief Tim saved on 2 December 2026 asked for a verdict at its end,
+// which would clash with how the model answers now. That part goes when
+// the file is read, and what he wrote about whom he looks for stays.
+func TestABriefSavedForVerdictsLosesItsOldAnswer(t *testing.T) {
+	saved := "You help Tim.\n\nTim looks for:\n- Bakers.\n\nAnswer with JSON:\n- verdict: \"ask\" when Tim should invite them.\n- why: one short sentence."
+	d := &Data{Settings: map[string]SettingValue{JudgeBrief: {Value: json.RawMessage(mustJSON(saved)), UpdatedAt: t0}}}
+	d.fill()
+	if got := d.Brief(); got != "You help Tim.\n\nTim looks for:\n- Bakers." {
+		t.Errorf("the brief is %q", got)
+	}
+	// One of his own that never asked for a verdict stays as it is.
+	own := "Bakers and brewers only. Answer with JSON: as you like."
+	d = &Data{Settings: map[string]SettingValue{JudgeBrief: {Value: json.RawMessage(mustJSON(own)), UpdatedAt: t0}}}
+	d.fill()
+	if got := d.Brief(); got != own {
+		t.Errorf("his own brief became %q", got)
+	}
+}
+
+// The answers set Who they are on the person's fit, not the verdict
+// alone: worth asking with no talk of what they built gives 30, not 40.
+func TestTheAnswersReachTheFit(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", Text: "# Probe Ton\n\nKeramik."}, s, 0, t0)
+	p.Judgement = &Judgement{Verdict: Ask, Why: "Töpfert in Köln.", Of: JudgedOf(d.Brief(), p.LinkedIn.Text),
+		Checks: &Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: No}}
+	_, parts := d.Fit(p, t0)
+	if parts[0].Key != "who" || parts[0].Points != 30 {
+		t.Errorf("Who they are %+v", parts[0])
 	}
 }

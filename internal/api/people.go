@@ -169,12 +169,8 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 	return out
 }
 
-// questions name the four questions of the brief as the person's page
-// lists the model's answers, in the order of store.Checks.
-var questions = [4]string{"Runs a business of their own", "Makes something real or brings people together", "Lives from it", "Talks about what they built"}
-
-// checkLines are the model's answers to the questions of the brief, one
-// line each, so Tim sees what the verdict and the points come from. A
+// checkLines are the model's answers to the four questions, one line
+// each, labelled as store.Questions says, so Tim sees what the verdict and the points come from. A
 // judgement from before the questions has none.
 func checkLines(c *store.Checks) []fitLineJSON {
 	if c == nil {
@@ -185,13 +181,14 @@ func checkLines(c *store.Checks) []fitLineJSON {
 	if c.Excluded {
 		out = append(out, fitLineJSON{Mark: "against", Text: "Coaching, consulting, marketing or the like", FoundIn: found})
 	}
-	for i, a := range [4]string{c.OwnBusiness, c.RealThing, c.LivesFromIt, c.TellsStory} {
-		l := fitLineJSON{Mark: "neither", Text: questions[i] + ", not clear", FoundIn: found}
+	for i, a := range c.Answers() {
+		label := store.Questions[i].Label
+		l := fitLineJSON{Mark: "neither", Text: label + ", not clear", FoundIn: found}
 		switch a {
 		case store.Yes:
-			l.Mark, l.Text = "for", questions[i]
+			l.Mark, l.Text = "for", label
 		case store.No:
-			l.Mark, l.Text = "against", questions[i]
+			l.Mark, l.Text = "against", label
 		}
 		out = append(out, l)
 	}

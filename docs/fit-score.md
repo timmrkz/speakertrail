@@ -67,7 +67,8 @@ learns from Tim and grows as he connects with people.
 ### 1. Who they are
 
 Once the language model judged them, its verdict is the whole part. It
-answers the four questions of the brief, yes, no or unclear: do they run
+answers four questions, yes, no or unclear, `store.Questions`, the same
+whatever the brief says: do they run
 a business of their own, does it make something real or bring people
 together, do they live from it, and do they talk about what they built,
 in posts of their own or their About. And whether they are one of those
@@ -75,9 +76,11 @@ never for the podcast, like a coach, a consultant or an agency. The
 verdict comes from the answers, not from the model: not for the podcast
 for someone excluded or without a business of their own, worth asking
 for one who runs a business that makes something real or brings people
-together and lives from it, maybe for the rest. Each yes gives a
-quarter of the part and each unclear an eighth, so worth asking gives
-30 to 40 and maybe less, and not for the podcast takes all of it away.
+together and lives from it, maybe for the rest. The verdict sets how much the part can give, all of it
+for worth asking, half for maybe, and the answers place the person
+within it: each yes a quarter, each unclear an eighth. So worth asking
+gives 30 to 40, maybe 3 to 18, never more than worth asking, and not
+for the podcast takes all of it away.
 So whom it turns down sinks far, to 20 points or fewer with the rest of
 the fit, and below everyone worth asking. Its
 profile is rejected at once too, so they move to Rejected until Tim
@@ -161,8 +164,9 @@ every 30 days:
 | 60 days ago | 25 % |
 | 5 months ago | 3 % |
 
-Only a post of their own counts. A comment, a repost, a reaction, or
-activity of a kind not known counts nothing. Tim, 2 December 2026:
+Only a post of their own counts. A comment, a repost or a reaction
+counts nothing, and so does activity whose kind the app cannot read,
+since it has no profile text with dated entries. Tim, 2 December 2026:
 "comments don't count", and 3 December: "I don't need somebody who's
 writing comments. I need somebody who talks about their business."
 The kind is read from the profile's
@@ -174,15 +178,14 @@ so is an entry that starts with "Gefällt mir" or "Likes". One rule,
 on a post", "replied to a comment", "reposted this", "Reshared" and an
 entry that starts with "Kommentar" are a comment or a repost,
 `rubric.Posted`. Anything else, like "Posted", "posted this" or "shared
-this", is a post of their own. So a word the app does not know counts
-as a post. A page
+this", is a post of their own. So an entry in the text whose words the app
+does not know counts as a post. A page
 Tim pasted has its ages written as days the same way, a Reaction under
 a line of their name and a reaction, like "Mara Beispiel likes this", a
 Comment under one of a comment or a repost, like "Mara Beispiel
 commented on this", a Post otherwise, see [api.md](api.md). Whom the
 app has no profile text of, mostly people found before 20 November
-2026, counts as reacting, since most people on LinkedIn do not post:
-only 11 of 60 had in six months, in a test on 30 September 2026. A
+2026, gets nothing here, since the app cannot tell a post from a like. A
 search that finds them again brings the text. The words Exa's index
 uses were read from Tim's own people in his report of 27 November 2026,
 where about 1000 of 2400 entries were likes that had counted as

@@ -62,6 +62,30 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// The schema asks for the answers in the order of the questions, then
+// excluded, then why, so the model writes why once it has answered.
+func TestTheSchemaAsksTheQuestionsInOrder(t *testing.T) {
+	var schema struct {
+		Required []string `json:"required"`
+	}
+	if err := json.Unmarshal([]byte(Schema), &schema); err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, q := range store.Questions {
+		want = append(want, q.Key)
+	}
+	want = append(want, "excluded", "why")
+	if !slices.Equal(schema.Required, want) {
+		t.Errorf("the schema asks for %v, want %v", schema.Required, want)
+	}
+	for i, q := range store.Questions {
+		if !strings.Contains(Format, fmt.Sprintf("%d. %s: %s", i+1, q.Key, q.Ask)) {
+			t.Errorf("Format does not ask %s", q.Key)
+		}
+	}
+}
+
 // person adds an invented person with a profile text.
 func person(d *store.Data, s *store.Search, n int, headline string) *store.Person {
 	p, _ := d.AddFound(store.Found{
@@ -186,6 +210,9 @@ func newRig(t *testing.T) *rig {
 			}
 			if len(msgs) != 2 || !strings.Contains(msgs[0].Content, "My First Memory") {
 				return language.Answer{}, errors.New("the brief is not the system turn")
+			}
+			if !strings.HasSuffix(msgs[0].Content, Format) || !strings.Contains(Format, store.Questions[3].Ask) {
+				return language.Answer{}, errors.New("the model is not told the questions and how to answer")
 			}
 			if strings.Contains(msgs[0].Content, "Tim's own decisions") {
 				return language.Answer{}, errors.New("other people's headlines are in the system turn")

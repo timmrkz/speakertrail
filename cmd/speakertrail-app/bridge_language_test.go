@@ -8,7 +8,7 @@ package main
 // real model runs in a test, which has neither the 14.4 GB nor the
 // memory for it. What it writes is invented: a portrait and a reason
 // that fit the hook's schema, or, asked to judge a person, the answers
-// to the questions of the brief, see judged.
+// to the four questions, see judged.
 //
 // A walk that has to see a load or a draft on its way holds the model
 // with POST /bridge/language/hold. Then every load and every ask waits,

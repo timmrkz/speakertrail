@@ -112,9 +112,18 @@ const walks = [
     async run(page) {
       await page.goto(`${url}/app/people/${IDA}`)
       await page.locator('ul.fit').first().waitFor()
-      const lines = await page.locator('ul.fit').first().locator('.text').allInnerTexts()
-      const want = ['Worth asking: Töpfert in der eigenen Werkstatt und erzählt davon.', 'Runs a business of their own', 'Makes something real or brings people together', 'Lives from it', 'Talks about what they built']
-      if (want.some((w) => !lines.includes(w))) return `Who they are lists ${JSON.stringify(lines)}`
+      // Each answer with its mark: a tick for yes, a cross for no, a dash
+      // for not clear.
+      const said = (id) => page.locator('ul.fit > li.part').first().locator('ul.why > li').evaluateAll((ls) =>
+        ls.map((l) => `${l.classList.contains('against') ? 'x' : l.classList.contains('neither') ? '-' : '+'} ${l.querySelector('.text').innerText}`))
+      let lines = await said()
+      let want = ['+ Worth asking: Töpfert in der eigenen Werkstatt und erzählt davon.', '+ Runs a business of their own', '+ Makes something real or brings people together', '+ Lives from it', '+ Talks about what they built']
+      if (JSON.stringify(lines) !== JSON.stringify(want)) return `Ida's Who they are lists ${JSON.stringify(lines)}`
+      await page.goto(`${url}/app/people/${LEA}`)
+      await page.locator('ul.fit').first().waitFor()
+      lines = await said()
+      want = ['x Not for the podcast: Bietet Training an, kein eigenes Produkt.', 'x Coaching, consulting, marketing or the like', '+ Runs a business of their own', 'x Makes something real or brings people together', '- Lives from it, not clear', 'x Talks about what they built']
+      if (JSON.stringify(lines) !== JSON.stringify(want)) return `Lea's Who they are lists ${JSON.stringify(lines)}`
       return ''
     },
   },
@@ -131,8 +140,11 @@ const walks = [
       if ((await line.innerText()) !== 'Rejected by the language model as not for the podcast.') return `the line says ${JSON.stringify(await line.innerText())}`
       const notThem = page.getByRole('button', { name: 'Not this person' })
       if (!(await notThem.getAttribute('title')).includes('language model')) return `its title says ${await notThem.getAttribute('title')}`
+      // The line goes at once, and the app has it once its answer is back.
+      const taken = page.waitForResponse((r) => r.url().includes(`/api/profiles/${LEA}`) && r.request().method() === 'PATCH')
       await notThem.click()
       await line.waitFor({ state: 'detached' })
+      await taken
       const p = await api('GET', `/api/people/${LEA}`)
       if (p.profiles[0].review !== 'confirmed' || p.judgement.rejected) return `the app has ${JSON.stringify([p.profiles[0].review, p.judgement])}`
       await api('POST', '/bridge/menu/undo')

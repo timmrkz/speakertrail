@@ -167,7 +167,7 @@ func TestFitWhoTheyAre(t *testing.T) {
 }
 
 // The model's verdict decides Who they are, and with its answers to the
-// questions of the brief the people worth asking are told apart too. Tim,
+// four questions the people worth asking are told apart too. Tim,
 // 3 December 2026: "all of the top twenty, thirty people here just have
 // plus forty".
 func TestFitWhoTheyAreFromTheModel(t *testing.T) {
@@ -182,8 +182,12 @@ func TestFitWhoTheyAreFromTheModel(t *testing.T) {
 		// An ask whose story is unclear.
 		{"ask", 0.875, 35, 1},
 		{"ask", 0.75, 30, 1},
-		{"maybe", 0.5, 20, 0},
-		{"maybe", 0.125, 5, 0},
+		// A maybe gives at most half, so never more than an ask: yes,
+		// yes, unclear, yes is 18, below the 30 of yes, yes, yes, no.
+		{"maybe", 0.875, 18, 0},
+		{"maybe", 0.75, 15, 0},
+		{"maybe", 0.5, 10, 0},
+		{"maybe", 0.125, 3, 0},
 		{"no", 1, -40, -1},
 		// A verdict from before the questions.
 		{"ask", 0, 40, 1},

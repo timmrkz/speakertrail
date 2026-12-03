@@ -704,10 +704,10 @@ runs. Where the app runs no language model, starting one answers 409.
 The language model judges a person on the Mac: whether Tim should ask
 them onto the podcast, `ask`, the profile shows too little to tell,
 `maybe`, or they are not for the podcast, `no`, with one line on why.
-It answers the four questions of the brief, `yes`, `no` or `unclear`,
-and whether the person is excluded whatever else is true, and the
-verdict and the points come from those answers, `store.Checks`, see
-[fit-score.md](fit-score.md#1-who-they-are).
+It answers four questions, `yes`, `no` or `unclear`, `store.Questions`,
+and whether the brief says the person is not for the podcast whatever
+else is true, and the verdict and the points come from those answers,
+`store.Checks`, see [fit-score.md](fit-score.md#1-who-they-are).
 Tim, 2 December 2026: matching words "is not good enough. There needs
 to be an element of intelligence, and this is exactly why we have the
 local language model for". It is the model that drafts, loaded once for
@@ -724,9 +724,12 @@ the person and their profile text are the user's turn. His note on
 someone he connected with or rejected is left out: it is mostly the
 first message he sent or why he turned them down, so the model would
 read his decision rather than judge, and Compare would only count it
-back. How it answers, the JSON and a why in German, in the third
-person and its own words, is `judge.Format`, added to the brief in the
-code, so a brief Tim writes cannot break it. It answers in JSON held to
+back. What it answers and how, the four questions, the JSON and a why in
+German, in the third person and its own words, is `judge.Format`, added
+after the brief in the code, so a brief Tim writes cannot break it. The
+brief says whom Tim looks for and who is never for the podcast. A brief
+he saved on 2 December 2026 still asked for a verdict at its end, and
+that part goes when the app opens the file. It answers in JSON held to
 `judge.Schema`, and an answer that does not fit is asked for once more:
 
 ```json

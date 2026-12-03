@@ -407,6 +407,19 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   line of their own at the control, issue #126. `walks/bridge/problems.mjs`
   refuses requests on each kind of place and finds the words there and
   no toast.
+- **After a reject the next person opens.** Once the app took Not this
+  person, and the note Tim typed with it, whoever took the person's
+  place in the list opens, or the one above when they were last, the
+  same neighbour the arrow keys pick. Their row is chosen and scrolled
+  into view, beside the list and in the sheet alike. With nobody left
+  the person closes and the list says why it is empty. A reject the app
+  turned down keeps the person open with the problem under the buttons.
+  Undo in the Edit menu takes the reject back and the person returns to
+  the list. A note the app did not save keeps the person open with the
+  words still in the field, though the reject went through. A rejected
+  person still in the list, as under Connected, stays open, and so does
+  one whose reject was taken back, connected or snoozed (Tim, 2 December
+  2026, #155). `walks/bridge/reject.mjs` walks it.
 - **Opening something never relays out what is beside it.** A row has the
   same lines at any width, so a person opening only narrows the list. A
   container query on a pane that another pane squeezes brings the shuffle

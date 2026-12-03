@@ -5,6 +5,9 @@ export class Load<T> {
   data = $state<T | undefined>(undefined)
   loading = $state(false)
   error = $state('')
+  // How many answers were shown, so a screen can wait for the first one
+  // to a request it made after a change.
+  answers = $state(0)
   private seq = 0
 
   // quiet refreshes what is shown without saying so, like a list that
@@ -15,7 +18,10 @@ export class Load<T> {
     this.error = ''
     try {
       const data = await fetcher()
-      if (mine === this.seq) this.data = data
+      if (mine === this.seq) {
+        this.data = data
+        this.answers++
+      }
     } catch (e) {
       if (mine === this.seq) this.error = e instanceof Error ? e.message : 'Something went wrong'
     } finally {

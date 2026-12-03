@@ -473,11 +473,13 @@ design above:
   list of images now also holds `macos-26-intel`, generally available
   since February 2026.
 
-  The first two publishes after the merge, on 3 December, found an
-  Intel Mac in 16 and 85 s, against 2 December's median of 304 s, and
-  signed with the Developer ID there. Each ran about two minutes, 120
-  and 125 s, against about 70 s on Apple silicon, so an Intel Mac costs
-  about 50 s once it is there. Too few to say more. On 3 December Tim
+  The first three publishes after the merge, on 3 December, found an
+  Intel Mac in 16, 85 and 287 s, against 2 December's median of 304 s,
+  and signed with the Developer ID there. The first two ran 120 and
+  125 s, against about 70 s on Apple silicon, most of it packing, 51
+  and 60 s against 20 to 24 s, so an Intel Mac costs about 50 s once it
+  is there. Too few to say it comes sooner. If the waits stay, only
+  `rcodesign` on Linux takes the publish off the Mac queue. On 3 December Tim
   asked for the newest Intel image, so the publish runs on
   `macos-26-intel` since #163. The build and CI's `macos` job stay on
   `macos-15`, Apple silicon.

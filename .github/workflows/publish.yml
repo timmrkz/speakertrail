@@ -182,7 +182,8 @@ jobs:
     # whose programs are for Apple silicon: Apple's tools in /usr/bin sign
     # and check them on either. GitHub's Apple silicon Macs kept a publish
     # waiting 5 to 15 minutes from 30 November 2026, and an Intel Mac came
-    # in 16 and 85 s on the first two publishes after #160. GitHub's newest
+    # in 16, 85 and 287 s on the first three publishes after #160, too few
+    # to say it is faster. GitHub's newest
     # Intel image, as Tim asked on 3 December. Back to Apple silicon is
     # this line alone, since release-tool.yml builds the tool for both.
     runs-on: macos-26-intel

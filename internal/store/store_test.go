@@ -116,7 +116,7 @@ func TestUpdatesFromSeveralGoroutines(t *testing.T) {
 					_, err := d.AddSearch(string(rune('A'+i))+string(rune('a'+j))+" Köln", 0, t0)
 					return err
 				})
-				s.Read(func(d *Data) { _ = d.Due(t0, 10) })
+				s.Read(func(d *Data) { _, _ = d.Due(t0, 10), d.InRunOrder(t0) })
 			}
 		})
 	}
@@ -673,6 +673,62 @@ func TestDueTakesTheBestSearchesFirst(t *testing.T) {
 	y := d.Yields()[good.ID]
 	if y.People != 3 || y.Connected != 1 || !y.Ran {
 		t.Errorf("yield %+v", y)
+	}
+}
+
+// Issue #106: Searches showed its own order, which put the searches that
+// never ran near the bottom while runs take them first. Searches shows
+// the order runs take them in: those due now as Due takes them, then
+// those waiting for their day, the soonest first, then the paused ones.
+func TestInRunOrderIsTheOrderRunsTakeSearchesIn(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	connected, _ := d.AddSearch("Yogalehrerin Bonn", 0, t0)
+	nobody, _ := d.AddSearch("Gründer Köln", 0, t0)
+	fresh, _ := d.AddSearch("Tanzschule Essen", 0, t0)
+	starting, _ := d.AddSearch("Gen Z Unternehmer Köln", 1, t0)
+	later, _ := d.AddSearch("Coach Dortmund", 0, t0)
+	soon, _ := d.AddSearch("Coach Münster", 0, t0)
+	sameDay, _ := d.AddSearch("Coach Bielefeld", 0, t0)
+	paused, _ := d.AddSearch("Personal Trainer Köln", 0, t0)
+	pausedConnected, _ := d.AddSearch("Fotografin Köln", 0, t0)
+	for i, s := range []*Search{connected, nobody, later, soon, sameDay, pausedConnected} {
+		for j := range 3 {
+			p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/p-%d-%d", i, j), Name: "Someone"}, s, 0, t0)
+			p.Connect(j == 0 && s != nobody && s != soon, t0)
+		}
+		s.Runs, s.LastRun = 1, t0
+	}
+	later.NextRun = t0.Add(20 * 24 * time.Hour)
+	soon.NextRun = t0.Add(10 * 24 * time.Hour)
+	// Due the same day as later, with as many connections of as many
+	// people, so ranked after it, the older first.
+	sameDay.NextRun = later.NextRun
+	paused.Runs, paused.LastRun = 1, t0
+	paused.Pause(t0)
+	pausedConnected.Pause(t0)
+
+	var got []string
+	for _, s := range d.InRunOrder(t0.Add(time.Hour)) {
+		got = append(got, s.Query)
+	}
+	want := []string{
+		// Due now, as Due takes them.
+		starting.Query, fresh.Query, connected.Query, nobody.Query,
+		// Waiting, the soonest first.
+		soon.Query, later.Query, sameDay.Query,
+		// Paused, the one with connections first.
+		pausedConnected.Query, paused.Query,
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("order\n %q\nwant\n %q", got, want)
+	}
+	var due []string
+	for _, s := range d.Due(t0.Add(time.Hour), -1) {
+		due = append(due, s.Query)
+	}
+	if fmt.Sprint(due) != fmt.Sprint(want[:4]) {
+		t.Errorf("due %q, not the top of the order %q", due, want[:4])
 	}
 }
 

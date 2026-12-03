@@ -252,16 +252,59 @@ func TestPauseAndResume(t *testing.T) {
 	a, _, _ := newAPI(t)
 	var s searchJSON
 	call(t, a, "POST", "/api/sources", `{"query":"Yogalehrerin Bonn","kind":"profile_search"}`, &s)
-	call(t, a, "PATCH", "/api/sources/"+itoa(s.ID), `{"status":"retired"}`, &s)
+	call(t, a, "PATCH", "/api/sources/"+itoa(s.ID), `{"paused":true}`, &s)
 	if s.Status != "retired" {
 		t.Errorf("paused: %s", s.Status)
 	}
 	if code := call(t, a, "POST", "/api/runs", `{}`, nil); code != http.StatusConflict {
 		t.Errorf("a run with every search paused: %d", code)
 	}
-	call(t, a, "PATCH", "/api/sources/"+itoa(s.ID), `{"status":"candidate"}`, &s)
+	call(t, a, "PATCH", "/api/sources/"+itoa(s.ID), `{"paused":false}`, &s)
 	if s.Status != "candidate" {
 		t.Errorf("resumed: %s", s.Status)
+	}
+}
+
+// Issue #106: Searches draws the list as the server sends it, in the
+// order runs take the searches, with the counts of the line above it, and
+// only those that hold the words looked for.
+func TestSearchesComeInTheOrderRunsTakeThem(t *testing.T) {
+	a, _, _ := newAPI(t)
+	add := func(query string) searchJSON {
+		var s searchJSON
+		if code := call(t, a, "POST", "/api/sources", `{"query":"`+query+`"}`, &s); code != http.StatusCreated {
+			t.Fatalf("add %s: %d", query, code)
+		}
+		return s
+	}
+	first := add("Yogalehrerin Bonn")
+	add("Tanzschule Essen")
+	add("Coach Köln")
+	call(t, a, "PATCH", "/api/sources/"+itoa(first.ID), `{"paused":true}`, nil)
+
+	type answer struct {
+		Sources          []searchJSON
+		All              int
+		LedToConnections int `json:"led_to_connections"`
+		Paused           int
+	}
+	var all answer
+	call(t, a, "GET", "/api/sources?kind=profile_search", "", &all)
+	var got []string
+	for _, s := range all.Sources {
+		got = append(got, s.Query)
+	}
+	// None ran, so the older first, and the paused one last.
+	if want := "[Tanzschule Essen Coach Köln Yogalehrerin Bonn]"; fmt.Sprint(got) != want {
+		t.Errorf("order %v, want %s", got, want)
+	}
+	if all.All != 3 || all.Paused != 1 || all.LedToConnections != 0 {
+		t.Errorf("counts %+v", all)
+	}
+	var found answer
+	call(t, a, "GET", "/api/sources?kind=profile_search&q=k%C3%B6ln", "", &found)
+	if len(found.Sources) != 1 || found.Sources[0].Query != "Coach Köln" || found.All != 3 || found.Paused != 1 {
+		t.Errorf("looking for köln: %+v", found)
 	}
 }
 

@@ -110,7 +110,8 @@ class RunWatch {
   // shows them under Connected, or opens the one person the links lead
   // to who was here already. One link that adds one person opens them
   // under Connected, with their first message being drafted, so it is ready sooner
-  // (Tim, 27 November 2026, #115). Links dropped while others are added
+  // (Tim, 27 November 2026, #115). One link to someone here already
+  // drafts it too, when they have none yet (Tim, 2 December 2026). Links dropped while others are added
   // wait their turn rather than go lost. A toast says what was added, and
   // Undo in the Edit menu takes it back, and stops the draft, see
   // history.svelte.ts.
@@ -140,7 +141,7 @@ class RunWatch {
       if (r.drafting) void draftWatch.read()
       this.changed++
       const drafting = r.drafting ? ', and drafting the first message' : ''
-      const said = r.new.length ? `Added ${plural(r.new.length, 'person', 'people')}${drafting}` : r.connected.length ? `Marked ${plural(r.connected.length, 'person', 'people')} connected` : ''
+      const said = r.new.length ? `Added ${plural(r.new.length, 'person', 'people')}${drafting}` : r.connected.length ? `Marked ${plural(r.connected.length, 'person', 'people')} connected${drafting}` : r.drafting ? 'Drafting the first message' : ''
       // Added, but their profiles wait for something, like the Exa key,
       // which is said under Run, where the links went in.
       if (r.wait) this.problem.say(`${said || 'Added'}. ${r.wait}`)

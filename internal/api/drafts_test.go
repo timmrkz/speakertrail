@@ -475,3 +475,119 @@ func TestUndoOfOneLinkStopsItsDraft(t *testing.T) {
 		t.Errorf("after undo: %d", code)
 	}
 }
+
+// here adds someone found by a search, not connected, with the profile
+// text Exa gave and no first message, and gives their id.
+func here(t *testing.T, a *API, link, name, text string) int64 {
+	t.Helper()
+	var id int64
+	if err := a.Store.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Studio Köln "+name, 0, t0)
+		p, _ := d.AddFound(store.Found{URL: link, Name: name, Text: text}, s, 1, t0)
+		id = p.ID
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// One link to someone here already opens them and drafts their first
+// message too, from the profile the app has, without asking Exa (Tim, 2
+// December 2026). A first message there stays as Tim left it. Without
+// the Exa key, someone whose profile the app has still gets a draft,
+// and someone whose profile waits for the next run gets none.
+func TestOneLinkToSomeoneHereDrafts(t *testing.T) {
+	a, e, f, _ := newDraftingAPI(t)
+	close(f.gate)
+	link := "https://www.linkedin.com/in/ida-probe"
+	id := here(t, a, link, "Ida Probe", "# Ida Probe\n\nInhaberin eines Studios in Köln.")
+	type answer struct {
+		New      []int64
+		Here     []int64
+		Open     int64
+		Drafting bool
+		Wait     string
+	}
+	var added answer
+	if code := call(t, a, "POST", "/api/people", `{"text":"`+link+`"}`, &added); code != http.StatusOK ||
+		len(added.New) != 0 || added.Open != id || !added.Drafting {
+		t.Fatalf("add: %d %+v", code, added)
+	}
+	e.Wait()
+	a.Drafts.Wait()
+	var p personDetail
+	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
+	if !p.Connected || !strings.HasPrefix(p.Draft, "Hallo Ida,") || !strings.Contains(p.Draft, "weil du ein Studio hast.") {
+		t.Errorf("connected %v, draft %q", p.Connected, p.Draft)
+	}
+	if n := f.reads(link); n != 0 {
+		t.Errorf("Exa was asked %d times for a profile the app has", n)
+	}
+	// What Tim made of it stays when he looks them up again.
+	call(t, a, "PATCH", "/api/people/"+itoa(id), `{"draft":"Hallo Ida, mein eigener Text."}`, nil)
+	added = answer{}
+	if code := call(t, a, "POST", "/api/people", `{"text":"`+link+`"}`, &added); code != http.StatusOK || added.Open != id || added.Drafting {
+		t.Fatalf("again: %d %+v", code, added)
+	}
+	a.Drafts.Wait()
+	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
+	if p.Draft != "Hallo Ida, mein eigener Text." {
+		t.Errorf("a link drafted over Tim's first message: %q", p.Draft)
+	}
+
+	a.Engine.Finder = func() (engine.Finder, error) { return nil, engine.ErrNoKey }
+	known := here(t, a, "https://www.linkedin.com/in/lea-probe", "Lea Probe", "# Lea Probe\n\nYoga in Bonn.")
+	added = answer{}
+	call(t, a, "POST", "/api/people", `{"text":"https://www.linkedin.com/in/lea-probe"}`, &added)
+	if added.Open != known || !added.Drafting || added.Wait == "" {
+		t.Errorf("without a key, a profile the app has: %+v", added)
+	}
+	unread := here(t, a, "https://www.linkedin.com/in/jonas-probe", "Jonas Probe", "")
+	added = answer{}
+	call(t, a, "POST", "/api/people", `{"text":"https://www.linkedin.com/in/jonas-probe"}`, &added)
+	if added.Open != unread || added.Drafting || added.Wait == "" {
+		t.Errorf("without a key, a profile still to read: %+v", added)
+	}
+	a.Drafts.Wait()
+}
+
+// Undo of a link to someone here already, from several goroutines at
+// once, marks them open again and stops the draft the link started.
+// They stay, since the link did not bring them in.
+func TestUndoOfALinkToSomeoneHereStopsItsDraft(t *testing.T) {
+	a, e, f, _ := newDraftingAPI(t)
+	close(f.gate)
+	asked := make(chan context.Context, 1)
+	// The model writes until the draft is stopped.
+	a.Drafts.Ask = func(ctx context.Context, _ *language.Server, _ []language.Message, _ json.RawMessage, _ func(string)) (language.Answer, error) {
+		asked <- ctx
+		<-ctx.Done()
+		return language.Answer{}, ctx.Err()
+	}
+	link := "https://www.linkedin.com/in/ida-probe"
+	id := here(t, a, link, "Ida Probe", "# Ida Probe\n\nInhaberin eines Studios in Köln.")
+	var added struct{ Drafting bool }
+	if code := call(t, a, "POST", "/api/people", `{"text":"`+link+`"}`, &added); code != http.StatusOK || !added.Drafting {
+		t.Fatalf("add: %d %+v", code, added)
+	}
+	writing := <-asked
+	t.Cleanup(func() { _ = a.Drafts.Cancel(id); a.Drafts.Wait() })
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() { call(t, a, "POST", "/api/undo", "{}", nil) })
+	}
+	wg.Wait()
+	if writing.Err() == nil {
+		t.Fatal("the undo of the link left the draft running")
+	}
+	a.Drafts.Wait()
+	e.Wait()
+	if jobs := a.Drafts.Jobs(); len(jobs) != 1 || jobs[0].State != "cancelled" {
+		t.Errorf("jobs %+v", jobs)
+	}
+	var p personDetail
+	if code := call(t, a, "GET", "/api/people/"+itoa(id), "", &p); code != http.StatusOK || p.Connected || p.Draft != "" {
+		t.Errorf("after undo: %d, connected %v, draft %q", code, p.Connected, p.Draft)
+	}
+}

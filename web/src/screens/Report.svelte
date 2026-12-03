@@ -610,7 +610,8 @@
         if (d.error) oops(sentence(d.error))
         if (d.ended) note = sentence(d.ended) + '.'
         listening = false
-        chime('off')
+        // Stopped by itself, so the person may be talking, issue #95.
+        chime('off', { alone: true })
         loud = 0
         finish(d.said ?? pieces)
         return

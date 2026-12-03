@@ -914,13 +914,17 @@ const ROUTES: [string, RegExp, Handler][] = [
     let open = actOf(added.length, here.length, found.other) === 'open' ? here[0] : undefined
     // Like the app: one link that adds one person and nothing else opens
     // them and starts their first message, which waits for the run's
-    // read of their profile (#115).
+    // read of their profile (#115). One link to someone here already
+    // starts theirs too, when they have none yet.
     let drafting = false
-    if (added.length === 1 && !here.length && !found.other) {
-      open = added[0]
-      if (languageState().models.some((x) => x.inUse && x.installed)) {
+    if (added.length === 1 && !here.length && !found.other) open = added[0]
+    const one = open ? s.people.find((x) => x.id === open) : undefined
+    if (one && !one.draft && languageState().models.some((x) => x.inUse && x.installed)) {
+      const last = drafts.get(one.id)
+      if (last && !['done', 'failed', 'cancelled'].includes(draftJob(s, last).state)) drafting = true
+      else if (!last || draftJob(s, last).state !== 'done') {
         draftJobs++
-        drafts.set(open, { id: `draft-${draftJobs}`, person_id: open, from: clockNow(), started_at: at, reads: true })
+        drafts.set(one.id, { id: `draft-${draftJobs}`, person_id: one.id, from: clockNow(), started_at: at, reads: !one.text })
         drafting = true
       }
     }
@@ -1035,7 +1039,15 @@ const ROUTES: [string, RegExp, Handler][] = [
     // The line on Searches, like store.Data.TopByFit.
     const placed = s.people.filter((p) => p.connected && p.connected_place)
       .sort((a, b) => (b.connected_at ?? '').localeCompare(a.connected_at ?? '')).slice(0, 20)
-    return ok({ sources: list, top: { of: 20, last: placed.length, top: placed.filter((p) => p.connected_place! <= 20).length } })
+    // The counts on Searches, of every search whatever was looked for.
+    const every = s.sources.filter((x) => !kind || x.kind === kind)
+    return ok({
+      sources: list,
+      all: every.length,
+      led_to_connections: every.filter((x) => sourceOut(x, s).people_connected > 0).length,
+      paused: every.filter((x) => x.status === 'retired').length,
+      top: { of: 20, last: placed.length, top: placed.filter((p) => p.connected_place! <= 20).length },
+    })
   }],
   // The title bar, like chromeAPI in cmd/speakertrail-app/chrome.go, as
   // macOS answered on Tim's Mac in FrameFairy's walks: a title bar 30 high
@@ -1393,6 +1405,9 @@ const ROUTES: [string, RegExp, Handler][] = [
     if (!src) return err(404, 'No such source')
     edit(s, { kind: 'search', id: src.id }, () => {
       if (typeof b.status === 'string') src.status = b.status as SourceStatus
+      // Pause and Resume on Searches, like patchSearch in internal/api.
+      if (b.paused === true) src.status = 'retired'
+      if (b.paused === false && src.status === 'retired') src.status = 'candidate'
       if (b.fetch_mode === 'auto' || b.fetch_mode === 'http' || b.fetch_mode === 'browser') src.fetch_mode = b.fetch_mode
       if (typeof b.notes === 'string') src.notes = b.notes
       if (typeof b.name === 'string') src.name = b.name
@@ -1888,7 +1903,7 @@ const handleOf = (p: PersonRow) => (linkOf(p) ?? '').split('/').filter(Boolean).
 
 // Keeps a pasted page as a person's profile, like engine.Paste, a step
 // Undo takes back unless the page just added them, and starts the first
-// message of someone who is waiting for one, like draft.Drafter.Pasted.
+// message of someone who has none yet, like draft.Drafter.Pasted.
 function pasteOn(s: State, p: PersonRow, b: Record<string, unknown>, added = false) {
   let named = false
   let drafting = false
@@ -1924,7 +1939,7 @@ function pasteOn(s: State, p: PersonRow, b: Record<string, unknown>, added = fal
   const lastState = last ? draftJob(s, last).state : ''
   const using = languageState().models.find((x) => x.inUse)
   if (last && !['done', 'failed', 'cancelled'].includes(lastState)) drafting = true
-  else if (!p.draft && p.connected && using?.installed) {
+  else if (!p.draft && using?.installed) {
     draftJobs++
     drafts.set(p.id, { id: `draft-${draftJobs}`, person_id: p.id, from: clockNow(), started_at: clockDate().toISOString() })
     pastedDrafts.set(p.id, p.text_at)

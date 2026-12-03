@@ -381,6 +381,18 @@ export interface Round {
   newest: boolean
 }
 
+// What Searches shows: the profile searches in the order runs take them,
+// see store.Data.InRunOrder, only those that hold the words looked for.
+// all, led_to_connections and paused count every search, whatever was
+// looked for. top is the line on Searches.
+export interface Searches {
+  sources: Source[]
+  all: number
+  led_to_connections: number
+  paused: number
+  top: TopByFit
+}
+
 // Of the last connections Tim made from People, up to 20, how many were
 // in its top 20 by fit when he connected, see store.Data.TopByFit.
 export interface TopByFit {
@@ -425,7 +437,8 @@ export interface Exclusions {
 }
 
 // lists switches what a source's page is read as.
-export type SourcePatch = Partial<Pick<Source, 'status' | 'fetch_mode' | 'notes' | 'name'>> & { lists?: SourceLists }
+// paused pauses a profile search, or resumes it.
+export type SourcePatch = Partial<Pick<Source, 'fetch_mode' | 'notes' | 'name'>> & { lists?: SourceLists; paused?: boolean }
 
 export interface RunProgress {
   checks: number
@@ -890,9 +903,9 @@ export const api = {
   patchPerson: (id: number, patch: { notes?: string; connected?: boolean; draft?: string; snooze_months?: number }) => request<PersonDetail>('PATCH', `/api/people/${id}`, patch),
   patchProfile: (id: number, review: Review) => request<void>('PATCH', `/api/profiles/${id}`, { review }),
   sources: (q: { status?: string; q?: string; kind?: SourceKind } = {}) => request<{ sources: Source[] }>('GET', `/api/sources${qs(q)}`).then((r) => r.sources),
-  // The profile searches, and the line on Searches: of the last
-  // connections from People, how many were in its top 20 by fit then.
-  searches: () => request<{ sources: Source[]; top: TopByFit }>('GET', '/api/sources?kind=profile_search'),
+  // The profile searches in the order runs take them, those whose words
+  // hold q, and the counts and the line on Searches, see Searches.
+  searches: (q = '') => request<Searches>('GET', `/api/sources${qs({ kind: 'profile_search', q })}`),
   addProfileSearch: (query: string) => request<Source>('POST', '/api/sources', { query, kind: 'profile_search' }),
   patchSource: (id: number, patch: SourcePatch) => request<Source>('PATCH', `/api/sources/${id}`, patch),
   checkSource: (id: number) => request<void>('POST', `/api/sources/${id}/check`),

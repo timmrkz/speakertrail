@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { said } from './said'
 
 vi.mock('./said', () => ({ said: vi.fn() }))
 
@@ -57,6 +58,7 @@ let chime: typeof import('./chime')
 
 beforeEach(async () => {
   Card.made = []
+  vi.mocked(said).mockClear()
   vi.stubGlobal('AudioContext', Card)
   vi.resetModules()
   chime = await import('./chime')
@@ -109,5 +111,69 @@ describe('the start and stop sounds', () => {
   test('make no sound before the hand woke them', () => {
     chime.chime('on')
     expect(Card.made).toHaveLength(0)
+  })
+})
+
+// Issue #95: when a long recording stopped by itself, the log said the
+// stop sound played, and Tim, talking, did not hear it.
+describe('the stop sound when dictation stopped by itself', () => {
+  test('is about 10 dB louder than when the person pressed Stop', () => {
+    chime.wake()
+    chime.chime('on')
+    chime.chime('off')
+    chime.wake()
+    chime.chime('on')
+    chime.chime('off', { alone: true })
+    const [card] = Card.made
+    const rate = card.sampleRate
+    const [up, byHand, , alone] = card.started.map((s) => loudest(s.buffer.data, rate, 0, 0.18))
+    expect(byHand).toBeCloseTo(up, 2)
+    expect(20 * Math.log10(alone / byHand)).toBeGreaterThan(9)
+    // Still well inside what a sound card plays without clipping.
+    expect(alone).toBeLessThan(0.5)
+  })
+
+  test('is not louder for the start sound', () => {
+    chime.wake()
+    chime.chime('on', { alone: true })
+    chime.chime('off')
+    const [card] = Card.made
+    const [up, down] = card.started.map((s) => loudest(s.buffer.data, card.sampleRate, 0, 0.18))
+    expect(up).toBeCloseTo(down, 2)
+  })
+
+  test('wakes a sound that WebKit interrupted, and the log says so once it ran', async () => {
+    chime.wake()
+    chime.chime('on')
+    const [card] = Card.made
+    // WebKit's own state, beside running and suspended.
+    card.state = 'interrupted'
+    await chime.chime('off', { alone: true })
+    expect(card.started).toHaveLength(2)
+    expect(card.state).toBe('running')
+    expect(said).toHaveBeenLastCalledWith(
+      'dictation: the stop sound played louder, as dictation stopped by itself, the sound was interrupted and is running now',
+      { level: 'warn' },
+    )
+  })
+
+  test('says so when the sound could not be woken', async () => {
+    chime.wake()
+    chime.chime('on')
+    const [card] = Card.made
+    card.state = 'suspended'
+    card.resume = () => Promise.reject(new Error('not allowed without a click'))
+    await chime.chime('off', { alone: true })
+    expect(said).toHaveBeenLastCalledWith(
+      'dictation: the stop sound played louder, as dictation stopped by itself, the sound was suspended and could not be woken, Error: not allowed without a click',
+      { level: 'warn' },
+    )
+  })
+
+  test('says only that it played when the sound ran', () => {
+    chime.wake()
+    chime.chime('on')
+    chime.chime('off')
+    expect(said).toHaveBeenLastCalledWith('dictation: the stop sound played')
   })
 })

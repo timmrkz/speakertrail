@@ -147,11 +147,19 @@ connected, and `open` is the person to open: the one here when the
 links lead to that person alone, or the one they add when they add one
 person and lead to nobody else, no one here and no other link (Tim, 27
 November 2026, #115). For that one person the app also starts the first
-message, as `POST /api/people/{id}/draft` does, and `drafting` says it
-did. The draft waits for the run's read of their profile rather than
-ask Exa for it again, so one profile is one read, and is written from
-the name the read found. Without the Exa key or budget, or without a
-language model, the person still opens and no draft starts. Several
+message, as `POST /api/people/{id}/draft` does, when they have none yet,
+also when they were here already (Tim, 2 December 2026), and `drafting`
+says it did. A first message they have stays as it is, since Tim may have
+changed it, and Draft writes a new one. The draft waits for the run's
+read of their profile rather than ask Exa for it again, so one profile
+is one read, and is written from the name the read found. Without the
+Exa key or budget a profile still to read waits for the next run, so
+the person opens and no draft starts, and one the app has is drafted
+from. Without a language model the person still opens and no draft
+starts. Undo of links that marked them connected stops the draft, if
+it still runs. Links to someone connected already change nothing Undo
+could take back, so their draft runs on, and Undo takes back the draft
+once it is written. Several
 links, or one new person with any other link, open nobody and start no
 draft. `run` is 0 when there is no profile to read: without the
 Exa key or budget the people are added all the same, and `wait` says why
@@ -201,9 +209,9 @@ like when they were last active, since Exa's copy is older. It answers `{"person
 the one in their link, which makes sure the page is theirs. A page whose
 name is not is read all the same, its name the line LinkedIn puts above
 "· 1st". `drafting` says the paste started the first message, as Draft
-does, see [Drafts](#drafts): for someone with no first message yet whose
-draft failed because Exa had no copy, or who is connected, so a paste
-does the whole thing. It is a step that `POST /api/undo` takes back, see
+does, see [Drafts](#drafts), for anyone with no first message yet, new or
+here already, connected or not, so a paste does the whole thing (Tim, 2
+December 2026). A first message they have stays as it is. It is a step that `POST /api/undo` takes back, see
 [Undo](#undo), which also stops the draft it started, if it still
 runs. 400 for a paste with no text, 404 for an id nobody has.
 
@@ -275,9 +283,15 @@ after Draft.
 The interface calls them sources, so the paths say `sources`. Every one is
 a profile search.
 
-`GET /api/sources?kind=profile_search&q=köln` lists them, with how many
-people each found, `people`, and how many of those Tim connected with,
-`people_connected`. `made_from` is the search a run made this one from, in
+`GET /api/sources?kind=profile_search&q=köln` lists them in the order
+runs take them, and with `q` only those whose words hold it. First the
+searches due now, the way the next run takes them: those that never ran,
+then those that led to connections, then the rest. Then those waiting for
+their day, the soonest first, and the paused ones last, see
+`store.Data.InRunOrder`. Each says how many
+people it found, `people`, and how many of those Tim connected with,
+`people_connected`. `all`, `led_to_connections` and `paused` count every
+search, whatever `q` is, for the line above the list. `made_from` is the search a run made this one from, in
 another city, and missing for a search Tim added. Beside `sources`,
 `top` is `{"of": 20, "last": 20, "top": 13}`, the line on Searches: of
 the last people Tim connected with from People, up to `of`, how many
@@ -289,8 +303,8 @@ answers 201 with it. The same search again, in any case, gets 409.
 
 Only profile searches can be added, another `kind` gets 400.
 
-`PATCH /api/sources/{id}` with `{"status": "retired"}` pauses a search, any
-other status resumes it as a candidate. `{"notes": "..."}` keeps a note.
+`PATCH /api/sources/{id}` with `{"paused": true}` pauses a search, and
+`{"paused": false}` resumes it, due in the next run. `{"notes": "..."}` keeps a note.
 
 `POST /api/sources/{id}/check` asks this one search now, as a run of its
 own, and answers 202. While a run goes it gets 409.
@@ -836,8 +850,9 @@ comes back with its id. A search a run took since, one a run under way
 takes, or one that found someone, stays, and so does an exclusion whose words were added again
 since: the undo answers 409, as below.
 
-An undo of a pasted page stops the draft the paste started, if it
-still runs, see `draft.Drafter.Undone`. An undo puts back only the
+An undo of a pasted page, or of a link that marked someone here
+connected, stops the draft it started, if it still runs, see
+`draft.Drafter.Undone`. An undo puts back only the
 fields the step changed, so what a run changed since stays. When one of those fields changed again since, it
 writes nothing and answers 409, "This has changed since, so it cannot be
 taken back", and every step behind it in the same list goes, since they

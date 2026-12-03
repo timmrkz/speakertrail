@@ -264,7 +264,7 @@ func TestWhatIsKeptIsPutInWithoutAMirror(t *testing.T) {
 				t.Errorf("the step %q of %s reads the package lists from a mirror though its packages were kept", s.Name, name)
 			}
 			for _, cmd := range strings.Split(s.Run, "&&") {
-				if !strings.Contains(cmd, "apt-get install") && !strings.Contains(cmd, "apt install") {
+				if !aptCall.MatchString(cmd) {
 					continue
 				}
 				if !strings.Contains(cmd, "-o Dir::Etc::SourceList=/dev/null") || !strings.Contains(cmd, "-o Dir::Etc::SourceParts=/dev/null") {
@@ -276,13 +276,27 @@ func TestWhatIsKeptIsPutInWithoutAMirror(t *testing.T) {
 	if hits == 0 {
 		t.Error("no step of ci.yml runs on a cache hit, so this test reads it wrong")
 	}
-	shell := false
+	// The shell is restored, and saved by main under the same key, or
+	// the restore would never find it.
+	var restored, saved string
 	for _, s := range wf.Jobs["bridge"].Steps {
-		if strings.HasPrefix(s.Uses, "actions/cache/restore@") && strings.Contains(s.With["path"], ".cache/ms-playwright") {
-			shell = true
+		if !strings.Contains(s.With["path"], ".cache/ms-playwright") {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(s.Uses, "actions/cache/restore@"):
+			restored = s.With["key"]
+		case strings.HasPrefix(s.Uses, "actions/cache/save@") && strings.Contains(s.If, "github.ref == 'refs/heads/main'"):
+			saved = s.With["key"]
 		}
 	}
-	if !shell {
+	if restored == "" {
 		t.Error("the bridge job downloads Playwright's headless shell on every run instead of restoring it from the cache")
 	}
+	if saved != restored {
+		t.Errorf("main saves Playwright's headless shell as %q but the bridge job restores %q", saved, restored)
+	}
 }
+
+// aptCall is a command that runs apt or apt-get, whatever its options.
+var aptCall = regexp.MustCompile(`(^|[\s/])apt(-get)?\s`)

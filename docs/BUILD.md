@@ -139,7 +139,8 @@ December 2026 (#163). Since what apt fetches depends on what the runner's image
 has installed, the cache is kept by the image's version, and for
 Chromium by `web/package-lock.json` too, which pins Playwright. The
 headless shell itself is kept by `web/package-lock.json` as well. Only
-main saves them. A new image or a new Playwright fetches once.
+main saves them. A new image, or any change to the lock file, fetches
+once.
 
 A push to main starts every job. No branch rule requires a check, so
 a pull request of the docs alone waits on nothing. A Go test that read

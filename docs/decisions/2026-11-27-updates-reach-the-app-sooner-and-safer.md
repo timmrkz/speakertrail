@@ -418,12 +418,63 @@ design above:
   Check and Developer ID now takes the earlier copies of the libraries
   first, about 4 s, which buys their bytes kept, as 2. says. How long a
   Relaunch takes on Tim's Mac, which now also waits for the load check
-  and the copies of the app's files, is read from the app's log, from
-  "Relaunch puts the build in place once the app has quit" to the line
-  "started" of the new build, and is still to be measured there, #132.
+  and the copies of the app's files, read from the app's log in Tim's
+  report of 2 December 2026 at 16:36, from the press of Relaunch to the
+  line "started" of the new build and to its "window: shown", #132:
+
+  | Relaunch on Tim's Mac (s) | before #130 | after #130 | change |
+  | --- | ---: | ---: | --- |
+  | the press to the new build started, median | 0.95 | 0.97 | the same |
+  | the press to its window shown, median | 1.30 | 1.48 | 0.18 s slower |
+  | the press to its window shown, slowest | 2.61 | 2.10 | |
+  | Relaunches read | 55 | 16 | |
+
+  Before #130 is 15 November to 28 November, Wails' helper, after is
+  29 November to 2 December. The load check and the copies cost about a
+  fifth of a second, and a Relaunch still takes about a second and a half.
+- The Mac queue, since 30 November 2026. The record's measure of being
+  wrong, over two minutes from the end of a build to Ready to update to,
+  held until 29 November and broke after, from the wait for a Mac alone.
+  How long the publish job waited for a runner, read from GitHub's
+  record of the newest 1,000 runs on 2 December, of each publish job
+  that found one:
+
+  | The publish's wait for a Mac (s) | 27 to 29 November | 30 November | 1 December | 2 December |
+  | --- | ---: | ---: | ---: | ---: |
+  | median | 5 | 569 | 46 | 304 |
+  | slowest | 142 | 606 | 707 | 940 |
+  | publishes | 86 | 5 | 9 | 19 |
+
+  The builds and CI's `macos` job waited as long, and on 2 December 18
+  Mac jobs were cancelled before any runner took them. This repository
+  ran at most three Mac jobs at once that day, and from 16:00 to 16:40
+  never more than two, with up to twelve waiting, so the limit is
+  outside it: the five Mac jobs at a time
+  Tim's account shares with FrameFairy, or GitHub's own Macs. A branch
+  publishes one build at a time, so a build after one still waiting
+  waited for a Mac twice, 98cd3b0 of PR #151 for 20 minutes. #160
+  cancels such an older publish once the newer build is there,
+  `supersede`, and starts CI's `macos` job only when Go changed, not for
+  the interface alone, which the build in `builds.yml` makes on a Mac
+  already. The publish itself still waits for a Mac once, 5 to 15
+  minutes on 2 December, as long as it signs with Apple's `codesign`.
+  The split into a Mac job and a Linux job, dropped above, would not
+  change that. Only `rcodesign` on Linux, also dropped above, or a Mac
+  that waits less would. Tim chose to try the second first, on 2
+  December: #160 runs the publish on GitHub's Intel Mac,
+  `macos-15-intel`, which others reported in November gets a runner in
+  seconds while the Apple silicon ones queue. It is measured on the
+  first publishes after the merge, the publish job's wait for a runner
+  and its run, against 2 December's median wait of 304 s and slowest of
+  940 s. If the wait stays, the Intel Macs queue too, or the limit is
+  the account's five Mac jobs, which count Intel ones as well, and only
+  `rcodesign` takes it away. GitHub said in September 2025 that its
+  macOS 15 Intel image would be its last, until autumn 2027, but its
+  list of images now also holds `macos-26-intel`. `macos-15-intel`
+  matches the build's `macos-15`, so `codesign` is the same version.
 - 8. FrameFairy keeps one build of the tool, for Linux. Here publish
   signs on a Mac, so `release-tool.yml` builds and signs one for Linux
-  and one for the Mac, and the key is over what the tool is built from
+  and one for the Mac, since #160 one for the Intel Mac too, and the key is over what the tool is built from
   on either. FrameFairy works out the folders the tool reads with a
   parser of the commit's imports, since its action asks before Go is
   set up. Here `self` asks `go list` and stamps the folders into the

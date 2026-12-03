@@ -34,6 +34,8 @@ type fakeHub struct {
 	zips     map[string]int
 	tree     map[string][]byte
 	waits    []waitingRun
+	// macWaits are the publishes that wait for a runner.
+	macWaits []publishWait
 	// refuse makes an upload of a name fail.
 	refuse map[string]bool
 
@@ -188,6 +190,8 @@ func (f *fakeHub) rename(a hubAsset, name string) error {
 }
 
 func (f *fakeHub) waiting() ([]waitingRun, error) { return f.waits, nil }
+
+func (f *fakeHub) publishesWaiting() ([]publishWait, error) { return f.macWaits, nil }
 
 func (f *fakeHub) cancel(run int64) error {
 	f.mu.Lock()

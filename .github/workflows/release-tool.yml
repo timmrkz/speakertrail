@@ -1,7 +1,7 @@
 # Builds speakertrail-release from the checkout, for Linux and for the
-# Mac, signs both with a build attestation and, on main, keeps them as the
-# assets of the release release-tool that .github/actions/release-tool
-# downloads, so the jobs that hold a key run main's own build of main's
+# Mac, Apple silicon and Intel, signs each with a build attestation and,
+# on main, keeps them as the assets of the release release-tool that
+# .github/actions/release-tool downloads, so the jobs that hold a key run main's own build of main's
 # own code, built from no cache, without each building it again. Ported
 # from FrameFairy, see
 # docs/decisions/2026-11-24-the-release-tool-built-once.md.
@@ -76,6 +76,11 @@ jobs:
         env:
           CGO_ENABLED: "0"
         run: go run -trimpath ./cmd/speakertrail-release self -goos darwin -goarch arm64 -out "$RUNNER_TEMP/release-tool/built/speakertrail-release-macOS-ARM64"
+      # publish runs on an Intel Mac, see there.
+      - name: Build the release tool for the Intel Mac
+        env:
+          CGO_ENABLED: "0"
+        run: go run -trimpath ./cmd/speakertrail-release self -goos darwin -goarch amd64 -out "$RUNNER_TEMP/release-tool/built/speakertrail-release-macOS-X64"
       - name: Name the Linux build
         run: cp "$RUNNER_TEMP/release-tool/built/speakertrail-release" "$RUNNER_TEMP/release-tool/built/speakertrail-release-Linux-X64"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

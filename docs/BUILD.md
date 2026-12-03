@@ -98,7 +98,7 @@ with `dorny/paths-filter`. As in FrameFairy.
 | Changed | Starts |
 | --- | --- |
 | Go: any file outside `web/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `web/` Go reads, its Go files and `web/dist/.keep`, the filter `goread` | `go`, `make lint` and `make unit`, `bridge`, `make bridge-walks`, and `macos`, the app built on a Mac and its Go tests |
-| the interface: `web/`, the Makefile and `.github/workflows/` | `web`, `make interface` and `make walks`, `bridge`, and `macos` |
+| the interface: `web/`, the Makefile and `.github/workflows/` | `web`, `make interface` and `make walks`, and `bridge`. Not `macos`, since the build of the pull request in `builds.yml` makes the app with its interface on a Mac already, and a Mac is scarce |
 | only the docs, `docs/`, any `.md`, `.claude/` | nothing |
 
 A new push stops the run of CI that the push before started, on a pull

@@ -125,3 +125,130 @@ func TestAPullRequestIsBuiltWhenItOpens(t *testing.T) {
 		}
 	}
 }
+
+// supersede in cmd/speakertrail-release tells which build a run of
+// publish.yml publishes by the run's title, so the title is the one it
+// reads, publishTitle, and it runs once a build left a zip, on Linux, so
+// it starts no Mac and never cancels a publish for a run that built
+// nothing.
+func TestAPublishRunSaysWhichBuildItPublishes(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var publish struct {
+		RunName string `yaml:"run-name"`
+		Jobs    map[string]struct {
+			If     string `yaml:"if"`
+			Needs  any    `yaml:"needs"`
+			RunsOn string `yaml:"runs-on"`
+			Steps  []struct {
+				Run string            `yaml:"run"`
+				Env map[string]string `yaml:"env"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &publish); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Publish ${{ github.event.workflow_run.head_branch }} from run ${{ github.event.workflow_run.id }}"; publish.RunName != want {
+		t.Errorf("publish.yml's run-name is %q, want %q, the title supersede reads", publish.RunName, want)
+	}
+	job, ok := publish.Jobs["supersede"]
+	if !ok {
+		t.Fatal("publish.yml has no job supersede")
+	}
+	if job.Needs != "built" || job.If != "needs.built.outputs.zip == 'true'" || !strings.HasPrefix(job.RunsOn, "ubuntu") {
+		t.Errorf("supersede needs %v, if %q, runs on %q", job.Needs, job.If, job.RunsOn)
+	}
+	found := false
+	for _, s := range job.Steps {
+		if strings.Contains(s.Run, "speakertrail-release supersede") {
+			found = s.Env["BRANCH"] == "${{ github.event.workflow_run.head_branch }}" && s.Env["RUN"] == "${{ github.event.workflow_run.id }}"
+		}
+	}
+	if !found {
+		t.Error("supersede does not run speakertrail-release supersede with the build's branch and run")
+	}
+}
+
+// Every job that puts the release tool on its path finds main's signed
+// build of it for its runner, named the way runner.os and runner.arch
+// name the runner, so it never builds the tool itself, about 15 s, on
+// every publish. publish runs on an Intel Mac since #160, which needs
+// one of its own. Every workflow is read, so a new one is too.
+func TestTheReleaseToolIsBuiltForEveryRunnerThatRunsIt(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join("..", "..", ".github", "workflows")
+	tools, err := os.ReadFile(filepath.Join(dir, "release-tool.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var made struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Run string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(tools, &made); err != nil {
+		t.Fatal(err)
+	}
+	// Each name, by the command that makes it: the Linux build is the
+	// build of the job's own runner, copied under its name, and the Macs'
+	// are made by self for their system and processor.
+	names := map[string]string{
+		"ubuntu-24.04":   "speakertrail-release-Linux-X64",
+		"macos-15":       "speakertrail-release-macOS-ARM64",
+		"macos-15-intel": "speakertrail-release-macOS-X64",
+	}
+	makes := map[string]string{
+		"speakertrail-release-Linux-X64":   `cp "$RUNNER_TEMP/release-tool/built/speakertrail-release" "$RUNNER_TEMP/release-tool/built/speakertrail-release-Linux-X64"`,
+		"speakertrail-release-macOS-ARM64": `go run -trimpath ./cmd/speakertrail-release self -goos darwin -goarch arm64 -out "$RUNNER_TEMP/release-tool/built/speakertrail-release-macOS-ARM64"`,
+		"speakertrail-release-macOS-X64":   `go run -trimpath ./cmd/speakertrail-release self -goos darwin -goarch amd64 -out "$RUNNER_TEMP/release-tool/built/speakertrail-release-macOS-X64"`,
+	}
+	for name, command := range makes {
+		found := false
+		for _, s := range made.Jobs["build"].Steps {
+			if strings.TrimSpace(s.Run) == command {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("release-tool.yml's job build does not make %s by %s", name, command)
+		}
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "*.yml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no workflows in %s: %v", dir, err)
+	}
+	for _, file := range files {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wf struct {
+			Jobs map[string]struct {
+				RunsOn string `yaml:"runs-on"`
+				Steps  []struct {
+					Uses string            `yaml:"uses"`
+					With map[string]string `yaml:"with"`
+				} `yaml:"steps"`
+			} `yaml:"jobs"`
+		}
+		if err := yaml.Unmarshal(b, &wf); err != nil {
+			t.Fatal(err)
+		}
+		for id, job := range wf.Jobs {
+			for _, s := range job.Steps {
+				if s.Uses != "./.github/actions/release-tool" || s.With["download"] == "false" {
+					continue
+				}
+				if _, ok := names[job.RunsOn]; !ok {
+					t.Errorf("%s's job %s takes the release tool on %q, for which release-tool.yml builds none", file, id, job.RunsOn)
+				}
+			}
+		}
+	}
+}

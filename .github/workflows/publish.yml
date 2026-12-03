@@ -24,7 +24,7 @@
 #
 # Every step is one command of cmd/speakertrail-release, which makes
 # every decision in Go, with tests, the way FrameFairy's publish does it,
-# #57. Four jobs:
+# #57. Five jobs:
 #
 # 1. announce, the moment a build starts, writes the channel list again,
 #    so the Updates page says for the whole of the build that the build it
@@ -38,7 +38,11 @@
 #    it is a pull request's build, it marks the commit ready to update
 #    to. The patches go up last. A build it does not publish says why on
 #    its commit.
-# 4. list, when a build ends, writes the list again from every entry.
+# 4. supersede, on Linux beside publish, once a build left a zip,
+#    cancels the publish of an older build of the same branch that still
+#    waits for a Mac, so the newer one waits for a Mac once and not
+#    twice. See supersede.go.
+# 5. list, when a build ends, writes the list again from every entry.
 #    It also takes away the entry of any pull request that is not open any
 #    more, which is how a closed pull request leaves the list, and what no
 #    build reaches. A list job still waiting is replaced by the next one,
@@ -50,6 +54,9 @@
 # once the list is written, cancel a publish that has waited half an hour
 # to enter the environment, see unstick in channels.go.
 name: Publish builds
+# Which build a run publishes, so supersede can tell, and the list of runs
+# on GitHub says it. publishTitle in cmd/speakertrail-release reads it.
+run-name: Publish ${{ github.event.workflow_run.head_branch }} from run ${{ github.event.workflow_run.id }}
 
 on:
   workflow_run:
@@ -130,6 +137,37 @@ jobs:
           --jq '"zip=\([.artifacts[] | select(.name == "build" and (.expired | not))] | length > 0)"'
           >> "$GITHUB_OUTPUT"
 
+  # A Mac has been scarce since 30 November 2026, and a publish waits 5 to
+  # 15 minutes for one. A branch publishes one build at a time, so the
+  # build after one still waiting for a Mac waited for that one to find a
+  # Mac and publish, and then for a Mac of its own, 20 minutes for PR
+  # #151 on 2 December. Once this build left a zip, an older build's
+  # publish that has not found a runner is cancelled, which stops nothing
+  # half way, and this one takes the queue at once. Beside publish, so it
+  # adds nothing to its wait. See supersede.go.
+  supersede:
+    needs: built
+    if: needs.built.outputs.zip == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # The runs of this workflow, and cancelling one.
+      actions: write
+      # To check main's signature on the release tool.
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/release-tool
+      - name: Cancel an older build's publish still waiting for a Mac
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: speakertrail-release supersede -branch "$BRANCH" -run "$RUN"
+
   publish:
     needs: built
     if: >-
@@ -140,8 +178,13 @@ jobs:
       github.event.workflow_run.path == '.github/workflows/builds.yml' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     # On a Mac, for codesign and the keychain, see "Sign it with the
-    # Developer ID" below.
-    runs-on: macos-15
+    # Developer ID" below. An Intel Mac, since nothing here runs the app,
+    # whose programs are for Apple silicon: Apple's tools in /usr/bin sign
+    # and check them on either. GitHub's Apple silicon Macs kept a publish
+    # waiting 5 to 15 minutes from 30 November 2026, and an Intel Mac is
+    # said to come in seconds, #160. Back to macos-15 is this line alone,
+    # since release-tool.yml builds the tool for both.
+    runs-on: macos-15-intel
     timeout-minutes: 20
     environment: updates
     concurrency:

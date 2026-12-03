@@ -175,8 +175,9 @@ func TestEveryJobHasALimit(t *testing.T) {
 	}
 }
 
-// The macos job of ci.yml runs on a scarce Mac, so on a pull request it
-// tests only the packages that differ there, by the rule of
+// The macos job of ci.yml runs on a scarce Mac, so it starts on a pull
+// request only when Go changed, and tests only the packages that differ
+// there, by the rule of
 // speakertrail-release mac-packages, never a list written into the job
 // and never every package, ./..., by hand (#81).
 //
@@ -189,6 +190,7 @@ func TestTheMacJobTestsWhatDiffersOnAMac(t *testing.T) {
 	}
 	var wf struct {
 		Jobs map[string]struct {
+			If    string `yaml:"if"`
 			Steps []struct {
 				Name string `yaml:"name"`
 				Run  string `yaml:"run"`
@@ -201,6 +203,12 @@ func TestTheMacJobTestsWhatDiffersOnAMac(t *testing.T) {
 	job, ok := wf.Jobs["macos"]
 	if !ok {
 		t.Fatal("ci.yml has no job macos")
+	}
+	// A change to the interface alone starts no Mac: builds.yml makes the
+	// app with it on a Mac already, and the publish waits for a Mac that
+	// this job would hold.
+	if job.If != "needs.changes.outputs.go == 'true'" {
+		t.Errorf("macos starts on %q, not on Go alone", job.If)
 	}
 	asked := false
 	for _, s := range job.Steps {

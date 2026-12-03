@@ -5,7 +5,7 @@
 # docs/decisions/2026-11-25-the-release-tool-keys-itself.md.
 #
 # The tool is built by release-tool.yml on main, for Linux and for the
-# Mac, signed there with a build attestation, and kept as the assets
+# Mac, Apple silicon and Intel, signed there with a build attestation, and kept as the assets
 # speakertrail-release-<system>-<processor> of the release release-tool.
 # Each carries the key of what it was built from and the folders it was
 # built from, see cmd/speakertrail-release/self.go, so nothing here names

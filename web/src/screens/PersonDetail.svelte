@@ -13,6 +13,7 @@
   import { pasteAsShown } from '../lib/pastedlines'
   import { errorText, Problem } from '../lib/problem.svelte'
   import { runWatch } from '../lib/run.svelte'
+  import { judgeWatch } from '../lib/judging.svelte'
   import { stepOut } from '../lib/keys'
   import Busy from '../lib/components/Busy.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
@@ -59,6 +60,15 @@
   $effect(() => {
     if (pasting.changed === pastedAt) return
     untrack(() => reread())
+  })
+  // Judged while open, the page shows the verdict and the fit it gives
+  // at once, like the row. Tim saw 27 here and 67 on the row, 3 December
+  // 2026.
+  let judgedAt = judgeWatch.judged
+  $effect(() => {
+    if (judgeWatch.judged === judgedAt) return
+    judgedAt = judgeWatch.judged
+    if (untrack(() => judgeWatch.lastJudged) === id) untrack(() => reread())
   })
   function reread() {
     return person.run(() => api.person(id), { quiet: true }).then(() => {

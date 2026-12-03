@@ -181,6 +181,34 @@ const walks = [
     },
   },
   {
+    // Tim saw 27 on a person's page and 67 on the row: the model judged
+    // them while the page was open, and the page never read again (3
+    // December 2026).
+    name: 'A person judged while their page is open shows the verdict at once',
+    async run(page) {
+      let judged = false
+      await page.route('**/api/people/1001', async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback()
+        const r = await route.fetch()
+        const body = await r.json()
+        if (judged) {
+          body.judgement = { verdict: 'ask', label: 'Worth asking', why: 'Töpfert und verkauft eigene Keramik.', rejected: false }
+          body.fit_parts = body.fit_parts.map((f) => (f.key === 'who' ? { ...f, points: 40, lines: [{ mark: 'for', text: 'Worth asking: Töpfert und verkauft eigene Keramik.', passage: '', found_in: '' }] } : f))
+        }
+        return route.fulfill({ response: r, json: body })
+      })
+      await page.route('**/api/judge', (route) =>
+        route.fulfill({ json: { job: null, agreement: { connected: { ask: 0, maybe: 0, no: 0 }, rejected: { ask: 0, maybe: 0, no: 0 }, unjudged: 0 }, rejected: 0 } }))
+      await page.goto(`${url}/app/people/1001`)
+      await page.locator('ul.fit').first().waitFor()
+      await say(page, job({ person_id: 1001 }))
+      judged = true
+      await say(page, job({ done: 1, fraction: 0.4 }))
+      await page.waitForFunction(() => [...document.querySelectorAll('.fit .text')].some((x) => x.innerText.startsWith('Worth asking: Töpfert')))
+      return ''
+    },
+  },
+  {
     name: 'At 390 px Judge fits beside Run, with nothing to scroll sideways',
     viewport: { width: 390, height: 844 },
     async run(page) {

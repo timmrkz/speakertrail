@@ -27,6 +27,8 @@ func part(t *testing.T, parts []Part, key string) Part {
 
 // Tim, 21 November 2026: a person who posted 5 days ago comes before one
 // who posted 5 months ago, and a person near him before one far away.
+// Only a post of their own counts. Tim, 3 December 2026: "I don't need
+// somebody who's writing comments."
 func TestFitActiveLately(t *testing.T) {
 	now := day("2026-11-21")
 	for _, tc := range []struct {
@@ -39,10 +41,10 @@ func TestFitActiveLately(t *testing.T) {
 		{"5 days ago", day("2026-11-16"), day("2026-11-16"), true, 27, "Posted on 16 November 2026"},
 		{"30 days ago", day("2026-10-22"), day("2026-10-22"), true, 15, "Posted on 22 October 2026"},
 		{"5 months ago", day("2026-06-24"), day("2026-06-24"), true, 1, "Posted on 24 June 2026"},
-		{"kinds not known", day("2026-11-16"), time.Time{}, false, 13, "Last active on 16 November 2026, not known whether they posted"},
-		{"only a like", day("2026-11-16"), time.Time{}, true, 13, "Commented or reacted on 16 November 2026, posted nothing"},
+		{"kinds not known", day("2026-11-16"), time.Time{}, false, 0, "Last active on 16 November 2026, not known whether they posted"},
+		{"only a like", day("2026-11-16"), time.Time{}, true, 0, "Commented or reacted on 16 November 2026, posted nothing"},
 		{"a like after a post", day("2026-11-20"), day("2026-11-14"), true, 26, "Posted on 14 November 2026, commented or reacted since"},
-		{"a comment after an old post", day("2026-11-20"), day("2026-07-01"), true, 15, "Commented or reacted on 20 November 2026, posted last on 1 July 2026"},
+		{"a comment after an old post", day("2026-11-20"), day("2026-07-01"), true, 1, "Posted on 1 July 2026, commented or reacted since"},
 		{"nothing", time.Time{}, time.Time{}, false, 0, "No activity on LinkedIn known"},
 	} {
 		_, parts := Fit(FitPerson{LastActive: tc.active, LastWrote: tc.wrote, Wrote: tc.known, Now: now})
@@ -51,8 +53,8 @@ func TestFitActiveLately(t *testing.T) {
 			t.Errorf("%s: %d %q, want %d %q", tc.name, got.Points, got.Why, tc.points, tc.why)
 		}
 	}
-	_, recent := Fit(FitPerson{LastActive: day("2026-11-16"), Now: now})
-	_, older := Fit(FitPerson{LastActive: day("2026-06-24"), Now: now})
+	_, recent := Fit(FitPerson{LastActive: day("2026-11-16"), LastWrote: day("2026-11-16"), Wrote: true, Now: now})
+	_, older := Fit(FitPerson{LastActive: day("2026-06-24"), LastWrote: day("2026-06-24"), Wrote: true, Now: now})
 	if part(t, recent, "active").Points <= part(t, older, "active").Points {
 		t.Error("5 days ago does not count for more than 5 months ago")
 	}

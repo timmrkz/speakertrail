@@ -14,7 +14,9 @@ func TestListPeopleByFit(t *testing.T) {
 	d.Exclusions = []*Exclusion{}
 	s, _ := d.AddSearch("Yogalehrerin NRW", 0, t0)
 	add := func(name, city string, active time.Time) *Person {
-		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/" + name, Name: name, Headline: "Yogalehrerin", City: city, BornAbout: 1996, LastActive: active}, s, 0, t0)
+		// A post of their own, since only that counts as active.
+		text := "- [" + active.Format("2006-01-02") + " · Beitrag: Neue Kurse](https://www.linkedin.com/posts/" + name + ")"
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/" + name, Name: name, Headline: "Yogalehrerin", City: city, BornAbout: 1996, LastActive: active, Text: text}, s, 0, t0)
 		return p
 	}
 	lately, longAgo := t0.Add(-5*24*time.Hour), t0.Add(-150*24*time.Hour)

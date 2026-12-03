@@ -134,21 +134,21 @@ worth talking to, so neither leaves anyone out.
 
 ### 2. Active lately
 
-From the newest post, comment or reaction the profile shows. The part
-halves every 30 days:
+From the newest post of their own the profile shows. The part halves
+every 30 days:
 
-| Last active | Part |
+| Last post | Part |
 | --- | --- |
 | 5 days ago | 89 % |
 | 30 days ago | 50 % |
 | 60 days ago | 25 % |
 | 5 months ago | 3 % |
 
-A post of their own says more than a comment or a like. Tim, 2 December
-2026: "the profiles that we are interested in post themselves", and
-"comments don't count". A comment, a repost or a reaction counts half
-as much as a post of the same day, so a post a week ago can count for
-more than a comment yesterday. The kind is read from the profile's
+Only a post of their own counts. A comment, a repost, a reaction, or
+activity of a kind not known counts nothing. Tim, 2 December 2026:
+"comments don't count", and 3 December: "I don't need somebody who's
+writing comments. I need somebody who talks about their business."
+The kind is read from the profile's
 activity lines, `rubric.Writing`. Exa's index writes the name first,
 like "Erika Beispiel liked this": "liked this", "reacted on this",
 "loves this", "finds this insightful" and "gefällt das" are a reaction,

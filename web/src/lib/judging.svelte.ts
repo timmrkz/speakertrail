@@ -15,8 +15,10 @@ class JudgeWatch {
   busy = $state(false)
   // What went wrong when Judge was pressed, said under it.
   problem = new Problem()
-  // Counts every judgement that ended, so a list reads again.
+  // Counts every judgement that ended, so a list reads again, and
+  // lastJudged is whom the last one judged, so their page reads again.
   judged = $state(0)
+  lastJudged = $state(0)
   private users = 0
   private off: (() => void) | undefined
 
@@ -36,7 +38,10 @@ class JudgeWatch {
   put(j: JudgeJob) {
     const here = this.job
     if (here && here.seq > j.seq) return
-    if (here && j.done > here.done) this.judged++
+    if (here && j.done > here.done) {
+      this.lastJudged = here.person_id ?? 0
+      this.judged++
+    }
     const ended = here && !ended_(here) && ended_(j)
     this.job = j
     if (ended) void this.read()

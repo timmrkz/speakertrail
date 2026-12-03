@@ -429,33 +429,25 @@ func activePart(p FitPerson, say bool) Part {
 	case p.LastActive.IsZero() && p.LastWrote.IsZero():
 		part.Why = "No activity on LinkedIn known"
 	case !p.Wrote:
-		// Most people on LinkedIn do not post, only 11 of 60 had in six
-		// months in a test on 30 September 2026, so activity of a kind not
-		// known counts as a reaction. Tim saw people high up who did not post, 22 November.
-		part.Points = points(most, fading(p.Now.Sub(p.LastActive), ActiveHalf)/2)
+		// Activity of a kind not known is no post, so it counts nothing.
+		// Tim, 3 December 2026: "I don't need somebody who's writing
+		// comments. I need somebody who talks about their business."
 		part.Why = "Last active on " + day(p.LastActive) + ", not known whether they posted"
 	case !p.LastWrote.Before(p.LastActive):
 		part.Points = points(most, fading(p.Now.Sub(p.LastWrote), ActiveHalf))
 		part.Why = "Posted on " + day(p.LastWrote)
 	default:
-		// A comment, a repost or a reaction counts half as much as a post
-		// of their own of the same day, so a post a while ago can count
-		// for more. Tim, 2 December 2026: people high up "were just
-		// commenting one-liners without actually posting themselves".
-		reacted := fading(p.Now.Sub(p.LastActive), ActiveHalf) / 2
-		wrote := 0.0
+		// Only a post of their own counts. A comment, a repost or a
+		// reaction since counts nothing. Tim, 2 December 2026: "comments
+		// don't count".
 		if !p.LastWrote.IsZero() {
-			wrote = fading(p.Now.Sub(p.LastWrote), ActiveHalf)
+			part.Points = points(most, fading(p.Now.Sub(p.LastWrote), ActiveHalf))
 		}
-		part.Points = points(most, math.Max(reacted, wrote))
 		part.Why = "Commented or reacted on " + day(p.LastActive)
-		switch {
-		case p.LastWrote.IsZero():
+		if p.LastWrote.IsZero() {
 			part.Why += ", posted nothing"
-		case wrote >= reacted:
+		} else {
 			part.Why = "Posted on " + day(p.LastWrote) + ", commented or reacted since"
-		default:
-			part.Why += ", posted last on " + day(p.LastWrote)
 		}
 	}
 	part.Mark = mark(part.Points, most, true)

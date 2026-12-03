@@ -112,7 +112,9 @@ const walks0 = [
     // Tim, 29 November 2026: when I connect with somebody, they are not
     // new anymore, so New should shrink as I go through it. Connected or
     // rejected, a person leaves New, its count follows, and taking it
-    // back brings them back.
+    // back brings them back. Connected, the person stays open and the same
+    // button takes it back. Rejected, the next person opens, #155, and
+    // Undo in the Edit menu takes it back.
     name: 'Connecting or rejecting a person under New takes them out of New, and taking it back brings them back',
     async run(page) {
       const count = () => newButton(page).locator('.n').innerText().then(Number)
@@ -131,8 +133,9 @@ const walks0 = [
         await page.locator(`#${id}`).waitFor({ state: 'detached' })
         await newButton(page).locator('.n').filter({ hasText: new RegExp(`^${before - 1}$`) }).waitFor()
         if (!(await pane.isVisible())) return `${what}, the person closed`
-        // The same button takes it back, and they are new again.
-        await button.click()
+        // Taken back, they are new again.
+        if (what === 'connected') await button.click()
+        else await bridge.menu(page, 'undo')
         await page.locator(`#${id}`).waitFor()
         await newButton(page).locator('.n').filter({ hasText: new RegExp(`^${before}$`) }).waitFor()
         await page.keyboard.press('Escape')

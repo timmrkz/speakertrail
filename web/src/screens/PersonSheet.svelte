@@ -6,7 +6,7 @@
   import Sheet from '../lib/components/Sheet.svelte'
   import PersonDetail from './PersonDetail.svelte'
 
-  let { id, name = '', onclose, onupdate, onmoved }: { id: number; name?: string; onclose: () => void; onupdate?: (p: Detail) => void; onmoved?: () => void } = $props()
+  let { id, name = '', onclose, onupdate, onmoved }: { id: number; name?: string; onclose: () => void; onupdate?: (p: Detail) => void; onmoved?: (next?: boolean) => void } = $props()
   // The parent keys this by id, so the name from the list holds until
   // the person's own arrives.
   // svelte-ignore state_referenced_locally

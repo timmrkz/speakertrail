@@ -24,11 +24,12 @@
 
   // onmoved follows once the app took a change that moves the person to
   // another list, connected or the profile rejected, or turned it down,
-  // so a list can read again what it shows.
+  // so a list can read again what it shows. next says the app took a
+  // reject and the note with it, so the list opens whom it shows next.
   let { id, onupdate, onmoved, onname }: {
     id: number
     onupdate?: (p: PersonDetail) => void
-    onmoved?: () => void
+    onmoved?: (next?: boolean) => void
     onname?: (id: number, name: string) => void
   } = $props()
 
@@ -115,21 +116,16 @@
 
   // A search can find the wrong person's profile. Not this person rejects
   // it, so LinkedIn no longer opens it and the person moves to Rejected.
-  // Like Connect, the button stays and the same button again takes it
-  // back (Tim, testing #67 on 22 November 2026). It shows at once and
-  // goes back if the app says no. Undo in the Edit menu takes it back
-  // too.
+  // The note Tim typed saves first, so Undo in the Edit menu takes back
+  // the reject, and once the app took both the list opens the next
+  // person (Tim, 2 December 2026, #155). Where the person stays, as
+  // under Rejected, the same button again takes it back (Tim, testing
+  // #67 on 22 November 2026). It shows at once and goes back if the app
+  // says no.
   let reviewing = $state(false)
   function showReview(of: Profile, next: Review) {
     if (!person.data) return
     person.data = { ...person.data, profiles: person.data.profiles.map((x) => (x.id === of.id ? { ...x, review: next } : x)) }
-  }
-  async function review(of: Profile, next: Review) {
-    await api.patchProfile(of.id, next)
-    // The app says what follows from it, the link and the facts.
-    person.data = await api.person(id)
-    onupdate?.(person.data)
-    onmoved?.()
   }
   async function toggleRejected() {
     if (!profile || reviewing) return
@@ -140,7 +136,12 @@
     needsChoice = false
     showReview(of, next)
     try {
-      await review(of, next)
+      const noted = await saveNotes()
+      await api.patchProfile(of.id, next)
+      // The app says what follows from it, the link and the facts.
+      person.data = await api.person(id)
+      onupdate?.(person.data)
+      onmoved?.(next === 'rejected' && noted)
     } catch (e) {
       showReview(of, of.review)
       rowProblem.failed(e)
@@ -177,18 +178,33 @@
     }
   }
 
-  async function saveNotes() {
-    if (!person.data || notes === savedNotes) return
+  // The notes save when the field lets go of the caret, and before a
+  // reject. A save on its way is waited for, so the two never cross, and
+  // the answer says whether what the field holds is saved.
+  let noteSave: Promise<boolean> | null = null
+  async function saveNotes(): Promise<boolean> {
+    while (noteSave) await noteSave
+    if (!person.data || notes === savedNotes) return true
+    noteSave = writeNotes(notes)
+    try {
+      return await noteSave
+    } finally {
+      noteSave = null
+    }
+  }
+  async function writeNotes(text: string): Promise<boolean> {
     noteState = 'saving'
     noteProblem.clear()
     try {
-      const updated = await api.patchPerson(id, { notes })
+      const updated = await api.patchPerson(id, { notes: text })
       savedNotes = updated.notes
-      person.data = { ...person.data, notes: updated.notes }
+      if (person.data) person.data = { ...person.data, notes: updated.notes }
       noteState = 'saved'
+      return true
     } catch (e) {
       noteState = 'error'
       noteProblem.failed(e)
+      return false
     }
   }
 

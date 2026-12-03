@@ -470,8 +470,17 @@ design above:
   the account's five Mac jobs, which count Intel ones as well, and only
   `rcodesign` takes it away. GitHub said in September 2025 that its
   macOS 15 Intel image would be its last, until autumn 2027, but its
-  list of images now also holds `macos-26-intel`. `macos-15-intel`
-  matches the build's `macos-15`, so `codesign` is the same version.
+  list of images now also holds `macos-26-intel`, generally available
+  since February 2026.
+
+  The first two publishes after the merge, on 3 December, found an
+  Intel Mac in 16 and 85 s, against 2 December's median of 304 s, and
+  signed with the Developer ID there. Each ran about two minutes, 120
+  and 125 s, against about 70 s on Apple silicon, so an Intel Mac costs
+  about 50 s once it is there. Too few to say more. On 3 December Tim
+  asked for the newest Intel image, so the publish runs on
+  `macos-26-intel` since #163. The build and CI's `macos` job stay on
+  `macos-15`, Apple silicon.
 - 8. FrameFairy keeps one build of the tool, for Linux. Here publish
   signs on a Mac, so `release-tool.yml` builds and signs one for Linux
   and one for the Mac, since #160 one for the Intel Mac too, and the key is over what the tool is built from

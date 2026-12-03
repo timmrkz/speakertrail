@@ -85,7 +85,7 @@ then on every build comes from GitHub.
    why in that status, `not-published`. A branch publishes one build at a
    time, and a publish waits for a Mac on GitHub, 5 to 15 minutes on
    GitHub's Apple silicon Macs since 30 November 2026. So the publish
-   runs on an Intel Mac, `macos-15-intel`, which is said to come in
+   runs on an Intel Mac, `macos-26-intel`, which is said to come in
    seconds. Nothing in it runs the app, and Apple's tools sign and check
    programs for Apple silicon on either. The build and CI's `macos` job
    stay on Apple silicon, since they run what they build. And once a

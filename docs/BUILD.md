@@ -131,12 +131,15 @@ The system packages the jobs need, GTK and WebKit for `go` and what
 Chromium needs for `bridge`, came from Ubuntu's mirror on every run, in 30
 s to over three minutes (#97). What apt fetched is now kept in GitHub's
 cache as `.deb` files and installed from there, GTK's with `dpkg`,
-with no mirror asked. Chromium's go in with apt, which reads the
-mirror's lists first and fetches only what the kept files leave out.
-Since what apt fetches depends on what the runner's image
+with no mirror asked. Chromium's go in with apt, to put them in the
+right order, but with no source except the kept files. Given the mirror
+too, apt fetched from it every kept file the mirror also had, 21.1 MB
+on every run, and a slow mirror stopped `bridge` at its limit on 3
+December 2026 (#163). Since what apt fetches depends on what the runner's image
 has installed, the cache is kept by the image's version, and for
-Chromium by `web/package-lock.json` too, which pins Playwright. Only
-main saves it. A new image fetches from the mirror once.
+Chromium by `web/package-lock.json` too, which pins Playwright. The
+headless shell itself is kept by `web/package-lock.json` as well. Only
+main saves them. A new image or a new Playwright fetches once.
 
 A push to main starts every job. No branch rule requires a check, so
 a pull request of the docs alone waits on nothing. A Go test that read

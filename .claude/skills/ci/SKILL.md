@@ -84,7 +84,11 @@ tests are run.
 - **System packages come in an image, not from a slow mirror at job
   time.** Tag it by a hash of its recipe, the files it reads and its
   versions, pin its base by digest, let the dependency bot move it. Jobs
-  that need no browser pull an image without one.
+  that need no browser pull an image without one. Where packages are
+  kept in a cache instead, they go in with no mirror configured, nor a
+  package list read: apt handed a local `.deb` downloads the same
+  version again from any mirror that has it. A browser a test tool
+  downloads is kept too, by the tool's pinned version.
 - **Data derived from dependencies, like licence notices, is made at
   build time.** Commit only the licences allowed and fail on any other.
   A committed derived file turns every bump red.

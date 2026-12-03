@@ -159,6 +159,13 @@ jobs:
         with:
           path: ~/debs
           key: debs-chromium-${{ steps.image.outputs.version }}-${{ hashFiles('web/package-lock.json') }}
+      # Playwright's headless shell is kept as well, by the version of
+      # Playwright in the lock file, so no run downloads it but the first.
+      - id: shell
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
       - name: Chromium for the walks, its packages from apt
         if: steps.chromium.outputs.cache-hit != 'true'
         working-directory: web
@@ -176,14 +183,23 @@ jobs:
       # breaks it, and dpkg -i unpacked that first and stopped (#87's run
       # on 26 November 2026). --no-install-recommends keeps it to what
       # Playwright put in, which asks for no recommended packages either.
-      # apt fetches what the kept files leave out, after reading the lists
-      # Playwright read when they were kept. With --no-download it stopped
-      # on main at 81649e4, "Unable to fetch some archives", the first run
-      # to find the packages kept, without saying which it lacked.
+      # apt is given no source but the kept files. Given a mirror as well,
+      # it fetched again from the mirror every file it was handed whose
+      # version the mirror also had, the 9 fonts, 21.1 MB, on every run,
+      # and on #163's run of 3 December 2026 the mirror was slow and the
+      # job ran out of time. --no-download is no way out: it refuses the
+      # kept files too, "Unable to fetch some archives" on main at 81649e4.
+      # A package the kept files lack now stops the step at once, with its
+      # name, rather than waiting on a mirror.
       - name: Chromium for the walks, its packages kept
         if: steps.chromium.outputs.cache-hit == 'true'
         working-directory: web
-        run: npm ci --silent && sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ~/debs/*.deb && npx playwright install --only-shell chromium
+        run: npm ci --silent && sudo apt-get install -y -q --no-install-recommends -o Dir::Etc::SourceList=/dev/null -o Dir::Etc::SourceParts=/dev/null ~/debs/*.deb && npx playwright install --only-shell chromium
+      - if: github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.shell.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
       - name: Walks
         run: make bridge-walks WALK_SHARD=${{ matrix.shard }}/2
 

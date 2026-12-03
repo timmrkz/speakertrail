@@ -223,3 +223,66 @@ func TestTheMacJobTestsWhatDiffersOnAMac(t *testing.T) {
 		t.Error("no step of macos asks speakertrail-release mac-packages which packages to test")
 	}
 }
+
+// What a job of ci.yml found kept in GitHub's cache it puts in without
+// asking a mirror, since a slow mirror stopped a job at its limit
+// (#163's bridge, 3 December 2026). A step that runs on a cache hit
+// updates no package lists and gives apt no source but the kept files:
+// given a mirror as well, apt fetched from it every kept file whose
+// version the mirror also had. And Playwright's headless shell, which the
+// walks run, is kept too, so it is not downloaded on every run.
+//
+// On the real disk: what is read is the repository's own CI.
+func TestWhatIsKeptIsPutInWithoutAMirror(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string            `yaml:"name"`
+				If   string            `yaml:"if"`
+				Uses string            `yaml:"uses"`
+				Run  string            `yaml:"run"`
+				With map[string]string `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	hits := 0
+	for name, job := range wf.Jobs {
+		for _, s := range job.Steps {
+			if !strings.Contains(s.If, "cache-hit == 'true'") {
+				continue
+			}
+			hits++
+			if strings.Contains(s.Run, "apt-get update") || strings.Contains(s.Run, "apt update") {
+				t.Errorf("the step %q of %s reads the package lists from a mirror though its packages were kept", s.Name, name)
+			}
+			for _, cmd := range strings.Split(s.Run, "&&") {
+				if !strings.Contains(cmd, "apt-get install") && !strings.Contains(cmd, "apt install") {
+					continue
+				}
+				if !strings.Contains(cmd, "-o Dir::Etc::SourceList=/dev/null") || !strings.Contains(cmd, "-o Dir::Etc::SourceParts=/dev/null") {
+					t.Errorf("the step %q of %s lets apt reach a mirror for what was kept: %s", s.Name, name, strings.TrimSpace(cmd))
+				}
+			}
+		}
+	}
+	if hits == 0 {
+		t.Error("no step of ci.yml runs on a cache hit, so this test reads it wrong")
+	}
+	shell := false
+	for _, s := range wf.Jobs["bridge"].Steps {
+		if strings.HasPrefix(s.Uses, "actions/cache/restore@") && strings.Contains(s.With["path"], ".cache/ms-playwright") {
+			shell = true
+		}
+	}
+	if !shell {
+		t.Error("the bridge job downloads Playwright's headless shell on every run instead of restoring it from the cache")
+	}
+}

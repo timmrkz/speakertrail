@@ -113,6 +113,8 @@ func main() {
 		err = channelsCommand()
 	case "unstick":
 		err = unstick(gitHubFromEnv(), time.Now(), os.Stdout)
+	case "supersede":
+		err = supersedeCommand(os.Args[2:])
 	case "publish-plan":
 		err = publishPlanCommand(os.Args[2:])
 	case "publish":
@@ -151,7 +153,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: speakertrail-release key | pack -zip FILE -out DIR [-list FILE -assets FILE] | check -zip FILE | signed-before -list FILE -assets FILE -channel C -out DIR | harden -zip FILE [-kept DIR] | sign ... | publish-plan -run R -event E -branch B -commit C | publish ... | not-published -commit C | channels | unstick | needs-build -channel C -commit C | self -out FILE [-goos S -goarch P] | fits | keep FILE... | conflicts [-branch B -pushed X] | build-plan -event E -commit C ... | carry-libs PROGRAM LIBDIR | bundle BINDIR VERSION | toolchain [-all] | mac-packages -event E")
+	fmt.Fprintln(os.Stderr, "usage: speakertrail-release key | pack -zip FILE -out DIR [-list FILE -assets FILE] | check -zip FILE | signed-before -list FILE -assets FILE -channel C -out DIR | harden -zip FILE [-kept DIR] | sign ... | publish-plan -run R -event E -branch B -commit C | publish ... | not-published -commit C | channels | unstick | supersede -branch B -run R | needs-build -channel C -commit C | self -out FILE [-goos S -goarch P] | fits | keep FILE... | conflicts [-branch B -pushed X] | build-plan -event E -commit C ... | carry-libs PROGRAM LIBDIR | bundle BINDIR VERSION | toolchain [-all] | mac-packages -event E")
 	os.Exit(2)
 }
 

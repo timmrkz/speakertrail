@@ -1,6 +1,6 @@
 # A pull request starts only the jobs whose code it changed: the Go job
 # when Go changed, the interface's job when the interface changed, and
-# the job that builds the whole app on a Mac, macos, when either did. What
+# the job that builds the whole app on a Mac, macos, when Go did. What
 # counts as which is the filters of the job changes, below. A change to
 # the docs alone starts nothing. A push to main starts every job, and so
 # does a run started by hand on a branch, Run workflow on GitHub, which
@@ -265,9 +265,14 @@ jobs:
   # this runner. Its limit leaves room for building llama-server, minutes,
   # when scripts/build-llama.sh changed and the cache below has none. Go
   # is kept the way the go job keeps it.
+  # Only for Go, not for the interface alone. A Mac is scarce, and the
+  # build of every pull request's commit in builds.yml already makes the
+  # app with its interface on a Mac. What only this job does, the signing
+  # and the Go tests of what differs on a Mac, no change to web/ alone
+  # reaches.
   macos:
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.go == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     steps:

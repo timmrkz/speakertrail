@@ -148,6 +148,7 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 			// Why is the model's own sentence, not a passage of the
 			// profile, so it is the line itself, never shown as a quote.
 			f.Lines = append(f.Lines, fitLineJSON{Mark: marks[pt.Mark], Text: verdicts[judgement.Verdict] + ": " + judgement.Why, FoundIn: "Judged by the language model on this Mac"})
+			f.Lines = append(f.Lines, checkLines(judgement.Checks)...)
 		}
 		if pt.Key == "who" && judgement == nil {
 			for _, s := range signals {
@@ -164,6 +165,35 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 			f.Lines = append(f.Lines, fitLineJSON{Mark: marks[pt.Mark], Text: pt.Why})
 		}
 		out = append(out, f)
+	}
+	return out
+}
+
+// questions name the four questions of the brief as the person's page
+// lists the model's answers, in the order of store.Checks.
+var questions = [4]string{"Runs a business of their own", "Makes something real or brings people together", "Lives from it", "Talks about what they built"}
+
+// checkLines are the model's answers to the questions of the brief, one
+// line each, so Tim sees what the verdict and the points come from. A
+// judgement from before the questions has none.
+func checkLines(c *store.Checks) []fitLineJSON {
+	if c == nil {
+		return nil
+	}
+	const found = "Answered by the language model on this Mac"
+	var out []fitLineJSON
+	if c.Excluded {
+		out = append(out, fitLineJSON{Mark: "against", Text: "Coaching, consulting, marketing or the like", FoundIn: found})
+	}
+	for i, a := range [4]string{c.OwnBusiness, c.RealThing, c.LivesFromIt, c.TellsStory} {
+		l := fitLineJSON{Mark: "neither", Text: questions[i] + ", not clear", FoundIn: found}
+		switch a {
+		case store.Yes:
+			l.Mark, l.Text = "for", questions[i]
+		case store.No:
+			l.Mark, l.Text = "against", questions[i]
+		}
+		out = append(out, l)
 	}
 	return out
 }

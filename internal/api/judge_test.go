@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -48,9 +49,9 @@ func TestJudgePeople(t *testing.T) {
 			// Only the profile, not Tim's decisions before it.
 			_, profile, _ := strings.Cut(msgs[1].Content, "Their LinkedIn profile:")
 			if strings.Contains(profile, "Keramik") || strings.Contains(profile, "Café") {
-				return language.Answer{Text: `{"verdict":"ask","why":"Makes ceramics in Köln."}`}, nil
+				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","excluded":false,"why":"Makes ceramics in Köln."}`}, nil
 			}
-			return language.Answer{Text: `{"verdict":"no","why":"Coaching, no product."}`}, nil
+			return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","excluded":true,"why":"Coaching, no product."}`}, nil
 		},
 	}
 	var refused map[string]string
@@ -72,12 +73,24 @@ func TestJudgePeople(t *testing.T) {
 	if j := row.Judgement; j == nil || j.Verdict != "ask" || j.Label != "Worth asking" || j.Why != "Makes ceramics in Köln." {
 		t.Errorf("the maker's judgement %+v", row.Judgement)
 	}
-	if who := row.FitParts[0]; who.Key != "who" || len(who.Lines) != 1 || who.Lines[0].Mark != "for" || who.Lines[0].Text != "Worth asking: Makes ceramics in Köln." || who.Lines[0].Passage != "" {
+	// Under the verdict, the answers it comes from, one line each.
+	lines := func(who fitPartJSON) (out []string) {
+		for _, l := range who.Lines {
+			out = append(out, l.Mark+" "+l.Text)
+			if l.Passage != "" {
+				t.Errorf("a line of the model shows as a quote: %+v", l)
+			}
+		}
+		return out
+	}
+	wantLines := []string{"for Worth asking: Makes ceramics in Köln.", "for Runs a business of their own", "for Makes something real or brings people together", "for Lives from it", "for Talks about what they built"}
+	if who := row.FitParts[0]; who.Key != "who" || who.Points != 40 || !slices.Equal(lines(who), wantLines) {
 		t.Errorf("Who they are %+v", who)
 	}
 	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)
-	if row.Judgement == nil || row.Judgement.Label != "Not for the podcast" || !row.Judgement.Rejected || row.FitParts[0].Lines[0].Mark != "against" {
-		t.Errorf("the trainer %+v %+v", row.Judgement, row.FitParts[0])
+	wantLines = []string{"against Not for the podcast: Coaching, no product.", "against Coaching, consulting, marketing or the like", "for Runs a business of their own", "against Makes something real or brings people together", "neither Lives from it, not clear", "against Talks about what they built"}
+	if row.Judgement == nil || row.Judgement.Label != "Not for the podcast" || !row.Judgement.Rejected || !slices.Equal(lines(row.FitParts[0]), wantLines) {
+		t.Errorf("the trainer %+v %v", row.Judgement, lines(row.FitParts[0]))
 	}
 	// The window shows the model's rejection as a rejected profile, so
 	// Not this person, pressed, takes it back.

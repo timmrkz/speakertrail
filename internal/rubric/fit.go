@@ -266,6 +266,10 @@ type FitPerson struct {
 	// Once there, Who they are reads it rather than the signals, see
 	// whoPart.
 	Verdict, VerdictWhy string
+	// VerdictShare is how much of Who they are the model's answers give,
+	// above 0 when it answered the questions of the brief, see
+	// store.Checks.Share. 0 on a verdict alone, from before them.
+	VerdictShare float64
 }
 
 // points are the points the fit gives this person by.
@@ -337,15 +341,25 @@ func whoPart(p FitPerson, say bool) Part {
 	// never goes below 0, so it can meet a maybe there. Tim, 2 December
 	// 2026: matching words "is not good enough. There needs to be an
 	// element of intelligence".
+	//
+	// With the answers to the questions of the brief, ask and maybe give
+	// the share of the part they come to, so the people worth asking are
+	// told apart too. Tim, 3 December 2026: "all of the top twenty, thirty
+	// people here just have plus forty for who they are".
 	if p.Verdict != "" {
 		part := Part{Key: "who", Label: "Who they are", Why: p.VerdictWhy}
-		switch p.Verdict {
-		case "ask":
-			part.Points, part.Mark = pt.Who, 1
-		case "maybe":
-			part.Points = pt.Who / 2
-		default:
+		switch {
+		case p.Verdict == "no":
 			part.Points, part.Mark = -pt.Who, -1
+		case p.VerdictShare > 0:
+			part.Points = points(pt.Who, p.VerdictShare)
+		case p.Verdict == "ask":
+			part.Points = pt.Who
+		default:
+			part.Points = pt.Who / 2
+		}
+		if p.Verdict == "ask" {
+			part.Mark = 1
 		}
 		return part
 	}

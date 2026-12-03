@@ -166,6 +166,37 @@ func TestFitWhoTheyAre(t *testing.T) {
 	}
 }
 
+// The model's verdict decides Who they are, and with its answers to the
+// questions of the brief the people worth asking are told apart too. Tim,
+// 3 December 2026: "all of the top twenty, thirty people here just have
+// plus forty".
+func TestFitWhoTheyAreFromTheModel(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		verdict string
+		share   float64
+		points  int
+		mark    int
+	}{
+		{"ask", 1, 40, 1},
+		// An ask whose story is unclear.
+		{"ask", 0.875, 35, 1},
+		{"ask", 0.75, 30, 1},
+		{"maybe", 0.5, 20, 0},
+		{"maybe", 0.125, 5, 0},
+		{"no", 1, -40, -1},
+		// A verdict from before the questions.
+		{"ask", 0, 40, 1},
+		{"maybe", 0, 20, 0},
+	} {
+		_, parts := Fit(FitPerson{Verdict: tc.verdict, VerdictShare: tc.share, VerdictWhy: "Töpfert in Köln.", Home: "Köln", City: "Köln", Near: true, Now: now, LastActive: now.Add(-48 * time.Hour), LastWrote: now.Add(-48 * time.Hour), Wrote: true})
+		got := part(t, parts, "who")
+		if got.Points != tc.points || got.Mark != tc.mark || got.Why != "Töpfert in Köln." {
+			t.Errorf("%s at %v: %d, mark %d, %q, want %d, mark %d", tc.verdict, tc.share, got.Points, got.Mark, got.Why, tc.points, tc.mark)
+		}
+	}
+}
+
 // The worked example in docs/fit-score.md, without the part that learns:
 // a coach in Bonn, about 26, who commented 4 days ago.
 func TestFitAddsUp(t *testing.T) {

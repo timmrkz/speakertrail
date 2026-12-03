@@ -37,6 +37,9 @@ type Judgement struct {
 	// JudgedOf. Tim's decisions since do not count: each one would ask
 	// for everyone again.
 	Of string `json:"of"`
+	// Checks are the answers the verdict comes from, nil on a judgement
+	// from before 3 December 2026, which gave the verdict alone.
+	Checks *Checks `json:"checks,omitempty"`
 	// Rejected says the model rejected their profile with this verdict,
 	// as Tim chose on 2 December 2026: whom it turns down goes to
 	// Rejected at once, undone with a click. TakenBack says Tim took that
@@ -50,32 +53,75 @@ type Judgement struct {
 const JudgeBrief = "judge_brief"
 
 // DefaultJudgeBrief is the brief until Tim writes his own, in his words
-// of 1 and 2 December 2026 and his notes on the people he rejected. Why
-// is German, in the model's own words: in English it came out in either
-// language, sometimes as a quote (Tim, 2 December 2026).
-const DefaultJudgeBrief = `You help Tim find guests for his podcast "My First Memory". Each episode tells the story of one person in North Rhine-Westphalia who built something of their own. You read one LinkedIn profile and judge whether Tim should invite this person.
+// of 1, 2 and 3 December 2026 and his notes on the people he rejected.
+// The model answers its four questions, see Checks. How it answers, the
+// JSON and the German why, is judge.Format, so a brief Tim writes cannot
+// break it. Tim, 3 December 2026: with three verdicts alone "the top
+// twenty, thirty people here just have plus forty".
+const DefaultJudgeBrief = `You help Tim find guests for his podcast "My First Memory". Each episode tells the story of one person in North Rhine-Westphalia who built something of their own. You read one LinkedIn profile and answer four questions about the person.
 
-Tim looks for:
-- People who build real products you can touch, wear, experience or enjoy, like a fashion label, a café, a brewery, ceramics, jewellery, a sports product, hardware or food.
-- People who bring people together, like a dance school, a sports club, a martial arts school, a festival, a community or events.
-- People with a story: someone who found their way and makes a living from what they believe in.
-- A business of their own that carries them, so they need no job elsewhere. It does not have to sell for millions. It has to work.
-- People who post on LinkedIn themselves, about what they do. Comments, likes and reposts are not posts.
+1. Own business: do they run a business of their own? An employee whose own business comes second, a student with an idea but no business yet, or someone open to work or looking for a job does not.
+2. Something real: does the business make something real you can touch, wear, experience or enjoy, like a fashion label, a café, a brewery, ceramics, jewellery, a sports product, hardware or food, or bring people together, like a dance school, a sports club, a martial arts school, a festival, a community or events? Software, apps and services for other businesses are not.
+3. Lives from it: does the business carry them, so they need no job elsewhere? It does not have to sell for millions. It has to work.
+4. Talks about it: do they talk about what they built, how they started, what they make or what drives them, in posts of their own or in their About? Comments, likes and reposts are not posts of their own.
 
-Not for the podcast:
-- Personal trainers, coaches, consultants, therapists and treatments of every kind.
-- Marketing, social media, influencers and agencies.
-- Someone open to work or looking for a job, an employee whose own business comes second, a student with an idea but no business yet.
-- Big claims and sensations without a business that works.
+Not for the podcast, whatever else is true: personal trainers, coaches, consultants, therapists and treatments of every kind, marketing, social media, influencers and agencies, and big claims and sensations without a business that works.`
 
-Answer with JSON:
-- verdict: "ask" when Tim should invite them, "maybe" when the profile shows too little to tell, "no" when they are not for the podcast.
-- why: one short sentence in German, in your own words and never a quote from the profile, with what in the profile decides it, under 120 characters. Name what they do, never their name.`
+// Answers a question of the brief can have, besides No.
+const (
+	Yes     = "yes"
+	Unclear = "unclear"
+)
+
+// Checks are the model's answers to the four questions of the brief,
+// each Yes, No or Unclear, and whether the person is one of those not
+// for the podcast whatever else is true. The verdict and the points come
+// from them, so Tim sees what decided it.
+type Checks struct {
+	OwnBusiness string `json:"own_business"`
+	RealThing   string `json:"real_thing"`
+	LivesFromIt string `json:"lives_from_it"`
+	TellsStory  string `json:"tells_story"`
+	Excluded    bool   `json:"excluded"`
+}
+
+// Verdict is what the answers come to: no for someone excluded or without
+// a business of their own, ask when they run one that makes something
+// real or brings people together and carries them, maybe for the rest.
+func (c Checks) Verdict() string {
+	switch {
+	case c.Excluded || c.OwnBusiness == No:
+		return No
+	case c.OwnBusiness == Yes && c.RealThing == Yes && c.LivesFromIt == Yes:
+		return Ask
+	}
+	return Maybe
+}
+
+// Share is how much of Who they are the answers give, from 0 to 1: a
+// quarter for each yes, an eighth for each unclear.
+func (c Checks) Share() float64 {
+	sum := 0.0
+	for _, a := range []string{c.OwnBusiness, c.RealThing, c.LivesFromIt, c.TellsStory} {
+		switch a {
+		case Yes:
+			sum += 1
+		case Unclear:
+			sum += 0.5
+		}
+	}
+	return sum / 4
+}
+
+// JudgeVersion is how the model is asked, part of every Judgement.Of, so
+// a change to it judges everyone again. 2 is the four questions of 3
+// December 2026.
+const JudgeVersion = "2"
 
 // JudgedOf is the hash a judgement keeps of the brief and the profile
 // text it read, see Judgement.Of.
 func JudgedOf(brief, text string) string {
-	sum := sha256.Sum256([]byte(brief + "\x00" + text))
+	sum := sha256.Sum256([]byte(JudgeVersion + "\x00" + brief + "\x00" + text))
 	return hex.EncodeToString(sum[:6])
 }
 

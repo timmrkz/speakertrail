@@ -31,22 +31,29 @@ func (c *clock) Add(d time.Duration) {
 }
 
 func TestParse(t *testing.T) {
-	v, why, err := Parse(" {\"verdict\":\"ask\",\"why\":\"Runs a ceramics studio\\nand  posts about it.\"}\n")
-	if err != nil || v != store.Ask || why != "Runs a ceramics studio and posts about it." {
-		t.Errorf("Parse = %q, %q, %v", v, why, err)
+	answer := func(own, real, lives, tells string, excluded bool, why string) string {
+		return fmt.Sprintf(`{"own_business":%q,"real_thing":%q,"lives_from_it":%q,"tells_story":%q,"excluded":%t,"why":%q}`, own, real, lives, tells, excluded, why)
+	}
+	c, why, err := Parse(" " + answer("yes", "yes", "unclear", "no", false, "Runs a ceramics studio\nand  posts about it.") + "\n")
+	want := store.Checks{OwnBusiness: store.Yes, RealThing: store.Yes, LivesFromIt: store.Unclear, TellsStory: store.No}
+	if err != nil || c != want || why != "Runs a ceramics studio and posts about it." {
+		t.Errorf("Parse = %+v, %q, %v", c, why, err)
 	}
 	// Control and bidi characters never reach the window.
-	if _, why, err := Parse("{\"verdict\":\"no\",\"why\":\"Coach\\u0007ing,\\u202e no\\u200b product.\"}"); err != nil || why != "Coaching, no product." {
+	if _, why, err := Parse(`{"own_business":"no","real_thing":"no","lives_from_it":"no","tells_story":"no","excluded":true,"why":"Coach\u0007ing,\u202e no\u200b product."}`); err != nil || why != "Coaching, no product." {
 		t.Errorf("Parse kept what cannot be written: %q, %v", why, err)
 	}
 	for _, bad := range []string{
-		`{"verdict":"yes","why":"Runs a ceramics studio."}`,
-		`{"verdict":"no"}`,
-		`{"why":"Runs a ceramics studio."}`,
-		`{"verdict":"no","why":"Coach.","score":3}`,
-		`{"verdict":"no","why":"Coach."} more`,
-		`{"verdict":"no","why":"Co"}`,
-		`{"verdict":"no","why":"` + strings.Repeat("a", whyMost) + `"}`,
+		answer("maybe", "yes", "yes", "yes", false, "Runs a ceramics studio."),
+		answer("yes", "yes", "yes", "", false, "Runs a ceramics studio."),
+		`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","why":"Runs a studio."}`,
+		`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","excluded":false,"why":"Runs a studio."}`,
+		`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","excluded":false}`,
+		`{"verdict":"ask","why":"Runs a ceramics studio."}`,
+		strings.TrimSuffix(answer("no", "no", "no", "no", true, "Coach."), "}") + `,"score":3}`,
+		answer("no", "no", "no", "no", true, "Coach.") + " more",
+		answer("no", "no", "no", "no", true, "Co"),
+		answer("no", "no", "no", "no", true, strings.Repeat("a", whyMost)),
 		`not json`,
 	} {
 		if _, _, err := Parse(bad); err == nil {
@@ -185,18 +192,18 @@ func newRig(t *testing.T) *rig {
 			}
 			r.clock.Add(4 * time.Second)
 			if r.garbled.Load() {
-				return language.Answer{Text: `{"verdict":"perhaps"}`}, nil
+				return language.Answer{Text: `{"own_business":"perhaps"}`}, nil
 			}
 			_, profile, _ := strings.Cut(msgs[1].Content, "Their LinkedIn profile:")
 			switch {
 			case strings.Contains(profile, "Keramik"):
-				return language.Answer{Text: `{"verdict":"ask","why":"Makes ceramics by hand in Köln."}`}, nil
+				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"unclear","excluded":false,"why":"Makes ceramics by hand in Köln."}`}, nil
 			case strings.Contains(profile, "Personal Trainer") && strings.Contains(msgs[0].Content, "Trainers welcome"):
-				return language.Answer{Text: `{"verdict":"ask","why":"Trains people in a studio of their own."}`}, nil
+				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","excluded":false,"why":"Trains people in a studio of their own."}`}, nil
 			case strings.Contains(profile, "Personal Trainer"):
-				return language.Answer{Text: `{"verdict":"no","why":"A personal trainer, no product."}`}, nil
+				return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","excluded":true,"why":"A personal trainer, no product."}`}, nil
 			}
-			return language.Answer{Text: `{"verdict":"maybe","why":"The profile shows too little."}`}, nil
+			return language.Answer{Text: `{"own_business":"unclear","real_thing":"unclear","lives_from_it":"unclear","tells_story":"no","excluded":false,"why":"The profile shows too little."}`}, nil
 		},
 		Told: func(j Job) {
 			r.mu.Lock()

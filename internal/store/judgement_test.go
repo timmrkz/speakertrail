@@ -1,6 +1,8 @@
 package store
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"testing"
@@ -214,5 +216,47 @@ func TestAFileWithTheModelsRejectionInTheReviewOpensIt(t *testing.T) {
 	}
 	if byTim.LinkedIn.Review != "rejected" || !d.Decided(byTim) || round.LinkedIn.Review != "rejected" || !d.RoundRejected(3) {
 		t.Errorf("Tim's review %q, the round's %q", byTim.LinkedIn.Review, round.LinkedIn.Review)
+	}
+}
+
+// The verdict and the share of Who they are come from the four answers,
+// so a profile that tells little gets fewer points than one that tells
+// all.
+func TestTheAnswersMakeTheVerdict(t *testing.T) {
+	for _, tc := range []struct {
+		c       Checks
+		verdict string
+		share   float64
+	}{
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes}, Ask, 1},
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Unclear}, Ask, 0.875},
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: No}, Ask, 0.75},
+		{Checks{OwnBusiness: Yes, RealThing: No, LivesFromIt: Yes, TellsStory: Yes}, Maybe, 0.75},
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Unclear, TellsStory: Yes}, Maybe, 0.875},
+		{Checks{OwnBusiness: Unclear, RealThing: Unclear, LivesFromIt: Unclear, TellsStory: Unclear}, Maybe, 0.5},
+		{Checks{OwnBusiness: No, RealThing: Yes, LivesFromIt: No, TellsStory: Yes}, No, 0.5},
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, Excluded: true}, No, 1},
+	} {
+		if v, s := tc.c.Verdict(), tc.c.Share(); v != tc.verdict || s != tc.share {
+			t.Errorf("%+v: %s, %v, want %s, %v", tc.c, v, s, tc.verdict, tc.share)
+		}
+	}
+}
+
+// A new way of asking judges everyone again, since what a judgement keeps
+// of the brief and the text holds the version.
+func TestANewWayOfAskingJudgesAgain(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", Text: "# Probe Ton\n\nKeramik."}, s, 0, t0)
+	sum := sha256.Sum256([]byte(d.Brief() + "\x00" + p.LinkedIn.Text))
+	p.Judgement = &Judgement{Verdict: Ask, Why: "Töpfert in Köln.", Of: hex.EncodeToString(sum[:6])}
+	if d.Judged(p) {
+		t.Error("a judgement from before the four questions still counts")
+	}
+	p.Judgement.Of = JudgedOf(d.Brief(), p.LinkedIn.Text)
+	if !d.Judged(p) {
+		t.Error("a judgement of this brief and text does not count")
 	}
 }

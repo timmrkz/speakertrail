@@ -699,6 +699,10 @@ runs. Where the app runs no language model, starting one answers 409.
 The language model judges a person on the Mac: whether Tim should ask
 them onto the podcast, `ask`, the profile shows too little to tell,
 `maybe`, or they are not for the podcast, `no`, with one line on why.
+It answers the four questions of the brief, `yes`, `no` or `unclear`,
+and whether the person is excluded whatever else is true, and the
+verdict and the points come from those answers, `store.Checks`, see
+[fit-score.md](fit-score.md#1-who-they-are).
 Tim, 2 December 2026: matching words "is not good enough. There needs
 to be an element of intelligence, and this is exactly why we have the
 local language model for". It is the model that drafts, loaded once for
@@ -715,8 +719,14 @@ the person and their profile text are the user's turn. His note on
 someone he connected with or rejected is left out: it is mostly the
 first message he sent or why he turned them down, so the model would
 read his decision rather than judge, and Compare would only count it
-back. It answers in JSON held to
-`judge.Schema`, and an answer that does not fit is asked for once more.
+back. How it answers, the JSON and a why in German, in the third
+person and its own words, is `judge.Format`, added to the brief in the
+code, so a brief Tim writes cannot break it. It answers in JSON held to
+`judge.Schema`, and an answer that does not fit is asked for once more:
+
+```json
+{ "own_business": "yes", "real_thing": "yes", "lives_from_it": "unclear", "tells_story": "yes", "excluded": false, "why": "Töpfert in Köln und erzählt, wie die Werkstatt entstand." }
+```
 See `internal/judge`.
 
 | Request | What it does |
@@ -729,8 +739,9 @@ See `internal/judge`.
 Judge on People works down the list from the top, in the order People
 shows it, `sort` in the request, the best fit first when left out, so
 the row it judges is where Tim looks. A run's people go by fit. Why is
-one German sentence in the model's own words, as the brief asks, and
-the person shows it as the line under Who they are, never as a quote.
+one German sentence in the model's own words, as `judge.Format` asks,
+and the person shows it with the verdict as the first line under Who
+they are, never as a quote, and the answers as one line each below it.
 
 One judging runs at a time. People asked for while it runs join it,
 and once it found nothing left to judge they start one of their own. A
@@ -738,7 +749,8 @@ run's end starts one for whom it found new or read the profile of, if
 they are open and not judged, `from` `run`, and nothing when no model
 is downloaded. Open is whom All shows: not connected, rejected, snoozed
 or hidden by an exclusion, with a profile text. A person is judged
-again once the brief or their profile text changed, `Judgement.Of`, but
+again once the brief or their profile text changed, or how the model is
+asked, `store.JudgeVersion`, all three in `Judgement.Of`, but
 not for Tim's decisions since, which would ask for everyone each time.
 
 A job is

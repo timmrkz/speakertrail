@@ -28,60 +28,82 @@ import (
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
-// Schema is the JSON the model answers with. llama-server holds the model
-// to it, and Parse checks it again.
+// Schema is the JSON the model answers with: the four questions of the
+// brief first, then whether the person is excluded, then why, so it
+// writes why once it has answered them. llama-server holds the model to
+// it, keeping this order, and Parse checks it again.
 const Schema = `{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Judgement",
   "type": "object",
   "additionalProperties": false,
-  "required": ["verdict", "why"],
+  "required": ["own_business", "real_thing", "lives_from_it", "tells_story", "excluded", "why"],
   "properties": {
-    "verdict": { "enum": ["ask", "maybe", "no"] },
+    "own_business": { "enum": ["yes", "no", "unclear"] },
+    "real_thing": { "enum": ["yes", "no", "unclear"] },
+    "lives_from_it": { "enum": ["yes", "no", "unclear"] },
+    "tells_story": { "enum": ["yes", "no", "unclear"] },
+    "excluded": { "type": "boolean" },
     "why": { "type": "string", "minLength": 5, "maxLength": 160 }
   }
 }`
 
-// whyMost is the most letters a why may have. The brief asks for under
-// 120, and the schema allows 160, so a why is never cut off by the
-// grammar in the middle of a word.
+// Format is how the model answers, after the brief in the system turn.
+// It is not part of the brief, so a brief Tim writes cannot break it.
+// Why is German in the third person: in English it came in either
+// language, as a quote, and addressed them as du (Tim, 2 and 3 December
+// 2026).
+const Format = `Answer with JSON. own_business, real_thing, lives_from_it and tells_story answer the four questions above, in order, each "yes", "no", or "unclear" when the profile does not tell. excluded is true when the person is one of those not for the podcast whatever else is true. why is one short sentence in German, in the third person and in your own words, never a quote and never their name, with what decides it, under 120 characters.`
+
+// whyMost is the most letters a why may have. Format asks for under 120,
+// and the schema allows 160, so a why is never cut off by the grammar in
+// the middle of a word.
 const whyMost = 160
 
 // Parse reads the model's answer and checks it against Schema. The why
 // comes back on one line, without characters that cannot be written. It
 // is untrusted text and stays text.
-func Parse(answer string) (verdict, why string, err error) {
+func Parse(answer string) (checks store.Checks, why string, err error) {
 	dec := json.NewDecoder(strings.NewReader(strings.TrimSpace(answer)))
 	dec.DisallowUnknownFields()
 	var raw struct {
-		Verdict *string `json:"verdict"`
-		Why     *string `json:"why"`
+		OwnBusiness *string `json:"own_business"`
+		RealThing   *string `json:"real_thing"`
+		LivesFromIt *string `json:"lives_from_it"`
+		TellsStory  *string `json:"tells_story"`
+		Excluded    *bool   `json:"excluded"`
+		Why         *string `json:"why"`
 	}
 	if err := dec.Decode(&raw); err != nil {
-		return "", "", errors.New("it is not the JSON the schema asks for")
+		return checks, "", errors.New("it is not the JSON the schema asks for")
 	}
 	if dec.More() {
-		return "", "", errors.New("it wrote more after the JSON")
+		return checks, "", errors.New("it wrote more after the JSON")
+	}
+	for _, a := range []*string{raw.OwnBusiness, raw.RealThing, raw.LivesFromIt, raw.TellsStory} {
+		if a == nil {
+			return checks, "", errors.New("it left out an answer")
+		}
+		if *a != store.Yes && *a != store.No && *a != store.Unclear {
+			return checks, "", errors.New("an answer is none of yes, no and unclear")
+		}
 	}
 	switch {
-	case raw.Verdict == nil:
-		return "", "", errors.New("it left out the verdict")
+	case raw.Excluded == nil:
+		return checks, "", errors.New("it left out whether they are excluded")
 	case raw.Why == nil:
-		return "", "", errors.New("it left out why")
+		return checks, "", errors.New("it left out why")
 	}
-	verdict = *raw.Verdict
-	if verdict != store.Ask && verdict != store.Maybe && verdict != store.No {
-		return "", "", errors.New("its verdict is none of ask, maybe and no")
-	}
+	checks = store.Checks{OwnBusiness: *raw.OwnBusiness, RealThing: *raw.RealThing, LivesFromIt: *raw.LivesFromIt, TellsStory: *raw.TellsStory, Excluded: *raw.Excluded}
 	written := utf8.RuneCountInString(*raw.Why)
 	why = oneLine(*raw.Why)
 	switch n := utf8.RuneCountInString(why); {
 	case n < 5:
-		return "", "", errors.New("its why is too short")
+		return store.Checks{}, "", errors.New("its why is too short")
 	case written >= whyMost:
-		return "", "", errors.New("its why was cut off at the letters the schema allows")
+		return store.Checks{}, "", errors.New("its why was cut off at the letters the schema allows")
 	}
-	return verdict, why, nil
+	return checks, why, nil
 }
 
 // oneLine is why on one line: every run of white space one space, and
@@ -202,7 +224,8 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// Messages is what the model is asked: the brief as the system turn, and
+// Messages is what the model is asked: the brief and Format as the system
+// turn, and
 // as the user's turn Tim's decisions, his note on the person and their
 // profile. The brief and the decisions are the same for one person after
 // another, so llama-server reads them once. The decisions hold other
@@ -217,7 +240,7 @@ func Messages(brief, decisions, notes, profile string) []language.Message {
 		notes = "none"
 	}
 	user.WriteString("Tim's note on them: " + oneLine(notes) + "\n\nTheir LinkedIn profile:\n\n" + profile)
-	return []language.Message{{Role: "system", Content: strings.TrimSpace(brief)}, {Role: "user", Content: user.String()}}
+	return []language.Message{{Role: "system", Content: strings.TrimSpace(brief) + "\n\n" + Format}, {Role: "user", Content: user.String()}}
 }
 
 // Sentence is draft.Sentence, an error as the window says it.

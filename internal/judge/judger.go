@@ -477,7 +477,8 @@ func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model
 			return language.AskFor(ctx, j.Host.Client, s, messages, schema, heard)
 		}
 	}
-	var verdict, why string
+	var checks store.Checks
+	var why string
 	read, wrote := 0, 0
 	for try := 1; try <= tries; try++ {
 		a, err := ask(ctx, s, Messages(brief, decisions, notes, text), json.RawMessage(Schema), func(string) {})
@@ -485,20 +486,21 @@ func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model
 			return false, err
 		}
 		read, wrote = read+a.PromptTokens, wrote+a.Written
-		if verdict, why, err = Parse(a.Text); err == nil {
+		if checks, why, err = Parse(a.Text); err == nil {
 			break
 		}
 		// Never the answer itself: it is untrusted and may name them.
 		j.log().Warn("the language model's judgement did not fit the schema", "person", id, "model", m.Name, "try", try, "error", err)
 	}
-	if verdict == "" {
+	if why == "" {
 		return false, nil
 	}
+	verdict := checks.Verdict()
 	of := store.JudgedOf(brief, text)
 	rejected := false
 	err = j.Store.Update(func(d *store.Data) error {
 		if p := d.Person(id); p != nil {
-			rejected = d.Judge(p, store.Judgement{Verdict: verdict, Why: why, Model: m.Name, At: j.now(), Of: of}, j.now())
+			rejected = d.Judge(p, store.Judgement{Verdict: verdict, Why: why, Model: m.Name, At: j.now(), Of: of, Checks: &checks}, j.now())
 		}
 		return nil
 	})

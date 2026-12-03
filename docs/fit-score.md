@@ -66,15 +66,32 @@ learns from Tim and grows as he connects with people.
 
 ### 1. Who they are
 
-Once the language model judged them, its verdict is the whole part: all
-of it for worth asking, half for maybe, and all of it taken away for not
-for the podcast, so whom it turns down sinks far, to 20 points or
-fewer with the rest of the fit, and below everyone worth asking. Its
+Once the language model judged them, its verdict is the whole part. It
+answers the four questions of the brief, yes, no or unclear: do they run
+a business of their own, does it make something real or bring people
+together, do they live from it, and do they talk about what they built,
+in posts of their own or their About. And whether they are one of those
+never for the podcast, like a coach, a consultant or an agency. The
+verdict comes from the answers, not from the model: not for the podcast
+for someone excluded or without a business of their own, worth asking
+for one who runs a business that makes something real or brings people
+together and lives from it, maybe for the rest. Each yes gives a
+quarter of the part and each unclear an eighth, so worth asking gives
+30 to 40 and maybe less, and not for the podcast takes all of it away.
+So whom it turns down sinks far, to 20 points or fewer with the rest of
+the fit, and below everyone worth asking. Its
 profile is rejected at once too, so they move to Rejected until Tim
-opens them again, see [api.md](api.md#judging). Why
-is the model's line on why, and the person shows it as the one line
-under Who they are, marked with a tick, a dash or a cross, with the
-signals, which then count nothing, left out. Tim, 2 December 2026: "it's
+opens them again, see [api.md](api.md#judging). The person shows the
+verdict with the model's line on why, then one line for each answer,
+marked with a tick, a dash or a cross, with the signals, which then
+count nothing, left out. A judgement from before the questions, of 2
+December 2026, gave all of the part for worth asking and half for maybe,
+and is judged again with the questions on the next Judge.
+
+Tim, 3 December 2026, with three verdicts alone: "all of the top twenty,
+thirty people here just have plus forty for who they are", and most
+were worth asking, a frontend engineer and a student among them. "I
+need somebody who talks about their business." Tim, 2 December 2026: "it's
 great that we can find 1,000 profiles, but if we're just like matching
 strings and put a number on something because something in the
 description says the profile or the person works with people, like,

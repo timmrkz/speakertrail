@@ -1,12 +1,13 @@
-// Walks over the look of the app against the mock, in Chromium, the way
-// walks/bridge/focus.mjs does, in light and in dark. Tim asked on 21 November
+// Walks over the look of the app against the real Go side, in Chromium,
+// the way walks/bridge/focus.mjs does, in light and in dark. Tim asked on 21 November
 // 2026 for a flat interface, issue #45: no shadows and no frosted glass,
 // solid colours, and the states of every control, at rest, under the
 // pointer, pressed, chosen and greyed out, readable and the same
 // everywhere. The light of work in hand, the beam of Busy.svelte, glows
-// on purpose and is left out. `make walks` runs them, and so does CI.
+// on purpose and is left out. `make bridge-walks` runs them, and so does
+// CI.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
 
 // The helpers the page needs, put on window once it has loaded: a colour
 // in any CSS syntax as the four bytes a canvas paints it with, the solid
@@ -173,22 +174,25 @@ for (const theme of ['light', 'dark']) {
       // Every other layer that lies over a page: a toast, plain and bad,
       // an info bubble, the question asked before something is removed,
       // and a button with work running in it. The toasts are those of
-      // Undo in the Edit menu, see walks/bridge/undo.mjs, with the app's answer
-      // held here, so nothing is taken back: one that says what it put
-      // back, and one that could not be taken.
+      // Undo in the Edit menu, see walks/bridge/undo.mjs: one that says
+      // what it took out, of two people added from their links, and one
+      // that could not be taken, as when the app cannot write its file.
+      const added = await fetch(`${url}/api/people`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: `https://www.linkedin.com/in/toast-probe-${theme}-1 https://www.linkedin.com/in/toast-probe-${theme}-2` }) })
+      if (!added.ok) return `the links added nobody: ${added.status}`
       await page.goto(`${url}/app/settings`)
       await page.locator('main button', { hasText: 'System' }).waitFor()
-      const undo = () => page.evaluate(() => window._wails.dispatchWailsEvent({ name: 'undo', data: 'undo' }))
-      await page.route('**/api/undo', (r) => r.fulfill({ json: { done: true, said: 'Put back 1 person you added' } }))
-      await undo()
+      await bridge.menu(page, 'undo')
       await page.locator('.toast:not(.bad)').waitFor()
       found.push(...(await deep(page)).map((f) => `a toast: ${f}`))
-      await page.unroute('**/api/undo')
       await page.route('**/api/undo', (r) => r.fulfill({ status: 500, json: { error: 'The file could not be written' } }))
-      await undo()
+      await bridge.menu(page, 'undo')
       await page.locator('.toast.bad').waitFor()
       await page.unroute('**/api/undo')
       found.push(...(await deep(page)).map((f) => `a toast that says what went wrong: ${f}`))
+      // Undo opened People, where whom it took out were.
+      await page.goto(`${url}/app/settings`)
+      await page.locator('main button', { hasText: 'System' }).waitFor()
       await page.locator('main .info .mark').first().hover()
       await page.locator('.bubble.placed').waitFor()
       found.push(...(await deep(page)).map((f) => `an info bubble: ${f}`))
@@ -597,8 +601,8 @@ walks.push({
   },
 })
 
-// Last, since each starts a run that goes on after it, while the walks
-// before them want the mock at rest. Nothing waits for the runs to end.
+// Last, since each starts a run, while the walks before them want the app
+// at rest.
 for (const theme of ['light', 'dark']) {
   walks.push({
     theme,
@@ -609,6 +613,8 @@ for (const theme of ['light', 'dark']) {
       // fills its card in FrameFairy. The fill lies under the words, so
       // they have to read over its strongest end as well as its faintest.
       await page.goto(`${url}/app/people`)
+      // Exa holds the read, so the row fills while the walk looks.
+      await bridge.holdExa()
       await page.locator('main .search input').fill(`https://www.linkedin.com/in/look-probe-${theme}`)
       await page.locator('main .search input').press('Enter')
       const fill = page.locator('main .prow.reading .fill i').first()
@@ -628,6 +634,7 @@ for (const theme of ['light', 'dark']) {
           line: Math.min(...stops.map((c) => contrast(line, c))),
         }
       })
+      await bridge.releaseExa()
       const wrong = []
       if (m.stops < 2) wrong.push(`the fill has ${m.stops} colours`)
       if (m.fill < 1.15) wrong.push(`the fill stands out from the row at ${m.fill.toFixed(2)} to 1`)
@@ -654,7 +661,8 @@ for (const w of walks) {
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
   if (wrong) failed++
   await page.close()
+  await bridge.releaseExa()
 }
 await browser.close()
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

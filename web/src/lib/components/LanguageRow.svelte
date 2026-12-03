@@ -55,8 +55,7 @@
 
   // The answer is how the models stand with it picked, shown at once.
   async function use(name: string) {
-    languageWatch.state = await api.useLanguageModel(name)
-    languageWatch.loaded = true
+    languageWatch.take(await api.useLanguageModel(name))
   }
 
   function ready(m: LanguageModel): Line {

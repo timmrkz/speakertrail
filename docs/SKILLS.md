@@ -64,22 +64,22 @@ Where a skill and `CLAUDE.md` disagree, `CLAUDE.md` wins here.
 | the keychain, handed in | the vault in `internal/keys`, memory in a test, and the key's file in a folder of the test's own |
 | a program a test writes and runs | `internal/standin`, the one way to write one |
 | a clock the test moves | `testing/synctest` in Go, as the tests of quitting, Report a Problem and listening in `cmd/speakertrail-app/` use it |
-| the end-to-end tests | the walks in `web/walks/bridge/`, `make bridge-walks`, on the real Go side through the bridge, see [INTERFACE.md](INTERFACE.md#the-bridge), and the five still in `web/walks/`, `make walks`, on the mock, until #152 moves them |
+| the end-to-end tests | the walks in `web/walks/bridge/`, `make bridge-walks`, on the real Go side through the bridge, see [INTERFACE.md](INTERFACE.md#the-bridge) |
 | the interface's own unit tests | Vitest, `*.test.ts` in `web/src/lib/`, in `make interface` |
 | the race detector | on every Go test, `make unit` |
 | the test cache | Go's, kept in CI from main's last run, see CI in [BUILD.md](BUILD.md#ci) |
-| no test waits on the clock or reads it | golangci-lint's `forbidigo` refuses `time.Sleep`, `time.After`, the timers and `time.Now`, `Since` and `Until` in a Go test, except in a synctest bubble, see `.golangci.yml`. The few tests whose code reads the real clock say why with a `//nolint:forbidigo` on the line, and `nolintlint` fails one that stops nothing, so a fixed line loses its exception. A new one is not refused by a tool, only seen in review. The mock answers the walks at once, see `web/walks/lib/mock.mjs` |
+| no test waits on the clock or reads it | golangci-lint's `forbidigo` refuses `time.Sleep`, `time.After`, the timers and `time.Now`, `Since` and `Until` in a Go test, except in a synctest bubble, see `.golangci.yml`. The few tests whose code reads the real clock say why with a `//nolint:forbidigo` on the line, and `nolintlint` fails one that stops nothing, so a fixed line loses its exception. A new one is not refused by a tool, only seen in review. The app and its stand-ins answer the walks at once, and a walk holds what it has to see on its way |
 | a test on the real disk says why | a comment that starts with "On the real disk" |
 | invented data | invented people, never a real name, see Personal data in `CLAUDE.md` |
-| a clock the walk moves | the mock's, `POST /api/mock/clock`, and the page's, `page.clock`, see [INTERFACE.md](INTERFACE.md#the-harness). The bridge has none. A walk holds Exa instead, `POST /bridge/exa/hold`, and the second Cmd+Q is timed by a clock that stands still there |
+| a clock the walk moves | none. A walk holds what the work waits on instead, Exa with `POST /bridge/exa/hold` and the language model with `POST /bridge/language/hold`, and the second Cmd+Q is timed by a clock that stands still, see [INTERFACE.md](INTERFACE.md#the-harness) |
 | the walks wait on no clock | ESLint's own rules in `web/eslint.config.mjs`, in `make interface`, refuse `waitForTimeout`, `networkidle`, a deadline and a timer with a delay in `web/walks/` |
-| not kept yet | The walks of one file share one mock. No mutation testing |
+| not kept yet | The walks of one file share one bridge. No mutation testing |
 
 ## The ci skill in this project
 
 | The skill says | Here it is |
 | --- | --- |
-| one command a developer runs | the parts of `make test`: `make lint`, `make unit`, `make interface`, `make walks` and `make bridge-walks` |
+| one command a developer runs | the parts of `make test`: `make lint`, `make unit`, `make interface` and `make bridge-walks` |
 | the path filters, and the test that holds them | the job `changes` in `.github/workflows/ci.yml`, held by `internal/workflows`, see CI in [BUILD.md](BUILD.md#ci) |
 | a decision CI makes, in a tested program | `cmd/speakertrail-release`, which decides what is built and what is published and finds the pull requests that conflict |
 | a scarce runner | a Mac, the job `macos`. On a pull request it tests only the Go packages that differ on a Mac, by their files for darwin or a read of `runtime.GOOS` or `runtime.GOARCH`, which `speakertrail-release mac-packages` finds. A push to main tests every package there, so what no file marks is tried on a Mac after every merge, with no nightly run. Run workflow on GitHub does the same on a branch, by hand |

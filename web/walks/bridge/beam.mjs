@@ -104,19 +104,20 @@ const walks = [
     name: 'Settings: the beam of a speech model downloading runs on the line round Cancel',
     viewport: { width: 1280, height: 900 },
     async run(page) {
-      await page.route('**/api/speech', async (route) => {
-        const res = await route.fetch()
-        const body = await res.json()
-        body.models = body.models.map((m) => ({ ...m, installed: false, inUse: false }))
-        body.job = { id: 'speech-1', kind: 'model', title: body.models[0].title, state: 'running', progress: { text: 'fetching', fraction: 0.4, remaining: 30 } }
-        await route.fulfill({ response: res, json: body })
-      })
+      // The app downloads it, from a stand-in that sends a little at a
+      // time, see trickle in bridge_test.go.
       await page.goto(`${url}/app/settings`)
       const cancel = page.locator('.speech button.act')
+      await cancel.filter({ hasText: 'Download' }).click()
       await cancel.locator(':scope > .beam > .fill').waitFor()
       // Rounds sit above the speech models, so Cancel is further down.
       await cancel.scrollIntoViewIfNeeded()
-      return measured(page, cancel, 'the speech model downloads')
+      try {
+        return await measured(page, cancel, 'the speech model downloads')
+      } finally {
+        await cancel.filter({ hasText: 'Cancel' }).click()
+        await cancel.filter({ hasText: 'Download' }).waitFor()
+      }
     },
   },
   {
@@ -124,13 +125,7 @@ const walks = [
     name: 'Settings: the beam of Download starting runs on its line',
     viewport: { width: 1280, height: 900 },
     async run(page) {
-      await page.route('**/api/speech', async (route) => {
-        const res = await route.fetch()
-        const body = await res.json()
-        body.models = body.models.map((m) => ({ ...m, installed: false, inUse: false }))
-        body.job = null
-        await route.fulfill({ response: res, json: body })
-      })
+      // The speech model is not downloaded, as on a new Mac.
       const letGo = await hold(page, '/api/speech/install')
       await page.goto(`${url}/app/settings`)
       // Found by its place, since its words change to Starting.
@@ -139,6 +134,9 @@ const walks = [
       await download.click()
       const wrong = await measured(page, download, 'Download')
       letGo()
+      // The download it started is stopped, for the walks after it.
+      await download.filter({ hasText: 'Cancel' }).click()
+      await download.filter({ hasText: 'Download' }).waitFor()
       return wrong
     },
   },

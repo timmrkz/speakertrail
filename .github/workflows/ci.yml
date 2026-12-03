@@ -1,6 +1,6 @@
 # A pull request starts only the jobs whose code it changed: the Go job
 # when Go changed, the interface's job when the interface changed, and
-# the job that builds the whole app on a Mac, macos, when either did. What
+# the job that builds the whole app on a Mac, macos, when Go did. What
 # counts as which is the filters of the job changes, below. A change to
 # the docs alone starts nothing. A push to main starts every job, and so
 # does a run started by hand on a branch, Run workflow on GitHub, which
@@ -94,55 +94,28 @@ jobs:
         run: make interface
       - name: Build
         run: npm run build
-      # The walks launch Chromium headless, which is Playwright's headless
-      # shell alone, not the whole browser beside it, 186.8 MiB less to
-      # download on every run. The system packages it needs are kept the
-      # way the go job keeps GTK's, see there.
-      - id: image
-        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-      - id: debs
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/debs
-          key: debs-chromium-${{ steps.image.outputs.version }}-${{ hashFiles('web/package-lock.json') }}
-      - name: Chromium for the walks, its packages from apt
-        if: steps.debs.outputs.cache-hit != 'true'
-        run: sudo apt-get clean && npx playwright install --with-deps --only-shell chromium && mkdir -p ~/debs && cp /var/cache/apt/archives/*.deb ~/debs/
-      # apt, not dpkg, puts the kept packages in, since it orders them: the
-      # image holds libasound2t64 older than the kept libasound2-data, which
-      # breaks it, and dpkg -i unpacked that first and stopped (#87's run
-      # on 26 November 2026). --no-install-recommends keeps it to what
-      # Playwright put in, which asks for no recommended packages either.
-      # apt fetches what the kept files leave out, after reading the lists
-      # Playwright read when they were kept. With --no-download it stopped
-      # on main at 81649e4, "Unable to fetch some archives", the first run
-      # to find the packages kept, without saying which it lacked.
-      - name: Chromium for the walks, its packages kept
-        if: steps.debs.outputs.cache-hit == 'true'
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ~/debs/*.deb && npx playwright install --only-shell chromium
-      - name: Walks
-        working-directory: .
-        run: make walks
-      - if: github.ref == 'refs/heads/main' && steps.debs.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/debs
-          key: debs-chromium-${{ steps.image.outputs.version }}-${{ hashFiles('web/package-lock.json') }}
 
-  # The walks on the real Go side, make bridge-walks: the app's routes,
-  # served by the bridge in cmd/speakertrail-app/bridge_test.go, driven in
-  # Chromium, issue #11. They test Go and the interface together, so they
-  # start when either changed, as macos does. The job needs what the go
-  # job and the web job each have: Go, with what the go job kept, GTK and
-  # WebKit, which the test program links, Node and Chromium. It saves
-  # nothing: the go job and the web job keep what both restore. Both kept
-  # their packages in ~/debs, which the key of a cache names, so GTK's
-  # are put in and let go of before Chromium's are restored there.
+  # The walks, make bridge-walks: the app's routes, served by the bridge
+  # in cmd/speakertrail-app/bridge_test.go, driven in Chromium, issue #11,
+  # every walk since #152. They test Go and the interface together, so
+  # they start when either changed, as macos does. The job needs Go, with
+  # what the go job kept, GTK and WebKit, which the test program links,
+  # Node and Chromium. It keeps Chromium's packages itself, on main, and
+  # restores what the go job kept. Both are kept in ~/debs, which the key
+  # of a cache names, so GTK's are put in and let go of before Chromium's
+  # are restored there. The walks run in two jobs, each half the files,
+  # since all of them after Chromium's packages from apt ran past the
+  # limit of one (#156).
   bridge:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    name: bridge (${{ matrix.shard }} of 2)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -177,6 +150,10 @@ jobs:
         run: sudo apt-get clean && sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends --download-only ${{ join(fromJSON(env.PACKAGES), ' ') }} && mkdir -p ~/debs && cp /var/cache/apt/archives/*.deb ~/debs/
       - name: GTK and WebKit
         run: sudo dpkg -i ~/debs/*.deb && rm -rf ~/debs
+      # The walks launch Chromium headless, which is Playwright's headless
+      # shell alone, not the whole browser beside it, 186.8 MiB less to
+      # download on every run. The system packages it needs are kept the
+      # way the go job keeps GTK's, see there.
       - id: chromium
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -185,13 +162,30 @@ jobs:
       - name: Chromium for the walks, its packages from apt
         if: steps.chromium.outputs.cache-hit != 'true'
         working-directory: web
-        run: npm ci --silent && npx playwright install --with-deps --only-shell chromium
+        run: npm ci --silent && sudo apt-get clean && npx playwright install --with-deps --only-shell chromium && mkdir -p ~/debs && cp /var/cache/apt/archives/*.deb ~/debs/
+      # Saved at once, before the walks, so a run that fails or is stopped
+      # after this still spares the next one apt. Only main saves, and only
+      # the first job, since both would save the same.
+      - if: github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.chromium.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/debs
+          key: debs-chromium-${{ steps.image.outputs.version }}-${{ hashFiles('web/package-lock.json') }}
+      # apt, not dpkg, puts the kept packages in, since it orders them: the
+      # image holds libasound2t64 older than the kept libasound2-data, which
+      # breaks it, and dpkg -i unpacked that first and stopped (#87's run
+      # on 26 November 2026). --no-install-recommends keeps it to what
+      # Playwright put in, which asks for no recommended packages either.
+      # apt fetches what the kept files leave out, after reading the lists
+      # Playwright read when they were kept. With --no-download it stopped
+      # on main at 81649e4, "Unable to fetch some archives", the first run
+      # to find the packages kept, without saying which it lacked.
       - name: Chromium for the walks, its packages kept
         if: steps.chromium.outputs.cache-hit == 'true'
         working-directory: web
         run: npm ci --silent && sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ~/debs/*.deb && npx playwright install --only-shell chromium
-      - name: Walks on the real Go side
-        run: make bridge-walks
+      - name: Walks
+        run: make bridge-walks WALK_SHARD=${{ matrix.shard }}/2
 
   # Go's modules are kept by go.sum. What Go built and tested, and what
   # golangci-lint found, are kept from the last run on main, so a pull
@@ -271,9 +265,14 @@ jobs:
   # this runner. Its limit leaves room for building llama-server, minutes,
   # when scripts/build-llama.sh changed and the cache below has none. Go
   # is kept the way the go job keeps it.
+  # Only for Go, not for the interface alone. A Mac is scarce, and the
+  # build of every pull request's commit in builds.yml already makes the
+  # app with its interface on a Mac. What only this job does, the signing
+  # and the Go tests of what differs on a Mac, no change to web/ alone
+  # reaches.
   macos:
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.go == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     steps:

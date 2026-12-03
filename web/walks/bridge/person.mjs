@@ -105,17 +105,10 @@ const walks = [
     async run(page) {
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.person .actions a.btn').waitFor()
-      await keepDraft(page, 1003, message)
-      // The message was drafted by the model an hour ago.
-      await page.route((u) => u.pathname === '/api/people/1003', async (route) => {
-        if (route.request().method() !== 'GET') return route.continue()
-        const r = await route.fetch()
-        const p = await r.json()
-        return route.fulfill({ response: r, json: { ...p, drafted_at: p.draft ? new Date(Date.now() - 3600e3).toISOString() : p.drafted_at } })
-      })
-      await page.reload()
+      // The language model drafts the message, see bridge_language_test.go.
+      await page.locator('.person button.act', { hasText: /^Draft/ }).click()
       const box = page.locator('.first-message textarea')
-      await box.waitFor()
+      await page.waitForFunction(() => { const t = document.querySelector('.first-message textarea'); return t && !t.readOnly && t.value.startsWith('Hallo') })
       await page.locator('.first-message .state').filter({ hasText: 'Drafted' }).waitFor()
       await box.fill('')
       if (!(await box.count())) return 'the box went away once it was emptied'
@@ -425,10 +418,13 @@ const walks = [
   },
   {
     // A search can find someone else's LinkedIn profile. Not this person
-    // rejects it, and Undo in the Edit menu brings it back as it was. Like
-    // Connect, the button stays, pressed, and the same button again takes
-    // it back. Tim found it gone once pressed, testing #67 on 22 November
-    // 2026, and could not get anyone out of Rejected.
+    // rejects it, and Undo in the Edit menu brings it back as it was. A
+    // person who is not in the list shown, like this one, connected and so
+    // not under All, stays open after it, and the button stays, pressed,
+    // and the same button again takes it back. Tim found it gone once
+    // pressed, testing #67 on 22 November 2026, and could not get anyone
+    // out of Rejected. Whom the list shows, the next person follows, see
+    // reject.mjs.
     name: 'Not this person rejects the LinkedIn profile, stays, and takes it back',
     async run(page) {
       await page.goto(`${url}/app/people/1001`)
@@ -805,9 +801,9 @@ const walks = [
   {
     // Tim, 21 November 2026, issue #66: people whose profile he rejected
     // stayed among those he still has to go through. Rejected, a person
-    // leaves All for Rejected, the counts follow and the person stays
-    // open. A search by name under All leads there, and the same button
-    // brings them back where they stood.
+    // leaves All for Rejected, the counts follow and the next person
+    // opens, #155. A search by name under All leads there, and the same
+    // button, where they stay open, brings them back where they stood.
     name: 'Not this person moves a person from All to Rejected, and pressed again brings them back',
     async run(page) {
       const count = (label) => page.locator('main .filters button', { hasText: label }).locator('.n').innerText().then(Number)
@@ -826,7 +822,8 @@ const walks = [
       const wrong = []
       if ((await count('All')) !== all - 1) wrong.push(`All counts ${await count('All')}, want ${all - 1}`)
       if ((await count('Rejected')) !== rejected + 1) wrong.push(`Rejected counts ${await count('Rejected')}, want ${rejected + 1}`)
-      if (!(await page.locator('.detail-pane').isVisible())) wrong.push('the person closed')
+      const next = before[2].replace('person-row-', '')
+      await page.waitForURL(`**/app/people/${next}`)
       await page.keyboard.press('Escape')
       await page.getByLabel('Search people').first().fill(name)
       const empty = page.locator('.rows-wrap', { hasText: 'Only under Rejected' })

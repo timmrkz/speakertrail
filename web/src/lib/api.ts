@@ -692,6 +692,9 @@ export interface LanguageState {
   // Whether llama-server is in the app, to run a model with.
   server: boolean
   job?: ModelJob
+  // Higher for every state than for the one made before it, so the
+  // newer of an answer and an event is kept.
+  seq: number
 }
 
 // A first message being drafted for a person, see docs/api.md, Drafts.

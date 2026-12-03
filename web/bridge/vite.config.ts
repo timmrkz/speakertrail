@@ -5,8 +5,8 @@
 // FrameFairy's frontend/preview/bridge.config.ts, with one difference:
 // FrameFairy builds for production, and here `make bridge-walks` and
 // walks/lib/bridge.mjs build with NODE_ENV=development, so Svelte's checks
-// for development stay in and a walk sees what they throw, as the walks
-// on the mock do. It is not minified, so what the page throws reads as
+// for development stay in and a walk sees what they throw, see
+// walks/bridge/harness.mjs. It is not minified, so what the page throws reads as
 // the code. See The bridge in docs/INTERFACE.md.
 import { defineConfig, mergeConfig, type UserConfig } from 'vite'
 import { fileURLToPath } from 'node:url'
@@ -14,8 +14,8 @@ import app from '../vite.config.ts'
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
-export default defineConfig(async (env) =>
-  mergeConfig(await (app as (e: typeof env) => Promise<UserConfig>)(env), {
+export default defineConfig((env) =>
+  mergeConfig((app as (e: typeof env) => UserConfig)(env), {
     resolve: { alias: { '@wailsio/runtime': here('./runtime.ts') } },
     build: { outDir: here('../node_modules/.bridge'), emptyOutDir: true, minify: false },
   }),

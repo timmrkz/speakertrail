@@ -9,7 +9,7 @@
 // SPEAKERTRAIL_BRIDGE_TEST. A walk file run alone, `node
 // walks/bridge/report.mjs`, builds both itself.
 import { execFileSync, spawn } from 'node:child_process'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
@@ -34,7 +34,8 @@ const child = spawn(test, ['-test.run', '^TestBridge$', '-test.count', '1', '-te
   env: { ...process.env, SPEAKERTRAIL_BRIDGE: '127.0.0.1:0', SPEAKERTRAIL_BRIDGE_DIST: dist },
   stdio: ['pipe', 'pipe', 'inherit'],
 })
-const ended = new Promise((done) => child.on('exit', (code, signal) => done({ code, signal })))
+// close rather than exit, so every line the bridge wrote was read first.
+const ended = new Promise((done) => child.on('close', (code, signal) => done({ code, signal })))
 const lines = createInterface({ input: child.stdout })
 const said = []
 export const url = await new Promise((found, failed) => {
@@ -47,8 +48,21 @@ export const url = await new Promise((found, failed) => {
 })
 
 // What the bridge says after it started goes where the walk's own words
-// go, so a failure shows what the Go side said about it.
-lines.on('line', (line) => process.stderr.write(`bridge: ${line}\n`))
+// go, so a failure shows what the Go side said about it. A file of the
+// interface the page could not load ends the walk file at once, saying
+// which, rather than keeping it waiting for a page that cannot run, as
+// titlebar.mjs did on #133 (#134), see unloaded in bridge_test.go.
+const walk = basename(process.argv[1] ?? 'walk', '.mjs')
+lines.on('line', (line) => {
+  const unloaded = /^unloaded (\S+) (\d+)$/.exec(line)
+  if (!unloaded) {
+    process.stderr.write(`bridge: ${line}\n`)
+    return
+  }
+  process.stderr.write(`${walk}: the page could not load ${unloaded[1]}, ${unloaded[2]}, so the walk stops here\n`)
+  child.kill()
+  process.exit(1)
+})
 
 // told asks the bridge at path for what makes the app send the page the
 // event called name, once the page hears the Go side, and waits until
@@ -88,6 +102,31 @@ export const bridge = {
     const r = await fetch(`${url}/bridge/exa/release`, { method: 'POST' })
     if (!r.ok) throw new Error(`the bridge did not release Exa: ${r.status}`)
   },
+  // exaLacks takes the profile of handle out of the invented Exa's index.
+  async exaLacks(handle) {
+    const r = await fetch(`${url}/bridge/exa/lacks`, { method: 'POST', body: JSON.stringify({ handle }) })
+    if (!r.ok) throw new Error(`the bridge did not take ${handle} out of Exa: ${r.status}`)
+  },
+  // language holds the invented language model, how being hold, pass,
+  // release, fails or unload, see bridge_language_test.go. While it is
+  // held every load and ask waits, and each pass lets the next one go.
+  // fails makes the next load fail for why, and unload lets go of the
+  // model in memory, as when the app has just started.
+  async language(how, why) {
+    const r = await fetch(`${url}/bridge/language/${how}`, { method: 'POST', body: why ? JSON.stringify({ why }) : undefined })
+    if (!r.ok) throw new Error(`the bridge did not ${how} the language model: ${r.status}`)
+  },
+  // frameFairy puts a copy of the language model called name in
+  // FrameFairy's folder, which Download reads through before it takes it.
+  async frameFairy(name) {
+    const r = await fetch(`${url}/bridge/framefairy`, { method: 'POST', body: JSON.stringify({ name }) })
+    if (!r.ok) throw new Error(`the bridge did not put FrameFairy's copy of ${name} in place: ${r.status}`)
+  },
+  // clipboardFails makes the Mac take nothing on the clipboard next time.
+  async clipboardFails() {
+    const r = await fetch(`${url}/bridge/clipboard-fails`, { method: 'POST' })
+    if (!r.ok) throw new Error(`the bridge did not make the clipboard fail: ${r.status}`)
+  },
   // menu is Undo or Redo in the Edit menu, how being undo or redo. It
   // returns once the page took the event the app sent it.
   async menu(page, how) {
@@ -109,6 +148,10 @@ export const bridge = {
   async channels(how) {
     const r = await fetch(`${url}/bridge/updates/${how}`, { method: 'POST' })
     if (!r.ok) throw new Error(`the bridge did not make the list say ${how}: ${r.status}`)
+  },
+  // log is every line of the app's log, as the objects it writes.
+  async log() {
+    return (await fetch(`${url}/bridge/log`)).json()
   },
   // made is what the app made: the reports on the Desktop, what it
   // showed in Finder and the links it opened in Chrome.

@@ -1,19 +1,20 @@
 package main
 
 // The bridge: the interface in a browser, against the real Go side.
-// Ported from FrameFairy's cmd/framefairy-app/bridge_test.go, for the
-// walks of Report a Problem only so far, issue #11.
+// Ported from FrameFairy's cmd/framefairy-app/bridge_test.go, issue #11,
+// and every walk runs on it since #152.
 //
-// The mock in web/mock answers the interface's requests with a stand-in
-// written in TypeScript. It is quick and it can be made to do anything,
-// but it is a second Go side, and it drifts from the first: a walk can
-// pass against it while the app breaks. The bridge answers them with the
-// routes the app serves, made by wire in routes.go, over an app's folder
-// of its own: the real store, Report a Problem, its draft and its zip,
-// Dictate and the log. Only what wire takes from the window around it
-// is a stand-in: the events, which go to the browser as server-sent
-// events, the open box, the report window, Finder, the microphone and
-// the speech model.
+// A mock in web/mock once answered the interface's requests with a
+// stand-in written in TypeScript. It was a second Go side, and it drifted
+// from the first: a walk could pass against it while the app broke, so it
+// is gone. The bridge answers them with the routes the app serves, made
+// by wire in routes.go, over an app's folder of its own: the real store,
+// the engine and its runs, Draft, Report a Problem, its draft and its
+// zip, Dictate, the updating and the log. Only what wire takes from the
+// window and the world around it is a stand-in: the events, which go to
+// the browser as server-sent events, the open box, the report window,
+// Finder, Chrome, the clipboard, the microphone, the speech model, Exa,
+// llama-server with its language model, and the network beyond.
 //
 // The browser side is web/bridge/runtime.ts, which takes the place of
 // the Wails runtime, built into the interface by web/bridge/vite.config.ts.
@@ -41,13 +42,18 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/fstest"
+	"testing/synctest"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
+	"github.com/timmrkz/speakertrail/internal/engine"
 	"github.com/timmrkz/speakertrail/internal/keys"
+	"github.com/timmrkz/speakertrail/internal/language"
 	"github.com/timmrkz/speakertrail/internal/speech"
+	"github.com/timmrkz/speakertrail/internal/store"
 )
 
 // bus is what the Go side tells the interface, Wails's app.Event.Emit,
@@ -118,8 +124,11 @@ type bridge struct {
 	dir   string
 	bus   *bus
 	exa   *inventedExa
+	model *inventedModel
 	wired *wiring
-	mu    sync.Mutex
+	// st is the app's store, which /bridge/profile-texts gives texts to.
+	st *store.Store
+	mu sync.Mutex
 	// picked counts the screenshots the open box handed over, so each
 	// has a name of its own.
 	picked int
@@ -129,6 +138,9 @@ type bridge struct {
 	// showFails is why the next file Finder is asked to show is not
 	// shown, when a walk asked for that, see /bridge/show-fails.
 	showFails string
+	// clipboardFails says the Mac takes nothing on the clipboard next
+	// time, when a walk asked for that, see /bridge/clipboard-fails.
+	clipboardFails bool
 	// channels is the channel list the app updates from, and ups the
 	// app's updating, see bridge_updates_test.go.
 	channels *channelServer
@@ -165,6 +177,11 @@ func openBridge(t *testing.T) *bridge {
 	if err := os.WriteFile(filepath.Join(home, "app", keys.File), []byte("invented"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The language model that drafts is downloaded, as on Tim's Mac, and
+	// runs in an invented llama-server, see bridge_language_test.go.
+	if err := inventedModelFile(language.Dir(filepath.Join(home, "app"))); err != nil {
+		t.Fatal(err)
+	}
 	// Chrome has three invented profiles for LinkedIn to open in, which
 	// the app reads where Chrome keeps them, see internal/browser.
 	if err := os.MkdirAll(filepath.Join(home, "Library", "Application Support", "Google", "Chrome"), 0o755); err != nil {
@@ -177,20 +194,34 @@ func openBridge(t *testing.T) *bridge {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The app's Exa client asks the invented Exa, once the app found the
+	// key saved, as it does without one: a walk that takes the key away
+	// sees what the app says then.
 	exa := newInventedExa(t, e.Store.Now)
-	e.Finder = exa.finder
-	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa}
+	keyed := e.Finder
+	e.Finder = func() (engine.Finder, error) {
+		if _, err := keyed(); err != nil {
+			return nil, err
+		}
+		return exa.finder()
+	}
+	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa, model: newInventedModel(t), st: e.Store}
 	answers.Browsers = openingChrome{Mac: answers.Browsers.(apipkg.Mac), b: b}
 	b.wired = wire(answers, e, dir, shell{
 		emit:      b.bus.emit,
 		openURL:   func(string) error { return nil },
 		pick:      b.pick,
-		clipboard: func(string) bool { return true },
+		clipboard: b.clipboard,
 		show:      b.show,
 		speech:    func(string) (speech.Recognizer, error) { return sayingSpeech{}, nil },
 		mic:       func() microphone { return &playingMicrophone{samples: tone(2)} },
 		quit:      func() {},
 	})
+	// The language model runs in the invented llama-server, on a Mac with
+	// Tim's 32 GB, whatever the machine the walks run on.
+	b.wired.writer.Launch = b.model.launch
+	b.wired.writers.memory = 32 << 30
+	b.wired.writers.server = func() bool { return true }
 	// The report window is the page a walk opens at /report. It opens and
 	// closes as the app's does, and closing it is the walk's, /bridge/reset.
 	b.wired.report.make = func(closed func()) (front, shut func()) {
@@ -246,17 +277,84 @@ func (c openingChrome) Open(_ context.Context, app, folder, link string) error {
 }
 
 // offline stands in for the network: the bridge reaches this machine,
-// where the invented Exa answers, and nothing beyond it. A request
-// further away, like a model's download, waits until it is cancelled,
-// so it shows as on its way for as long as a walk looks.
+// where the invented Exa answers, and nothing beyond it. A model's
+// download is answered by a stand-in that sends a little of it at a time,
+// for as long as it is not cancelled, see trickle, so it shows how far it
+// has come for as long as a walk looks. Any other request further away
+// waits until it is cancelled, so it shows as on its way.
 type offline struct{ local http.RoundTripper }
 
 func (o offline) RoundTrip(r *http.Request) (*http.Response, error) {
 	if ip := net.ParseIP(r.URL.Hostname()); ip != nil && ip.IsLoopback() {
 		return o.local.RoundTrip(r)
 	}
+	if size := modelSize(r.URL.String()); size > 0 && r.Method == http.MethodGet {
+		return trickle(r, size), nil
+	}
 	<-r.Context().Done()
 	return nil, fmt.Errorf("the bridge reaches no network: %w", r.Context().Err())
+}
+
+// modelSize is the size of the speech or language model whose download is
+// at link, 0 when no model is.
+func modelSize(link string) int64 {
+	for _, m := range speech.Models() {
+		if m.URL == link {
+			return m.Download
+		}
+	}
+	for _, m := range language.Models() {
+		if m.URL == link {
+			return m.Download
+		}
+	}
+	return 0
+}
+
+// trickleEvery and trickleBytes are the pace of a model's download in the
+// bridge: 2.5 MB a second, so a download says how far it has come within
+// a second, as the app reports it once a second, and never ends while a
+// walk looks.
+const (
+	trickleEvery = 100 * time.Millisecond
+	trickleBytes = 256 << 10
+)
+
+// trickle answers a model's download of size bytes, from where a range
+// asks, a little at a time until the request is cancelled. The bytes are
+// zeros, so a download that did end would be found not to be the model.
+func trickle(r *http.Request, size int64) *http.Response {
+	from := int64(0)
+	if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-", &from); err != nil || from >= size {
+		from = 0
+	}
+	body, send := io.Pipe()
+	go func() {
+		chunk := make([]byte, trickleBytes)
+		tick := time.NewTicker(trickleEvery) //nolint:forbidigo // the pace of the bridge's network, which the app's download reads by its own clock, once a second
+
+		defer tick.Stop()
+		for left := size - from; left > 0; {
+			select {
+			case <-r.Context().Done():
+				send.CloseWithError(r.Context().Err())
+				return
+			case <-tick.C:
+			}
+			n := min(left, int64(len(chunk)))
+			if _, err := send.Write(chunk[:n]); err != nil {
+				return
+			}
+			left -= n
+		}
+		send.Close()
+	}()
+	status := http.StatusOK
+	if from > 0 {
+		status = http.StatusPartialContent
+	}
+	return &http.Response{StatusCode: status, Status: http.StatusText(status), Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
+		Header: http.Header{}, ContentLength: size - from, Body: body, Request: r}
 }
 
 // pick stands in for the open box: it hands over a screenshot made for
@@ -283,6 +381,18 @@ func (b *bridge) pick() ([]string, error) {
 	return []string{path}, nil
 }
 
+// clipboard stands in for the Mac's clipboard. It takes the text, unless
+// a walk asked it to refuse once, so what the app answers then is its own.
+func (b *bridge) clipboard(string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.clipboardFails {
+		b.clipboardFails = false
+		return false
+	}
+	return true
+}
+
 // show stands in for Finder. It fails once with the reason a walk gave,
 // so what the app answers then is the app's own.
 func (b *bridge) show(path string) error {
@@ -302,7 +412,7 @@ func (b *bridge) show(path string) error {
 // The next Cmd+Q asks again.
 func (b *bridge) reset() {
 	b.mu.Lock()
-	b.showFails = ""
+	b.showFails, b.clipboardFails = "", false
 	b.mu.Unlock()
 	b.wired.report.closeWindow("window")
 	// A question Cmd+Q asked is gone, as it is once its time ran out.
@@ -326,6 +436,96 @@ func (b *bridge) handler(dist string) http.Handler {
 	})
 	mux.HandleFunc("POST /bridge/exa/release", func(w http.ResponseWriter, _ *http.Request) {
 		b.exa.release()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// The language model holds every load and ask, lets the next one go,
+	// lets all go, fails the next load for why, writes answers that do
+	// not fit or that fit, or is let go of, see
+	// bridge_language_test.go.
+	mux.HandleFunc("POST /bridge/language/{how}", func(w http.ResponseWriter, r *http.Request) {
+		switch r.PathValue("how") {
+		case "hold":
+			b.model.hold()
+		case "pass":
+			b.model.pass()
+		case "release":
+			b.model.release()
+		case "misfit":
+			b.model.fit(false)
+		case "fit":
+			b.model.fit(true)
+		case "unload":
+			// No model is in memory, as when the app has just started.
+			for _, m := range language.Models() {
+				b.wired.writer.Drop(filepath.Join(b.wired.writers.dir, m.Name))
+			}
+			b.wired.writers.tell()
+		case "fails":
+			var body struct {
+				Why string `json:"why"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Why == "" {
+				http.Error(w, `{"error":"say why"}`, http.StatusBadRequest)
+				return
+			}
+			b.model.failNext(body.Why)
+		default:
+			http.Error(w, `{"error":"hold, pass, release, fails, misfit, fit or unload"}`, http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// People get the profile text Exa would have read, by id, so the
+	// language model has something to judge them by, see judge.mjs. The
+	// invented people start without one, as most of Tim's did.
+	mux.HandleFunc("POST /bridge/profile-texts", func(w http.ResponseWriter, r *http.Request) {
+		var texts map[int64]string
+		if err := json.NewDecoder(r.Body).Decode(&texts); err != nil || len(texts) == 0 {
+			http.Error(w, `{"error":"give texts by id"}`, http.StatusBadRequest)
+			return
+		}
+		err := b.st.Update(func(d *store.Data) error {
+			for id, text := range texts {
+				p := d.Person(id)
+				if p == nil {
+					return fmt.Errorf("nobody is %d", id)
+				}
+				d.SetProfileText(p, text, b.st.Now())
+			}
+			return nil
+		})
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// FrameFairy has a copy of the language model called name, which
+	// Download reads through before it takes it, see frameFairyCopy.
+	mux.HandleFunc("POST /bridge/framefairy", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, `{"error":"name a model"}`, http.StatusBadRequest)
+			return
+		}
+		if err := frameFairyCopy(b.home, body.Name); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// The index lacks the profile of a handle, see inventedExa.lack.
+	mux.HandleFunc("POST /bridge/exa/lacks", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Handle string `json:"handle"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Handle == "" {
+			http.Error(w, `{"error":"name a handle"}`, http.StatusBadRequest)
+			return
+		}
+		b.exa.lack(body.Handle)
 		w.WriteHeader(http.StatusNoContent)
 	})
 	// Undo or Redo in the Edit menu, which tells the window as appMenu
@@ -378,6 +578,31 @@ func (b *bridge) handler(dist string) http.Handler {
 		b.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// The Mac takes nothing on the clipboard next time.
+	mux.HandleFunc("POST /bridge/clipboard-fails", func(w http.ResponseWriter, _ *http.Request) {
+		b.mu.Lock()
+		b.clipboardFails = true
+		b.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// The lines of the app's log, every file of it, oldest first, as the
+	// JSON objects they are written as, so a walk reads what the window
+	// and the Go side wrote there.
+	mux.HandleFunc("GET /bridge/log", func(w http.ResponseWriter, _ *http.Request) {
+		lines := []json.RawMessage{}
+		for _, path := range theLog.files() {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				continue
+			}
+			for line := range bytes.Lines(data) {
+				if json.Valid(line) {
+					lines = append(lines, json.RawMessage(bytes.TrimSpace(line)))
+				}
+			}
+		}
+		answer(w, http.StatusOK, lines)
+	})
 	// What the app has made of the walk so far: the reports on the
 	// Desktop and what was shown in Finder.
 	mux.HandleFunc("GET /bridge/made", func(w http.ResponseWriter, _ *http.Request) {
@@ -395,9 +620,38 @@ func (b *bridge) handler(dist string) http.Handler {
 		b.mu.Unlock()
 		answer(w, http.StatusOK, map[string][]string{"reports": reports, "shown": shown, "opened": opened})
 	})
-	mux.Handle("/", handler(os.DirFS(dist), b.wired.api))
+	mux.Handle("/", unloaded(handler(os.DirFS(dist), b.wired.api), os.Stdout))
 	return mux
 }
+
+// unloaded says on said, a line for each, which file of the interface the
+// page asked for and could not have, so walks/lib/bridge.mjs ends the walk
+// file at once, saying which, rather than keeping it waiting for a page
+// that cannot run, as titlebar.mjs did on #133 (#134). What /api answers
+// is the app's to say and a walk's to look at, so it is left out.
+func unloaded(next http.Handler, said io.Writer) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen := &statusSeen{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(seen, r)
+		if seen.status >= http.StatusBadRequest && r.URL.Path != "/api" && !strings.HasPrefix(r.URL.Path, "/api/") {
+			_, _ = fmt.Fprintf(said, "unloaded %s %d\n", r.URL.Path, seen.status)
+		}
+	})
+}
+
+// statusSeen keeps the status a handler answered with.
+type statusSeen struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusSeen) WriteHeader(status int) {
+	s.status = status
+	s.ResponseWriter.WriteHeader(status)
+}
+
+// Unwrap lets http.ResponseController reach the writer beneath, to flush.
+func (s *statusSeen) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 // TestBridge serves the app's routes and the interface built for the
 // bridge on SPEAKERTRAIL_BRIDGE, 127.0.0.1:0 for any free port, until it
@@ -445,7 +699,7 @@ func TestBridge(t *testing.T) {
 
 // sayingSpeech stands in for the speech model in the bridge: whatever it
 // hears that is long enough, it writes down as one invented sentence,
-// spread over what it heard, the way the mock's Stop gives it.
+// spread over what it heard.
 type sayingSpeech struct{}
 
 // sayingSentence is what sayingSpeech hears.
@@ -521,5 +775,66 @@ func TestEveryPageHearsWhatTheBridgeIsTold(t *testing.T) {
 				t.Errorf("a page heard sender %d %d times, want %d", s, n, each)
 			}
 		}
+	}
+}
+
+// Downloads of a model in the bridge, several at once as a speech model
+// and a language model may come side by side, each send a little at a
+// time from where its range asks, until each is cancelled.
+func TestAModelsDownloadTricklesUntilCancelled(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, aModelsDownloadTrickles)
+}
+
+func aModelsDownloadTrickles(t *testing.T) {
+	link := language.Models()[0].URL
+	size := modelSize(link)
+	if size == 0 || modelSize(speech.Models()[0].URL) == 0 || modelSize("https://example.com/other") != 0 {
+		t.Fatal("the models' downloads are not known by their links")
+	}
+	var wg sync.WaitGroup
+	for i := range 4 {
+		wg.Go(func() {
+			ctx, cancel := context.WithCancel(t.Context())
+			r, _ := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+			from := int64(i) * 1000
+			if from > 0 {
+				r.Header.Set("Range", fmt.Sprintf("bytes=%d-", from))
+			}
+			res, err := offline{}.RoundTrip(r)
+			if err != nil {
+				t.Error(err)
+				cancel()
+				return
+			}
+			defer res.Body.Close()
+			if want := map[bool]int{true: http.StatusPartialContent, false: http.StatusOK}[from > 0]; res.StatusCode != want || res.ContentLength != size-from {
+				t.Errorf("from %d: %d with %d bytes", from, res.StatusCode, res.ContentLength)
+			}
+			if _, err := io.ReadFull(res.Body, make([]byte, trickleBytes)); err != nil {
+				t.Error(err)
+			}
+			cancel()
+			if _, err := io.Copy(io.Discard, res.Body); !errors.Is(err, context.Canceled) {
+				t.Errorf("a cancelled download ended with %v", err)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// A file of the interface the page cannot have is named on the bridge's
+// output, and what /api answers, or a file that is there, is not.
+func TestTheBridgeNamesAFileThePageCannotLoad(t *testing.T) {
+	t.Parallel()
+	ui := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}, "assets/app.js": {Data: []byte("//")}}
+	api := http.HandlerFunc(http.NotFound)
+	var said strings.Builder
+	h := unloaded(handler(ui, api), &said)
+	for _, p := range []string{"/app/people", "/assets/app.js", "/api/people/7", "/assets/not-built.js"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, p, nil))
+	}
+	if got, want := said.String(), "unloaded /assets/not-built.js 404\n"; got != want {
+		t.Errorf("the bridge said %q, want %q", got, want)
 	}
 }

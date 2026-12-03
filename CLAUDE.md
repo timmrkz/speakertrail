@@ -277,8 +277,8 @@ messages, pull request text, code comments and chat replies.
   anything, unless a check is very fast and very important.
 - **Tests** need no network and never call Exa. Answers go in the test,
   with invented people. Run `make test` before every push that
-  touches Go. A change only to `web/` or `docs/` runs `make interface`,
-  `make walks` and `make bridge-walks`.
+  touches Go. A change only to `web/` or `docs/` runs `make interface`
+  and `make bridge-walks`.
 - **Short updates.** The file is written on every change, so nothing
   slow, above all no call to Exa, happens inside `Store.Update`.
 - `make lint` must pass: `gofmt`, `go vet` and `.golangci.yml`. Our code

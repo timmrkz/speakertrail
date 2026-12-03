@@ -13,21 +13,12 @@ function keepFile(): Plugin {
   }
 }
 
-// `MOCK=1 npm run dev` serves the API from fixture data in mock/.
-// Without it, /api goes to the Go server on :8080, or to API_URL. In the
-// Docker toolbox the dev server listens beyond the container.
-// The mock is imported only for a server, the dev server or the walks'
-// preview of the built interface, see walks/lib/mock.mjs, so it never
-// reaches dist/.
-export default defineConfig(async ({ command, mode }) => {
+// /api goes to the Go server on :8080, or to API_URL. In the Docker
+// toolbox the dev server listens beyond the container.
+export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
-  const mock = command === 'serve' && env.MOCK === '1'
   const plugins: PluginOption[] = [svelte(), keepFile()]
-  if (mock) {
-    const { mockApi } = await import('./mock/plugin.ts')
-    plugins.push(mockApi(env.MOCK_DELAY_MS ? { delayMs: Number(env.MOCK_DELAY_MS) } : {}))
-  }
-  const proxy = mock ? undefined : { '/api': env.API_URL || 'http://localhost:8080' }
+  const proxy = { '/api': env.API_URL || 'http://localhost:8080' }
   const host = env.SPEAKERTRAIL_IN_DOCKER === '1' ? '0.0.0.0' : undefined
   return {
     plugins,

@@ -597,6 +597,11 @@ Language model. The models live in the same folder.
 | `POST /api/language/use` | `{"name": "…"}` picks the model that drafts, downloaded or not, and answers in the shape of `GET /api/language`. 409 with why for a model that is not offered |
 | `DELETE /api/language/models/{name}` | takes that model off the Mac, after Settings asked. Not while a draft writes with it. Removing the model picked lets the choice go |
 
+`seq` in `GET /api/language` is higher for every state than for the one
+before it, so the window keeps the newer of the answer to `POST
+/api/language/use` and the event that says the model loads ahead,
+whichever arrives last.
+
 A model FrameFairy has whole in `~/.framefairy/models`, by its size and
 checksum, is linked from there rather than downloaded, so the two apps
 share it on disk. While it is checked, `progress.text` is `copying`, with

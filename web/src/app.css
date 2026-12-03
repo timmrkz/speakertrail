@@ -87,7 +87,7 @@
      list. --gap-inset stands between the items that share one ground and
      round them, the segments of a choice and the pages in the sidebar, so
      the one under the pointer never touches the one chosen. Tim asked for
-     one gap everywhere on 21 November 2026, see walks/look.mjs. */
+     one gap everywhere on 21 November 2026, see walks/bridge/look.mjs. */
   --gap-control: 8px;
   --gap-inset: 4px;
 
@@ -118,7 +118,7 @@
   --chosen-hover: color-mix(in srgb, var(--accent) 22%, transparent);
   --chosen-press: color-mix(in srgb, var(--accent) 26%, transparent);
   /* The words on it are the accent a shade toward the ink, so they read
-     at 4.5 to 1 on the tint in every state, see walks/look.mjs. */
+     at 4.5 to 1 on the tint in every state, see walks/bridge/look.mjs. */
   --chosen-ink: color-mix(in srgb, var(--accent) 85%, var(--ink));
   /* The accent under the pointer and pressed moves toward the ink: darker
      in light, lighter in dark, so it reads as a change in both. */
@@ -133,7 +133,7 @@
   --track: color-mix(in srgb, var(--ink) 12%, var(--surface));
   /* The band that travels over a fill, a shade darker than the fill, so
      it shows on it at 1.5 to 1 and the fill still stands out from the
-     track at 3 to 1, see walks/look.mjs. Toward the ink in light, toward
+     track at 3 to 1, see walks/bridge/look.mjs. Toward the ink in light, toward
      the page in dark. */
   --sheen: color-mix(in srgb, var(--ink) 50%, var(--accent));
   /* The lights work is drawn in, all mixed from the one accent: a lighter

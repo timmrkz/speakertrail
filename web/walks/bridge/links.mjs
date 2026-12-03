@@ -1,5 +1,7 @@
 // Walks adding people from their LinkedIn links on People, against the
-// mock, in Chromium, the way walks/pick.mjs does. Tim agreed the way it
+// real Go side, in Chromium, with the invented Exa, see
+// bridge_exa_test.go. A walk that has to see a read on its way holds Exa
+// and lets it go. Tim agreed the way it
 // works on 22 November 2026, issue #43, and on 23 November how a profile
 // Exa lacks gets in, pasted from Chrome: links pasted into the search, or
 // anywhere on People, turn Run into Add, Add 2 or Open, Enter does the
@@ -9,10 +11,10 @@
 // the run is (29 November 2026: added people are connected, so never
 // new). One link that adds one person opens them, with their first
 // message drafted (27 November 2026, #115). Every person and link here is invented.
-// `make walks` runs it.
+// `make bridge-walks` runs it.
 import { chromium } from 'playwright'
-import { url, server } from './lib/mock.mjs'
-import { drawn } from './lib/settled.mjs'
+import { url, bridge } from '../lib/bridge.mjs'
+import { drawn } from '../lib/settled.mjs'
 
 let failed = 0
 async function walk(name, fn) {
@@ -25,6 +27,9 @@ async function walk(name, fn) {
     console.log(`FAIL  ${name}\n      ${err.message.split('\n').join('\n      ')}`)
   } finally {
     await browser.close()
+    // Whatever a walk held, the next starts with Exa and the model free.
+    await bridge.releaseExa()
+    await bridge.language('release')
   }
 }
 
@@ -34,7 +39,7 @@ function expect(what, ok) {
 
 // Undo or Redo from the Edit menu, which the app hands the page as the
 // event undo, see menu.go.
-const menu = (page, how) => page.evaluate((how) => window._wails.dispatchWailsEvent({ name: 'undo', data: how }), how)
+const menu = (page, how) => bridge.menu(page, how)
 const search = (page) => page.locator('main .search input')
 const start = (page) => page.locator('main button.start')
 const said = async (page) => (await start(page).textContent()).trim()
@@ -42,35 +47,25 @@ const pressed = (page) => page.locator('main .filters button[aria-pressed="true"
 
 async function people(browser, width = 1280) {
   const page = await browser.newPage({ viewport: { width, height: 800 } })
-  // The page's clock runs as the real one does, until done moves it on.
-  await page.clock.install()
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
   return page
 }
 
 // Enter adds the links in the search, and the walk goes on once the page
-// holds the run they started, which Connected counts. A run the page never saw
-// going ends with no Run done, so moving the clock on before then lost
-// the toast, #96. The app's answer to the add is not enough: the page
-// learns of the run from its next look, see poll in src/lib/run.svelte.ts.
+// holds the run they started, which Connected counts. A run the page never
+// saw going ends with no Run done, #96. The app's answer to the add is not
+// enough: the page learns of the run from its next look, see poll in
+// src/lib/run.svelte.ts.
 async function add(page) {
   await search(page).press('Enter')
   await page.locator('main .filters button[title*="of this run"]').waitFor()
 }
 
-// The mock's clock moved on by ms, and the page's past its next look at
-// the run, GOING_MS in src/lib/run.svelte.ts, so the walk waits for
-// neither, #96.
-async function moveOn(page, ms) {
-  await page.request.post(`${url}/api/mock/clock`, { data: { ms } })
-  await page.clock.fastForward(2000)
-}
-
-// The run the walk started ends, so the next finds the mock at rest: its
-// clock moved on past the run's last read.
+// The run the walk started ends, so the next finds the app at rest: Exa
+// answers whatever it held.
 async function done(page) {
-  await moveOn(page, 10000)
+  await bridge.releaseExa()
   await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Run')
 }
 
@@ -97,6 +92,7 @@ await walk('Links in the search turn Run into Add 2, Open, or a greyed Add, and 
 
 await walk('Enter adds the people, shows them under Connected on top, fills each row while its profile is read, and Connected counts how far', async (browser) => {
   const page = await people(browser)
+  await bridge.holdExa()
   await search(page).fill('https://www.linkedin.com/in/greta-probe-71 https://www.linkedin.com/in/neu-probe-73')
   await add(page)
   await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('Connected'))
@@ -105,9 +101,7 @@ await walk('Enter adds the people, shows them under Connected on top, fills each
   await page.locator('main .prow b', { hasText: 'greta-probe-71' }).waitFor()
   const first = await page.locator('main .prow b').evaluateAll((b) => b.slice(0, 2).map((x) => x.textContent))
   expect(`the list began with ${first}`, first.includes('greta-probe-71') && first.includes('neu-probe-73'))
-  // Each row fills while its profile is read, several at once. The
-  // reads start on the run's first second.
-  await moveOn(page, 1000)
+  // Each row fills while its profile is read, several at once.
   await page.locator('main .prow.reading .fill i').first().waitFor()
   const reading = await page.locator('main .prow.reading').count()
   expect(`${reading} rows were filled`, reading === 2)
@@ -129,6 +123,8 @@ await walk('Enter adds the people, shows them under Connected on top, fills each
 
 await walk('Links added while a search run goes show under Connected, which counts the run', async (browser) => {
   const page = await people(browser)
+  // The run's check waits for Exa, so the run goes while the link comes.
+  await bridge.holdExa()
   await start(page).click()
   await page.locator('main .filters button[title*="of this run"]', { hasText: 'New' }).waitFor()
   await search(page).fill('https://www.linkedin.com/in/mitlauf-probe-74')
@@ -141,8 +137,7 @@ await walk('Links added while a search run goes show under Connected, which coun
   await pressed(page).and(page.locator('[title*="of this run"]')).waitFor()
   const fresh = await page.locator('main .filters button', { hasText: 'New' }).getAttribute('title')
   expect(`New said "${fresh}"`, !fresh.includes('of this run'))
-  await moveOn(page, 60000)
-  await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Run')
+  await done(page)
 })
 
 await walk('Enter on a greyed Add adds nobody and marks nobody connected', async (browser) => {
@@ -162,6 +157,7 @@ await walk('Enter on a greyed Add adds nobody and marks nobody connected', async
 
 await walk('One link opens the person it adds, under Connected, with their first message drafted while Exa reads their profile', async (browser) => {
   const page = await people(browser)
+  await bridge.holdExa()
   await search(page).fill('https://www.linkedin.com/in/pia-probe-82')
   await add(page)
   // Open at once, named by the handle until the profile is read, with the
@@ -181,12 +177,6 @@ await walk('One link opens the person it adds, under Connected, with their first
   // greets the name the profile gave.
   await done(page)
   await page.locator('main article.person[aria-label="Pia Probe"]').waitFor()
-  await moveOn(page, 10000)
-  // The app tells the window how a draft stands through the event draft,
-  // and the walk tells it what the mock's draft did, as walks/draft.mjs
-  // does.
-  await page.evaluate(() => fetch('/api/drafts').then((r) => r.json())
-    .then((jobs) => jobs.forEach((data) => window._wails.dispatchWailsEvent({ name: 'draft', data }))))
   await progress.waitFor({ state: 'detached' })
   // The message the app kept comes in once the person is read again.
   await page.waitForFunction(() => document.querySelector('main .first-message textarea')?.value.startsWith('Hallo Pia,'))
@@ -194,15 +184,13 @@ await walk('One link opens the person it adds, under Connected, with their first
 
 await walk('One link Exa lacks opens the person, who says once to paste their page', async (browser) => {
   const page = await people(browser)
+  await bridge.holdExa()
   await search(page).fill('https://www.linkedin.com/in/neu-probe-83')
   await add(page)
   await page.locator('main article.person[aria-label="neu-probe-83"]').waitFor()
   await page.locator('main .first-message .draft-progress').waitFor()
   await done(page)
   await page.locator('main .paste-hint').waitFor()
-  // The app tells the window the draft failed, as walks/draft.mjs does.
-  await page.evaluate(() => fetch('/api/drafts').then((r) => r.json())
-    .then((jobs) => jobs.forEach((data) => window._wails.dispatchWailsEvent({ name: 'draft', data }))))
   await page.locator('main .first-message .draft-progress').waitFor({ state: 'detached' })
   await drawn(page)
   const said = await page.locator('main article.person').evaluate((a) => a.textContent.split("Exa has no copy of their profile").length - 1)
@@ -211,6 +199,8 @@ await walk('One link Exa lacks opens the person, who says once to paste their pa
 
 await walk('Undo in the Edit menu takes whom one link brought in out again, stops their draft, says so, and Redo puts them back', async (browser) => {
   const page = await people(browser)
+  // The draft waits for the read, which Exa holds, so Undo stops it.
+  await bridge.holdExa()
   await search(page).fill('https://www.linkedin.com/in/olaf-probe-78')
   await search(page).press('Enter')
   await page.locator('main article.person[aria-label="olaf-probe-78"]').waitFor()
@@ -236,9 +226,7 @@ await walk('A run is one step: Undo in the Edit menu takes out whom it found, fr
   const found = () => page.evaluate(() => fetch('/api/people?filter=new').then((r) => r.json()).then((j) => j.people.length))
   const before = await found()
   await page.locator('main button.start', { hasText: 'Run' }).click()
-  await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() !== 'Run')
-  await moveOn(page, 60000)
-  await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Run')
+  await done(page)
   const after = await found()
   expect(`the run found ${after - before} people`, after > before)
   await page.goto(`${url}/app/settings`)
@@ -280,6 +268,9 @@ await walk('A LinkedIn page pasted on someone Exa lacks becomes their profile, a
   // Open, they say how the app gets their profile, until it has it.
   const hint = page.locator('main .paste-hint')
   expect(`open, they said "${await hint.textContent()}"`, (await hint.textContent()).includes('⌘A and ⌘C'))
+  // The page kept starts their first message, which the model holds, so
+  // Undo takes back the page and stops the draft.
+  await bridge.language('hold')
   await page.evaluate(() => {
     document.activeElement?.blur()
     const data = new DataTransfer()
@@ -338,8 +329,11 @@ await walk('A LinkedIn page pasted on People, or into the search, opens whose it
   expect(`a page pasted on Settings asked the app ${left.asked.join(', ')}`, left.asked.length === 0)
   expect('a page pasted on Settings left it', page.url().endsWith('/app/settings'))
   // Back on People, with the links Chrome copies with it, his own among them.
+  // The model waits, so the draft the page starts is seen on its way, and
+  // Undo takes back the page rather than a draft that ended.
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
+  await bridge.language('hold')
   await paste()
   await page.waitForURL(/\/app\/people\/\d+$/)
   const opened = page.url()
@@ -402,6 +396,8 @@ await walk('A LinkedIn page pasted on People, or into the search, opens whose it
 
 await walk('Links dropped on the window light all of it and are added, from any page', async (browser) => {
   const page = await people(browser)
+  // The profile is read once the walk saw the row named by its link.
+  await bridge.holdExa()
   await page.goto(`${url}/app/searches`)
   await page.locator('main').waitFor()
   await page.evaluate(() => {
@@ -436,5 +432,5 @@ await walk('At 390 px the search, Add 2 and the filters fit with no sideways scr
   expect(`the page scrolls ${over} px sideways`, over <= 0)
 })
 
-await server.close()
+await bridge.close()
 process.exit(failed ? 1 : 0)

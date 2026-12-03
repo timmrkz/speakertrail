@@ -1,11 +1,13 @@
 // Walks through the speech model in Settings against the real Go side, in
-// Chromium. The download and its unpacking
-// are answered by the walk itself, so nothing waits on the clock.
+// Chromium. The download is the app's own, from a stand-in that sends a
+// little of the archive at a time, see trickle in bridge_test.go. Its
+// unpacking is answered by the walk itself: the app unpacks only the
+// archive whose checksum it knows, which is 487 MB no test fetches.
 // `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, bridge } from '../lib/bridge.mjs'
 
-// Settings with the speech model's download where the walk puts it.
+// Settings with the speech model's unpacking where the walk puts it.
 async function installing(page, progress) {
   await page.route('**/api/speech', async (route) => {
     const res = await route.fetch()
@@ -50,14 +52,24 @@ const walks = [
     },
   },
   {
-    // The download reads as it did, against the archive's size.
+    // The download reads as it did, against the archive's size, and
+    // Cancel stops it.
     name: 'Downloading the speech model still says how far it has come',
     async run(page) {
-      await installing(page, { text: 'fetching 120 MB of 487 MB', fraction: 0.5, remaining: 30 })
-      const line = (await page.locator('.speech .line').innerText()).trim()
-      if (!/^Downloading, 244 MB of 487 MB, about 30 s left$/.test(line)) return `the line reads ${JSON.stringify(line)}`
-      const title = await page.locator('.speech button.act').getAttribute('title')
+      await page.goto(`${url}/app/settings`)
+      const act = page.locator('.speech button.act')
+      await act.filter({ hasText: 'Download' }).click()
+      const line = page.locator('.speech .line')
+      await line.filter({ hasText: /^Downloading, [\d.]+ MB of 487 MB, about .+ left$/ }).waitFor()
+      const title = await act.getAttribute('title')
       if (!title.startsWith('Stop the download')) return `Cancel says ${JSON.stringify(title)}`
+      // Cancel is filled as far as it came.
+      await page.waitForFunction(() => {
+        const i = document.querySelector('.speech button.act .fill i')
+        return i && getComputedStyle(i).transform !== 'none'
+      })
+      await act.filter({ hasText: 'Cancel' }).click()
+      await act.filter({ hasText: 'Download' }).waitFor()
       return ''
     },
   },

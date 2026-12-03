@@ -10,7 +10,7 @@
 type Listener = (ev: { name: string; data: unknown }) => void
 const listeners = new Map<string, Set<Listener>>()
 
-const walk = window as unknown as { __listening: Promise<void>; __heard: Record<string, number> }
+const walk = window as unknown as { __listening: Promise<void>; __heard: Record<string, number>; __said: Record<string, unknown> }
 // Settled once the page hears the Go side, so a walk acts only once
 // nothing the Go side tells it can be missed.
 let opened = () => {}
@@ -20,11 +20,15 @@ const source = new EventSource('/bridge/events')
 source.onopen = () => opened()
 // How many events of each name the page has heard and handed on, so a
 // walk that has the Go side send one waits until the page took it.
+// And what the last of each said, so a walk waits until the page took
+// the one that says what it waits for, like a draft that failed.
 walk.__heard = {}
+walk.__said = {}
 source.onmessage = (message) => {
   const { name, data } = JSON.parse(message.data) as { name: string; data: unknown }
   for (const fn of listeners.get(name) ?? []) fn({ name, data })
   walk.__heard[name] = (walk.__heard[name] ?? 0) + 1
+  walk.__said[name] = data
 }
 
 export const Events = {

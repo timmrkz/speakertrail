@@ -7,7 +7,7 @@ import { Events } from '@wailsio/runtime'
 import { api, type LanguageModel, type LanguageState } from './api'
 
 class LanguageWatch {
-  state = $state<LanguageState>({ models: [], folder: '', server: false, standing: { mark: 'ok', why: '' } })
+  state = $state<LanguageState>({ models: [], folder: '', server: false, standing: { mark: 'ok', why: '' }, seq: 0 })
   // Whether the app has answered once, so nothing is said about the
   // models before it is known.
   loaded = $state(false)
@@ -16,10 +16,17 @@ class LanguageWatch {
   private users = 0
   private off: (() => void) | undefined
 
+  // take keeps what the app said, unless the window already holds a newer
+  // state: an answer can arrive after an event made later, as the answer
+  // to a pick does after the event that the model loads ahead.
+  take(st: LanguageState) {
+    if (st.seq >= this.state.seq) this.state = st
+    this.loaded = true
+  }
+
   async read() {
     try {
-      this.state = await api.language()
-      this.loaded = true
+      this.take(await api.language())
     } catch {
       // Settings says what went wrong when it asks itself.
     }
@@ -29,10 +36,7 @@ class LanguageWatch {
   // stops following, for the screen's effect to call.
   watch(): () => void {
     if (this.users++ === 0) {
-      this.off = Events.On('language', (ev) => {
-        this.state = ev.data as LanguageState
-        this.loaded = true
-      })
+      this.off = Events.On('language', (ev) => this.take(ev.data as LanguageState))
     }
     this.read()
     return () => {

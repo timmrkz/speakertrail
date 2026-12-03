@@ -77,13 +77,11 @@ try that should not touch the real one.
 | `make llama` | builds llama-server, when it is not built or `scripts/build-llama.sh` changed. `make` does it by itself on a Mac |
 | `make install` | the same, copied to `/Applications`, where it updates itself |
 | `make update-key` | makes the key builds are signed with, once, see [UPDATES.md](UPDATES.md) |
-| `make mock` | the interface alone in a browser with invented data, on http://localhost:5173 |
-| `make test` | `lint`, `unit`, `interface`, `walks` and `bridge-walks` |
+| `make test` | `lint`, `unit`, `interface` and `bridge-walks` |
 | `make lint` | `gofmt`, `go vet` and golangci-lint with the rules in `.golangci.yml` |
 | `make unit` | every Go test under the race detector. Go's test cache is on, so what did not change is not tested again |
 | `make interface` | a type check of the interface and its tests, with vitest |
-| `make walks` | the interface driven in Chromium with invented data, the walks in `web/walks/`, side by side |
-| `make bridge-walks` | the interface driven in Chromium against the real Go side, the walks in `web/walks/bridge/`, see The bridge in [INTERFACE.md](INTERFACE.md#the-bridge) |
+| `make bridge-walks` | the walks: the interface driven in Chromium against the real Go side, with invented people, the walks in `web/walks/bridge/` side by side, see The bridge in [INTERFACE.md](INTERFACE.md#the-bridge) |
 | `make check` | what this machine has and still needs |
 | `make clean` | removes what make built. The app's file stays, and so does llama-server in `.build/llama`, which takes minutes to build again |
 | `make help` | this list |
@@ -98,7 +96,7 @@ with `dorny/paths-filter`. As in FrameFairy.
 | Changed | Starts |
 | --- | --- |
 | Go: any file outside `web/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `web/` Go reads, its Go files and `web/dist/.keep`, the filter `goread` | `go`, `make lint` and `make unit`, `bridge`, `make bridge-walks`, and `macos`, the app built on a Mac and its Go tests |
-| the interface: `web/`, the Makefile and `.github/workflows/` | `web`, `make interface` and `make walks`, and `bridge`. Not `macos`, since the build of the pull request in `builds.yml` makes the app with its interface on a Mac already, and a Mac is scarce |
+| the interface: `web/`, the Makefile and `.github/workflows/` | `web`, `make interface` and the interface built, and `bridge`. Not `macos`, since the build of the pull request in `builds.yml` makes the app with its interface on a Mac already, and a Mac is scarce |
 | only the docs, `docs/`, any `.md`, `.claude/` | nothing |
 
 A new push stops the run of CI that the push before started, on a pull
@@ -124,10 +122,13 @@ started by hand, Run workflow on the CI workflow's page on GitHub, on a
 branch, before it is called ready when it touches what no file marks. The walks need Playwright's
 headless shell of Chromium alone. `bridge` needs Go, GTK and WebKit,
 which its test program links, and Chromium, so it restores what `go`
-and `web` keep and saves nothing of its own.
+keeps and keeps Chromium's packages itself, saved as soon as apt put
+them in. It runs as two jobs, each half the walk files, `make
+bridge-walks WALK_SHARD=1/2` and `2/2`, since all of them after a fetch
+from apt ran past the limit of one.
 
 The system packages the jobs need, GTK and WebKit for `go` and what
-Chromium needs for `web`, came from Ubuntu's mirror on every run, in 30
+Chromium needs for `bridge`, came from Ubuntu's mirror on every run, in 30
 s to over three minutes (#97). What apt fetched is now kept in GitHub's
 cache as `.deb` files and installed from there, GTK's with `dpkg`,
 with no mirror asked. Chromium's go in with apt, which reads the

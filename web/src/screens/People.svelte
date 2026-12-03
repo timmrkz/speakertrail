@@ -684,13 +684,13 @@
   .back { color: var(--accent); font-weight: 600; }
   .sub.bad { color: var(--bad); }
   /* Over the fill the line takes the colour of the name, so it reads as
-     well as the name does, see walks/look.mjs. */
+     well as the name does, see walks/bridge/look.mjs. */
   .reading .sub { color: var(--ink); }
   @media (max-width: 520px) { .prow { padding: 12px 14px; } }
   /* The person mirrors the list beside it: the same inset at the sides
      and over the top, the name and the cross on the row of the search
      field, and the person's buttons on the row of the filter, a
-     --gap-control under it, see walks/look.mjs. Wider than its column,
+     --gap-control under it, see walks/bridge/look.mjs. Wider than its column,
      the person stands in the middle, as the list does. */
   .detail-top {
     flex: none; display: flex; justify-content: space-between; align-items: center; gap: var(--gap-control);

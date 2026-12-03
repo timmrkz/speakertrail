@@ -1,7 +1,6 @@
 package main
 
-// The people and searches the bridge starts with, all invented, the way
-// web/mock/fixtures.ts invented them for the walks on the mock. They are
+// The people and searches the bridge starts with, all invented. They are
 // written to the app's file before the app opens it, so the app reads
 // them as it reads Tim's: the rubric scores them as the app starts, see
 // engine.Recover, and every answer about them is the app's own.
@@ -24,8 +23,7 @@ type inventedSearch struct {
 	from string
 }
 
-// inventedSearches are the profile searches of the walks, as the mock had
-// them: one that found nobody, one paused, one not run yet, and one a run
+// inventedSearches are the profile searches of the walks: one that found nobody, one paused, one not run yet, and one a run
 // made from another, in a city near Düsseldorf.
 var inventedSearches = []inventedSearch{
 	{101, "Personal Trainer Köln", "active", 4, ""},
@@ -58,8 +56,8 @@ type inventedPerson struct {
 	connected bool
 }
 
-// inventedPeople are the people of the walks. The first ten are the
-// mock's, found in the last four days, the rest longer ago, so New holds
+// inventedPeople are the people of the walks. The first ten were
+// found in the last four days, the rest longer ago, so New holds
 // more with 60 days than with 7.
 var inventedPeople = []inventedPerson{
 	{"Lea Probe", "Personal Trainerin | Selbstständig", "Personal Trainerin, Selbstständig", "Köln", 2000, "Bachelor from 2019", 3, 2, 101, false},
@@ -90,6 +88,11 @@ func invent(dir string) error {
 	return st.Update(func(d *store.Data) error {
 		// The starting searches are not added, so Searches holds only these.
 		d.Started = true
+		// Earlier drafts took as long as they take on Tim's Mac, so a
+		// draft says how far it is and how long is left.
+		for range 3 {
+			d.Drafted(store.DraftTime{LoadMS: 12_000, WriteMS: 8_000})
+		}
 		for _, s := range inventedSearches {
 			search := &store.Search{ID: s.id, Query: s.query, Status: s.status, StatusChanged: now.Add(-10 * 24 * time.Hour),
 				CreatedAt: now.Add(-10 * 24 * time.Hour), From: s.from, NextRun: now.Add(time.Hour)}
@@ -106,7 +109,22 @@ func invent(dir string) error {
 			d.Searches = append(d.Searches, search)
 			d.LastID = max(d.LastID, s.id)
 		}
-		// The people are 1000 on, as in the mock, and their links name them
+		// The checks of six hours ago were one run, which read two
+		// profiles too, of people taken out since. How long its checks and
+		// reads took tells how long the next run has left.
+		earlier := &store.Run{ID: 900, Kind: "manual", StartedAt: now.Add(-6 * time.Hour), FinishedAt: now.Add(-6*time.Hour + time.Minute),
+			Searches: []int64{}, Checks: []store.Check{},
+			Links: []int64{901, 902}, Reads: []store.Read{
+				{PersonID: 901, At: now.Add(-6 * time.Hour), DurationMS: 2500},
+				{PersonID: 902, At: now.Add(-6 * time.Hour), DurationMS: 3500}}}
+		for _, s := range d.Searches {
+			if s.Last != nil {
+				earlier.Searches = append(earlier.Searches, s.ID)
+				earlier.Checks = append(earlier.Checks, *s.Last)
+			}
+		}
+		d.Runs = append(d.Runs, earlier)
+		// The people are 1000 on, and their links name them
 		// by that, example-1000 on.
 		d.LastID = 999
 		for _, p := range inventedPeople {

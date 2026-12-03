@@ -12,5 +12,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "mock/**/*.ts", "bridge/runtime.ts", "vite.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "bridge/runtime.ts", "vite.config.ts"]
 }

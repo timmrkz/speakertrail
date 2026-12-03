@@ -58,6 +58,11 @@ type LanguageState struct {
 	// the way when it cannot, said here once for the line in Settings, the
 	// dot on Settings in the sidebar and where Draft sends.
 	Standing LanguageStanding `json:"standing"`
+	// Seq is higher for every state than for the one made before it, so
+	// the window keeps the newer of an answer and an event. The answer to
+	// a pick can arrive after the event that says the model loads ahead,
+	// and without it took Loading into memory away again.
+	Seq int64 `json:"seq"`
 }
 
 // LanguageStanding is whether drafts can be written: ok, warn when a
@@ -87,12 +92,14 @@ type languageModels struct {
 	server func() bool
 	// warmMu lets one load ahead run at a time, see warm. mu guards
 	// warming, the model loading ahead now, and failed and why, the model
-	// whose load ahead failed last and why it did.
+	// whose load ahead failed last and why it did, and seq, the number of
+	// the last state made, see LanguageState.Seq.
 	warmMu  sync.Mutex
 	mu      sync.Mutex
 	warming string
 	failed  string
 	why     string
+	seq     int64
 }
 
 func newLanguageModels(dir string, host *language.Host, told func(LanguageState)) *languageModels {
@@ -111,8 +118,19 @@ func (s *languageModels) state() LanguageState {
 	using := s.using(models)
 	st := LanguageState{Models: []LanguageModelView{}, Folder: tildePath(s.dir), Server: server, Standing: s.standing(using, server)}
 	offered, _ := language.Recommended(models, s.memory)
+	// What loads ahead is read with the state's number, so a state that
+	// says a load ahead began or ended is numbered after every state
+	// that said otherwise.
+	s.mu.Lock()
+	warming, failed, why := s.warming, s.failed, s.why
+	s.seq++
+	st.Seq = s.seq
+	s.mu.Unlock()
 	for _, m := range models {
-		loading, notLoaded := s.warmingOf(m)
+		loading, notLoaded := m.Name == warming, ""
+		if m.Name == failed {
+			notLoaded = why
+		}
 		st.Models = append(st.Models, LanguageModelView{Loading: loading, NotLoaded: notLoaded, Model: m, Installed: m.Installed(s.dir), InUse: m.Name == using.Name,
 			Recommended: m.Name == offered.Name, Fit: m.FitsIn(s.memory), Shared: m.Shared(s.dir),
 			Loaded: s.host != nil && s.host.Loaded(filepath.Join(s.dir, m.Name))})
@@ -234,18 +252,6 @@ func (s *languageModels) setWarming(name, failed, why string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.warming, s.failed, s.why = name, failed, why
-}
-
-// warmingOf says whether m loads ahead now, and why its last load ahead
-// failed.
-func (s *languageModels) warmingOf(m language.Model) (bool, string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	why := ""
-	if s.failed == m.Name {
-		why = s.why
-	}
-	return s.warming == m.Name, why
 }
 
 // install starts fetching a model and gives the job at once, see

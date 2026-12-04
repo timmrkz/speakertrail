@@ -46,10 +46,49 @@ const walks = [
   },
 ]
 
+// The colour the window was last given, as the bridge saw the app give
+// it, once the page's request for it was answered.
+async function ground(told) {
+  await told
+  const { grounds } = await bridge.made()
+  return grounds.filter((g) => g.startsWith('app ')).at(-1) ?? '(none)'
+}
+const toldGround = (page) => page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === '/api/ground')
+
+walks.push({
+  // Tim saw the window shake as he dragged its top edge: where WebKit
+  // had not painted yet, the window was clear and the one behind showed
+  // through. The window's own colour is the page's ground, in the light
+  // or dark the page shows, whether the Mac's or one picked in Settings.
+  name: "The window's own colour is the page's ground, in light and in dark",
+  dark: true,
+  async run(page) {
+    let told = toldGround(page)
+    await page.goto(`${url}/app/settings`)
+    let g = await ground(told)
+    if (g !== 'app #12141f') return `on a dark Mac the window was given ${g}, the page's ground is #12141f`
+    const pick = async (label, want, why) => {
+      told = toldGround(page)
+      await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: label }).click()
+      g = await ground(told)
+      return g === want ? '' : `${why} the window was given ${g}, the page's ground is ${want.slice(4)}`
+    }
+    let wrong = await pick('Light', 'app #e9eef2', 'with Light picked')
+    if (wrong) return wrong
+    wrong = await pick('System', 'app #12141f', 'back on System, on a dark Mac,')
+    if (wrong) return wrong
+    told = toldGround(page)
+    await page.emulateMedia({ colorScheme: 'light' })
+    g = await ground(told)
+    if (g !== 'app #e9eef2') return `once the Mac turned light the window was given ${g}, the page's ground is #e9eef2`
+    return ''
+  },
+})
+
 const browser = await chromium.launch()
 let failed = 0
 for (const w of walks) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 860 }, colorScheme: w.dark ? 'dark' : 'light' })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   let wrong

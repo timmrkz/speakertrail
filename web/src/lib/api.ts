@@ -938,6 +938,10 @@ export const api = {
   // Opens a profile link in the chosen browser profile.
   openLinkedin: (id: number) => request<void>('POST', `/api/people/${id}/linkedin`, {}),
   chrome: (window: 'app' | 'report' = 'app') => request<Chrome>('GET', window === 'report' ? '/api/chrome?window=report' : '/api/chrome'),
+  // Tells the window whether the page shows dark, for the colour it
+  // shows where the page has not painted yet, see lib/ground.svelte.ts.
+  ground: (window: 'app' | 'report', dark: boolean) =>
+    request<void>('PUT', window === 'report' ? '/api/ground?window=report' : '/api/ground', { dark }),
   // Report a Problem, in a window of its own, see docs/api.md. The report
   // is made on the Desktop and its path, with the home folder as ~, comes
   // back.

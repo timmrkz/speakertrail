@@ -1,6 +1,11 @@
 package main
 
-import "github.com/wailsapp/wails/v3/pkg/application"
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
 
 // The window's own colour, its ground, is what shows wherever the page has
 // not painted yet. While an edge of the window is dragged that is a strip
@@ -14,9 +19,10 @@ import "github.com/wailsapp/wails/v3/pkg/application"
 //
 // Ported from FrameFairy's main.go, where the window has had a
 // BackgroundColour from the start. FrameFairy has one theme and so one
-// colour. Speaker Trail has light and dark, so the window takes the
-// ground of the theme it starts in, from the Mac's own light or dark,
-// see systemDark.
+// colour. Speaker Trail has light and dark, and the Mac's or one picked
+// in Settings, which only the page knows. So the window starts in the
+// Mac's own, see systemDark, and the page tells it the one it shows, at
+// once and whenever it changes, see groundAPI.
 //
 // Both are --bg in web/src/app.css, the page's ground, and
 // TestGroundIsThePagesGround keeps them so.
@@ -31,4 +37,36 @@ func ground(dark bool) application.RGBA {
 		return groundDark
 	}
 	return groundLight
+}
+
+// groundAPI answers PUT /api/ground, {"dark": true}, which the page sends
+// when it starts and whenever it changes between light and dark, see
+// lib/ground.svelte.ts. ?window=report is the report window's page.
+type groundAPI struct {
+	// set gives the window, "app" or "report", its ground.
+	set func(window string, colour application.RGBA)
+}
+
+func (a groundAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodPut {
+		w.Header().Set("Allow", http.MethodPut)
+		answer(w, http.StatusMethodNotAllowed, map[string]string{"error": "Only PUT"})
+		return
+	}
+	var body struct {
+		Dark *bool `json:"dark"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.Dark == nil {
+		answer(w, http.StatusBadRequest, map[string]string{"error": "Say whether the page is dark"})
+		return
+	}
+	window := "app"
+	if r.URL.Query().Get("window") == "report" {
+		window = "report"
+	}
+	if a.set != nil {
+		a.set(window, ground(*body.Dark))
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

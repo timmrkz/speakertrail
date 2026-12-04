@@ -1,40 +1,45 @@
 <script lang="ts">
-  // The first message to a person: Draft has the language model write it
-  // on this Mac, in the background, and it grows here as it is written.
-  // Then it is Tim's to change, saved the moment he leaves it. The box is
-  // always there, empty too, so he can write a message himself, and as
-  // tall as the message, so it never scrolls. The copy mark in its
-  // corner, there while the pointer is on the box, copies it in one
-  // press. Draft stands in the person's row of buttons, between Connect
-  // and LinkedIn, which row draws. See internal/draft and docs/api.md,
-  // Drafts.
-  import type { Snippet } from 'svelte'
+  // The first message to a person: opening someone who has none drafts
+  // it on this Mac, from the template with the language model's hook, in
+  // the background, and it grows here as it is written. There is no
+  // button to draft or draft again: Tim needs the template filled in once
+  // and finishes the message in LinkedIn (Tim, 4 December 2026). Then it
+  // is Tim's to change, saved the moment he leaves it. The box is always
+  // there, empty too, so he can write a message himself, and as tall as
+  // the message, so it never scrolls. The copy mark in its corner, there
+  // while the pointer is on the box, copies it in one press. While a
+  // draft is written, Cancel stands in the person's row of buttons,
+  // between Connect and LinkedIn, which row draws. See internal/draft and
+  // docs/api.md, Drafts.
+  import { untrack, type Snippet } from 'svelte'
   import { fit, fitNow } from '../fit'
   import { api, type DraftJob, type PersonDetail } from '../api'
   import { draftWatch, underWay } from '../drafts.svelte'
   import { fmtAgo, fmtElapsed, fmtLeft } from '../format'
   import { languageWatch } from '../language.svelte'
   import { pasteAsShown } from '../pastedlines'
-  import { navigate } from '../router.svelte'
-  import { said } from '../said'
+    import { said } from '../said'
   import { stepOut } from '../keys'
   import { errorText, Problem } from '../problem.svelte'
   import Busy from './Busy.svelte'
   import Icon from './Icon.svelte'
   import ProblemNote from './ProblemNote.svelte'
 
-  let { person, row, onsaved }: {
+  let { person, row, opened = false, onsaved }: {
     person: PersonDetail
-    // The person's row of buttons, handed the Draft button to place.
+    // The person's row of buttons, handed Cancel to place.
     row: Snippet<[Snippet]>
+    // The person was just opened, so the app drafts their message if they
+    // have none. Not when this starts again after Undo in the Edit menu,
+    // which may just have taken a draft back.
+    opened?: boolean
     onsaved?: (p: PersonDetail) => void
   } = $props()
 
   $effect(() => draftWatch.watch())
   $effect(() => languageWatch.watch())
-  // Without a model here, or llama-server to run it, Draft leads to the
-  // model in Settings rather than starting work that cannot end, the way
-  // a control in FrameFairy that needs its model sends there.
+  // Without a model here, or llama-server to run it, nothing is drafted,
+  // and the box says why and leads to the model in Settings.
   const noModel = $derived(languageWatch.loaded && languageWatch.state.standing.mark !== 'ok')
   const job = $derived(draftWatch.of(person.id))
   const running = $derived(underWay(job) ? job : undefined)
@@ -49,14 +54,12 @@
   let draftedAt = $state(person.drafted_at)
   let saveState = $state<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
-  // Draft pressed and not answered yet, so the click shows at once, and
   // Cancel pressed, which takes a moment to reach the model.
-  let starting = $state(false)
   let cancelling = $state(false)
 
-  // What went wrong with the message, a draft that could not start or
-  // stop, a save or a copy, says so over the top of the box, where the
-  // click was (Tim, testing #60 on 22 November 2026, #72).
+  // What went wrong with the message, a draft that could not stop, a save
+  // or a copy, says so over the top of the box, where the click was (Tim,
+  // testing #60 on 22 November 2026, #72).
   const boxProblem = new Problem()
 
   // A draft that ends done is kept by the app: take it from there, the
@@ -82,27 +85,15 @@
     }
   }
 
-  async function draft() {
-    if (busy || starting) return
-    if (noModel) {
-      navigate('/app/settings#language')
-      return
-    }
-    // What is typed and not yet saved is saved first, so Undo in the Edit
-    // menu can bring it back. A save that failed says so over the box and
-    // keeps the draft from writing over what it could not save.
-    boxProblem.clear()
-    await save()
-    if (saveState === 'error') return
-    starting = true
-    try {
-      draftWatch.put(await api.startDraft(person.id))
-    } catch (e) {
-      boxProblem.failed(e)
-    } finally {
-      starting = false
-    }
-  }
+  // The app drafts their message when they have none, see
+  // draft.Drafter.Opened, and says so with the draft it started.
+  $effect(() => {
+    if (!opened) return
+    const id = person.id
+    untrack(() => {
+      api.openedDraft(id).then((j) => { if (j) draftWatch.put(j) }, (e) => boxProblem.failed(e))
+    })
+  })
 
   async function cancel() {
     if (!busy) return
@@ -229,29 +220,19 @@
   )
 </script>
 
-<!-- Draft and Cancel take one place in the row, each as wide as its words,
-     so LinkedIn after it moves a little as one turns into the other. While
-     it writes, the draft carries the beam
-     and the fill in the one control that can do something about it, as a
-     download does in Settings. Only one button in the row is filled:
-     Connect, until Tim is connected, and then Draft while there is no
-     message. -->
-{#snippet draftButton()}
+<!-- While a draft is written, Cancel stands in the row, as wide as its
+     words, and carries the beam and the fill, in the one control that can
+     do something about it, as a download does in Settings. -->
+{#snippet cancelButton()}
   {#if busy}
     <button class="btn act" type="button" disabled={cancelling} onclick={cancel}
       title="Stop writing. The message before it stays as it was">
       <Busy {fraction} />{cancelling ? 'Cancelling' : 'Cancel'}
     </button>
-  {:else}
-    <button class="btn act" class:primary={!text && person.connected} type="button" disabled={starting} onclick={draft}
-      title={noModel ? languageWatch.state.standing.why
-        : text ? 'Write a new message from their profile. Undo brings this one back' : 'Write a first message from their profile, on this Mac'}>
-      {#if starting}<Busy />{/if}<Icon name={text ? 'refresh' : 'draft'} />{starting ? 'Starting' : text ? 'Draft again' : 'Draft'}
-    </button>
   {/if}
 {/snippet}
 
-{@render row(draftButton)}
+{@render row(cancelButton)}
 
 <section class="section first-message" aria-labelledby="message-{person.id}">
   <div class="row between">
@@ -286,6 +267,11 @@
   {#if problem}
     <p class="failed small" role="alert">{problem}</p>
   {/if}
+  {#if noModel && !text && !job}
+    <!-- Nothing is drafted without the model, and this says why where the
+         message would be. -->
+    <p class="why small">{languageWatch.state.standing.why}. <a href="/app/settings#language">Open Settings</a></p>
+  {/if}
 </section>
 
 <style>
@@ -313,4 +299,5 @@
   .step { font-size: 14px; font-weight: 600; color: var(--ink); min-height: 1.4em; }
   .meta { font-size: 12px; color: var(--ink-2); }
   .failed { color: var(--bad); }
+  .why { color: var(--ink-3); }
 </style>

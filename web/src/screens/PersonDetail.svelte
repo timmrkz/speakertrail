@@ -1,6 +1,5 @@
 <script lang="ts">
-  // One person, with room to read: Connect, Draft and LinkedIn in one
-  // row, the first message to them, why they fit, which search found
+  // One person, with room to read: Connect and LinkedIn in one row, the first message to them, why they fit, which search found
   // them, and Tim's notes. The pane beside the list in a wide window and
   // the sheet in a narrow one both show this, so the two never drift
   // apart. The name stands in the row of the cross above it, which the
@@ -269,8 +268,9 @@
   {@const p = person.data}
   <article class="person" data-personal aria-label={p.name}>
     <!-- One row of what Tim does with a person, in the order he does it:
-         connect, draft the first message, open LinkedIn to send it. Draft
-         belongs to the first message, which hands it here. -->
+         connect, then open LinkedIn to send the first message. While the
+         message is drafted, Cancel stands between them. It belongs to the
+         first message, which hands it here. -->
     {#snippet row(draft?: Snippet)}
       <div class="top">
         <div class="actions">
@@ -321,8 +321,9 @@
 
     {#if theirs}
       <!-- Started again after Undo or Redo in the Edit menu, which may
-           have changed the message it holds. -->
-      {#key undone}<FirstMessage person={p} {row} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}
+           have changed the message it holds, and then it drafts nothing:
+           an Undo that took a draft back means it. -->
+      {#key undone}<FirstMessage person={p} {row} opened={undone === 0} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}
     {:else}
       {@render row()}
     {/if}

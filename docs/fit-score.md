@@ -75,7 +75,9 @@ other businesses do not count, do they live from it, do they talk about
 what they built, in posts of their own from the last months, their
 About alone not enough, and does their profile show what they built,
 an About in their own words or the business described under
-Experience, best with a link to it. And whether they are one of those
+Experience, and linked to its website or its company page on LinkedIn.
+Tim, rejecting a martial arts school on 4 December 2026: "No link to
+his Gym or Academy." And whether they are one of those
 never for the podcast, like a coach, a consultant or an agency. The
 model reads dates poorly,
 so Talks about what they built is no, whether it said yes or unclear,

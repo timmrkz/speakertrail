@@ -59,7 +59,10 @@ const JudgeBrief = "judge_brief"
 // he looks for and who is never for the podcast. A real service counts
 // as something real: "If there is a real business doing a real service,
 // then that's fine" (Tim, 4 December 2026, of a guest who clears out
-// homes). The questions the
+// homes). In combat sports only the four he named count, and boxing:
+// a martial arts school that names none of them "should have been
+// ranked lower or maybe even rejected automatically" (Tim, 4 December
+// 2026, evening). The questions the
 // model answers about a person are Questions, and how it answers is
 // judge.Format, both in the code, so a brief Tim writes cannot break them.
 const DefaultJudgeBrief = `You help Tim find guests for his podcast "My First Memory". Each episode tells the story of one person in North Rhine-Westphalia who built something of their own.
@@ -73,7 +76,7 @@ Tim looks for:
 
 Not for the podcast, whatever else is true:
 - Personal trainers, coaches, consultants, therapists and treatments of every kind.
-- Combat sports other than BJJ, wrestling, judo, Muay Thai and boxing, unless at the very top.
+- Martial arts and combat sports schools that do not name BJJ, wrestling, judo, Muay Thai or boxing as what they teach, like a Kampfkunstschule, karate, taekwondo, kung fu or Krav Maga, unless at the very top.
 - Marketing, social media, influencers and agencies.
 - Politics and activism, like gender equality or queer topics, when their work or their posts are about it.
 - Big claims and sensations without a business that works.`
@@ -100,7 +103,7 @@ var Questions = [5]Question{
 	{"real_thing", "Does their business make something real that people can touch, wear, experience or enjoy, do a real service, or bring people together, as the brief describes whom Tim looks for? Software and apps for other businesses are not.", "Makes something real or brings people together"},
 	{"lives_from_it", "Does the business carry them, so they need no job elsewhere?", "Lives from it"},
 	{"tells_story", "Do they talk about what they built, how they started, what they make or what drives them, in posts of their own from the last months? Their About alone is not enough. Comments, likes and reposts are not posts of their own.", "Talks about what they built"},
-	{"shows_it", "Does their profile show what they built, with an About in their own words or the business described under Experience, best with a link to it? A headline repeated as the About, or a business named with nothing about it, does not.", "Their profile shows what they built"},
+	{"shows_it", "Does their profile show what they built, with an About in their own words or the business described under Experience, and linked to its website or its company page on LinkedIn? A headline repeated as the About, a business named with nothing about it, or one without any link, does not.", "Their profile shows what they built"},
 }
 
 // Answers a question can have, besides No.
@@ -139,9 +142,10 @@ func (c Checks) Share() float64 { return rubric.Share(c.Answers()) }
 // JudgeVersion is how the model is asked, part of every Judgement.Of, so
 // a change to it judges everyone again. 2 is the four questions of 3
 // December 2026, 3 their sharper wording of 4 December, 4 the fifth
-// question and the brief of that afternoon. A change to Questions or
-// judge.Format raises it.
-const JudgeVersion = "4"
+// question and the brief of that afternoon, 5 the link it asks for
+// again and the martial arts schools Tim rules out that evening. A
+// change to Questions or judge.Format raises it.
+const JudgeVersion = "5"
 
 // JudgedOf is the hash a judgement keeps of the brief and the profile
 // text it read, see Judgement.Of.

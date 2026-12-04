@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/timmrkz/speakertrail/internal/find"
 	"github.com/timmrkz/speakertrail/internal/linkedin"
 	"github.com/timmrkz/speakertrail/internal/rubric"
 )
@@ -50,6 +51,10 @@ type textsFile struct {
 type profileText struct {
 	Text string    `json:"text"`
 	At   time.Time `json:"at"`
+	// vocabulary is the text's LinkedIn.vocabulary, kept while a change
+	// may be taken back, so its undo does not read every profile's words
+	// again. Never written, so empty when the file is opened.
+	vocabulary string
 }
 
 // Data is everything the app keeps.
@@ -229,9 +234,19 @@ type LinkedIn struct {
 	TextAt time.Time `json:"-"`
 	// LastWrote is the newest post or comment Text lists, and Wrote says
 	// whether Text lists any activity at all, so its kinds are known. Both
-	// are read from Text whenever it is set, never kept.
+	// are read from Text whenever it is set, never kept, see readText.
 	LastWrote time.Time `json:"-"`
 	Wrote     bool      `json:"-"`
+	// vocabulary is the words of Text, folded and each once, where the
+	// words on People look, see find.Vocabulary. Read from Text with
+	// LastWrote, never kept.
+	vocabulary string
+}
+
+// readText sets what is read from Text whenever it is set.
+func (l *LinkedIn) readText() {
+	l.LastWrote, l.Wrote = rubric.Writing(l.Text)
+	l.vocabulary = find.Vocabulary(l.Text)
 }
 
 // Signal is one reason for or against a fit, with the passage that shows
@@ -426,7 +441,12 @@ func (d *Data) attach(texts map[string]profileText) {
 	for _, p := range d.People {
 		if t, ok := texts[p.LinkedIn.URL]; ok && p.LinkedIn.URL != "" {
 			p.LinkedIn.Text, p.LinkedIn.TextAt = t.Text, t.At
-			p.LinkedIn.LastWrote, p.LinkedIn.Wrote = rubric.Writing(t.Text)
+			if t.vocabulary != "" {
+				p.LinkedIn.LastWrote, p.LinkedIn.Wrote = rubric.Writing(t.Text)
+				p.LinkedIn.vocabulary = t.vocabulary
+			} else {
+				p.LinkedIn.readText()
+			}
 		}
 	}
 }
@@ -436,7 +456,7 @@ func (d *Data) profileTexts() map[string]profileText {
 	out := map[string]profileText{}
 	for _, p := range d.People {
 		if l := p.LinkedIn; l.Text != "" && l.URL != "" {
-			out[l.URL] = profileText{Text: l.Text, At: l.TextAt}
+			out[l.URL] = profileText{Text: l.Text, At: l.TextAt, vocabulary: l.vocabulary}
 		}
 	}
 	return out
@@ -452,7 +472,7 @@ func (d *Data) SetProfileText(p *Person, text string, at time.Time) {
 		return
 	}
 	p.LinkedIn.Text, p.LinkedIn.TextAt = text, at
-	p.LinkedIn.LastWrote, p.LinkedIn.Wrote = rubric.Writing(text)
+	p.LinkedIn.readText()
 	d.textsChanged = true
 }
 

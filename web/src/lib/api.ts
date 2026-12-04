@@ -184,6 +184,17 @@ export interface Person {
   // are snoozed now. back says their snooze ended within new_days.
   snoozed_until: string | null
   back: boolean
+  // Where the roles, Tim's notes or the profile hold a word of the search
+  // on People that name, headline and city do not show, so the row can
+  // say why the person is there. Only in the list, and only with words.
+  match?: PersonMatch
+}
+
+export interface PersonMatch {
+  in: 'roles' | 'notes' | 'profile'
+  before: string
+  hit: string
+  after: string
 }
 
 // What a search that holds links would add: profiles new to the app, the
@@ -310,6 +321,9 @@ export interface PeopleQuery {
   q?: string
   sort?: PeopleSort
   filter?: PeopleFilter
+  // With words, the first filter that has someone when filter has
+  // nobody. The answer's filter says which, see docs/api.md.
+  first?: boolean
 }
 
 export interface LastCheck {
@@ -895,7 +909,7 @@ export const api = {
   // Every file of the log goes, after Settings asked. It gives the log as
   // it is then: the one line that says so.
   removeAppLog: () => request<LogStatus>('DELETE', '/api/log'),
-  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number }>('GET', `/api/people${qs(q)}`),
+  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number; filter: PeopleFilter }>('GET', `/api/people${qs(q)}`),
   addPeople: (text: string) => request<Added>('POST', '/api/people', { text }),
   person: (id: number) => request<PersonDetail>('GET', `/api/people/${id}`),
   // Keeps a LinkedIn page Tim copied in Chrome as a person's profile.

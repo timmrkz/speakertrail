@@ -141,3 +141,49 @@ func BenchmarkPersonLike(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkListPeopleByWords lists 5000 people with a profile of about
+// 6000 characters each by words, as the search on People does, with the
+// passage of each person listed.
+func BenchmarkListPeopleByWords(b *testing.B) {
+	d := &Data{}
+	d.fill()
+	d.Exclusions = []*Exclusion{}
+	s, _ := d.AddSearch("Yogalehrerin NRW", 0, t0)
+	// Words made of syllables, about half of a profile's words once, the
+	// way a profile written in German has them.
+	syllables := strings.Fields("ge ber in un ter ma ra ke mik stu dio yo ga leh re rin grün de kur se kin der wer kstatt bon köln ar beit team pro jekt")
+	for i := range 5000 {
+		var text strings.Builder
+		for j := 0; text.Len() < 6000; j++ {
+			n := (i*31 + j*17) % 1200
+			for k := range 2 + n%3 {
+				text.WriteString(syllables[(n+k*7)%len(syllables)])
+			}
+			text.WriteString(" ")
+		}
+		d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/p%d", i), Name: fmt.Sprintf("Person %d", i), Headline: "Yogalehrerin",
+			City: "Köln", Text: text.String()}, s, 0, t0)
+	}
+	for _, c := range []struct{ name, q string }{
+		// A word nobody has, looked for with a slip in every word of
+		// every profile.
+		{"nobody", "Töpferwerkstatt"},
+		// The beginning of a word every profile has and no name, so
+		// everyone is listed with a passage of their profile, as while
+		// Tim types.
+		{"everyone", "beit"},
+	} {
+		b.Run(c.name, func(b *testing.B) {
+			for range b.N {
+				people, _, err := d.ListPeople(PeopleQuery{Q: c.q, Now: t0})
+				if err != nil {
+					b.Fatal(err)
+				}
+				for _, p := range people {
+					MatchOf(p, c.q)
+				}
+			}
+		})
+	}
+}

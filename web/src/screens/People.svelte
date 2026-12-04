@@ -75,8 +75,54 @@
   // already, and Run turns into Add.
   let links = $state<LinksFound | null>(null)
 
+  // New words show the first filter, left to right, that has someone,
+  // when the one Tim picked has nobody, rather than leaving him on an
+  // empty one (Tim, 4 December 2026). The app picks it, see first in
+  // docs/api.md. Words after them go back to the one he picked once it
+  // has someone again, and so does emptying the search. A filter he
+  // picks while searching stays, empty or not, since only new words move
+  // him.
+  // picks is the filter Tim picked while a search shows another, null
+  // while it shows his own. movedFor are the words the filter was last
+  // picked for. picked counts his picks, so an answer to words he
+  // picked a filter after never moves him.
+  let picks = $state<PeopleFilter | null>(null)
+  let movedFor = ''
+  let pickedFilters = 0
+  function pickFilter(f: PeopleFilter) {
+    picks = null
+    pickedFilters++
+    filter = f
+  }
+  // setQuery sets the words, and an emptied search goes back to the
+  // filter Tim picked, with one request for both.
+  function setQuery(v: string) {
+    if (!v.trim()) {
+      movedFor = ''
+      if (picks) filter = picks
+      picks = null
+    }
+    query = v
+  }
+
+  // The list as last asked for, so moving to the filter an answer is of
+  // does not ask for it again.
+  let asked = ''
+  const key = (p: { q: string; sort: PeopleSort; filter: PeopleFilter }) => JSON.stringify([p.q, p.sort, p.filter, reload])
+
   const fetchPeople = (params: { q: string; sort: PeopleSort; filter: PeopleFilter }) => async () => {
-    const r = await api.people(params)
+    const fresh = params.q.trim() !== '' && params.q !== movedFor
+    const own = picks ?? params.filter
+    const before = pickedFilters
+    const r = await api.people(fresh ? { ...params, filter: own, first: true } : params)
+    if (fresh && params.q === query && before === pickedFilters && !r.links) {
+      movedFor = params.q
+      picks = r.filter === own ? null : own
+      if (r.filter !== filter) {
+        asked = key({ ...params, filter: r.filter })
+        filter = r.filter
+      }
+    }
     counts = r.counts
     newDays = r.new_days
     // An answer to a search since changed says nothing of this one.
@@ -86,7 +132,9 @@
 
   $effect(() => {
     const params = { q: query, sort, filter }
-    void reload
+    const k = key(params)
+    if (k === untrack(() => asked)) return
+    asked = k
     people.run(fetchPeople(params))
   })
 
@@ -128,8 +176,8 @@
     untrack(() => {
       runWatch.added = null
       q = ''
-      query = ''
-      filter = 'connected'
+      setQuery('')
+      pickFilter('connected')
       if (sort !== 'new') {
         picked ??= sort
         sort = 'new'
@@ -248,6 +296,11 @@
     query = text
     document.querySelector<HTMLInputElement>('.list-pane .search input')?.focus()
   }
+
+  // Where a word of the search was found that the row does not show,
+  // see docs/api.md.
+  const MATCH_IN = { roles: 'Roles', notes: 'Notes', profile: 'Profile' } as const
+  const MATCH_TITLE = { roles: 'the roles they hold now', notes: 'your notes', profile: 'the profile' } as const
 
   const year = new Date().getFullYear()
   const age = (p: Person) => (p.linkedin?.born_about ? year - p.linkedin.born_about : null)
@@ -523,7 +576,7 @@
   <section class="list-pane" aria-label="People">
     <div class="controls">
       <div class="toolbar tight">
-        <SearchInput bind:value={q} placeholder="Search or paste LinkedIn links" label="Search people" onsearch={(v) => (query = v)} onenter={enter} />
+        <SearchInput bind:value={q} placeholder="Search or paste LinkedIn links" label="Search people" title="Search names, work, profiles and your notes, or paste LinkedIn links" onsearch={setQuery} onenter={enter} />
         <span class="sort">
           <Pick label="Sort by" title="Order" value={sort} options={sorts} onpick={(v) => ((picked = null), (sort = v as PeopleSort))} />
         </span>
@@ -537,7 +590,7 @@
       <ProblemNote of={runWatch.problem} />
       <div class="segmented filters" role="group" aria-label="Show">
         {#each filters as f (f.value)}
-          <button type="button" aria-pressed={filter === f.value} onclick={() => (filter = f.value)} title={f.title}>
+          <button type="button" aria-pressed={filter === f.value} onclick={() => pickFilter(f.value)} title={f.title}>
             {f.label}{#if f.count !== undefined}<span class="n">{f.count}</span>{/if}
           </button>
         {/each}
@@ -558,9 +611,9 @@
           text={empty.text}>
           {#if empty.show}
             {@const show = empty.show}
-            <button class="btn" type="button" onclick={() => (filter = show)}>Show under {filters.find((f) => f.value === show)?.label}</button>
+            <button class="btn" type="button" onclick={() => pickFilter(show)}>Show under {filters.find((f) => f.value === show)?.label}</button>
           {:else if query || filter !== 'all'}
-            <button class="btn" type="button" onclick={() => ((q = ''), (query = ''), (filter = 'all'))}>Show everyone</button>
+            <button class="btn" type="button" onclick={() => ((q = ''), setQuery(''), pickFilter('all'))}>Show everyone</button>
           {/if}
         </EmptyState>
       {:else}
@@ -574,7 +627,7 @@
                   {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
                   {#if !p.read}<span class="fit num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
                 </span>
-                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{line(p)}</span>
+                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
               </a>
             </li>
           {/each}
@@ -705,6 +758,9 @@
   .snoozed { color: var(--ink); font-weight: 600; }
   .back { color: var(--accent); font-weight: 600; }
   .sub.bad { color: var(--bad); }
+  /* The word of the search where the profile or the notes have it, in
+     the weight of the name, never a colour of its own. */
+  .sub mark { background: none; color: var(--ink); font-weight: 600; }
   /* Over the fill the line takes the colour of the name, so it reads as
      well as the name does, see walks/bridge/look.mjs. */
   .reading .sub { color: var(--ink); }

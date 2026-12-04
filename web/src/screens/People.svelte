@@ -249,6 +249,11 @@
     document.querySelector<HTMLInputElement>('.list-pane .search input')?.focus()
   }
 
+  // Where a word of the search was found that the row does not show,
+  // see docs/api.md.
+  const MATCH_IN = { roles: 'Roles', notes: 'Notes', profile: 'Profile' } as const
+  const MATCH_TITLE = { roles: 'the roles they hold now', notes: 'your notes', profile: 'the profile' } as const
+
   const year = new Date().getFullYear()
   const age = (p: Person) => (p.linkedin?.born_about ? year - p.linkedin.born_about : null)
   // A person's second line, the way a search has one: what they do,
@@ -552,7 +557,7 @@
                   {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
                   {#if !p.read}<span class="fit num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
                 </span>
-                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${p.match.in === 'notes' ? 'your notes' : 'the profile'}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.match && !p.read}{p.match.in === 'notes' ? 'Notes' : 'Profile'}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
+                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
               </a>
             </li>
           {/each}

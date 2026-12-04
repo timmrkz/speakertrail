@@ -51,6 +51,10 @@ type textsFile struct {
 type profileText struct {
 	Text string    `json:"text"`
 	At   time.Time `json:"at"`
+	// vocabulary is the text's LinkedIn.vocabulary, kept while a change
+	// may be taken back, so its undo does not read every profile's words
+	// again. Never written, so empty when the file is opened.
+	vocabulary string
 }
 
 // Data is everything the app keeps.
@@ -437,7 +441,12 @@ func (d *Data) attach(texts map[string]profileText) {
 	for _, p := range d.People {
 		if t, ok := texts[p.LinkedIn.URL]; ok && p.LinkedIn.URL != "" {
 			p.LinkedIn.Text, p.LinkedIn.TextAt = t.Text, t.At
-			p.LinkedIn.readText()
+			if t.vocabulary != "" {
+				p.LinkedIn.LastWrote, p.LinkedIn.Wrote = rubric.Writing(t.Text)
+				p.LinkedIn.vocabulary = t.vocabulary
+			} else {
+				p.LinkedIn.readText()
+			}
 		}
 	}
 }
@@ -447,7 +456,7 @@ func (d *Data) profileTexts() map[string]profileText {
 	out := map[string]profileText{}
 	for _, p := range d.People {
 		if l := p.LinkedIn; l.Text != "" && l.URL != "" {
-			out[l.URL] = profileText{Text: l.Text, At: l.TextAt}
+			out[l.URL] = profileText{Text: l.Text, At: l.TextAt, vocabulary: l.vocabulary}
 		}
 	}
 	return out

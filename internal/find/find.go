@@ -26,44 +26,40 @@ import (
 // or wide ones, as the plain letters, and anything but a letter or a
 // digit as a space.
 func Fold(s string) string {
-	out, _ := fold(s, false)
-	return out
-}
-
-// fold is Fold, and with at set also where in s each byte of the folded
-// text comes from, so a passage of s can be cut around what was found.
-func fold(s string, at bool) (string, []int) {
 	var b strings.Builder
 	b.Grow(len(s))
-	var from []int
-	if at {
-		from = make([]int, 0, len(s))
-	}
-	for i, r := range s {
-		n := b.Len()
-		switch {
-		case 'a' <= r && r <= 'z' || '0' <= r && r <= '9':
-			b.WriteByte(byte(r))
-		case 'A' <= r && r <= 'Z':
-			b.WriteByte(byte(r) + 'a' - 'A')
-		case r < utf8.RuneSelf:
-			b.WriteByte(' ')
-		case r < rune(len(latin)):
-			b.WriteString(latin[r])
-		default:
-			b.WriteString(foldRune(r))
-		}
-		if at {
-			for range b.Len() - n {
-				from = append(from, i)
-			}
+	for _, r := range s {
+		if r < utf8.RuneSelf {
+			b.WriteByte(ascii[r])
+		} else {
+			b.WriteString(foldOne(r))
 		}
 	}
-	if at {
-		from = append(from, len(s))
-	}
-	return b.String(), from
+	return b.String()
 }
+
+// foldOne is a character outside ASCII as Fold writes it.
+func foldOne(r rune) string {
+	if r < rune(len(latin)) {
+		return latin[r]
+	}
+	return foldRune(r)
+}
+
+// ascii is each character of ASCII as Fold writes it.
+var ascii = func() (out [utf8.RuneSelf]byte) {
+	for c := range byte(utf8.RuneSelf) {
+		switch {
+		case 'a' <= c && c <= 'z' || '0' <= c && c <= '9':
+			out[c] = c
+		case 'A' <= c && c <= 'Z':
+			out[c] = c + 'a' - 'A'
+		default:
+			out[c] = ' '
+		}
+	}
+	return out
+}()
 
 // foldRune is a letter outside ASCII as Fold writes it.
 func foldRune(r rune) string {
@@ -275,56 +271,139 @@ type Passage struct {
 
 // Around cuts a passage of text around w, about before characters before
 // it and after characters after it, at the edge of a word, with an
-// ellipsis where the text goes on. ok is false when w is not in text.
-func Around(text string, w Word, long bool, before, after int) (Passage, bool) {
-	folded, from := fold(text, true)
+// ellipsis where the text goes on. folded is the text folded, or its
+// Vocabulary, which In finds w in. ok is false when w is not in it.
+//
+// Only the word w is found in is folded again, with where each of its
+// bytes comes from, never the whole text: a search that lists everyone
+// cuts a passage for each.
+func Around(text, folded string, w Word, long bool, before, after int) (Passage, bool) {
 	h, ok := w.In(folded, long)
 	if !ok {
 		return Passage{}, false
 	}
-	start, end := from[h.Start], from[h.End]
-	// The marks of the last letter, like the dots of an ö written as an
-	// o and its dots, belong to it.
-	for end < len(text) {
-		r, n := utf8.DecodeRuneInString(text[end:])
-		if !unicode.Is(unicode.Mn, r) {
-			break
+	// The word of the folded text the hit is in, and where in it the hit
+	// is. A hit never runs past the end of its word.
+	ws := strings.LastIndexByte(folded[:h.Start], ' ') + 1
+	we := strings.IndexByte(folded[h.Start:], ' ')
+	if we < 0 {
+		we = len(folded)
+	} else {
+		we += h.Start
+	}
+	start, end, ok := locate(text, folded[ws:we], h.Start-ws, min(h.End, we)-ws)
+	if !ok {
+		return Passage{}, false
+	}
+	return Passage{Before: oneLine(cutFront(text[:start], before)), Hit: oneLine(text[start:end]), After: oneLine(cutBack(text[end:], after))}, true
+}
+
+// locate finds the first word of text that folds to word, and gives where
+// in text the bytes from to to of the folded word come from.
+func locate(text, word string, from, to int) (start, end int, ok bool) {
+	buf := make([]byte, 0, len(word)+8)
+	at := make([]int, 0, len(word)+8)
+	done := func() bool {
+		if string(buf) != word {
+			buf, at = buf[:0], at[:0]
+			return false
 		}
-		end += n
+		start = at[from]
+		_, n := utf8.DecodeRuneInString(text[at[to-1]:])
+		end = at[to-1] + n
+		// The marks of the last letter, like the dots of an ö written
+		// as an o and its dots, belong to it.
+		for end < len(text) {
+			r, n := utf8.DecodeRuneInString(text[end:])
+			if !unicode.Is(unicode.Mn, r) {
+				break
+			}
+			end += n
+		}
+		return true
 	}
-	head, tail := text[:start], text[end:]
-	if n := utf8.RuneCountInString(head); n > before {
-		head = cutFront(head, before)
+	for i, r := range text {
+		if r < utf8.RuneSelf {
+			c := ascii[r]
+			if c == ' ' {
+				if done() {
+					return start, end, true
+				}
+				continue
+			}
+			buf, at = append(buf, c), append(at, i)
+			continue
+		}
+		piece := foldOne(r)
+		for j := range len(piece) {
+			if piece[j] == ' ' {
+				if done() {
+					return start, end, true
+				}
+				continue
+			}
+			buf, at = append(buf, piece[j]), append(at, i)
+		}
 	}
-	if utf8.RuneCountInString(tail) > after {
-		tail = cutBack(tail, after)
+	if done() {
+		return start, end, true
 	}
-	return Passage{Before: oneLine(head), Hit: oneLine(text[start:end]), After: oneLine(tail)}, true
+	return 0, 0, false
 }
 
 // cutFront keeps about the last n characters of s, from the start of a
-// word, an ellipsis before them.
+// word, an ellipsis before them, or all of s when it is no longer.
 func cutFront(s string, n int) string {
-	r := []rune(s)
-	i := len(r) - n
-	for i < len(r) && !unicode.IsSpace(r[i-1]) {
-		i++
+	i := len(s)
+	for range n {
+		if i == 0 {
+			return s
+		}
+		_, size := utf8.DecodeLastRuneInString(s[:i])
+		i -= size
 	}
-	return "…" + strings.TrimLeftFunc(string(r[i:]), unicode.IsSpace)
+	if i == 0 {
+		return s
+	}
+	// On to the start of a word.
+	for i < len(s) {
+		if r, _ := utf8.DecodeLastRuneInString(s[:i]); unicode.IsSpace(r) {
+			break
+		}
+		_, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+	}
+	return "…" + strings.TrimLeftFunc(s[i:], unicode.IsSpace)
 }
 
 // cutBack keeps about the first n characters of s, up to the end of a
-// word, an ellipsis after them.
+// word, an ellipsis after them, or all of s when it is no longer.
 func cutBack(s string, n int) string {
-	r := []rune(s)
-	i := n
-	for i > 0 && !unicode.IsSpace(r[i]) {
-		i--
+	i := 0
+	for range n {
+		if i == len(s) {
+			return s
+		}
+		_, size := utf8.DecodeRuneInString(s[i:])
+		i += size
 	}
-	if i == 0 {
-		i = n
+	if i == len(s) {
+		return s
 	}
-	return strings.TrimRightFunc(string(r[:i]), unicode.IsSpace) + "…"
+	// Back to the end of a word, unless the word is all there is.
+	j := i
+	for j > 0 {
+		r, _ := utf8.DecodeRuneInString(s[j:])
+		if unicode.IsSpace(r) {
+			break
+		}
+		_, size := utf8.DecodeLastRuneInString(s[:j])
+		j -= size
+	}
+	if j == 0 {
+		j = i
+	}
+	return strings.TrimRightFunc(s[:j], unicode.IsSpace) + "…"
 }
 
 // oneLine writes every run of spaces and line breaks as one space.

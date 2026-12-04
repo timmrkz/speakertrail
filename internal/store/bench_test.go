@@ -143,9 +143,8 @@ func BenchmarkPersonLike(b *testing.B) {
 }
 
 // BenchmarkListPeopleByWords lists 5000 people with a profile of about
-// 6000 characters each by a word nobody has, the most a search on People
-// does: the word is looked for as typed in every field, then with a slip
-// in every word of every profile.
+// 6000 characters each by words, as the search on People does, with the
+// passage of each person listed.
 func BenchmarkListPeopleByWords(b *testing.B) {
 	d := &Data{}
 	d.fill()
@@ -166,10 +165,25 @@ func BenchmarkListPeopleByWords(b *testing.B) {
 		d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/p%d", i), Name: fmt.Sprintf("Person %d", i), Headline: "Yogalehrerin",
 			City: "Köln", Text: text.String()}, s, 0, t0)
 	}
-	b.ResetTimer()
-	for range b.N {
-		if _, _, err := d.ListPeople(PeopleQuery{Q: "Töpferwerkstatt", Now: t0}); err != nil {
-			b.Fatal(err)
-		}
+	for _, c := range []struct{ name, q string }{
+		// A word nobody has, looked for with a slip in every word of
+		// every profile.
+		{"nobody", "Töpferwerkstatt"},
+		// The beginning of a word every profile has and no name, so
+		// everyone is listed with a passage of their profile, as while
+		// Tim types.
+		{"everyone", "beit"},
+	} {
+		b.Run(c.name, func(b *testing.B) {
+			for range b.N {
+				people, _, err := d.ListPeople(PeopleQuery{Q: c.q, Now: t0})
+				if err != nil {
+					b.Fatal(err)
+				}
+				for _, p := range people {
+					MatchOf(p, c.q)
+				}
+			}
+		})
 	}
 }

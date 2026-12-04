@@ -80,10 +80,10 @@ func closeness(p *Person, words []find.Word) (int, bool) {
 	return worst, true
 }
 
-// Match is a passage of Tim's notes on a person or of their profile, around a
-// word typed in the search on People that their name, work and city do
-// not show, so the row can say why they are there. In is notes or
-// profile.
+// Match is a passage of a person's roles, Tim's notes on them or their
+// profile, around a word typed in the search on People that their name,
+// headline and city do not show, so the row can say why they are there.
+// In is roles, notes or profile.
 type Match struct {
 	In string `json:"in"`
 	find.Passage
@@ -97,20 +97,26 @@ const (
 )
 
 // MatchOf is the passage that shows why a person is among those the
-// words q find, nil when their name, work and city show every word.
+// words q find, nil when their name, headline and city show every word.
 func MatchOf(p *Person, q string) *Match {
-	words := find.Words(q)
 	f := lookIn(p)
-	for _, w := range words {
+	for _, w := range find.Words(q) {
 		field, _, ok := wordIn(&f, w)
-		if !ok || !long(field) {
+		if !ok {
 			continue
 		}
-		in, text := "notes", p.Notes
-		if field == fieldProfile {
+		var in, text string
+		switch field {
+		case fieldRoles:
+			in, text = "roles", p.LinkedIn.Roles
+		case fieldNotes:
+			in, text = "notes", p.Notes
+		case fieldProfile:
 			in, text = "profile", p.LinkedIn.Text
+		default:
+			continue
 		}
-		if passage, ok := find.Around(text, w, true, passageBefore, passageAfter); ok {
+		if passage, ok := find.Around(text, f[field], w, long(field), passageBefore, passageAfter); ok {
 			return &Match{In: in, Passage: passage}
 		}
 	}

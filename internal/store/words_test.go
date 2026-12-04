@@ -18,6 +18,8 @@ func TestWordsFindProfileAndNotes(t *testing.T) {
 		return p
 	}
 	jonas := add("Jonas Töpfer", "Keramiker", "Keramiker in Bonn.")
+	vera, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/vera-beispiel", Name: "Vera Beispiel", Headline: "Gründerin", City: "Bonn",
+		Roles: "Inhaberin, Studio Wolkenweiß"}, s, 0, t0)
 	mara := add("Mara Probe", "Gründerin, Studio Probe", "Über mich\nIch gebe Keramikkurse für Kinder in Ehrenfeld.\n\nLeadership und Teams")
 	ida := add("Ida Probe", "Inhaberin, Laden Probe", "Laden für Wolle")
 	ida.Notes = "Sprach auf dem Markt über Keramik und ihr Atelier."
@@ -64,6 +66,8 @@ func TestWordsFindProfileAndNotes(t *testing.T) {
 	// Those with every word in their name come first.
 	same("a name that is also work", list("probe"), ida, mara)
 	same("nothing", list("keramik wolle glas"))
+	// The roles hold the name of the business, which Tim remembers.
+	same("a word of the roles", list("wolkenweiss"), vera)
 
 	// The row says where a word was found that name, work and city do
 	// not show.
@@ -75,6 +79,10 @@ func TestWordsFindProfileAndNotes(t *testing.T) {
 	}
 	if m := MatchOf(ole, "keramik"); m == nil || m.In != "profile" || m.Hit != "Keranik" {
 		t.Errorf("ole: %+v", m)
+	}
+	// The roles are on no row, so the row shows them.
+	if m := MatchOf(vera, "wolkenweiss"); m == nil || m.In != "roles" || m.Before != "Inhaberin, Studio " || m.Hit != "Wolkenweiß" {
+		t.Errorf("vera: %+v", m)
 	}
 	if m := MatchOf(jonas, "keramik bonn"); m != nil {
 		t.Errorf("jonas, whose work shows it: %+v", m)
@@ -114,4 +122,34 @@ func TestWordsFindTheProfileAfterAnUndo(t *testing.T) {
 	if n := found(open(t, dir)); n != 1 {
 		t.Errorf("after opening: %d found, want 1", n)
 	}
+}
+
+// TestWordsFindTheProfileAfterTimUndoesAChange holds that Undo of a
+// change to a person, which puts back their fields, leaves the words of
+// their profile to be found.
+func TestWordsFindTheProfileAfterTimUndoesAChange(t *testing.T) {
+	s := open(t, t.TempDir())
+	var id int64
+	if err := s.Update(func(d *Data) error {
+		search, _ := d.AddSearch("Gründerin Bonn", 0, t0)
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/mara-probe", Name: "Mara Probe", City: "Bonn", Text: "Keramikkurse für Kinder"}, search, 0, t0)
+		id = p.ID
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Edit(func(d *Data) error {
+		d.Person(id).Connect(true, t0)
+		return nil
+	}, PersonThing(id)); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.Undo()
+	mustStep(t, "undo", u, err)
+	s.Read(func(d *Data) {
+		out, _, err := d.ListPeople(PeopleQuery{Q: "keramikkurse", Now: t0})
+		if err != nil || len(out) != 1 {
+			t.Errorf("after Undo: %d found, %v, want 1", len(out), err)
+		}
+	})
 }

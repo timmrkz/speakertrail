@@ -35,8 +35,9 @@ With words, the closest come first, in the order `sort` asks for within
 each: every word in the name, then every word in name, headline, city
 and roles, then in the profile text or notes, then found only with a
 slip. A person whose name, headline and city do not show a word has
-`match`, the passage of the notes or the profile where it was found, so
-the row can say why they are there. `in` is `notes` or `profile`,
+`match`, the passage of the roles, the notes or the profile where it was
+found, so the row can say why they are there. `in` is `roles`, `notes`
+or `profile`,
 `hit` the word as the text writes it, `before` and `after` the words
 around it, cut with an ellipsis, each line break a space:
 

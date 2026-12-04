@@ -10,7 +10,7 @@ func TestFold(t *testing.T) {
 	for in, want := range map[string]string{
 		"Köln":               "koln",
 		"KÖLN":               "koln",
-		"Köln":              "koln", // an o and its dots, two code points
+		"Ko\u0308ln":         "koln", // an o and its dots, two code points
 		"Straße":             "strasse",
 		"Café, Crème-Brûlée": "cafe  creme brulee",
 		"𝐋𝐞𝐚 𝐁𝐞𝐢𝐬𝐩𝐢𝐞𝐥": "lea beispiel",
@@ -85,6 +85,8 @@ func TestIn(t *testing.T) {
 		{"keramik", "Kurse in Kermik und Glas", true, "kermik"},
 		{"keramik", "Kurse in Kerramik und Glas", true, "kerramik"},
 		{"kreamik", "Kurse in Keramik und Glas", true, "keramik"},
+		// Five letters forgive one slip.
+		{"kunst", "Kunts im Park", true, "kunts"},
 		// At the start of a word, so the end of a long word is no slip.
 		{"keramik", "Töpferkeranik", true, ""},
 		// The beginning of a longer word, with a slip.
@@ -172,7 +174,7 @@ func TestVocabulary(t *testing.T) {
 
 func TestAround(t *testing.T) {
 	text := "Ich gebe seit Jahren Kurse.\n\nAm liebsten Keramik mit Kindern im Atelier in Köln-Ehrenfeld, jeden Dienstag."
-	p, ok := Around(text, Words("keramk")[0], true, 20, 30)
+	p, ok := Around(text, Fold(text), Words("keramk")[0], true, 20, 30)
 	if !ok {
 		t.Fatal("not found")
 	}
@@ -181,15 +183,30 @@ func TestAround(t *testing.T) {
 	}
 	// The hit is as the text writes it, with its accents, also when the
 	// dots of an ö come as a code point of their own.
-	p, _ = Around("Studio in Köln", Words("koln")[0], true, 20, 30)
-	if p.Hit != "Köln" || p.Before != "Studio in " || p.After != "" {
+	p, _ = Around("Studio in Ko\u0308ln", Fold("Studio in Ko\u0308ln"), Words("koln")[0], true, 20, 30)
+	if p.Hit != "Ko\u0308ln" || p.Before != "Studio in " || p.After != "" {
 		t.Errorf("passage %+v", p)
 	}
-	p, _ = Around("Gründerin der Straße", Words("strasse")[0], true, 20, 30)
+	p, _ = Around("Gründerin der Straße", Fold("Gründerin der Straße"), Words("strasse")[0], true, 20, 30)
 	if p.Hit != "Straße" {
 		t.Errorf("passage %+v", p)
 	}
-	if _, ok := Around("Nichts davon", Words("keramik")[0], true, 20, 30); ok {
+	// Cut from the words of a profile, as the store keeps them, the
+	// passage is the same as from the whole text folded, around the first
+	// word that has it.
+	for _, word := range []string{"keramk", "kurse", "ehrenfeld", "koln", "dienstag", "am"} {
+		w := Words(word)[0]
+		a, okA := Around(text, Fold(text), w, true, 20, 30)
+		b, okB := Around(text, Vocabulary(text), w, true, 20, 30)
+		if a != b || okA != okB || !okA {
+			t.Errorf("%s: from the text %+v, from its words %+v", word, a, b)
+		}
+	}
+	// A short text is all there, with no ellipsis.
+	if p, _ := Around("Mag Keramik.", Fold("Mag Keramik."), Words("keramik")[0], true, 20, 30); p.Before != "Mag " || p.After != "." {
+		t.Errorf("passage %+v", p)
+	}
+	if _, ok := Around("Nichts davon", Fold("Nichts davon"), Words("keramik")[0], true, 20, 30); ok {
 		t.Error("found what is not there")
 	}
 }

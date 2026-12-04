@@ -16,6 +16,7 @@ package store
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,6 +42,32 @@ const FileName = "speakertrail.json"
 // Tim chose it on 20 November 2026 over the texts in the one file, which
 // made every save about ten times slower.
 const TextsName = "profile-texts.json"
+
+// JudgementsName is the file beside it that keeps a copy of every
+// judgement of the language model, by profile link, and how long the
+// last judgements took. A build that knows no judgements, main or
+// another pull request Tim tries, saves the one file without them, and
+// whom the model rejected or Tim took back from it would be judged again.
+// Such a build never touches this file, so opening the app's file brings
+// back what it dropped, see readJudgements. Tim chose it on 4 December
+// 2026, after one evening of trying builds lost 34 rejections and 10
+// verdicts.
+const JudgementsName = "judgements.json"
+
+// judgementsFile is what JudgementsName holds.
+type judgementsFile struct {
+	Version    int                   `json:"version"`
+	Judgements map[string]*Judgement `json:"judgements"`
+	JudgeTimes []int64               `json:"judge_times,omitempty"`
+}
+
+// Restored is what opening the file brought back from JudgementsName,
+// which a build without judgements had dropped: the people by id, and
+// whether the times of the last judgements came back too.
+type Restored struct {
+	People []int64
+	Times  bool
+}
 
 // textsFile is what TextsName holds.
 type textsFile struct {
@@ -328,10 +355,17 @@ type Check struct {
 
 // Store is the open file.
 type Store struct {
-	path, texts string
-	mu          sync.Mutex
-	data        *Data
-	now         func() time.Time
+	path, texts, judgements string
+	// judged is what JudgementsName holds as last written or read, so a
+	// save writes it only when a judgement changed.
+	judged []byte
+	// kept is how many judgements JudgementsName held when the file was
+	// opened, and restored what it brought back, see Kept and Restored.
+	kept     int
+	restored Restored
+	mu       sync.Mutex
+	data     *Data
+	now      func() time.Time
 	// hist is the undo and redo of Tim's changes, see history.go.
 	hist history
 	// joined is what Joined says.
@@ -347,7 +381,7 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{path: filepath.Join(dir, FileName), texts: filepath.Join(dir, TextsName), now: now}
+	s := &Store{path: filepath.Join(dir, FileName), texts: filepath.Join(dir, TextsName), judgements: filepath.Join(dir, JudgementsName), now: now}
 	raw, err := os.ReadFile(s.path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -368,6 +402,9 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	if err := s.readTexts(raw); err != nil {
 		return nil, err
 	}
+	if err := s.readJudgements(); err != nil {
+		return nil, err
+	}
 	if s.joined = s.data.joinCopies(); s.joined > 0 {
 		if err := s.save(); err != nil {
 			return nil, err
@@ -375,6 +412,58 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	}
 	s.data.readCutAgain()
 	return s, nil
+}
+
+// Kept is how many judgements JudgementsName held when the file was
+// opened.
+func (s *Store) Kept() int { return s.kept }
+
+// Restored is what opening the file brought back from JudgementsName.
+func (s *Store) Restored() Restored { return s.restored }
+
+// readJudgements gives back each person the judgement a build without
+// judgements dropped, and the times of the last judgements, from
+// JudgementsName. A judgement the one file holds wins, since only a build
+// that knows judgements wrote it. Restored says what came back, and the
+// file is saved at once when anything did.
+func (s *Store) readJudgements() error {
+	got, err := os.ReadFile(s.judgements)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return err
+	}
+	var f judgementsFile
+	if err := json.Unmarshal(got, &f); err != nil {
+		return fmt.Errorf("%s cannot be read: %w", s.judgements, err)
+	}
+	s.kept = len(f.Judgements)
+	for _, p := range s.data.People {
+		if j := f.Judgements[p.LinkedIn.URL]; j != nil && p.Judgement == nil && p.LinkedIn.URL != "" {
+			p.Judgement = j
+			s.restored.People = append(s.restored.People, p.ID)
+		}
+	}
+	if len(s.data.JudgeTimes) == 0 && len(f.JudgeTimes) > 0 {
+		s.data.JudgeTimes, s.restored.Times = f.JudgeTimes, true
+	}
+	if len(s.restored.People) == 0 && !s.restored.Times {
+		s.judged = bytes.TrimSpace(got)
+		return nil
+	}
+	return s.save()
+}
+
+// judgementsOf is what JudgementsName holds of the data now.
+func (d *Data) judgementsOf() judgementsFile {
+	f := judgementsFile{Version: Version, Judgements: map[string]*Judgement{}, JudgeTimes: d.JudgeTimes}
+	for _, p := range d.People {
+		if p.Judgement != nil && p.LinkedIn.URL != "" {
+			f.Judgements[p.LinkedIn.URL] = p.Judgement
+		}
+	}
+	return f
 }
 
 // Joined is how many people opening the file took out, since they were
@@ -625,6 +714,18 @@ func (s *Store) save() error {
 		if err := write(s.texts, textsFile{Version: Version, Texts: s.data.profileTexts()}, ""); err != nil {
 			return err
 		}
+	}
+	// The copy of the judgements, written before the one file like the
+	// texts, and only when it changed.
+	judged, err := json.Marshal(s.data.judgementsOf())
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(judged, s.judged) {
+		if err := write(s.judgements, json.RawMessage(judged), ""); err != nil {
+			return err
+		}
+		s.judged = judged
 	}
 	if err := write(s.path, s.data, "\t"); err != nil {
 		return err

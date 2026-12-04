@@ -5,7 +5,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 )
@@ -360,5 +363,109 @@ func TestNotJudgedIsWhomTheModelCannotJudge(t *testing.T) {
 		if tc.want && d.Judgeable(p, t0, hidden) {
 			t.Errorf("%s: Not judged, yet the model may judge them", tc.name)
 		}
+	}
+}
+
+// A build that knows no judgements saves the one file without them. The
+// copy in JudgementsName brings them back when the app opens again,
+// take-backs and the times of the last judgements too, and a judgement
+// the one file still holds wins over the copy. Judged from several
+// goroutines at once. Tim, 4 December 2026, after trying other builds
+// lost 34 rejections and 10 verdicts.
+func TestJudgementsSurviveABuildWithoutThem(t *testing.T) {
+	dir := t.TempDir()
+	st := open(t, dir)
+	var ids []int64
+	if err := st.Update(func(d *Data) error {
+		s, err := d.AddSearch("Keramik Köln", 0, t0)
+		if err != nil {
+			return err
+		}
+		for i := range 6 {
+			p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-urteil-%d", i), Name: fmt.Sprintf("Probe Urteil%d", i), City: "Köln"}, s, 0, t0)
+			ids = append(ids, p.ID)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		wg.Go(func() {
+			verdict := Ask
+			if i%2 == 1 {
+				verdict = No
+			}
+			if err := st.Update(func(d *Data) error {
+				d.Judge(d.Person(id), Judgement{Verdict: verdict, Why: "Töpfert in Köln.", At: t0}, t0)
+				d.JudgeTimes = append(d.JudgeTimes, int64(5000+i))
+				return nil
+			}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	// Tim takes one of the model's rejections back.
+	if err := st.Update(func(d *Data) error { d.TakeBackJudged(t0); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	var want map[int64]Judgement
+	st.Read(func(d *Data) {
+		want = map[int64]Judgement{}
+		for _, id := range ids {
+			want[id] = *d.Person(id).Judgement
+		}
+	})
+	if j := want[ids[1]]; j.Verdict != No || !j.TakenBack {
+		t.Fatalf("the taken back rejection: %+v", j)
+	}
+	// What a build without judgements saves: the one file without them.
+	path := filepath.Join(dir, FileName)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file map[string]any
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	delete(file, "judge_times")
+	for i, p := range file["people"].([]any) {
+		// The first keeps a judgement of its own, newer than the copy's.
+		if i == 0 {
+			p.(map[string]any)["judgement"].(map[string]any)["why"] = "Neuer: Töpfert in Bonn."
+			continue
+		}
+		delete(p.(map[string]any), "judgement")
+	}
+	stripped, _ := json.Marshal(file)
+	if err := os.WriteFile(path, stripped, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again := open(t, dir)
+	if r := again.Restored(); len(r.People) != 5 || !r.Times || again.Kept() != 6 {
+		t.Errorf("restored %+v of %d", r, again.Kept())
+	}
+	again.Read(func(d *Data) {
+		if len(d.JudgeTimes) != 6 {
+			t.Errorf("judge times %v", d.JudgeTimes)
+		}
+		for i, id := range ids {
+			got := d.Person(id).Judgement
+			switch {
+			case got == nil:
+				t.Errorf("person %d lost the judgement", id)
+			case i == 0 && got.Why != "Neuer: Töpfert in Bonn.":
+				t.Errorf("the copy won over the one file: %q", got.Why)
+			case i > 0 && (got.Verdict != want[id].Verdict || got.TakenBack != want[id].TakenBack || got.Rejected != want[id].Rejected):
+				t.Errorf("person %d: %+v, want %+v", id, *got, want[id])
+			}
+		}
+	})
+	// It was saved at once, so the one file holds them again.
+	third := open(t, dir)
+	if r := third.Restored(); len(r.People) != 0 || r.Times {
+		t.Errorf("restored again %+v", r)
 	}
 }

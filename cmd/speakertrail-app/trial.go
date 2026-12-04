@@ -59,7 +59,7 @@ const (
 )
 
 // keptFiles are the app's files that go back with the build before.
-var keptFiles = []string{store.FileName, store.TextsName}
+var keptFiles = []string{store.FileName, store.TextsName, store.JudgementsName}
 
 // trial is the build on trial, in update-before/trial.json.
 type trial struct {

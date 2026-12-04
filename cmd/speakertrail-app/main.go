@@ -257,6 +257,13 @@ func open() (*apipkg.API, *engine.Engine, string, error) {
 	if n := st.Joined(); n > 0 {
 		theLog.line(zerolog.InfoLevel, "app").Int("people", n).Msg("people kept twice are one again")
 	}
+	// What the copy of the judgements held, and what it brought back
+	// that a build without judgements dropped, by id, never by name.
+	r := st.Restored()
+	theLog.line(zerolog.InfoLevel, "app").Int("judgements", st.Kept()).Int("restored", len(r.People)).Bool("times", r.Times).Msg("the copy of the judgements is read")
+	if len(r.People) > 0 {
+		theLog.line(zerolog.WarnLevel, "app").Ints64("people", r.People).Msg("judgements another build dropped are back")
+	}
 	if err := st.Update(func(d *store.Data) error { return d.Start(st.Now()) }); err != nil {
 		return nil, nil, "", err
 	}

@@ -206,6 +206,16 @@ Everything from `debug` up is always written. `trace` lines go to memory
 instead of the file, the last 8000, a few MB at most, for the report to
 take along.
 
+### The judgements
+
+Each start says what `judgements.json`, the copy of the language
+model's judgements, held, `judgements`, and how many it brought back
+that a build without judgements had dropped, `restored`, with `times`
+when the times of the last judgements came back too. When any came
+back, a warning lists them by person id, `people`, never by name.
+Each judgement itself is a line of its own, "a person was judged", with
+the id, the verdict and whether it rejected them.
+
 ## Reading it
 
 The log is JSON lines, read with [jq](https://jqlang.org). For example:
@@ -219,6 +229,8 @@ jq -c 'select(.run == 12)' app.log
 jq -c 'select(.act == "a41")' app.log
 # what took long enough to be felt
 jq -c 'select(.msg | test("reach the screen|took [0-9]+ ms"))' app.log
+# what the copy of the judgements held at each start, and whom it brought back
+jq -c 'select(.msg | test("judgements"))' app.log
 # the lines of the last start of the app
 jq -c --arg s "$(tail -n 1 app.log | jq -r .start)" 'select(.start == $s)' app.log
 ```

@@ -232,7 +232,10 @@ messages, pull request text, code comments and chat replies.
   written whole to a new file that then replaces the old one. Only the
   profile texts live in a second, `profile-texts.json`, written only when
   one arrives, because they made every save ten times slower (Tim, 20
-  November 2026). The Exa key lives in `exa-key` beside them, mode 0600,
+  November 2026). A copy of the language model's judgements lives in a
+  third, `judgements.json`, which builds without judgements never touch,
+  so the app brings back what they dropped (Tim, 4 December 2026).
+  The Exa key lives in `exa-key` beside them, mode 0600,
   never in the keychain, whose password box came up again and again
   (Tim, 26 November 2026). Other secrets live in the keychain.
 - **One command.** `make run` goes from a fresh clone to a running app.

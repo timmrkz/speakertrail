@@ -55,6 +55,7 @@ all.
 | --- | --- |
 | People, searches, runs, settings | `~/Library/Application Support/Speaker Trail/speakertrail.json` |
 | The text of each person's profile, as Exa's index had it | `~/Library/Application Support/Speaker Trail/profile-texts.json` |
+| A copy of the language model's judgements and how long the last took, by profile link, from which the app brings back what another build dropped | `~/Library/Application Support/Speaker Trail/judgements.json` |
 | The Exa key | `~/Library/Application Support/Speaker Trail/exa-key`, readable only by your account |
 | The channel the app follows | `~/Library/Application Support/Speaker Trail/updates.json` |
 | Builds downloaded to update to | `~/Library/Caches/Speaker Trail/builds` |

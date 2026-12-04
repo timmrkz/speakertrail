@@ -222,8 +222,8 @@ A library macOS refuses ends a program before any of our code runs, so
 only the build before can see it. When it does not load, the app stays
 as it was.
 
-Then the step keeps the build before and a copy of `speakertrail.json`
-and `profile-texts.json` in `update-before` in the app's folder, and
+Then the step keeps the build before and a copy of `speakertrail.json`,
+`profile-texts.json` and `judgements.json` in `update-before` in the app's folder, and
 the new build is on trial, in `update-before/trial.json`. It says it
 started the first time the interface asks where updates stand, and the
 build before and the copies go.

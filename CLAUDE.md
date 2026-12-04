@@ -34,6 +34,7 @@ Start with [README.md](README.md). In short:
 | updates: builds per pull request, signing, the Updates page | `internal/updates/`, `cmd/speakertrail-release/`, `.github/workflows/builds.yml`, `publish.yml` | [docs/UPDATES.md](docs/UPDATES.md) |
 | Judge, the language model's verdict on a person, the brief, how often it agrees with Tim | `internal/judge/`, `internal/store/judgement.go`, `internal/api/judge.go` | [docs/api.md](docs/api.md#judging), [docs/fit-score.md](docs/fit-score.md) |
 | Exa, whether a place is in NRW, whose profile a link is | `internal/search/`, `internal/place/`, `internal/linkedin/` | [docs/api.md](docs/api.md#people) |
+| the search on People: names, profiles and notes, with a slip | `internal/find/`, `internal/store/words.go` | [docs/api.md](docs/api.md#people) |
 | opening LinkedIn in Tim's Chrome profile | `internal/browser/` | [docs/open-in-profile.md](docs/open-in-profile.md) |
 | interface, Svelte 5 | `web/` | [docs/INTERFACE.md](docs/INTERFACE.md) |
 | the walks on the real Go side, the bridge | `cmd/speakertrail-app/bridge_test.go`, `routes.go`, `web/bridge/`, `web/walks/bridge/` | [docs/INTERFACE.md](docs/INTERFACE.md#the-bridge) |

@@ -3,7 +3,9 @@
 // of the brief by the profile text, see judged in
 // cmd/speakertrail-app/bridge_language_test.go. Three invented people
 // get a profile text first, a maker, a trainer and one whose profile
-// tells little, as Exa would have read it, see /bridge/profile-texts. A
+// tells little, as Exa would have read it, see /bridge/profile-texts.
+// A coach has one from the start, for the search on People, see
+// inventedTexts in bridge_people_test.go. A
 // walk that has to see a step on its way holds the model and lets it go,
 // so nothing waits on the clock. The walks build on each other, in
 // order. `make bridge-walks` runs them, and so does CI.
@@ -21,6 +23,7 @@ const model = (how) => api('POST', `/bridge/language/${how}`)
 const LEA = 1000 // Personal Trainerin, not for the podcast
 const TOM = 1001 // connected
 const MIA = 1003 // her page is open while she is judged
+const PAUL = 1008 // Life Coach with a profile text from the start, not for the podcast
 const IDA = 1010 // Keramikerin, worth asking
 const BEN = 1011 // the profile tells little, maybe
 const text = (name, about) => `# ${name}\n\n${about}\n\n## About\n\n${about}`
@@ -85,15 +88,15 @@ const walks = [
       await model('pass')
       await page.waitForFunction(() => window.__said?.judge?.person_id)
       const first = await page.evaluate(() => window.__said.judge.person_id)
-      if (![LEA, IDA, BEN].includes(first)) return `it judges ${first} first, who has no profile text`
+      if (![LEA, IDA, BEN, PAUL].includes(first)) return `it judges ${first} first, who has no profile text`
       await page.locator(`#person-row-${first}.reading .beam`).waitFor()
-      if (!/^Judging 0 of 3/.test(await b.getAttribute('title'))) return `while it judges the title says ${await b.getAttribute('title')}`
+      if (!/^Judging 0 of 4/.test(await b.getAttribute('title'))) return `while it judges the title says ${await b.getAttribute('title')}`
 
       // A verdict shows on its row as it comes, before its line, which
       // stays, and why waits in its title. Whom it turns down leaves for
       // Rejected.
       await model('release')
-      await told(page, { state: 'done', done: 3 })
+      await told(page, { state: 'done', done: 4 })
       await shows(page, 'Judge')
       const row = page.locator(`#person-row-${IDA} .sub`)
       await page.waitForFunction((id) => document.querySelector(`#person-row-${id} .sub`)?.innerText.startsWith('Worth asking · '), IDA)
@@ -102,6 +105,7 @@ const walks = [
       if (!(await row.locator('.verdict').getAttribute('title')).includes('Töpfert in der eigenen Werkstatt')) return `the verdict's title says ${await row.locator('.verdict').getAttribute('title')}`
       await page.waitForFunction((id) => document.querySelector(`#person-row-${id} .sub .verdict.maybe`), BEN)
       await page.locator(`#person-row-${LEA}`).waitFor({ state: 'detached' })
+      await page.locator(`#person-row-${PAUL}`).waitFor({ state: 'detached' })
       if (await page.locator('.prow.reading').count()) return 'a row still holds the beam'
       return ''
     },
@@ -181,17 +185,18 @@ const walks = [
       const brief = page.locator('textarea[aria-labelledby="head-judge_brief"]')
       await brief.waitFor()
       if (!(await brief.inputValue()).includes('My First Memory')) return 'the brief is not in its box'
-      await page.waitForFunction(() => [...document.querySelectorAll('.agreement .said')].some((x) => x.innerText === 'It turned down 1 person, now under Rejected.'))
+      await page.waitForFunction(() => [...document.querySelectorAll('.agreement .said')].some((x) => x.innerText === 'It turned down 2 people, now under Rejected.'))
       await page.locator('.agreement').getByRole('button', { name: 'Take back' }).click()
       await page.waitForFunction(() => ![...document.querySelectorAll('.agreement .said')].some((x) => x.innerText.startsWith('It turned down')))
       if (await page.getByRole('dialog').count()) return 'Take back asked first, though Undo takes it back'
-      if ((await api('GET', `/api/people/${LEA}`)).profiles[0].review !== 'confirmed') return 'the trainer is still rejected'
+      const reviews = () => Promise.all([LEA, PAUL].map((id) => api('GET', `/api/people/${id}`).then((p) => p.profiles[0].review)))
+      if ((await reviews()).some((r) => r !== 'confirmed')) return `the trainer and the coach are ${JSON.stringify(await reviews())}`
       await api('POST', '/bridge/menu/undo')
-      // Undo rejects them again and opens whom it changed, the one
-      // person here, as every step does, see history.svelte.ts.
+      // Undo rejects them again and opens the first person it changed, as
+      // every step does, see history.svelte.ts.
       await page.waitForURL(`**/app/people/${LEA}`)
       await page.locator('p.rejected').waitFor()
-      if ((await api('GET', `/api/people/${LEA}`)).profiles[0].review !== 'rejected') return 'Undo did not reject the trainer again'
+      if ((await reviews()).some((r) => r !== 'rejected')) return `after Undo the trainer and the coach are ${JSON.stringify(await reviews())}`
       return ''
     },
   },

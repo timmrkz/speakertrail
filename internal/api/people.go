@@ -71,6 +71,10 @@ type personJSON struct {
 	// store.NotJudged. The row says Not judged, so a row without a
 	// verdict is never left unexplained (Tim, 4 December 2026).
 	NotJudged bool `json:"not_judged"`
+	// Match is the passage of Tim's notes or the profile where a word of
+	// the search was found, when name, work and city do not show it, see
+	// store.MatchOf. Only in the list, and only with words.
+	Match *store.Match `json:"match,omitempty"`
 }
 
 type judgementJSON struct {
@@ -367,6 +371,9 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		// ToJudge is how many open people the language model has still
 		// to judge, for Judge, see store.Data.ToJudge.
 		ToJudge int `json:"to_judge"`
+		// Filter is the filter the people are of: the one asked for, or
+		// with first the first that has someone, see store.ShowPeople.
+		Filter string `json:"filter"`
 	}
 	var err error
 	profiles, other := engine.Links(q.Get("q"))
@@ -380,7 +387,8 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		}
 		out.NewDays = d.Int(store.NewDays)
 		out.ToJudge = len(d.ToJudge(now))
-		people, out.Counts, err = d.ListPeople(store.PeopleQuery{Q: words, Sort: q.Get("sort"), Filter: q.Get("filter"), Now: now})
+		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Sort: q.Get("sort"), Filter: q.Get("filter"), Now: now,
+			First: q.Get("first") == "true"})
 		if len(profiles) > 0 || other > 0 {
 			out.Links = &linksJSON{Here: []int64{}, Other: other}
 			people = people[:0]
@@ -404,6 +412,9 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 			pj.NotJudged = store.NotJudged(p, now, hidden)
 			rs.mark(p, &pj)
 			pj.snooze(p, now, newFor)
+			if words != "" {
+				pj.Match = store.MatchOf(p, words)
+			}
 			out.People = append(out.People, pj)
 		}
 	})

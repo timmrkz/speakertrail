@@ -842,7 +842,7 @@ func (d *Data) setPersonFields(p *Person, put fields, now time.Time) error {
 	// The text goes through SetProfileText, which writes it to its own
 	// file, so it starts as it is now.
 	np.LinkedIn.Text, np.LinkedIn.TextAt = p.LinkedIn.Text, p.LinkedIn.TextAt
-	np.LinkedIn.LastWrote, np.LinkedIn.Wrote = p.LinkedIn.LastWrote, p.LinkedIn.Wrote
+	np.LinkedIn.readText()
 	// The texts are kept by link, so a link put back writes them again.
 	if np.LinkedIn.URL != p.LinkedIn.URL {
 		d.textsChanged = true

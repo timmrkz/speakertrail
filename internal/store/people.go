@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/timmrkz/speakertrail/internal/find"
 	"github.com/timmrkz/speakertrail/internal/place"
 	"github.com/timmrkz/speakertrail/internal/rubric"
 )
@@ -452,9 +453,18 @@ func fitOf(p *Person, home string, now time.Time, sigs []rubric.Signal) rubric.F
 type PeopleQuery struct {
 	Q, Sort, Filter string
 	Now             time.Time
+	// First asks, when there are words and Filter has nobody with them,
+	// for the first filter of Filters that has someone, see ShowPeople.
+	First bool
 }
 
-// ListPeople lists the people a query asks for, and how many each filter
+// ListPeople is ShowPeople without the filter it shows.
+func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
+	people, counts, _, err := d.ShowPeople(q)
+	return people, counts, err
+}
+
+// ShowPeople lists the people a query asks for, and how many each filter
 // would show for the same words, so a filter that shows nobody never hides
 // that others were found. Someone Tim connected with is only under
 // Connected, someone whose profile he rejected only under Rejected, and
@@ -467,11 +477,15 @@ type PeopleQuery struct {
 // profiles or snoozes them too (Tim, 29 November 2026: when I connect
 // with somebody, they are not new anymore). It is in the order Tim chose
 // like every list, the best fit first unless he picks another (Tim, 27
-// November 2026: Best fit did nothing under New).
+// November 2026: Best fit did nothing under New), and with words, those
+// closest to them first, see closeness.
+// With First, new words that find nobody under the filter Tim picked show
+// the first filter, left to right, that has someone, rather than leaving
+// him on an empty one, and filter is the one shown (Tim, 4 December 2026).
 // Whom an exclusion leaves out is in no list, unless Tim connected with
 // them. They stay in the file, so removing the exclusion brings them
 // back.
-func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
+func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]int, filter string, err error) {
 	if q.Sort == "" {
 		q.Sort = "fit"
 	}
@@ -479,22 +493,35 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 		q.Filter = "all"
 	}
 	if !slices.Contains(Sorts, q.Sort) {
-		return nil, nil, fmt.Errorf("sort must be %s", strings.Join(Sorts, ", "))
+		return nil, nil, "", fmt.Errorf("sort must be %s", strings.Join(Sorts, ", "))
 	}
 	if !slices.Contains(Filters, q.Filter) {
-		return nil, nil, fmt.Errorf("filter must be %s", strings.Join(Filters, ", "))
+		return nil, nil, "", fmt.Errorf("filter must be %s", strings.Join(Filters, ", "))
 	}
-	words := strings.ToLower(strings.TrimSpace(q.Q))
-	counts := map[string]int{}
+	words := find.Words(q.Q)
+	// close is how close each person listed is to the words, see
+	// closeness.
+	var close map[*Person]int
+	if len(words) > 0 {
+		close = map[*Person]int{}
+	}
+	counts = map[string]int{}
 	hidden := d.Hidden()
 	newFor := d.Days(NewDays)
-	var out []*Person
+	// first says the list may turn to another filter, so the people of
+	// each are kept until it is known which.
+	first := q.First && len(words) > 0
+	lists := map[string][]*Person{}
 	for _, p := range d.People {
 		if _, out := hidden[p.ID]; out {
 			continue
 		}
-		if words != "" && !strings.Contains(strings.ToLower(p.Name+"\n"+p.Headline+"\n"+p.City), words) {
-			continue
+		if len(words) > 0 {
+			c, ok := closeness(p, words)
+			if !ok {
+				continue
+			}
+			close[p] = c
 		}
 		snoozed := p.Snoozed(q.Now)
 		open := !p.Connected && !p.Rejected() && !snoozed
@@ -509,12 +536,22 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 		for f, ok := range in {
 			if ok {
 				counts[f]++
+				if first || f == q.Filter {
+					lists[f] = append(lists[f], p)
+				}
 			}
 		}
-		if in[q.Filter] {
-			out = append(out, p)
+	}
+	filter = q.Filter
+	if first && counts[filter] == 0 {
+		for _, f := range Filters {
+			if counts[f] > 0 {
+				filter = f
+				break
+			}
 		}
 	}
+	out := lists[filter]
 	if q.Sort == "fit" {
 		// Each fit once, then sorted by it, rather than worked out again on
 		// every comparison.
@@ -533,7 +570,7 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 		for i := range all {
 			out[i] = all[i].p
 		}
-		return out, counts, nil
+		return closestFirst(out, close), counts, filter, nil
 	}
 	newest := func(a, b *Person) int {
 		return cmp.Or(b.Seen(q.Now).Compare(a.Seen(q.Now)), cmp.Compare(b.ID, a.ID))
@@ -549,7 +586,16 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 		return cmp.Or(cmpBool(a.LinkedIn.BornAbout == 0, b.LinkedIn.BornAbout == 0),
 			cmp.Compare(b.LinkedIn.BornAbout, a.LinkedIn.BornAbout), cmp.Compare(b.Score, a.Score), newest(a, b))
 	})
-	return out, counts, nil
+	return closestFirst(out, close), counts, filter, nil
+}
+
+// closestFirst puts those closest to the words first, in the order they
+// are in within each closeness, see closeness.
+func closestFirst(people []*Person, close map[*Person]int) []*Person {
+	if close != nil {
+		slices.SortStableFunc(people, func(a, b *Person) int { return cmp.Compare(close[a], close[b]) })
+	}
+	return people
 }
 
 // cmpBool puts false before true.

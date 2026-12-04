@@ -49,6 +49,7 @@ The engine never requests LinkedIn itself. Profiles come from Exa's index.
 | `internal/search` | Exa's index of LinkedIn profiles |
 | `internal/linkedin` | Whose LinkedIn profile a link is, whatever its spelling |
 | `internal/place` | Whether a place lies in NRW, and which city it names |
+| `internal/find` | How the words of the search on People are found in a text, without case or accents and with a slip |
 | `internal/browser` | Opening LinkedIn in the Chrome profile chosen in Settings, see [docs/open-in-profile.md](docs/open-in-profile.md) |
 | `internal/rubric` | The fit rubric: signals for and against a person, each with its passage |
 | `internal/speech` | The speech models in Settings and hearing with them on this Mac, for Dictate |

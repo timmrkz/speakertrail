@@ -234,11 +234,13 @@ const (
 )
 
 // OldUntil is the age from which Younger gives nothing. From YoungUntil
-// on, the part falls by a tenth a year, and past OldUntil it goes on
-// falling below none, down to minus twice the part at 60. Tim, 27
-// November 2026: people around 50 should not make it to the top. At no
-// more than none from 40, a 53 year old stood ninth of his open people.
-const OldUntil = 40
+// on, the part falls by a fifth a year, and past OldUntil it goes on
+// falling below none, down to minus twice the part at 45. Tim, 27
+// November 2026: people around 50 should not make it to the top. Tim, 4
+// December 2026, after rejecting people of about 39 and 58 as too old,
+// picked none from 35, where it was none from 40 and minus twice the
+// part at 60.
+const OldUntil = 35
 
 // FitPerson is what the fit reads of a person.
 type FitPerson struct {
@@ -248,7 +250,7 @@ type FitPerson struct {
 	BornAbout int
 	AgeReason string
 	// LastActive is the newest post, comment or reaction, zero when none
-	// is known. LastWrote is the newest post or comment, and Wrote says
+	// is known. LastWrote is the newest post of their own, and Wrote says
 	// whether the kinds of their activity are known at all.
 	LastActive time.Time
 	LastWrote  time.Time
@@ -261,6 +263,62 @@ type FitPerson struct {
 	Now        time.Time
 	// Points are what the parts and signals give, nil where they start.
 	Points *Points
+	// Verdict is the language model's judgement of them, ask, maybe or
+	// no, empty until it judged them, and VerdictWhy its line on why.
+	// Once there, Who they are reads it rather than the signals, see
+	// whoPart.
+	Verdict, VerdictWhy string
+	// Answers are the model's answers to the five questions, in the order
+	// of store.Questions, yes, no or unclear, all empty on a verdict alone
+	// from before them, and the fifth empty on one from before it. How
+	// much of Who they are they give is Share.
+	Answers [5]string
+}
+
+// VerdictOf is the verdict as it counts now, the model's, but Worth
+// asking needs a post of their own lately: one whose Talks about what
+// they built counts as no, NoPostLately, is a maybe, as Verdict makes of
+// such answers. The label and the points both follow it.
+func VerdictOf(p FitPerson) string {
+	v, _ := p.judged()
+	return v
+}
+
+// judged is the verdict as it counts now, VerdictOf, and the share of
+// Who they are the answers give as they count, Talks about what they
+// built as no where NoPostLately says so. A verdict from before the
+// questions gives all of it.
+func (p FitPerson) judged() (verdict string, share float64) {
+	a := p.Answers
+	if a == ([5]string{}) {
+		return p.Verdict, 1
+	}
+	verdict = p.Verdict
+	if NoPostLately(a[3], activePart(p, false).Points) {
+		a[3] = "no"
+		if verdict == "ask" {
+			verdict = "maybe"
+		}
+	}
+	return verdict, Share(a)
+}
+
+// Verdict is what the answers to the five questions come to: no for
+// someone excluded or without a business of their own, Worth asking for
+// a yes to all five, Maybe for the rest. Tim, 4 December 2026, on people
+// Worth asking with an empty profile: "if there is no activity or only
+// comments being made and the profile is generally empty. Then this
+// should maybe even get demoted."
+func Verdict(answers [5]string, excluded bool) string {
+	if excluded || answers[0] == "no" {
+		return "no"
+	}
+	for _, a := range answers {
+		if a != "yes" {
+			return "maybe"
+		}
+	}
+	return "ask"
 }
 
 // points are the points the fit gives this person by.
@@ -275,7 +333,8 @@ func (p FitPerson) points() Points {
 // running their own business are not counted here: the first two have
 // parts of their own, and everyone kept runs their own business.
 var who = map[string]bool{
-	"works_with_people": true, "bootstrapped": true, "runs_events": true, "author": true,
+	"works_with_people": true, "makes_things": true, "brings_together": true,
+	"bootstrapped": true, "runs_events": true, "author": true, "coaching": true,
 	"athlete": true, "career_switch": true, "funded": true, "enterprise": true, "backed": true,
 	"studies": true, "employed": true, "social_media": true, "ai": true,
 }
@@ -325,6 +384,33 @@ func points(most int, share float64) int {
 // Each part says why only when say is true.
 func whoPart(p FitPerson, say bool) Part {
 	pt := p.points()
+	// The language model's verdict, once there, is the whole part, and
+	// all of it is taken away for no, so whom it turns down sinks far,
+	// below everyone worth asking. The fit never goes below 0, so it can
+	// meet a maybe there. Tim, 2 December 2026: matching words "is not
+	// good enough. There needs to be an element of intelligence".
+	//
+	// The verdict sets how much the part can give, all of it for ask,
+	// half for maybe, and the share of the answers to the five questions
+	// places the person within it, so the people worth asking
+	// are told apart too, and a maybe never gives more than an ask. A
+	// verdict from before the questions gives all of what it can. Tim, 3
+	// December 2026: "all of the top twenty, thirty people here just have
+	// plus forty for who they are". The verdict is VerdictOf, as it
+	// counts now.
+	if p.Verdict != "" {
+		part := Part{Key: "who", Label: "Who they are", Why: p.VerdictWhy}
+		verdict, share := p.judged()
+		switch verdict {
+		case "no":
+			part.Points, part.Mark = -pt.Who, -1
+		case "ask":
+			part.Points, part.Mark = points(pt.Who, share), 1
+		default:
+			part.Points = points(pt.Who, share/2)
+		}
+		return part
+	}
 	// Each signal gives a third of the part, unless a round set its points.
 	total := 0.0
 	var pro, contra []string
@@ -392,6 +478,38 @@ func fading(since time.Duration, half time.Duration) float64 {
 	return math.Pow(0.5, float64(since)/float64(half))
 }
 
+// Share is how much of Who they are the model's answers give, from 0 to
+// 1: a fifth for each yes, a tenth for each unclear. A question the
+// model was not asked yet, empty in a judgement from before it, does not
+// count, so such a judgement keeps its points until it is judged again.
+func Share(answers [5]string) float64 {
+	sum, asked := 0.0, 0
+	for _, a := range answers {
+		switch a {
+		case "":
+			continue
+		case "yes":
+			sum += 1
+		case "unclear":
+			sum += 0.5
+		}
+		asked++
+	}
+	if asked == 0 {
+		return 0
+	}
+	return sum / float64(asked)
+}
+
+// NoPostLately says whether Talks about what they built counts as no,
+// whatever the model answered, tells: Active lately gives no points, so
+// no post of their own counts. The model reads dates poorly. Tim, 4
+// December 2026, on a tick there beside no points for Active lately, for
+// a last post 19 months old: "a little bit of a contradiction".
+func NoPostLately(tells string, active int) bool {
+	return tells != "" && tells != "no" && active <= 0
+}
+
 func activePart(p FitPerson, say bool) Part {
 	part := Part{Key: "active", Label: "Active lately"}
 	most := p.points().Active
@@ -405,31 +523,25 @@ func activePart(p FitPerson, say bool) Part {
 	case p.LastActive.IsZero() && p.LastWrote.IsZero():
 		part.Why = "No activity on LinkedIn known"
 	case !p.Wrote:
-		// Most people on LinkedIn do not post, only 11 of 60 had in six
-		// months in a test on 30 September 2026, so activity of a kind not
-		// known counts as a reaction. Tim saw people high up who did not post, 22 November.
-		part.Points = points(most, fading(p.Now.Sub(p.LastActive), ActiveHalf)/2)
-		part.Why = "Last active on " + day(p.LastActive) + ", not known whether they wrote"
+		// Activity of a kind not known is no post, so it counts nothing.
+		// Tim, 3 December 2026: "I don't need somebody who's writing
+		// comments. I need somebody who talks about their business."
+		part.Why = "Last active on " + day(p.LastActive) + ", not known whether they posted"
 	case !p.LastWrote.Before(p.LastActive):
 		part.Points = points(most, fading(p.Now.Sub(p.LastWrote), ActiveHalf))
-		part.Why = "Wrote on " + day(p.LastWrote)
+		part.Why = "Posted on " + day(p.LastWrote)
 	default:
-		// A reaction counts half as much as a post or a comment of the
-		// same day, so writing a while ago can count for more.
-		reacted := fading(p.Now.Sub(p.LastActive), ActiveHalf) / 2
-		wrote := 0.0
+		// Only a post of their own counts. A comment, a repost or a
+		// reaction since counts nothing. Tim, 2 December 2026: "comments
+		// don't count".
 		if !p.LastWrote.IsZero() {
-			wrote = fading(p.Now.Sub(p.LastWrote), ActiveHalf)
+			part.Points = points(most, fading(p.Now.Sub(p.LastWrote), ActiveHalf))
 		}
-		part.Points = points(most, math.Max(reacted, wrote))
-		part.Why = "Reacted on " + day(p.LastActive)
-		switch {
-		case p.LastWrote.IsZero():
-			part.Why += ", wrote nothing"
-		case wrote >= reacted:
-			part.Why = "Wrote on " + day(p.LastWrote) + ", reacted since"
-		default:
-			part.Why += ", wrote last on " + day(p.LastWrote)
+		part.Why = "Commented or reacted on " + day(p.LastActive)
+		if p.LastWrote.IsZero() {
+			part.Why += ", posted nothing"
+		} else {
+			part.Why = "Posted on " + day(p.LastWrote) + ", commented or reacted since"
 		}
 	}
 	part.Mark = mark(part.Points, most, true)
@@ -482,9 +594,28 @@ var reaction = regexp.MustCompile(`(?i)^(?:gefällt (?:mir|\w+)|likes?\b|liked\b
 // Exa's text and for a page Tim pasted, see search.Pasted.
 func Reaction(kind string) bool { return reaction.MatchString(strings.TrimSpace(kind)) }
 
+// notPost finds an entry that is their activity but not a post of their
+// own: a comment, a reply or a repost of someone else's post, as Exa's
+// index writes it, like "Erika Beispiel commented on a post" or
+// "Reshared · 4 reactions", and as a page Tim pasted is dated, a
+// "Comment". Tim, 2 December 2026: "the profiles that we are interested
+// in post themselves", and "comments don't count".
+var notPost = regexp.MustCompile(`(?i)^(?:kommentar|comment|reshared|reposted|repost)\b` +
+	`|\b(?:commented on|replied to|reposted|reshared|kommentiert|repostet)\b`)
+
+// Posted says whether an entry of a profile's activity, the words that
+// say what kind it is, is a post of their own, one they wrote or shared
+// themselves, like "posted this", "shared this" or "Posted · 3
+// reactions". A reaction, a comment and a repost are not, see Reaction
+// and notPost.
+func Posted(kind string) bool {
+	kind = strings.TrimSpace(kind)
+	return !Reaction(kind) && !notPost.MatchString(kind)
+}
+
 // Writing reads a profile's text for the newest entry of its activity that
-// is a post or a comment rather than a reaction. Known is false when the
-// text lists no activity, so nothing is known of what kind it is.
+// is a post of their own, see Posted. Known is false when the text lists
+// no activity, so nothing is known of what kind it is.
 func Writing(text string) (newest time.Time, known bool) {
 	for _, m := range activityLine.FindAllStringSubmatch(text, -1) {
 		t, err := time.Parse("2006-01-02", m[1])
@@ -492,7 +623,7 @@ func Writing(text string) (newest time.Time, known bool) {
 			continue
 		}
 		known = true
-		if !Reaction(m[2]) && t.After(newest) {
+		if Posted(m[2]) && t.After(newest) {
 			newest = t
 		}
 	}

@@ -62,9 +62,6 @@ func TestLinkedInOpensInTheChosenProfile(t *testing.T) {
 	if code := call(t, a, "POST", open, `{}`, &problem); code != http.StatusConflict || !problem.Choose {
 		t.Errorf("open before a profile is chosen: %d %+v", code, problem)
 	}
-	if code := call(t, a, "POST", "/api/people/"+lea(t, st, "rejected")+"/linkedin", `{}`, nil); code != http.StatusNotFound {
-		t.Errorf("a rejected profile: %d", code)
-	}
 	if code := call(t, a, "POST", "/api/people/999/linkedin", `{}`, nil); code != http.StatusNotFound {
 		t.Errorf("nobody: %d", code)
 	}
@@ -86,6 +83,13 @@ func TestLinkedInOpensInTheChosenProfile(t *testing.T) {
 		t.Errorf("open: %d", code)
 	}
 	if len(m.opened) != 1 || m.opened[0] != "Google Chrome|Profile 1|https://www.linkedin.com/in/lea-beispiel" {
+		t.Errorf("opened %v", m.opened)
+	}
+	// A profile Tim rejected still opens, so he can look at it again.
+	if code := call(t, a, "POST", "/api/people/"+lea(t, st, "rejected")+"/linkedin", `{}`, nil); code != http.StatusNoContent {
+		t.Errorf("a rejected profile: %d", code)
+	}
+	if len(m.opened) != 2 || m.opened[1] != "Google Chrome|Profile 1|https://www.linkedin.com/in/lea-beispiel" {
 		t.Errorf("opened %v", m.opened)
 	}
 	var list struct{ Settings []struct{ Key string } }

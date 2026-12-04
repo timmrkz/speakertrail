@@ -52,6 +52,9 @@ func main() {
 	// every Relaunch.
 	installIfAsked()
 	go tidyTemp(os.TempDir(), time.Now())
+	if folder := stagingFolder(); folder != "" {
+		go tidyTemp(folder, time.Now())
+	}
 	theLog.started()
 	// A build on trial counts its start, and one that did not start
 	// twice puts the build before back and ends here, before it reads the

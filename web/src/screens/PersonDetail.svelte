@@ -5,7 +5,7 @@
   // wide window and the sheet in a narrow one both show this, so the two
   // never drift apart. The name stands in the row of the cross above it, which the
   // pane and the sheet draw, so onname tells them the name.
-  import { onDestroy, tick, untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { api, ApiError, type PersonDetail, type Review } from '../lib/api'
   import { Load } from '../lib/load.svelte'
   import { PASTE_HINT, pasting } from '../lib/paste.svelte'
@@ -13,7 +13,7 @@
   import { pasteAsShown } from '../lib/pastedlines'
   import { errorText, Problem } from '../lib/problem.svelte'
   import { runWatch } from '../lib/run.svelte'
-  import { draftWatch, underWay } from '../lib/drafts.svelte'
+  import { draftWatch } from '../lib/drafts.svelte'
   import { stepOut } from '../lib/keys'
   import { Dictate } from '../lib/dictate.svelte'
   import { dictated } from '../lib/fieldundo'
@@ -194,17 +194,6 @@
     }
   }
 
-  // A draft of theirs still under way stops once Tim leaves them, so the
-  // next person he opens is not drafted behind people he left, and no
-  // work runs where nobody sees it (review of #167). Opening them again
-  // drafts anew.
-  // Their id as they opened: as the pane closes, the parent's id is gone.
-  // svelte-ignore state_referenced_locally
-  const left = id
-  onDestroy(() => {
-    if (underWay(draftWatch.of(left))) api.cancelDraft(left).catch(() => {})
-  })
-
   // The notes can be dictated, as Report a Problem is, with the
   // microphone in the corner of their field (Tim, 4 December 2026). What
   // was said is saved once the dictation ends, see lib/dictate.svelte.ts.
@@ -384,9 +373,8 @@
     {@render row()}
     {#if theirs}
       <!-- Started again after Undo or Redo in the Edit menu, which may
-           have changed the message it holds, and then it drafts nothing:
-           an Undo that took a draft back means it. -->
-      {#key undone}<FirstMessage person={p} opened={undone === 0} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}
+           have changed the message it holds. -->
+      {#key undone}<FirstMessage person={p} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}
     {/if}
 
     {#if p.fit_parts?.length}

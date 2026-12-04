@@ -49,13 +49,19 @@ const connect = (id) => api('PATCH', `/api/people/${id}`, { connected: true })
 
 // Opens a person and connects with them, as Tim does once he connected
 // on LinkedIn, which drafts their message when they have none. Opening
-// someone connected drafts it too (Tim, 4 December 2026).
+// alone drafts nothing (Tim, 4 December 2026). Someone connected already
+// with no message is taken back and connected again, as Tim can.
 async function open(page, id) {
   await page.goto(`${url}/app/people/${id}`)
   await box(page).waitFor()
   await page.evaluate(() => window.__listening)
   const connect = page.locator('.person button.connect')
-  if ((await connect.getAttribute('aria-pressed')) !== 'true') await connect.click()
+  if ((await connect.getAttribute('aria-pressed')) === 'true') {
+    if (await box(page).inputValue()) return
+    await connect.click()
+    await page.locator('.person button.connect[aria-pressed="false"]:not([disabled])').waitFor()
+  }
+  await connect.click()
 }
 
 // A draft written from start to end, the whole message, Tim's to change.
@@ -313,14 +319,14 @@ const walks = [
     },
   },
   {
-    // Tim needs no Draft again: a message he empties is drafted anew the
-    // next time he opens them, from the template as it is then.
-    name: 'A message emptied is drafted anew the next time the person opens',
+    // Tim needs no Draft again: a message he empties stays empty, also
+    // when he opens them again, since opening drafts nothing. Connect
+    // taken back and pressed again drafts it anew, from the template as
+    // it is then.
+    name: 'A message emptied stays empty when the person opens again, and Connect again drafts it anew',
     async run(page) {
       const first = message(firstOrigin, 'Nora')
       const second = message(secondOrigin, 'Nora')
-      let asked = 0
-      page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/people\/1005\/draft$/.test(r.url())) asked++ })
       await open(page, 1005)
       await drafted(page, first)
       if (await act(page).count()) return `once drafted the row holds ${await act(page).innerText()}`
@@ -329,9 +335,10 @@ const walks = [
         await box(page).fill('')
         await box(page).blur()
         await page.locator('.first-message .state').filter({ hasText: 'Saved' }).waitFor()
-        // Emptied while they are open, it stays empty until the next time.
+        await page.reload()
+        await box(page).waitFor()
         await drawn(page)
-        if (asked !== 1 || (await box(page).inputValue()) !== '') return `the emptied message was drafted again at once, asked ${asked} times`
+        if ((await box(page).inputValue()) !== '' || (await job(1005))?.state !== 'done') return `opened again, the emptied message was drafted again: ${(await job(1005))?.state}`
         await open(page, 1005)
         await drafted(page, second)
         if ((await kept(1005)) !== second) return 'the app did not keep the new message'
@@ -342,23 +349,26 @@ const walks = [
     },
   },
   {
-    // Review of #167: opening people one after another queued a draft for
-    // each, which ran on after Tim left them, and the one on screen waited
-    // behind them. Leaving a person stops theirs.
-    name: 'Leaving a person stops their draft, so the next one opened is not drafted behind it',
+    // Review of #167, round 2: leaving a person stopped the draft Connect
+    // started, so Connect and then the next person left no message. The
+    // draft goes on, and its message is there when Tim comes back.
+    name: 'Leaving a person lets the draft Connect started finish',
     async run(page) {
       await bridge.language('hold')
       await fresh(1001)
       await open(page, 1001)
       await step(page).waitFor()
-      const cancelled = page.waitForResponse((r) => /\/api\/people\/1001\/draft\/cancel$/.test(r.url()))
       await page.locator('.detail-top button[aria-label="Close"]').click()
-      await cancelled
-      await fresh(1007)
-      await open(page, 1007)
-      await step(page).waitFor()
-      if ((await step(page).innerText()).includes('Waiting for the draft before it')) return 'the next person waits behind the one left'
-      if ((await job(1001))?.state !== 'cancelled') return `the draft of the one left is ${(await job(1001))?.state}`
+      await page.locator('.first-message').waitFor({ state: 'detached' })
+      await bridge.language('release')
+      // The app tells how it ended, whoever looks.
+      await page.waitForFunction(() => {
+        const j = window.__said.draft
+        return j && j.person_id === 1001 && ['done', 'failed', 'cancelled'].includes(j.state)
+      })
+      const state = await page.evaluate(() => window.__said.draft.state)
+      if (state !== 'done') return `the draft of the one left is ${state}`
+      if (!(await kept(1001))) return 'the one left has no message'
       return ''
     },
   },
@@ -470,11 +480,11 @@ const walks = [
       await use(qwen)
       try {
         await fresh(1000)
-        const opened = page.waitForResponse((r) => /\/api\/people\/1000\/draft$/.test(r.url()))
         await open(page, 1000)
-        if ((await opened).status() !== 204) return 'the app started a draft with no model'
         const why = page.locator('.first-message .why')
         await why.waitFor()
+        const was = await job(1000)
+        if (was && !['done', 'failed', 'cancelled'].includes(was.state)) return 'the app started a draft with no model'
         const said = (await why.innerText()).trim()
         if (said !== 'Drafts need Qwen3 14B. Download it in Settings. Open Settings') return `the box says ${JSON.stringify(said)}`
         if (await act(page).count()) return 'a button stands in the row with no draft to stop'

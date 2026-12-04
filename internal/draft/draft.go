@@ -177,10 +177,10 @@ func (d *Drafter) Jobs() []Job {
 
 // Due drafts the first message of a person Tim connected with, when
 // there is none, so a message waits for him without a press. Marking
-// them connected asks for it, and so does opening someone connected who
-// has none (Tim, 4 December 2026: opening a person he is not connected
-// with drafts nothing). A message he emptied, or Undo took back, is
-// drafted again the next time he opens them. ok says one started, or was
+// them connected asks for it, and opening a person never does (Tim, 4
+// December 2026: "just opening a profile isn't the trigger anymore"). A
+// message he emptied is drafted again when he marks them connected
+// again. ok says one started, or was
 // under way, and gives it. None starts for someone whose profile Tim
 // rejected as not theirs, who has no LinkedIn profile to write from, or
 // whose profile Exa's index has no copy of, which Tim pastes and whose
@@ -250,8 +250,8 @@ func (d *Drafter) queued(personID int64) Job {
 	return d.changed(j)
 }
 
-// starter is what started a draft other than opening the person, a
-// pasted page or a link Tim added, so an undo of it stops the draft, see
+// starter is what started a draft other than Connect, a pasted page or
+// a link Tim added, so an undo of it stops the draft, see
 // Undone.
 type starter struct {
 	// kept is when the pasted page was kept as their profile.
@@ -691,10 +691,10 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 	took.WriteMS = d.now().Sub(writeStart).Milliseconds()
 	written := message.with(hook)
 	// A message a link or a pasted page started is part of what Tim did,
-	// so Undo in the Edit menu puts back the one before. One that opening
-	// the person started is the app's own doing, like a run's read, and
-	// no step, so Undo after it still takes back what Tim did last, a
-	// reject that opened the next person above all. Store.Fill keeps the
+	// so Undo in the Edit menu puts back the one before. One that Connect
+	// started is the app's own doing, like a run's read, and no step, so
+	// one Undo takes back the Connect and stops it, see Undone, and Undo
+	// after a reject that opened the next person takes back the reject. Store.Fill keeps the
 	// step that emptied the message able to bring the old one back
 	// (review of #167). How long it took is never a step.
 	d.mu.Lock()

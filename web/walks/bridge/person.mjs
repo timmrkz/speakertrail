@@ -110,11 +110,11 @@ const walks = [
     async run(page) {
       // The walk before wrote a message of its own.
       await fetch(`${url}/api/people/1003`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft: '' }) })
-      const opened = page.waitForResponse((r) => /\/api\/people\/1003\/draft$/.test(r.url()))
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.person .actions a.btn').waitFor()
-      // Opening them drafts nothing before Tim connected with them.
-      if ((await opened).status() !== 204) return `opening someone not connected answered ${(await opened).status()}, want no draft`
+      // Opening them drafts nothing, only Connect does.
+      const none = await page.evaluate(() => fetch('/api/drafts').then((r) => r.json()).then((all) => !all.some((j) => j.person_id === 1003)))
+      if (!none) return 'opening them started a draft'
       // Connecting drafts the message with the language model, see
       // bridge_language_test.go.
       await page.locator('.person button.connect').click()

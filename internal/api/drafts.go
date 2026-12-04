@@ -21,30 +21,6 @@ func (a *API) drafts(w http.ResponseWriter, r *http.Request) {
 	send(w, http.StatusOK, a.Drafts.Jobs())
 }
 
-// openedDraft drafts the first message of the person the window opens,
-// when Tim connected with them and they have none yet, see
-// draft.Drafter.Due. It answers the
-// draft under way, or 204 when none is needed or can be written now.
-func (a *API) openedDraft(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	if a.Drafts == nil {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	j, started, err := a.Drafts.Due(id)
-	switch {
-	case err != nil:
-		fail(w, http.StatusNotFound, "Not found")
-	case !started:
-		w.WriteHeader(http.StatusNoContent)
-	default:
-		send(w, http.StatusOK, j)
-	}
-}
-
 func (a *API) cancelDraft(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {

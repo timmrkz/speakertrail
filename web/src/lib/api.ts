@@ -1007,7 +1007,6 @@ export const api = {
   templateExample: (seed: number) => request<{ text: string }>('GET', `/api/template/example?seed=${seed}`).then((r) => r.text),
   // Drafts the first message of a person just opened when they have none,
   // and gives the draft under way, or nothing when none is needed.
-  openedDraft: (id: number) => request<DraftJob | undefined>('POST', `/api/people/${id}/draft`, {}),
   cancelDraft: (id: number) => request<void>('POST', `/api/people/${id}/draft/cancel`, {}),
   updates: () => request<UpdateState>('GET', '/api/updates'),
   checkForUpdates: () => request<void>('POST', '/api/updates/check', {}),

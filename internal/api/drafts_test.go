@@ -27,9 +27,6 @@ func TestDraftAFirstMessage(t *testing.T) {
 		id = p.ID
 		return nil
 	})
-	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusNoContent {
-		t.Errorf("without drafting: %d", code)
-	}
 	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
 	t.Cleanup(host.Close)
 	m := language.Models()[0]
@@ -40,27 +37,25 @@ func TestDraftAFirstMessage(t *testing.T) {
 		},
 		Pick: func(int) int { return 0 },
 	}
-	// Without a model opening them drafts nothing, and the person page
-	// says why from the language model's standing.
+	// Without a model connecting drafts nothing, and the person page says
+	// why from the language model's standing.
 	a.Drafts.Model = func() (language.Model, string, error) { return language.Model{}, "", draft.ErrNoModel }
-	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusNoContent {
-		t.Errorf("without a model: %d", code)
+	if code := call(t, a, "PATCH", "/api/people/"+itoa(id), `{"connected":true}`, nil); code != http.StatusOK {
+		t.Fatalf("connect without a model: %d", code)
 	}
+	if jobs := a.Drafts.Jobs(); len(jobs) != 0 {
+		t.Errorf("without a model: %+v", jobs)
+	}
+	call(t, a, "PATCH", "/api/people/"+itoa(id), `{"connected":false}`, nil)
 	a.Drafts.Model = func() (language.Model, string, error) { return m, "/models/" + m.Name, nil }
-	// Opened before Tim connected with them, they get no message (Tim, 4
-	// December 2026).
-	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusNoContent {
-		t.Errorf("opened, not connected: %d", code)
-	}
-	// Connecting with them drafts it.
+	// Connecting with them drafts it (Tim, 4 December 2026).
 	if code := call(t, a, "PATCH", "/api/people/"+itoa(id), `{"connected":true}`, nil); code != http.StatusOK {
 		t.Fatalf("connect: %d", code)
 	}
 	a.Drafts.Wait()
-	// Opened again with a message, they get no other.
-	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusNoContent {
-		t.Errorf("opened again: %d", code)
-	}
+	// Marked connected again with a message, they get no other.
+	call(t, a, "PATCH", "/api/people/"+itoa(id), `{"connected":true}`, nil)
+	a.Drafts.Wait()
 	var jobs []draft.Job
 	call(t, a, "GET", "/api/drafts", "", &jobs)
 	if len(jobs) != 1 || jobs[0].State != "done" {
@@ -84,7 +79,8 @@ func TestDraftAFirstMessage(t *testing.T) {
 		t.Errorf("emptied draft %q drafted at %v", p.Draft, p.DraftedAt)
 	}
 	// Undo in the Edit menu takes back each change Tim made. The message
-	// opening them drafted is the app's doing and no step, so it stays.
+	// Connect drafted is the app's doing and no step, so it stays, and the
+	// third undo takes back the Connect.
 	for _, want := range []string{"Hallo Mara, danke!", "Hallo Mara,\n\nsuper cool", "Hallo Mara,\n\nsuper cool"} {
 		call(t, a, "POST", "/api/undo", "{}", nil)
 		call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
@@ -94,9 +90,6 @@ func TestDraftAFirstMessage(t *testing.T) {
 	}
 	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft/cancel", "{}", nil); code != http.StatusConflict {
 		t.Errorf("cancel with nothing under way: %d", code)
-	}
-	if code := call(t, a, "POST", "/api/people/999/draft", "{}", nil); code != http.StatusNotFound {
-		t.Errorf("nobody: %d", code)
 	}
 }
 
@@ -267,7 +260,7 @@ func TestUndoOfARunStopsTheDraftOfWhomItTakesOut(t *testing.T) {
 		},
 		Pick: func(int) int { return 0 },
 	}
-	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code >= 300 {
+	if code := call(t, a, "PATCH", "/api/people/"+itoa(id), `{"connected":true}`, nil); code >= 300 {
 		t.Fatalf("draft: %d", code)
 	}
 	writing := <-asked
@@ -602,8 +595,8 @@ func TestUndoOfALinkToSomeoneHereStopsItsDraft(t *testing.T) {
 }
 
 // Rejecting the profile of someone whose draft is under way stops it, so
-// the next person opened is drafted without waiting for it, and opening
-// them again drafts nothing (Tim, 4 December 2026).
+// the next person's draft need not wait for it, and connecting with them
+// again drafts nothing (Tim, 4 December 2026).
 func TestARejectStopsTheDraft(t *testing.T) {
 	a, st, _ := newAPI(t)
 	var id int64
@@ -629,8 +622,8 @@ func TestARejectStopsTheDraft(t *testing.T) {
 		Pick: func(int) int { return 0 },
 	}
 	t.Cleanup(func() { _ = a.Drafts.Cancel(id); a.Drafts.Wait() })
-	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusOK {
-		t.Fatalf("opened: %d", code)
+	if code := call(t, a, "PATCH", "/api/people/"+itoa(id), `{"connected":true}`, nil); code != http.StatusOK {
+		t.Fatalf("connect: %d", code)
 	}
 	writing := <-asked
 	if code := call(t, a, "PATCH", "/api/profiles/"+itoa(id), `{"review":"rejected"}`, nil); code != http.StatusNoContent {
@@ -641,13 +634,15 @@ func TestARejectStopsTheDraft(t *testing.T) {
 		t.Fatal("the reject left the draft running")
 	}
 	a.Drafts.Wait()
-	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusNoContent {
-		t.Errorf("opened once rejected: %d", code)
+	// Marked connected again, someone rejected gets no draft.
+	call(t, a, "PATCH", "/api/people/"+itoa(id), `{"connected":true}`, nil)
+	if jobs := a.Drafts.Jobs(); len(jobs) != 1 || jobs[0].State != "cancelled" {
+		t.Errorf("connected once rejected: %+v", jobs)
 	}
 }
 
-// A message Tim emptied and drafted anew as he opens them again comes
-// back with Undo in the Edit menu, and the steps before stay (review of
+// A message Tim emptied and drafted anew as he marks them connected
+// again comes back with Undo in the Edit menu, and the steps before stay (review of
 // #167: an Undo found the message changed since and lost them all).
 func TestUndoAfterAnEmptiedMessageIsDraftedAgain(t *testing.T) {
 	a, st, _ := newAPI(t)
@@ -672,25 +667,27 @@ func TestUndoAfterAnEmptiedMessageIsDraftedAgain(t *testing.T) {
 		Pick: func(int) int { return 0 },
 	}
 	call(t, a, "PATCH", "/api/people/"+itoa(other), `{"notes":"Messe Köln"}`, nil)
-	opened := func() {
+	// Marked connected again, as Tim can with the button, they are
+	// drafted when they have no message.
+	connect := func() {
 		t.Helper()
-		if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusOK {
-			t.Fatalf("opened: %d", code)
+		if code := call(t, a, "PATCH", "/api/people/"+itoa(id), `{"connected":true}`, nil); code != http.StatusOK {
+			t.Fatalf("connect: %d", code)
 		}
 		a.Drafts.Wait()
 	}
-	opened()
+	connect()
 	var p personDetail
 	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
 	first := p.Draft
 	call(t, a, "PATCH", "/api/people/"+itoa(id), `{"draft":""}`, nil)
 	a.Drafts.Pick = func(n int) int { return n - 1 }
-	opened()
+	connect()
 	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
 	if p.Draft == "" || p.Draft == first {
 		t.Fatalf("drafted again: %q, the first was %q", p.Draft, first)
 	}
-	// The drafts written on open are no step: the one Undo takes back is
+	// The drafts Connect wrote are no step: the one Undo takes back is
 	// Tim's emptying, and it brings back the message he emptied.
 	var u store.Undone
 	if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done {
@@ -748,8 +745,8 @@ func TestUndoAfterARejectTakesBackTheReject(t *testing.T) {
 	if code := call(t, a, "PATCH", "/api/profiles/"+itoa(id), `{"review":"rejected"}`, nil); code != http.StatusNoContent {
 		t.Fatalf("reject: %d", code)
 	}
-	if code := call(t, a, "POST", "/api/people/"+itoa(next)+"/draft", "{}", nil); code != http.StatusOK {
-		t.Fatalf("opened: %d", code)
+	if code := call(t, a, "PATCH", "/api/people/"+itoa(next), `{"connected":true}`, nil); code != http.StatusOK {
+		t.Fatalf("connect: %d", code)
 	}
 	a.Drafts.Wait()
 	var u store.Undone
@@ -798,6 +795,10 @@ func TestConnectDraftsAndTakingItBackStops(t *testing.T) {
 	for _, takeBack := range []string{"button", "undo"} {
 		if code := call(t, a, "PATCH", "/api/people/"+itoa(id), `{"connected":true}`, nil); code != http.StatusOK {
 			t.Fatalf("connect: %d", code)
+		}
+		// A draft is under way, or the model would never be asked.
+		if jobs := a.Drafts.Jobs(); len(jobs) == 0 || jobs[len(jobs)-1].Ended() {
+			t.Fatalf("connecting started no draft, before the %s: %+v", takeBack, jobs)
 		}
 		writing := <-asked
 		if takeBack == "button" {

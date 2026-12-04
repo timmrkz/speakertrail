@@ -148,7 +148,7 @@ connected, and `open` is the person to open: the one here when the
 links lead to that person alone, or the one they add when they add one
 person and lead to nobody else, no one here and no other link (Tim, 27
 November 2026, #115). For that one person the app also starts the first
-message, as `POST /api/people/{id}/draft` does, when they have none yet,
+message, as Connect does, when they have none yet,
 also when they were here already (Tim, 2 December 2026), and `drafting`
 says it did. A first message they have stays as it is, since Tim may have
 changed it. The draft waits for the run's
@@ -210,7 +210,7 @@ like when they were last active, since Exa's copy is older. It answers `{"person
 the one in their link, which makes sure the page is theirs. A page whose
 name is not is read all the same, its name the line LinkedIn puts above
 "· 1st". `drafting` says the paste started the first message, as
-opening them does, see [Drafts](#drafts), for anyone with no first message yet, new or
+Connect does, see [Drafts](#drafts), for anyone with no first message yet, new or
 here already, connected or not, so a paste does the whole thing (Tim, 2
 December 2026). A first message they have stays as it is. It is a step that `POST /api/undo` takes back, see
 [Undo](#undo), which also stops the draft it started, if it still
@@ -658,25 +658,21 @@ were asked for.
 There is no button to draft or draft again (Tim, 4 December 2026).
 Marking a person connected, `PATCH /api/people/{id}` with `connected`
 true, drafts their first message when they have none, and taking it
-back stops the draft, if it still runs. Opening someone not connected
-drafts nothing, since Tim writes only to whom he connected with (Tim,
-4 December 2026). The person page also asks for a draft as a person
-opens, and the app writes one for someone connected with no first
-message, like whom Tim connected with before drafts came on Connect.
-None is written for someone whose profile Tim rejected as not theirs,
-nor for someone whose profile Exa's index has no copy of, which Tim
-pastes, and whose paste drafts. A message Tim emptied, or Undo took
-back, is drafted anew the next time the person opens, from the template
-as it is then. Rejecting a profile stops its draft, if it still runs,
-and so does leaving the person: the window cancels it, so the next
-person opened is not drafted behind people Tim left, and opening them
-again drafts anew. A link or a pasted page starts one too, connected or
-not, see [People](#people).
+back stops the draft, if it still runs. Opening a person drafts
+nothing, since Tim writes only to whom he connected with (Tim, 4
+December 2026: "just opening a profile isn't the trigger anymore"). A
+draft goes on when Tim leaves the person, so the message is there when
+he comes back. None is written for someone whose profile Tim rejected
+as not theirs, nor for someone whose profile Exa's index has no copy
+of, which Tim pastes, and whose paste drafts. A message Tim emptied, or
+Undo took back, stays empty until he writes one or marks them connected
+again, which drafts it anew from the template as it is then. Rejecting
+a profile stops its draft, if it still runs. A link or a pasted page
+starts one too, connected or not, see [People](#people).
 
 | Request | What it does |
 | --- | --- |
 | `GET /api/drafts` | the latest draft of each person since the app started, oldest first |
-| `POST /api/people/{id}/draft` | `{}`, asked as the person opens, starts a draft for them when they are connected and need one, above, and answers it at once. Asked again while theirs is under way, it answers that one. 204 when none is needed, or none can be written since no language model is downloaded. 404 for an id nobody has |
 | `POST /api/people/{id}/draft/cancel` | `{}` stops theirs, 204. 409 when none is under way |
 
 A draft is
@@ -704,22 +700,21 @@ need not say it again.
 and null before there was one. `error` says why a draft failed, in a
 sentence that can go on screen. `seq` is higher for every change than for
 the one before it, of any draft, so the window keeps the newer of the
-answer to `POST` and the event, whichever arrives last.
+answer to `GET /api/drafts` and the event, whichever arrives last.
 
 A draft that is done is kept on the person as `draft`. Reading a profile
 counts against Exa's monthly budget like a search. A draft that needs
 the Exa key fails with why when macOS keeps it back, and opening the
 person again asks macOS again. A draft a link or a pasted page started
-is a step `POST /api/undo` takes back. One Connect or opening the person
-started is the app's own doing and no step, so an undo still takes back
-what Tim did last: the Connect, which stops the draft if it still runs,
-or a Not this person that opened the next person. When Tim emptied the
-message and opening the person drafted it again, an undo of the
-emptying brings back his old message, and a redo empties it again.
+is a step `POST /api/undo` takes back. One Connect started is the app's
+own doing and no step, so an undo still takes back what Tim did last:
+the Connect, which stops the draft if it still runs, or a Not this
+person that opened the next person. When Tim emptied the message and
+Connect drafted it again, an undo of the emptying brings back his old
+message, and a redo empties it again.
 Each change is sent as the Wails event `draft`, one draft at a
 time, and once a second while one runs. Where the app runs no language
-model, opening a person answers 204, and neither it nor Connect starts
-one.
+model, Connect starts none.
 
 ## First message template
 

@@ -481,7 +481,7 @@ func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model
 	var why string
 	read, wrote := 0, 0
 	for try := 1; try <= tries; try++ {
-		a, err := ask(ctx, s, Messages(brief, decisions, notes, text), json.RawMessage(Schema), func(string) {})
+		a, err := ask(ctx, s, Messages(brief, decisions, notes, text, j.now()), json.RawMessage(Schema), func(string) {})
 		if err != nil {
 			return false, err
 		}

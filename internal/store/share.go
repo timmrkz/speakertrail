@@ -74,6 +74,10 @@ type Shared struct {
 	// them, see Judgement, names and links taken out of why.
 	Verdict    string `json:"verdict,omitempty"`
 	VerdictWhy string `json:"verdict_why,omitempty"`
+	// Checks are the model's answers to the four questions, as the model
+	// gave them, so a report shows what its verdict came from. Nil before
+	// it answered them.
+	Checks *Checks `json:"checks,omitempty"`
 	// ModelRejected says the model's no rejected them, see ModelRejected.
 	ModelRejected bool `json:"model_rejected,omitempty"`
 	// HasDraft says a first message was drafted for them.
@@ -140,7 +144,7 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 			FirstSeen: p.FirstSeen, FoundBy: make([]SharedFound, 0, len(p.FoundBy)),
 		}
 		if j := p.Judgement; j != nil {
-			s.Verdict, s.VerdictWhy, s.ModelRejected = j.Verdict, j.Why, ModelRejected(p)
+			s.Verdict, s.VerdictWhy, s.ModelRejected, s.Checks = j.Verdict, j.Why, ModelRejected(p), j.Checks
 		}
 		fit, parts := d.Fit(p, now)
 		s.Fit, s.FitParts, s.LastWrote, s.Wrote = fit, make([]SharedPart, 0, len(parts)), when(l.LastWrote), l.Wrote

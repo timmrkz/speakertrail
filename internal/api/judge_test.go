@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/timmrkz/speakertrail/internal/judge"
 	"github.com/timmrkz/speakertrail/internal/language"
@@ -26,7 +27,11 @@ func TestJudgePeople(t *testing.T) {
 				Headline: headline, Text: "# Probe\n\n" + headline}, s, 1, t0)
 			return p
 		}
-		maker, trainer = add("keramik", "Inhaberin, Probe Keramik").ID, add("trainer", "Personal Trainer").ID
+		m := add("keramik", "Inhaberin, Probe Keramik")
+		// A post of her own five days ago, so Talks about what they
+		// built counts as the model says.
+		d.SetProfileText(m, m.LinkedIn.Text+"\n\n## Activity\n\n- ["+t0.Add(-5*24*time.Hour).Format("2006-01-02")+" · Beitrag: Neue Tassen](https://www.linkedin.com/posts/probe-keramik)", t0)
+		maker, trainer = m.ID, add("trainer", "Personal Trainer").ID
 		c := add("cafe", "Inhaber, Probe Café")
 		d.Connect(c, true, t0)
 		r := add("berater", "Berater")

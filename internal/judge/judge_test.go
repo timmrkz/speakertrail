@@ -211,6 +211,9 @@ func newRig(t *testing.T) *rig {
 			if len(msgs) != 2 || !strings.Contains(msgs[0].Content, "My First Memory") {
 				return language.Answer{}, errors.New("the brief is not the system turn")
 			}
+			if !strings.Contains(msgs[1].Content, "Today is 2 December 2026.\n") {
+				return language.Answer{}, errors.New("the model is not told today's date, which dates the posts")
+			}
 			if !strings.HasSuffix(msgs[0].Content, Format) || !strings.Contains(Format, store.Questions[3].Ask) {
 				return language.Answer{}, errors.New("the model is not told the questions and how to answer")
 			}

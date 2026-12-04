@@ -431,6 +431,15 @@ func fading(since time.Duration, half time.Duration) float64 {
 	return math.Pow(0.5, float64(since)/float64(half))
 }
 
+// PostedLately says whether their newest post of their own still counts
+// in Active lately as the points start, more than none. Talks about what
+// they built is yes only then: Tim saw it ticked beside no points for
+// Active lately, for a last post 19 months old, and called it a
+// contradiction (4 December 2026).
+func PostedLately(lastWrote, now time.Time) bool {
+	return !lastWrote.IsZero() && points(StartPoints().Active, fading(now.Sub(lastWrote), ActiveHalf)) > 0
+}
+
 func activePart(p FitPerson, say bool) Part {
 	part := Part{Key: "active", Label: "Active lately"}
 	most := p.points().Active

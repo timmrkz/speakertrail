@@ -64,6 +64,11 @@ type personJSON struct {
 	// until it judged them. Why is the model's, untrusted, and shown as
 	// text.
 	Judgement *judgementJSON `json:"judgement"`
+	// NoText says the app has no profile text of them, so the language
+	// model cannot judge them until a search finds them again or Tim
+	// pastes their page. The row says Not judged, so a row without a
+	// verdict is never left unexplained (Tim, 4 December 2026).
+	NoText bool `json:"no_text"`
 }
 
 type judgementJSON struct {
@@ -137,7 +142,7 @@ var verdicts = map[string]string{store.Ask: "Worth asking", store.Maybe: "Maybe"
 // person shows one list: every signal under the part it belongs to, see
 // rubric.PartOf. A signal under Active lately or Younger says what the
 // part's why says, so only Who they are shows its signals.
-func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judgement) []fitPartJSON {
+func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judgement, answers *store.Checks) []fitPartJSON {
 	marks := map[int]string{1: "for", 0: "neither", -1: "against"}
 	out := make([]fitPartJSON, 0, len(parts))
 	for _, pt := range parts {
@@ -148,7 +153,7 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 			// Why is the model's own sentence, not a passage of the
 			// profile, so it is the line itself, never shown as a quote.
 			f.Lines = append(f.Lines, fitLineJSON{Mark: marks[pt.Mark], Text: verdicts[judgement.Verdict] + ": " + judgement.Why, FoundIn: "Judged by the language model on this Mac"})
-			f.Lines = append(f.Lines, checkLines(judgement.Checks)...)
+			f.Lines = append(f.Lines, checkLines(answers)...)
 		}
 		if pt.Key == "who" && judgement == nil {
 			for _, s := range signals {
@@ -169,9 +174,10 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 	return out
 }
 
-// checkLines are the model's answers to the four questions, one line
-// each, labelled as store.Questions says, so Tim sees what the verdict and the points come from. A
-// judgement from before the questions has none.
+// checkLines are the model's answers to the four questions as they count
+// now, store.Answers, one line each, labelled as store.Questions says, so
+// Tim sees what the verdict and the points come from. A judgement from
+// before the questions has none.
 func checkLines(c *store.Checks) []fitLineJSON {
 	if c == nil {
 		return nil
@@ -190,6 +196,9 @@ func checkLines(c *store.Checks) []fitLineJSON {
 		case store.No:
 			l.Mark, l.Text = "against", label
 		}
+		if i == 3 && c.NoPostLately {
+			l.Text, l.FoundIn = label+", but no post of their own lately", "The language model said yes, but their last post of their own is too old to count"
+		}
 		out = append(out, l)
 	}
 	return out
@@ -204,6 +213,7 @@ func listPerson(p *store.Person, fit int) personJSON {
 	if out.Signals == nil {
 		out.Signals = []store.Signal{}
 	}
+	out.NoText = p.LinkedIn.Text == ""
 	if j := p.Judgement; j != nil {
 		out.Judgement = &judgementJSON{Verdict: j.Verdict, Label: verdicts[j.Verdict], Why: j.Why, Rejected: store.ModelRejected(p)}
 	}
@@ -282,7 +292,7 @@ func detailPerson(d *store.Data, p *store.Person, now time.Time) personDetail {
 	if p.LinkedIn.Text != "" {
 		out.ProfileReadAt = ptrTime(p.LinkedIn.TextAt)
 	}
-	out.FitParts = fitParts(parts, p.Signals, p.Judgement)
+	out.FitParts = fitParts(parts, p.Signals, p.Judgement, store.Answers(p, now))
 	out.snooze(p, now, d.Days(store.NewDays))
 	for _, s := range p.FoundBy {
 		name := "a search since removed"

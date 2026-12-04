@@ -70,9 +70,17 @@ Once the language model judged them, its verdict is the whole part. It
 answers four questions, yes, no or unclear, `store.Questions`, the same
 whatever the brief says: do they run
 a business of their own, does it make something real or bring people
-together, do they live from it, and do they talk about what they built,
-in posts of their own or their About. And whether they are one of those
-never for the podcast, like a coach, a consultant or an agency. The
+together, where services, software and apps for other businesses do
+not count, do they live from it, and do they talk about what they
+built, in posts of their own from the last months, their About alone
+not enough. And whether they are one of those never for the podcast,
+like a coach, a consultant or an agency. The model reads dates poorly,
+so Talks about what they built is no, whatever it said, once their
+newest post of their own no longer counts in Active lately, about five
+and a half months on, `rubric.PostedLately`, and the person says so.
+Tim, 4 December 2026, on a tick there beside no points for Active
+lately, for a last post 19 months old: "a little bit of a
+contradiction". The
 verdict comes from the answers, not from the model: not for the podcast
 for someone excluded or without a business of their own, worth asking
 for one who runs a business that makes something real or brings people

@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/timmrkz/speakertrail/internal/draft"
@@ -237,13 +238,13 @@ func boolInt(b bool) int {
 }
 
 // Messages is what the model is asked: the brief and Format as the system
-// turn, and
-// as the user's turn Tim's decisions, his note on the person and their
-// profile. The brief and the decisions are the same for one person after
-// another, so llama-server reads them once. The decisions hold other
-// people's headlines, untrusted, so they stay out of the system turn and
-// are framed as examples. The profile goes last.
-func Messages(brief, decisions, notes, profile string) []language.Message {
+// turn, and as the user's turn Tim's decisions, today's date, his note on
+// the person and their profile. The brief and the decisions are the same
+// for one person after another, so llama-server reads them once. The
+// decisions hold other people's headlines, untrusted, so they stay out of
+// the system turn and are framed as examples. Today's date tells the model
+// how old the dated posts in the profile are. The profile goes last.
+func Messages(brief, decisions, notes, profile string, today time.Time) []language.Message {
 	var user strings.Builder
 	if decisions != "" {
 		user.WriteString(decisions + "\n")
@@ -251,7 +252,7 @@ func Messages(brief, decisions, notes, profile string) []language.Message {
 	if strings.TrimSpace(notes) == "" {
 		notes = "none"
 	}
-	user.WriteString("Tim's note on them: " + oneLine(notes) + "\n\nTheir LinkedIn profile:\n\n" + profile)
+	user.WriteString("Today is " + today.Format("2 January 2006") + ".\n\nTim's note on them: " + oneLine(notes) + "\n\nTheir LinkedIn profile:\n\n" + profile)
 	return []language.Message{{Role: "system", Content: strings.TrimSpace(brief) + "\n\n" + Format}, {Role: "user", Content: user.String()}}
 }
 

@@ -719,8 +719,9 @@ profile he rejected himself, with his note, those with his words
 first, then the newest. Someone a round rejected is no example, since
 a round was Claude's guess, and nobody is an example for themselves.
 The brief is the system turn. The examples, framed as examples and not
-instructions since they hold other people's headlines, Tim's note on
-the person and their profile text are the user's turn. His note on
+instructions since they hold other people's headlines, today's date,
+so the model can tell how old a post is, Tim's note on the person and
+their profile text are the user's turn. His note on
 someone he connected with or rejected is left out: it is mostly the
 first message he sent or why he turned them down, so the model would
 read his decision rather than judge, and Compare would only count it
@@ -792,8 +793,11 @@ then, so they are no blind test.
 A verdict is kept on the person as `judgement` in the file, with the
 model and when. People shows it on the row as `judgement`, `{ "verdict":
 "no", "label": "Not for the podcast", "why": "…", "rejected": true }`,
-null until judged, and
-the person shows it as Who they are, see
+null until judged. `no_text` is true when the app has no profile text
+of them, so the model cannot judge them, and an open person's row says
+Not judged, with how to give the app the text in its title (Tim, 4
+December 2026: "Why is then there no label"). The person shows the
+judgement as Who they are, see
 [fit-score.md](fit-score.md#1-who-they-are). `GET /api/people` says how
 many open people are still to judge, `to_judge`. Why is the model's,
 untrusted, and shown as text. The app's log names the person by id and

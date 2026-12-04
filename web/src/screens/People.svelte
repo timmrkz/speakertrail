@@ -286,6 +286,13 @@
   // A person's second line, the way a search has one: what they do,
   // where, and about how old, each only when known. Someone added from a
   // link says where reading their profile stands until it is read.
+  // An open person without a profile text, whom the language model
+  // cannot judge, so the row says why it has no verdict (Tim, 4 December
+  // 2026: "Why is then there no label").
+  const NO_TEXT = 'Not judged: the app has no profile text of them yet. A profile search that finds them again brings it, or open their profile in Chrome, copy all of the page with ⌘A and ⌘C, and paste it on them with ⌘V'
+  function unjudgeable(p: Person) {
+    return p.no_text && !p.read && !p.connected && !p.snoozed_until && p.profiles.every((x) => x.review !== 'rejected')
+  }
   function line(p: Person) {
     if (p.read === 'reading') return `Reading the profile from Exa · ${p.read_ms ? fmtLeft((p.read_ms - (now - new Date(p.read_since!).getTime())) / 1000) : 'measuring the time left'}`
     if (p.read === 'waiting') return 'Waits its turn in this run'
@@ -590,7 +597,7 @@
                   {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
                   {#if !p.read}<span class="fit num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
                 </span>
-                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title="The language model's verdict: {p.judgement.why}">{p.judgement.label}</span>{' · '}{/if}{line(p)}</span>
+                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title="The language model's verdict: {p.judgement.why}">{p.judgement.label}</span>{' · '}{:else if unjudgeable(p)}<span class="verdict none" title={NO_TEXT}>Not judged</span>{' · '}{/if}{line(p)}</span>
               </a>
             </li>
           {/each}

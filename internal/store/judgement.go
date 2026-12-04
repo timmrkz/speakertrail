@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"slices"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/rubric"
 )
 
 // The language model judges a person: whether Tim should ask them onto
@@ -85,9 +87,9 @@ type Question struct{ Key, Ask, Label string }
 // about their story".
 var Questions = [4]Question{
 	{"own_business", "Do they run a business of their own? An employee whose own business comes second, a student with an idea but no business yet, or someone open to work or looking for a job does not.", "Runs a business of their own"},
-	{"real_thing", "Does their business make something real or bring people together, as the brief describes whom Tim looks for?", "Makes something real or brings people together"},
+	{"real_thing", "Does their business make something real that people can touch, wear, experience or enjoy, or bring people together, as the brief describes whom Tim looks for? Services, software and apps for other businesses are not.", "Makes something real or brings people together"},
 	{"lives_from_it", "Does the business carry them, so they need no job elsewhere?", "Lives from it"},
-	{"tells_story", "Do they talk about what they built, how they started, what they make or what drives them, in posts of their own or in their About? Comments, likes and reposts are not posts of their own.", "Talks about what they built"},
+	{"tells_story", "Do they talk about what they built, how they started, what they make or what drives them, in posts of their own from the last months? Their About alone is not enough. Comments, likes and reposts are not posts of their own.", "Talks about what they built"},
 }
 
 // Answers a question can have, besides No.
@@ -106,6 +108,9 @@ type Checks struct {
 	LivesFromIt string `json:"lives_from_it"`
 	TellsStory  string `json:"tells_story"`
 	Excluded    bool   `json:"excluded"`
+	// NoPostLately says Answers turned the model's yes on Talks about
+	// what they built into no, for want of a post that still counts.
+	NoPostLately bool `json:"-"`
 }
 
 // Verdict is what the answers come to: no for someone excluded or without
@@ -119,6 +124,23 @@ func (c Checks) Verdict() string {
 		return Ask
 	}
 	return Maybe
+}
+
+// Answers are the model's answers on the person as they count now: Talks
+// about what they built is no once they have no post of their own that
+// still counts in Active lately, whatever the model said, since it reads
+// dates poorly, see rubric.PostedLately. Nil before the model answered
+// the questions.
+func Answers(p *Person, now time.Time) *Checks {
+	j := p.Judgement
+	if j == nil || j.Checks == nil {
+		return nil
+	}
+	c := *j.Checks
+	if c.TellsStory == Yes && !rubric.PostedLately(p.LinkedIn.LastWrote, now) {
+		c.TellsStory, c.NoPostLately = No, true
+	}
+	return &c
 }
 
 // Answers are the answers to Questions, in their order.
@@ -143,8 +165,9 @@ func (c Checks) Share() float64 {
 
 // JudgeVersion is how the model is asked, part of every Judgement.Of, so
 // a change to it judges everyone again. 2 is the four questions of 3
-// December 2026. A change to Questions or judge.Format raises it.
-const JudgeVersion = "2"
+// December 2026, 3 their sharper wording of 4 December. A change to
+// Questions or judge.Format raises it.
+const JudgeVersion = "3"
 
 // JudgedOf is the hash a judgement keeps of the brief and the profile
 // text it read, see Judgement.Of.

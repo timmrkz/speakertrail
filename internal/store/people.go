@@ -425,8 +425,8 @@ func fitOf(p *Person, home string, now time.Time, sigs []rubric.Signal) rubric.F
 	}
 	if j := p.Judgement; j != nil {
 		in.Verdict, in.VerdictWhy = j.Verdict, j.Why
-		if j.Checks != nil {
-			in.VerdictShare = j.Checks.Share()
+		if c := Answers(p, now); c != nil {
+			in.VerdictShare = c.Share()
 		}
 	}
 	for _, s := range p.Signals {

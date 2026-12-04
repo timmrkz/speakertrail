@@ -26,7 +26,9 @@ const BEN = 1011 // the profile tells little, maybe
 const text = (name, about) => `# ${name}\n\n${about}\n\n## About\n\n${about}`
 await api('POST', '/bridge/profile-texts', {
   [LEA]: text('Lea Probe', 'Personal Trainerin, selbstständig in Köln.'),
-  [IDA]: text('Ida Beispiel', 'Keramikerin mit eigener Werkstatt in Köln.'),
+  // A post of her own five days ago, so Talks about what they built
+  // counts as the model says.
+  [IDA]: `${text('Ida Beispiel', 'Keramikerin mit eigener Werkstatt in Köln.')}\n\n## Activity\n\n- [${new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10)} · Beitrag: Neue Tassen aus der Werkstatt](https://www.linkedin.com/posts/example-1010)`,
   [BEN]: text('Ben Probe', 'Inhaber, Probe Laufladen in Essen.'),
   [TOM]: text('Tom Muster', 'Gründer, Probe Gym in Düsseldorf.'),
 })
@@ -101,6 +103,22 @@ const walks = [
       await page.waitForFunction((id) => document.querySelector(`#person-row-${id} .sub .verdict.maybe`), BEN)
       await page.locator(`#person-row-${LEA}`).waitFor({ state: 'detached' })
       if (await page.locator('.prow.reading').count()) return 'a row still holds the beam'
+      return ''
+    },
+  },
+  {
+    // Tim, 4 December 2026: "Why is then there no label even though the
+    // judgment process processed this profile." Whom the model cannot
+    // judge, without a profile text, says so on the row.
+    name: 'A row without a profile text says Not judged, and why in its title',
+    async run(page) {
+      await people(page)
+      const EMIL = 1006
+      const sub = page.locator(`#person-row-${EMIL} .sub`)
+      if (!(await sub.innerText()).startsWith('Not judged · ')) return `his row reads ${JSON.stringify(await sub.innerText())}`
+      if (!(await sub.locator('.verdict.none').getAttribute('title')).includes('no profile text')) return `its title says ${await sub.locator('.verdict.none').getAttribute('title')}`
+      // Judged people say their verdict instead.
+      if (await page.locator(`#person-row-${IDA} .verdict.none`).count()) return 'a judged person says Not judged'
       return ''
     },
   },

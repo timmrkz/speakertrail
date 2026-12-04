@@ -187,6 +187,9 @@ export interface Person {
   // What the language model made of them, null until it judged them. See
   // docs/api.md, Judging.
   judgement: Judgement | null
+  // The app has no profile text of them, so the language model cannot
+  // judge them yet, and the row says Not judged.
+  no_text: boolean
 }
 
 // The language model's verdict on a person: ask them onto the podcast,

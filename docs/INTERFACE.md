@@ -419,7 +419,13 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   words still in the field, though the reject went through. A rejected
   person still in the list, as under Connected, stays open, and so does
   one whose reject was taken back, connected or snoozed (Tim, 2 December
-  2026, #155). `walks/bridge/reject.mjs` walks it.
+  2026, #155). Until the list said whether the person stays, only the
+  button shows the reject, so one who leaves is never first drawn
+  rejected. The next person is read before they open, so they open
+  whole, with no skeleton between the two, and in a narrow window in
+  the sheet already open, which does not slide in again (Tim, 4
+  December 2026). `walks/bridge/reject.mjs` walks it, every frame from
+  the click to the next person.
 - **Opening something never relays out what is beside it.** A row has the
   same lines at any width, so a person opening only narrows the list. A
   container query on a pane that another pane squeezes brings the shuffle

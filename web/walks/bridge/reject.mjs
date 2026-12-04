@@ -82,6 +82,61 @@ for (const [size, viewport] of [['wide', WIDE], ['390 px', NARROW]]) {
       },
     },
     {
+      // Every frame from the click until the next person stands shows
+      // either the person as they were, but for the button, or the next
+      // person whole: never the person redrawn rejected, never a
+      // skeleton, and in a narrow window the same sheet throughout, not
+      // a new one sliding in (Tim, 4 December 2026).
+      name: `${size}: from the click to the next person, every frame shows one of the two, whole`,
+      viewport,
+      async run(page) {
+        await page.goto(`${url}/app/people`)
+        await page.locator('main .prow').nth(9).waitFor()
+        const { ids, id } = await open(page, -3)
+        const next = ids.at(-2)
+        await page.locator('article.person .first-message').waitFor()
+        await drawn(page)
+        const frames = await page.evaluate((next) => new Promise((done) => {
+          const sheet = document.querySelector('.sheet')
+          const scrim = document.querySelector('.scrim')
+          const read = () => {
+            const art = document.querySelector('.detail-body article.person, .sheet article.person')
+            const sheets = document.querySelectorAll('.sheet')
+            return {
+              path: location.pathname,
+              skeleton: !!document.querySelector('.person[aria-busy="true"]'),
+              look: art && JSON.stringify({
+                name: art.getAttribute('aria-label'),
+                message: !!art.querySelector('.first-message'),
+                rejected: !!art.querySelector('.rejected'),
+                buttons: [...art.querySelectorAll('.actions > *')].map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()),
+                fit: !!art.querySelector('.fit'),
+              }),
+              sheet: sheets.length === (sheet ? 1 : 0) && document.querySelector('.sheet') === sheet && document.querySelector('.scrim') === scrim,
+            }
+          }
+          const out = []
+          document.querySelector('article.person button[aria-label="Not this person"]').click()
+          let after = -1
+          const tick = () => {
+            const f = read()
+            out.push(f)
+            if (after < 0 && f.path.endsWith(`/${next}`) && f.look) after = out.length
+            if (after >= 0 && out.length > after + 2) done(out)
+            else requestAnimationFrame(tick)
+          }
+          tick()
+        }), next)
+        const wrong = []
+        const looks = frames.map((f) => f.look).filter((l, i, all) => l !== all[i - 1])
+        if (looks.length !== 2) wrong.push(`the person showed ${looks.length} pictures on the way, not 2:\n\t\t${looks.join('\n\t\t')}`)
+        if (frames.some((f) => f.skeleton || !f.look)) wrong.push('a frame showed a skeleton or no person')
+        if (frames.some((f) => !f.sheet)) wrong.push('the sheet was drawn again')
+        wrong.push(...(await undo(page, id)))
+        return wrong.join('\n\t')
+      },
+    },
+    {
       name: `${size}: rejecting the last person opens the one above`,
       viewport,
       async run(page) {

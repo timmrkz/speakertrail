@@ -61,6 +61,10 @@
 //	speakertrail-release mac-packages -event E
 //	    the Go packages CI's macos job tests, one a line: on a pull
 //	    request those that differ on a Mac, else ./..., see mac.go
+//	speakertrail-release ci-image -repo R [-main -signer S]
+//	    find or build the CI image, and on main take only one main's
+//	    ci-image.yml attested, and write each image by its digest for
+//	    $GITHUB_OUTPUT, see ciimage.go
 package main
 
 import (
@@ -143,6 +147,8 @@ func main() {
 		err = toolchainCommand(os.Args[2:], os.Stdout)
 	case "mac-packages":
 		err = macPackagesCommand(os.Args[2:], os.Stdout)
+	case "ci-image":
+		err = ciImageCommand(os.Args[2:], os.Stdout)
 	default:
 		usage()
 	}

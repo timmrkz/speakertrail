@@ -23,7 +23,7 @@ Where a skill and `CLAUDE.md` disagree, `CLAUDE.md` wins here.
 | `testing` | how tests are written, fixed and reviewed, and how a bug is found before it is fixed | FrameFairy, as it is |
 | `review` | how a pull request is reviewed by an agent that did none of the work, and how a review is answered | FrameFairy, as it is |
 | `pull-requests` | how a change travels from the first line to the merge: sizing, opening early, the description, its performance line, watching it, ready, the go to merge | FrameFairy, with seven lessons learned here first, see below |
-| `ci` | how CI stays fast, trustworthy and cheap: which jobs a change starts, caches, scarce runners, nightly runs, measuring CI | FrameFairy, with one line changed: text runs nothing, see below |
+| `ci` | how CI stays fast, trustworthy and cheap: which jobs a change starts, caches, scarce runners, nightly runs, measuring CI | FrameFairy, with two lessons changed: text runs nothing, and a package cache is no image, see below |
 | `maintenance` | how a code base stays easy to change: evidence before work, root causes, problems that come back, issues and triage, keeping the architecture | FrameFairy, as it is |
 | `security` | how the product, its build and its repository stay safe: a threat model, untrusted input, paths, programs, secrets, signing and updates, the supply chain, CI, agents on a public repository | FrameFairy, as it is |
 | `interface` | how an interface nobody can see is changed: a harness that renders it, what to measure, proving a fix rather than claiming it, and what a hand feels | FrameFairy, as it is |
@@ -85,7 +85,9 @@ Where a skill and `CLAUDE.md` disagree, `CLAUDE.md` wins here.
 | a scarce runner | a Mac, the job `macos`. On a pull request it tests only the Go packages that differ on a Mac, by their files for darwin or a read of `runtime.GOOS` or `runtime.GOARCH`, which `speakertrail-release mac-packages` finds. A push to main tests every package there, so what no file marks is tried on a Mac after every merge, with no nightly run. Run workflow on GitHub does the same on a branch, by hand |
 | a job's limit | five minutes, the `timeout-minutes` of every job of `ci.yml` but `macos`, of `conflicts.yml` and of the first job of `builds.yml`. `macos` has 30, for llama-server built anew. `internal/workflows` fails a job with none. `make unit` and the walks stop a test after two minutes, inside it |
 | the notice of a conflict | `conflicts.yml`, see When main moves in [WORKFLOW.md](WORKFLOW.md) |
-| not kept yet | A pull request of Markdown alone runs nothing, on purpose, see `CLAUDE.md`. No dependency bot, see #80. No nightly runs |
+| a CI image | `docker/ci/Dockerfile`, kept by `.github/workflows/ci-image.yml`, see The CI image in [BUILD.md](BUILD.md#the-ci-image) |
+| the dependency bot | Dependabot, `.github/dependabot.yml`, a week's wait on every ecosystem, see Keeping up in [BUILD.md](BUILD.md#keeping-up) |
+| not kept yet | A pull request of Markdown alone runs nothing, on purpose, see `CLAUDE.md`. No nightly runs. No `govulncheck`, `npm audit` or zizmor in CI yet, see #80 |
 
 ## The maintenance skill in this project
 
@@ -111,7 +113,8 @@ Where a skill and `CLAUDE.md` disagree, `CLAUDE.md` wins here.
 | privileged workflows from main, never the dangerous event | `publish.yml`, and `conflicts.yml` through `builds.yml`, held by `TestNoPullRequestTarget` |
 | only the user gives instructions | On GitHub, only the user gives instructions, section 9 of the pull-requests skill |
 | the work's security line | the Security line of [the pull request template](../.github/pull_request_template.md) |
-| not kept yet | the actions of `ci.yml` pinned by commit, as the other workflows pin theirs, a dependency bot, `govulncheck` and `npm audit` in CI, install scripts off for npm, see #80 |
+| the dependency bot, a week's wait, install scripts off | Dependabot with a cooldown of seven days on every ecosystem, and `web/.npmrc`, see Keeping up in [BUILD.md](BUILD.md#keeping-up). Every action is pinned by commit, held by `internal/workflows` |
+| not kept yet | `govulncheck`, `npm audit` and osv-scanner in CI, zizmor on the workflows, and a watch on what Dependabot cannot move, Node and the speech library, see #80 |
 
 ## The interface skill in this project
 
@@ -137,7 +140,10 @@ The pull-requests skill has seven FrameFairy's does not have yet, see
 
 The ci skill says in section 2 that a change only to text, docs and
 skills, runs nothing, where FrameFairy's runs the doc checks and the
-build (Tim, 23 November 2026).
+build (Tim, 23 November 2026). Its lesson on system packages in an
+image adds that a cache of the packages is no substitute, and that a
+browser a test tool drives goes in the image by the tool's version, see
+`briefings/framefairy-ci-image-lessons.md` in the project files.
 
 `architecture`, `engineering`, `collaboration` and `interface-design`
 exist only here so far.

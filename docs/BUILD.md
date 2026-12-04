@@ -55,6 +55,7 @@ all.
 | --- | --- |
 | People, searches, runs, settings | `~/Library/Application Support/Speaker Trail/speakertrail.json` |
 | The text of each person's profile, as Exa's index had it | `~/Library/Application Support/Speaker Trail/profile-texts.json` |
+| A copy of the language model's judgements and how long the last took, by profile link, from which the app brings back what another build dropped | `~/Library/Application Support/Speaker Trail/judgements.json` |
 | The Exa key | `~/Library/Application Support/Speaker Trail/exa-key`, readable only by your account |
 | The channel the app follows | `~/Library/Application Support/Speaker Trail/updates.json` |
 | Builds downloaded to update to | `~/Library/Caches/Speaker Trail/builds` |
@@ -88,14 +89,14 @@ try that should not touch the real one.
 
 ## CI
 
-`.github/workflows/ci.yml` runs the targets above in four jobs. A pull
+`.github/workflows/ci.yml` runs the targets above in four jobs, two of them in the CI image, which a fifth job, `image`, finds or builds, see [The CI image](#the-ci-image). A pull
 request starts only the jobs whose code it changed, by the filters of the
 job `changes`, which reads the files GitHub lists for the pull request
 with `dorny/paths-filter`. As in FrameFairy.
 
 | Changed | Starts |
 | --- | --- |
-| Go: any file outside `web/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `web/` Go reads, its Go files and `web/dist/.keep`, the filter `goread` | `go`, `make lint` and `make unit`, `bridge`, `make bridge-walks`, and `macos`, the app built on a Mac and its Go tests |
+| Go: any file outside `web/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `web/` Go reads, its Go files, `web/dist/.keep` and `web/.npmrc`, the filter `goread` | `go`, `make lint` and `make unit`, `bridge`, `make bridge-walks`, and `macos`, the app built on a Mac and its Go tests |
 | the interface: `web/`, the Makefile and `.github/workflows/` | `web`, `make interface` and the interface built, and `bridge`. Not `macos`, since the build of the pull request in `builds.yml` makes the app with its interface on a Mac already, and a Mac is scarce |
 | only the docs, `docs/`, any `.md`, `.claude/` | nothing |
 
@@ -105,12 +106,23 @@ FrameFairy. A run stopped that way is not run again: it would stop the
 newer run in its turn.
 
 Every job has a limit, five minutes, and `macos` 30 for the time a new
-llama-server takes to build. Go's modules are kept in GitHub's cache by
-`go.sum`, and what Go built and tested, and what golangci-lint found, by
-main's last run that passed: a pull request starts from there and builds
-and tests again only the packages it changed, and those with a test that
-reads a file of the repository, since Go knows a file by when it changed
-and a checkout makes every file new. Only main saves them. `macos` runs
+llama-server takes to build. Every job of CI that builds Go sets up through
+`.github/actions/prepare`, ported from FrameFairy: Go, from the CI image
+when it is the one `go.mod` names and otherwise the version the image
+pins, kept in GitHub's cache on a Mac, Node at the version
+`.node-version` names, from the CI image or kept in GitHub's cache by
+that version, the modules Go downloaded, kept by `go.sum`, and what the job built, kept by
+main's last run of that job that passed. A pull request starts from
+there and builds and tests again only the packages it changed, and those
+with a test that reads a file of the repository, since Go knows a file
+by when it changed and a checkout makes every file new. At its end
+`.github/actions/save` trims the build cache to what the job used and,
+on main, saves it. `builds.yml` sets up the build Tim installs through
+`prepare` too, so it is made with the Go and Node CI tested with, and
+saves its own build cache on main, as in FrameFairy. `web` builds no Go
+and sets Node up itself, the same way, since pulling the image would
+take longer than the whole job. `go` keeps what golangci-lint found beside it, from
+main's last run, untrimmed. `macos` runs
 the test that moves the Exa key out of a keychain every time, because
 the cache cannot see the Mac's keychain. On a pull request `macos` tests only
 the Go packages that build or test differently on a Mac: a file for
@@ -119,24 +131,80 @@ darwin, by its name or its `//go:build` line, or a read of
 finds them. A push to main tests every package there, so what no file
 marks is still tried on a Mac after every merge (#81). So does a run
 started by hand, Run workflow on the CI workflow's page on GitHub, on a
-branch, before it is called ready when it touches what no file marks. The walks need Playwright's
-headless shell of Chromium alone. `bridge` needs Go, GTK and WebKit,
-which its test program links, and Chromium, so it restores what `go`
-keeps and keeps Chromium's packages itself, saved as soon as apt put
-them in. It runs as two jobs, each half the walk files, `make
-bridge-walks WALK_SHARD=1/2` and `2/2`, since all of them after a fetch
-from apt ran past the limit of one.
+branch, before it is called ready when it touches what no file marks. `bridge`
+runs as two jobs, each half the walk files, `make bridge-walks
+WALK_SHARD=1/2` and `2/2`, since all of them ran past the limit of one.
 
-The system packages the jobs need, GTK and WebKit for `go` and what
-Chromium needs for `bridge`, came from Ubuntu's mirror on every run, in 30
-s to over three minutes (#97). What apt fetched is now kept in GitHub's
-cache as `.deb` files and installed from there, GTK's with `dpkg`,
-with no mirror asked. Chromium's go in with apt, which reads the
-mirror's lists first and fetches only what the kept files leave out.
-Since what apt fetches depends on what the runner's image
-has installed, the cache is kept by the image's version, and for
-Chromium by `web/package-lock.json` too, which pins Playwright. Only
-main saves it. A new image fetches from the mirror once.
+### The CI image
+
+`go` and `bridge` run in a container, the CI image, ported from
+FrameFairy: Ubuntu 24.04, the runners' own system, with GTK and WebKit,
+which the app's window links on Linux, Go at the version `go.mod`
+names, Node at the version `.node-version` names, and for `go` golangci-lint, for `bridge` Playwright's headless
+shell of Chromium with its libraries and fonts. So neither job asks
+Ubuntu's mirror for anything or downloads a browser. The mirror took 30
+s to over three minutes to hand the packages over (#97), and on 3
+December 2026 held `bridge` past its limit (#163), even with what apt
+fetched kept in GitHub's cache, since apt still fetched it all again.
+`internal/workflows` fails on any workflow step that runs apt, or
+Playwright's `--with-deps`, which runs apt.
+
+`docker/ci/Dockerfile` is the recipe, two images of one file on one
+base: `checkers` with golangci-lint for `go`, and `walks` with Chromium
+for `bridge`. `.github/workflows/ci-image.yml` keeps them in GitHub's
+container registry, `ghcr.io/timmrkz/speakertrail-ci`, tagged by a sum
+of the Dockerfile and the Playwright version `web/package-lock.json`
+pins. The job `image` in `ci.yml` asks the registry whether the images
+for that sum are there, in seconds, and builds and pushes them only when
+one of the two changed. It runs only when `go` or `bridge` will, so it waits for `changes`, a
+few seconds, where FrameFairy's waits for nothing: a change to the docs
+alone still starts no job. A job
+pulls its image from the registry, in one piece, from GitHub's own
+network. The images it starts from are pinned by digest. Dependabot
+moves Ubuntu's and Go's once a week, `.github/dependabot.yml`, which
+builds the image again with that day's security fixes. Node's moves by
+hand, with `.node-version`, since Dependabot cannot change that file in
+the same pull request. `make lint` takes golangci-lint
+from the image, `SPEAKERTRAIL_CI_TOOLS`, and in CI fails rather than
+fetch a version the image lacks. `internal/workflows` fails when the
+Makefile's golangci-lint, `go.mod`'s Go or `.node-version`'s Node and
+the image's part. Node is in the image where FrameFairy's jobs take it
+from the runner's tool cache: that holds only the newest Node 22, so
+once a runner image moved past `.node-version`, every job would download
+Node again. Elsewhere `prepare` keeps it in GitHub's cache by its
+version, and `internal/workflows` fails on a setup of Node that does
+not. Go's own caches stay caches,
+since they change with every commit. The image is public, like the
+repository, so the jobs pass no credentials for it and need no
+permission to read packages.
+
+Only the job `image` writes packages, and `internal/workflows` holds
+every other job to that. It writes them on a pull request too, from
+the branch's own copy of `ci-image.yml`, so that a pull request that
+changes the image can build and test it. So any branch could push
+another image under main's tag. Main does not run in it (Tim, 4
+December 2026): on main the
+job attests every image it builds, as `release-tool.yml` attests the
+release tool, checks an image it finds for an attestation that says
+main's `ci-image.yml` made it, and builds it again when none does. The
+jobs pull the image by its digest, which a branch cannot move after the
+check. A pull request takes whatever image is there, since only main's
+results and caches count. So a pull request that changed the image has
+main build it once more after the merge. `speakertrail-release
+ci-image`, as main built and signed it, decides all this, with its tests
+in `ciimage_test.go`, where FrameFairy's `ci-image.yml` takes any image
+under its tag and works out the rest in shell. It costs the image job,
+which `go` and `bridge` wait for, about 7 s a run to fetch and check the
+release tool, about 23 s once after a change to the tool, which is then
+built from the checkout, and on main about 10 s more for the two
+attestations it checks. A check that fails for any reason, gh's own
+failure too, has main build the image again, about two minutes, rather
+than run in one it could not check. The attestation names the
+image without its tag, and gh checks only the digest, so main would take
+an image main built earlier under another tag. That is still main's own
+content, at worst older tools, and is left so.
+`macos` runs on GitHub's own Mac image, which no image of ours can
+replace.
 
 A push to main starts every job. No branch rule requires a check, so
 a pull request of the docs alone waits on nothing. A Go test that read
@@ -145,6 +213,59 @@ changes it, so none does: a file of `web/` a Go test needs goes in
 `goread`, and so does the file that keeps the folder `web/embed.go`
 embeds. `internal/workflows` reads every Go test and `web/embed.go` and
 holds them to that.
+
+## Keeping up
+
+What the app is made of and did not write is watched, ported from
+FrameFairy's Keeping up (Tim, 4 December 2026).
+
+- **Dependabot**, `.github/dependabot.yml`, opens a pull request once a
+  week when a Go module, a package of the interface, an action, ours in
+  `.github/actions/` included, or an image the CI image starts from has
+  a newer version, all but Node's, which moves with `.node-version` by
+  hand. Ubuntu stays on 24.04, the runners' own system, and
+  takes only its newer builds. A new version waits seven days before
+  Dependabot takes it, `cooldown` on every ecosystem, so a hijacked
+  release is usually found and pulled by then. GitHub's own wait is
+  three days. Dependabot alerts are on in the repository's settings, so
+  GitHub tells Tim of a known flaw in a dependency, and Dependabot
+  security updates are off, where FrameFairy has both on: the app runs
+  only on Tim's Mac, so a fix can wait the week like any other update,
+  and a security update would skip the week, and with it the wait that
+  catches a hijacked release (Tim, 4 December 2026). Minor and patch versions
+  come together, one pull request for the Go modules and one for the
+  interface, and a new major version comes in a pull request of its own,
+  so a major that breaks the build holds back nothing else. The Go
+  modules include the ones `go.mod` marks indirect, `allow:
+  dependency-type: all`, because Dependabot leaves those alone
+  otherwise. The actions come in one pull request, majors included.
+  Every action is pinned to a commit, because a tag can be moved to
+  other code and a commit cannot, and the comment beside it names the
+  full version that commit is, `# v7.0.2` and never `# v7`. Dependabot
+  moves the comment with the commit. Wails comes in a pull request of
+  its own, the Go module and `@wailsio/runtime` together, through one
+  group that spans Go and npm, because the build fails when the two
+  differ. The speech library's Go module is left out, because it moves
+  with the checksums `carry.go` pins. TypeScript stays below 7 until
+  svelte-check accepts 7. Nothing it moves but the actions lies under
+  `.github/`, because GitHub refuses its pull request for a file there
+  from any other ecosystem. `internal/workflows` fails when an ecosystem waits less
+  than a week, an action is not pinned so, an action of ours is not
+  read, the indirect modules or one half of Wails are left out, or a
+  directory under `.github/` is.
+- **No install scripts.** `web/.npmrc` says `ignore-scripts=true`, so no
+  package of the interface runs code of its own while it is installed,
+  in make, in CI or by hand. A hijacked release that runs on install is
+  how the npm worms of 2026 spread, and it would run on Tim's Mac and in
+  a session that can push before anybody had read it. None of our
+  packages needs its script. `npm run` still runs the scripts in
+  `package.json`, only their `pre` and `post` steps are skipped.
+  `internal/workflows` fails when the setting is gone.
+- **Not ported yet** from FrameFairy, to come in a pull request of its
+  own, see #80: `security.yml`, which runs `govulncheck`, `npm audit`
+  and osv-scanner on every change to the dependencies and once a week,
+  its watcher for what Dependabot cannot move, Node and the speech
+  library, and zizmor, which checks the workflows, in `make lint`.
 
 ## The speech library
 
@@ -198,7 +319,7 @@ On a Mac the app is for Apple silicon wherever it is built. make builds
 it with `GOARCH=arm64` and cgo on, and exports
 `CMAKE_OSX_ARCHITECTURES=arm64`, which CMake reads for llama-server. On
 Tim's M2 Max that is what it would be anyway. The build workflow runs on
-GitHub's Intel Mac, `macos-15-intel`, since GitHub's Apple silicon Macs
+GitHub's Intel Mac, `macos-26-intel`, the publish's, since GitHub's Apple silicon Macs
 kept builds waiting 5 to 15 minutes from 30 November 2026, see
 [UPDATES.md](UPDATES.md). Nothing in the build runs what it built, except
 llama-server's `--version` for the note beside it, which says nothing

@@ -1,0 +1,87 @@
+# The machines the go job and the walks run on in CI, docker/ci/Dockerfile:
+# Ubuntu with every system package they use, so none of them downloads
+# from Ubuntu's mirror. Two images of one file: checkers, the base with
+# golangci-lint, for the go job, and walks, the base with Playwright's
+# Chromium, for the walks. Called by ci.yml. Ported from FrameFairy's
+# ci-image.yml, which also pushes the base, for jobs Speaker Trail has
+# none of, and an image with WebKit for its nightly walks.
+#
+# It is kept in GitHub's container registry under a sum of what goes into
+# it: the Dockerfile and the version of Playwright the interface pins,
+# taken by speakertrail-release ci-image. So nearly every run only asks
+# the registry whether that image is there, and builds and pushes one only
+# when one of them changed. The step that
+# builds stops after ten minutes, and the job after 15, where FrameFairy's
+# job has no limit of its own: every job here has one. A file the
+# Dockerfile comes to read joins the sum in ciimage.go.
+#
+# It writes packages on a pull request too, from the branch's copy of
+# this file, so a pull request that changes the image builds and tests
+# it. So any branch could push another image under main's tag. Main does
+# not take that one: on main this job attests every image it builds, as
+# release-tool.yml attests the release tool, checks an image it finds
+# for an attestation that says main's ci-image.yml made it, and builds
+# the image again when there is none. And the jobs pull the image by its
+# digest, never by the tag a branch could move after the check. A
+# pull request takes whatever image is there, since only main's results
+# and caches count. Unlike FrameFairy's, which takes any image under its
+# tag, and works out the sum and what to build in shell in its
+# ci-image.yml. See The CI image in docs/BUILD.md (Tim, 4 December 2026).
+name: CI image
+
+on:
+  workflow_call:
+    outputs:
+      checkers:
+        description: The image with golangci-lint, by its tag and digest in the registry.
+        value: ${{ jobs.image.outputs.checkers }}
+      walks:
+        description: The image with Chromium, by its tag and digest in the registry.
+        value: ${{ jobs.image.outputs.walks }}
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  attestations: write
+
+jobs:
+  image:
+    name: find or build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      checkers: ${{ steps.image.outputs.checkers }}
+      walks: ${{ steps.image.outputs.walks }}
+    steps:
+      # The whole checkout, which the release tool is checked against or
+      # built from, see .github/actions/release-tool.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/release-tool
+      # What to build, what to take and by which digest is decided in
+      # speakertrail-release ci-image, with its tests, see ciimage.go.
+      - name: The image, unless it is there
+        id: image
+        timeout-minutes: 10
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          MAIN: ${{ github.ref == 'refs/heads/main' }}
+          SIGNER: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/ci-image.yml@refs/heads/main
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          speakertrail-release ci-image -repo "$GITHUB_REPOSITORY" -main="$MAIN" -signer "$SIGNER" >> "$GITHUB_OUTPUT"
+      # What main built, attested as main's, so a later run on main knows
+      # the image under the tag is still its own.
+      - if: github.ref == 'refs/heads/main' && steps.image.outputs.checkers-built != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}-ci
+          subject-digest: ${{ steps.image.outputs.checkers-built }}
+      - if: github.ref == 'refs/heads/main' && steps.image.outputs.walks-built != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}-ci
+          subject-digest: ${{ steps.image.outputs.walks-built }}

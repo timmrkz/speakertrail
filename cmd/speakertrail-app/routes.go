@@ -13,6 +13,7 @@ import (
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
 	"github.com/timmrkz/speakertrail/internal/draft"
 	"github.com/timmrkz/speakertrail/internal/engine"
+	"github.com/timmrkz/speakertrail/internal/judge"
 	"github.com/timmrkz/speakertrail/internal/language"
 	"github.com/timmrkz/speakertrail/internal/speech"
 	"github.com/timmrkz/speakertrail/internal/store"
@@ -129,6 +130,22 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 		Told:  func(j draft.Job) { sh.emit("draft", j) },
 		Log:   theLog.slog("draft", zerolog.TraceLevel),
 	}
+	// The same model judges people, one after another, Judge on People
+	// and whom a run found, see internal/judge. Where judging stands is
+	// the event judge.
+	answers.Judge = &judge.Judger{Store: e.Store, Host: w.writer,
+		Model: func() (language.Model, string, error) {
+			m, path, err := writers.inUse()
+			if errors.Is(err, draft.ErrNoModel) {
+				err = judge.ErrNoModel
+			}
+			return m, path, err
+		},
+		Check: func(m language.Model) error { return language.Check(m, writers.dir) },
+		Told:  func(j judge.Job) { sh.emit("judge", j) },
+		Log:   theLog.slog("judge", zerolog.TraceLevel),
+	}
+	e.Ended = answers.Judge.Run
 	// Report a Problem in a window of its own, with Dictate, see bugs.go,
 	// report.go and listen.go. The speech model is loaded on the first
 	// press of Dictate and kept until it is removed or the app quits.
@@ -153,7 +170,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	// is ready goes in place, once, see closeDown. On macOS app.Run never
 	// returns, Cmd+Q ends the process from inside Cocoa once the shutdown
 	// hooks have run, so this has to be one of them.
-	w.stop = sync.OnceFunc(func() { closeDown(e, ups.Load(), w.dictate, w.host, w.writer) })
+	w.stop = sync.OnceFunc(func() { closeDown(e, ups.Load(), w.dictate, w.host, w.writer, answers.Judge) })
 	// What Cmd+Q does, see quit.go. The hook above stays for whatever ends
 	// the app without asking, a signal from the terminal among them.
 	w.leave = &leaving{

@@ -195,7 +195,12 @@ test: lint unit interface bridge-walks
 # Everything that reads the Go code without running it, the same here and
 # in CI: gofmt, go vet and the rules in .golangci.yml.
 GOLANGCI_LINT_VERSION := 2.14.0
-GOLANGCI_LINT := $(BIN)/tools/golangci-lint-$(GOLANGCI_LINT_VERSION)/golangci-lint
+# In the CI image golangci-lint is there already, see docker/ci/Dockerfile
+# and SPEAKERTRAIL_CI_TOOLS there. CI fetches none and fails on a version
+# the image lacks, or on a job that runs outside the image, rather than
+# fetch it. As in FrameFairy.
+CITOOLS := $(SPEAKERTRAIL_CI_TOOLS)
+GOLANGCI_LINT := $(or $(CITOOLS),$(BIN)/tools)/golangci-lint-$(GOLANGCI_LINT_VERSION)/golangci-lint
 lint: toolchain golangci-lint
 	@out=$$(gofmt -l $$(git ls-files '*.go')); [ -z "$$out" ] || { echo "gofmt -w these:"; echo "$$out"; exit 1; }
 	@printf 'ok  \tgofmt\n'
@@ -207,10 +212,11 @@ lint: toolchain golangci-lint
 # The release golangci-lint builds and checks against its own checksums,
 # as its install.sh does. Not install.sh itself, which asks github.com's
 # release page for the tag, a page a cloud session cannot reach. Fetched
-# into bin/, in CI too, the way Go fetches a module: it installs nothing
-# on the machine. As in FrameFairy.
+# into bin/, the way Go fetches a module: it installs nothing on the
+# machine. As in FrameFairy.
 golangci-lint: $(GOLANGCI_LINT)
 $(GOLANGCI_LINT):
+	@if [ -n '$(CITOOLS)$(CI)' ]; then echo "golangci-lint $(GOLANGCI_LINT_VERSION) is not in the CI image, raise it in docker/ci/Dockerfile"; exit 1; fi
 	@echo "Fetching golangci-lint $(GOLANGCI_LINT_VERSION)"
 	@name=golangci-lint-$(GOLANGCI_LINT_VERSION)-$$(uname -s | tr A-Z a-z)-$$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/'); \
 		url=https://github.com/golangci/golangci-lint/releases/download/v$(GOLANGCI_LINT_VERSION); \

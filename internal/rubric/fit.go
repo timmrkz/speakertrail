@@ -234,11 +234,13 @@ const (
 )
 
 // OldUntil is the age from which Younger gives nothing. From YoungUntil
-// on, the part falls by a tenth a year, and past OldUntil it goes on
-// falling below none, down to minus twice the part at 60. Tim, 27
-// November 2026: people around 50 should not make it to the top. At no
-// more than none from 40, a 53 year old stood ninth of his open people.
-const OldUntil = 40
+// on, the part falls by a fifth a year, and past OldUntil it goes on
+// falling below none, down to minus twice the part at 45. Tim, 27
+// November 2026: people around 50 should not make it to the top. Tim, 4
+// December 2026, after rejecting people of about 39 and 58 as too old,
+// picked none from 35, where it was none from 40 and minus twice the
+// part at 60.
+const OldUntil = 35
 
 // FitPerson is what the fit reads of a person.
 type FitPerson struct {
@@ -266,10 +268,57 @@ type FitPerson struct {
 	// Once there, Who they are reads it rather than the signals, see
 	// whoPart.
 	Verdict, VerdictWhy string
-	// Answers are the model's answers to the four questions, in the order
+	// Answers are the model's answers to the five questions, in the order
 	// of store.Questions, yes, no or unclear, all empty on a verdict alone
-	// from before them. How much of Who they are they give is Share.
-	Answers [4]string
+	// from before them, and the fifth empty on one from before it. How
+	// much of Who they are they give is Share.
+	Answers [5]string
+}
+
+// VerdictOf is the verdict as it counts now, the model's, but Worth
+// asking needs a post of their own lately: one whose Talks about what
+// they built counts as no, NoPostLately, is a maybe, as Verdict makes of
+// such answers. The label and the points both follow it.
+func VerdictOf(p FitPerson) string {
+	v, _ := p.judged()
+	return v
+}
+
+// judged is the verdict as it counts now, VerdictOf, and the share of
+// Who they are the answers give as they count, Talks about what they
+// built as no where NoPostLately says so. A verdict from before the
+// questions gives all of it.
+func (p FitPerson) judged() (verdict string, share float64) {
+	a := p.Answers
+	if a == ([5]string{}) {
+		return p.Verdict, 1
+	}
+	verdict = p.Verdict
+	if NoPostLately(a[3], activePart(p, false).Points) {
+		a[3] = "no"
+		if verdict == "ask" {
+			verdict = "maybe"
+		}
+	}
+	return verdict, Share(a)
+}
+
+// Verdict is what the answers to the five questions come to: no for
+// someone excluded or without a business of their own, Worth asking for
+// a yes to all five, Maybe for the rest. Tim, 4 December 2026, on people
+// Worth asking with an empty profile: "if there is no activity or only
+// comments being made and the profile is generally empty. Then this
+// should maybe even get demoted."
+func Verdict(answers [5]string, excluded bool) string {
+	if excluded || answers[0] == "no" {
+		return "no"
+	}
+	for _, a := range answers {
+		if a != "yes" {
+			return "maybe"
+		}
+	}
+	return "ask"
 }
 
 // points are the points the fit gives this person by.
@@ -342,22 +391,17 @@ func whoPart(p FitPerson, say bool) Part {
 	// good enough. There needs to be an element of intelligence".
 	//
 	// The verdict sets how much the part can give, all of it for ask,
-	// half for maybe, and the share of the answers to the four questions
+	// half for maybe, and the share of the answers to the five questions
 	// places the person within it, so the people worth asking
 	// are told apart too, and a maybe never gives more than an ask. A
 	// verdict from before the questions gives all of what it can. Tim, 3
 	// December 2026: "all of the top twenty, thirty people here just have
-	// plus forty for who they are".
+	// plus forty for who they are". The verdict is VerdictOf, as it
+	// counts now.
 	if p.Verdict != "" {
 		part := Part{Key: "who", Label: "Who they are", Why: p.VerdictWhy}
-		share := 1.0
-		if a := p.Answers; a != [4]string{} {
-			if NoPostLately(a[3], activePart(p, false).Points) {
-				a[3] = "no"
-			}
-			share = Share(a)
-		}
-		switch p.Verdict {
+		verdict, share := p.judged()
+		switch verdict {
 		case "no":
 			part.Points, part.Mark = -pt.Who, -1
 		case "ask":
@@ -435,18 +479,26 @@ func fading(since time.Duration, half time.Duration) float64 {
 }
 
 // Share is how much of Who they are the model's answers give, from 0 to
-// 1: a quarter for each yes, an eighth for each unclear.
-func Share(answers [4]string) float64 {
-	sum := 0.0
+// 1: a fifth for each yes, a tenth for each unclear. A question the
+// model was not asked yet, empty in a judgement from before it, does not
+// count, so such a judgement keeps its points until it is judged again.
+func Share(answers [5]string) float64 {
+	sum, asked := 0.0, 0
 	for _, a := range answers {
 		switch a {
+		case "":
+			continue
 		case "yes":
 			sum += 1
 		case "unclear":
 			sum += 0.5
 		}
+		asked++
 	}
-	return sum / 4
+	if asked == 0 {
+		return 0
+	}
+	return sum / float64(asked)
 }
 
 // NoPostLately says whether Talks about what they built counts as no,

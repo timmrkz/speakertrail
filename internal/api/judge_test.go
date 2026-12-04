@@ -54,9 +54,9 @@ func TestJudgePeople(t *testing.T) {
 			// Only the profile, not Tim's decisions before it.
 			_, profile, _ := strings.Cut(msgs[1].Content, "Their LinkedIn profile:")
 			if strings.Contains(profile, "Keramik") || strings.Contains(profile, "Café") {
-				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","excluded":false,"why":"Makes ceramics in Köln."}`}, nil
+				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Makes ceramics in Köln."}`}, nil
 			}
-			return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","excluded":true,"why":"Coaching, no product."}`}, nil
+			return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","shows_it":"yes","excluded":true,"why":"Coaching, no product."}`}, nil
 		},
 	}
 	var refused map[string]string
@@ -88,12 +88,12 @@ func TestJudgePeople(t *testing.T) {
 		}
 		return out
 	}
-	wantLines := []string{"for Worth asking: Makes ceramics in Köln.", "for Runs a business of their own", "for Makes something real or brings people together", "for Lives from it", "for Talks about what they built"}
+	wantLines := []string{"for Worth asking: Makes ceramics in Köln.", "for Runs a business of their own", "for Makes something real or brings people together", "for Lives from it", "for Talks about what they built", "for Their profile shows what they built"}
 	if who := row.FitParts[0]; who.Key != "who" || who.Points != 40 || !slices.Equal(lines(who), wantLines) {
 		t.Errorf("Who they are %+v", who)
 	}
 	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)
-	wantLines = []string{"against Not for the podcast: Coaching, no product.", "against Coaching, consulting, marketing or the like", "for Runs a business of their own", "against Makes something real or brings people together", "neither Lives from it, not clear", "against Talks about what they built"}
+	wantLines = []string{"against Not for the podcast: Coaching, no product.", "against Coaching, consulting, marketing or the like", "for Runs a business of their own", "against Makes something real or brings people together", "neither Lives from it, not clear", "against Talks about what they built", "for Their profile shows what they built"}
 	if row.Judgement == nil || row.Judgement.Label != "Not for the podcast" || !row.Judgement.Rejected || !slices.Equal(lines(row.FitParts[0]), wantLines) {
 		t.Errorf("the trainer %+v %v", row.Judgement, lines(row.FitParts[0]))
 	}
@@ -132,7 +132,9 @@ func TestJudgePeople(t *testing.T) {
 	}
 	a.Judge.Wait()
 	call(t, a, "GET", "/api/judge", "", &got)
-	want := agreementJSON{Connected: verdictsJSON{Ask: 1}, Rejected: verdictsJSON{No: 1}}
+	// The model would ask the one he connected with, but no post of
+	// their own is known, so it counts as Maybe, as People shows it.
+	want := agreementJSON{Connected: verdictsJSON{Maybe: 1}, Rejected: verdictsJSON{No: 1}}
 	if got.Agreement != want {
 		t.Errorf("agreement %+v, want %+v", got.Agreement, want)
 	}
@@ -179,7 +181,9 @@ func TestJudgePeople(t *testing.T) {
 	}
 	a.Judge.Wait()
 	call(t, a, "GET", "/api/people/"+itoa(bare), "", &row)
-	if row.NotJudged || row.Judgement == nil || row.Judgement.Verdict != "ask" {
+	// Worth asking for the model, but a pasted page has no post of
+	// their own, so Maybe.
+	if row.NotJudged || row.Judgement == nil || row.Judgement.Verdict != "maybe" || row.Judgement.Label != "Maybe" {
 		t.Errorf("after the paste: not judged %v, %+v", row.NotJudged, row.Judgement)
 	}
 }

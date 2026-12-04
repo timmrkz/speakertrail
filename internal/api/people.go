@@ -144,9 +144,10 @@ var verdicts = map[string]string{store.Ask: "Worth asking", store.Maybe: "Maybe"
 // rubric.PartOf. A signal under Active lately or Younger says what the
 // part's why says, so only Who they are shows its signals.
 //
+// verdict is the model's verdict as it counts now, store.Data.VerdictOf.
 // posted says some post of their own is known, however old, so the line
 // on Talks about what they built says why it counts as no.
-func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judgement, posted bool) []fitPartJSON {
+func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judgement, verdict string, posted bool) []fitPartJSON {
 	marks := map[int]string{1: "for", 0: "neither", -1: "against"}
 	out := make([]fitPartJSON, 0, len(parts))
 	active := 0
@@ -162,7 +163,7 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 			// longer count, are not listed under it.
 			// Why is the model's own sentence, not a passage of the
 			// profile, so it is the line itself, never shown as a quote.
-			f.Lines = append(f.Lines, fitLineJSON{Mark: marks[pt.Mark], Text: verdicts[judgement.Verdict] + ": " + judgement.Why, FoundIn: "Judged by the language model on this Mac"})
+			f.Lines = append(f.Lines, fitLineJSON{Mark: marks[pt.Mark], Text: verdicts[verdict] + ": " + judgement.Why, FoundIn: "Judged by the language model on this Mac"})
 			f.Lines = append(f.Lines, checkLines(judgement.Checks, active, posted)...)
 		}
 		if pt.Key == "who" && judgement == nil {
@@ -184,7 +185,7 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 	return out
 }
 
-// checkLines are the model's answers to the four questions as they count,
+// checkLines are the model's answers to the five questions as they count,
 // one line each, labelled as store.Questions says, so Tim sees what the
 // verdict and the points come from. Talks about what they built counts as
 // no while Active lately gives no points, active, as rubric.NoPostLately
@@ -220,7 +221,7 @@ func checkLines(c *store.Checks, active int, posted bool) []fitLineJSON {
 }
 
 // listPerson gives a person as the list shows them, with their fit.
-func listPerson(p *store.Person, fit int) personJSON {
+func listPerson(p *store.Person, fit int, verdict string) personJSON {
 	out := personJSON{
 		ID: p.ID, Name: p.Name, Headline: p.Headline, City: p.City, Fit: "other", FirstSeen: p.FirstSeen,
 		FitScore: fit, Connected: p.Connected, Signals: p.Signals, Profiles: []profileJSON{},
@@ -229,7 +230,7 @@ func listPerson(p *store.Person, fit int) personJSON {
 		out.Signals = []store.Signal{}
 	}
 	if j := p.Judgement; j != nil {
-		out.Judgement = &judgementJSON{Verdict: j.Verdict, Label: verdicts[j.Verdict], Why: j.Why, Rejected: store.ModelRejected(p)}
+		out.Judgement = &judgementJSON{Verdict: verdict, Label: verdicts[verdict], Why: j.Why, Rejected: store.ModelRejected(p)}
 	}
 	if l := p.LinkedIn; l.URL != "" {
 		// A person has one profile, so it goes by the person's id.
@@ -300,13 +301,14 @@ func (r reads) mark(p *store.Person, out *personJSON) {
 
 func detailPerson(d *store.Data, p *store.Person, now time.Time) personDetail {
 	fit, parts := d.Fit(p, now)
-	out := personDetail{personJSON: listPerson(p, fit), Appearances: []any{}, Affiliations: []any{},
+	verdict := d.VerdictOf(p, now)
+	out := personDetail{personJSON: listPerson(p, fit, verdict), Appearances: []any{}, Affiliations: []any{},
 		Notes: p.Notes, FitEvidence: p.Evidence, Sightings: []sightingJSON{},
 		Draft: p.Draft, DraftedAt: ptrTime(p.DraftedAt)}
 	if p.LinkedIn.Text != "" {
 		out.ProfileReadAt = ptrTime(p.LinkedIn.TextAt)
 	}
-	out.FitParts = fitParts(parts, p.Signals, p.Judgement, !p.LinkedIn.LastWrote.IsZero())
+	out.FitParts = fitParts(parts, p.Signals, p.Judgement, verdict, !p.LinkedIn.LastWrote.IsZero())
 	out.NotJudged = store.NotJudged(p, now, d.Hidden())
 	out.snooze(p, now, d.Days(store.NewDays))
 	for _, s := range p.FoundBy {
@@ -392,7 +394,7 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		newFor := d.Days(store.NewDays)
 		hidden := d.Hidden()
 		for _, p := range people {
-			pj := listPerson(p, fitOf(p))
+			pj := listPerson(p, fitOf(p), d.VerdictOf(p, now))
 			pj.NotJudged = store.NotJudged(p, now, hidden)
 			rs.mark(p, &pj)
 			pj.snooze(p, now, newFor)

@@ -22,7 +22,7 @@ func TestFitPartsAreOneList(t *testing.T) {
 		{Key: "active_on_linkedin", Label: "Active on LinkedIn", For: true, Passage: "Last active on 22 June 2026"},
 		{Key: "studies", Label: "Studies or in training", Passage: "Student Business Law @Probe"},
 	}
-	got := fitParts(parts, signals, nil, false)
+	got := fitParts(parts, signals, nil, "", false)
 	want := [][]fitLineJSON{
 		{{Mark: "for", Text: "Runs their own business", Passage: "Inhaber, Probe Shop", FoundIn: "LinkedIn profile"},
 			{Mark: "against", Text: "Studies or in training", Passage: "Student Business Law @Probe"}},
@@ -41,7 +41,7 @@ func TestFitPartsAreOneList(t *testing.T) {
 		}
 	}
 	// Without a signal, Who they are says why it has none.
-	if l := fitParts(parts[:1], nil, nil, false)[0].Lines; len(l) != 1 || l[0] != (fitLineJSON{Mark: "neither", Text: "Studies or in training"}) {
+	if l := fitParts(parts[:1], nil, nil, "", false)[0].Lines; len(l) != 1 || l[0] != (fitLineJSON{Mark: "neither", Text: "Studies or in training"}) {
 		t.Errorf("no signals: %+v", l)
 	}
 }
@@ -63,10 +63,14 @@ func TestTalksAboutItSaysWhyItCountsAsNo(t *testing.T) {
 		{store.Unclear, 12, true, fitLineJSON{Mark: "neither", Text: "Talks about what they built, not clear", FoundIn: "Answered by the language model on this Mac"}},
 		{store.No, 0, true, fitLineJSON{Mark: "against", Text: "Talks about what they built", FoundIn: "Answered by the language model on this Mac"}},
 	} {
-		j.Checks = &store.Checks{OwnBusiness: store.Yes, RealThing: store.Yes, LivesFromIt: store.Yes, TellsStory: tc.tells}
-		parts := []rubric.Part{{Key: "who", Label: "Who they are", Points: 30, Mark: 1}, {Key: "active", Label: "Active lately", Points: tc.active}}
-		lines := fitParts(parts, nil, j, tc.posted)[0].Lines
-		if got := lines[len(lines)-1]; got != tc.want {
+		j.Checks = &store.Checks{OwnBusiness: store.Yes, RealThing: store.Yes, LivesFromIt: store.Yes, TellsStory: tc.tells, ShowsIt: store.Yes}
+		parts := []rubric.Part{{Key: "who", Label: "Who they are", Points: 16}, {Key: "active", Label: "Active lately", Points: tc.active}}
+		lines := fitParts(parts, nil, j, store.Maybe, tc.posted)[0].Lines
+		// The verdict as it counts now leads, then the answers in order.
+		if lines[0].Text != "Maybe: Töpfert in Köln." || len(lines) != 6 {
+			t.Errorf("%s with Active lately %d: %+v", tc.tells, tc.active, lines)
+		}
+		if got := lines[4]; got != tc.want {
 			t.Errorf("%s with Active lately %d: %+v, want %+v", tc.tells, tc.active, got, tc.want)
 		}
 	}

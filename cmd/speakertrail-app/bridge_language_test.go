@@ -209,16 +209,16 @@ func (m *inventedModel) serve(w http.ResponseWriter, r *http.Request) {
 // and of the rest the profile tells too little.
 func judged(ask string) map[string]any {
 	_, profile, _ := strings.Cut(ask, "Their LinkedIn profile:")
-	answer := func(own, real, lives, tells string, excluded bool, why string) map[string]any {
-		return map[string]any{"own_business": own, "real_thing": real, "lives_from_it": lives, "tells_story": tells, "excluded": excluded, "why": why}
+	answer := func(own, real, lives, tells, shows string, excluded bool, why string) map[string]any {
+		return map[string]any{"own_business": own, "real_thing": real, "lives_from_it": lives, "tells_story": tells, "shows_it": shows, "excluded": excluded, "why": why}
 	}
 	switch {
 	case strings.Contains(profile, "Keramik"):
-		return answer("yes", "yes", "yes", "yes", false, "Töpfert in der eigenen Werkstatt und erzählt davon.")
+		return answer("yes", "yes", "yes", "yes", "yes", false, "Töpfert in der eigenen Werkstatt und erzählt davon.")
 	case strings.Contains(profile, "Trainer"), strings.Contains(profile, "Coach"):
-		return answer("yes", "no", "unclear", "no", true, "Bietet Training an, kein eigenes Produkt.")
+		return answer("yes", "no", "unclear", "no", "yes", true, "Bietet Training an, kein eigenes Produkt.")
 	}
-	return answer("yes", "unclear", "unclear", "unclear", false, "Das Profil zeigt zu wenig über das Geschäft.")
+	return answer("yes", "unclear", "unclear", "unclear", "no", false, "Das Profil zeigt zu wenig über das Geschäft.")
 }
 
 // inventedModelFile puts the model that drafts first, Gemma 4 26B A4B, in

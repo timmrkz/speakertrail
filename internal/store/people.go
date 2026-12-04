@@ -389,6 +389,18 @@ func (d *Data) Fit(p *Person, now time.Time) (int, []rubric.Part) {
 	return rubric.Fit(in)
 }
 
+// VerdictOf is the language model's verdict on the person as it counts
+// now, see rubric.VerdictOf, empty while it has not judged them. The
+// window shows this one, never the verdict as the model gave it.
+func (d *Data) VerdictOf(p *Person, now time.Time) string {
+	if p.Judgement == nil {
+		return ""
+	}
+	in := fitOf(p, "", now, nil)
+	in.Points = d.Points
+	return rubric.VerdictOf(in)
+}
+
 // Fitter gives the fit alone of one person after another as of now,
 // without its parts, reading the settings it needs once, for a list. It
 // keeps what it worked out, so it serves one goroutine.

@@ -704,7 +704,7 @@ runs. Where the app runs no language model, starting one answers 409.
 The language model judges a person on the Mac: whether Tim should ask
 them onto the podcast, `ask`, the profile shows too little to tell,
 `maybe`, or they are not for the podcast, `no`, with one line on why.
-It answers four questions, `yes`, `no` or `unclear`, `store.Questions`,
+It answers five questions, `yes`, `no` or `unclear`, `store.Questions`,
 and whether the brief says the person is not for the podcast whatever
 else is true, and the verdict and the points come from those answers,
 `store.Checks`, see [fit-score.md](fit-score.md#1-who-they-are).
@@ -725,7 +725,7 @@ their profile text are the user's turn. His note on
 someone he connected with or rejected is left out: it is mostly the
 first message he sent or why he turned them down, so the model would
 read his decision rather than judge, and Compare would only count it
-back. What it answers and how, the four questions, the JSON and a why in
+back. What it answers and how, the five questions, the JSON and a why in
 German, in the third person and its own words, is `judge.Format`, added
 after the brief in the code, so a brief Tim writes cannot break it. The
 brief says whom Tim looks for and who is never for the podcast. A brief
@@ -734,7 +734,7 @@ that part goes when the app opens the file. It answers in JSON held to
 `judge.Schema`, and an answer that does not fit is asked for once more:
 
 ```json
-{ "own_business": "yes", "real_thing": "yes", "lives_from_it": "unclear", "tells_story": "yes", "excluded": false, "why": "Töpfert in Köln und erzählt, wie die Werkstatt entstand." }
+{ "own_business": "yes", "real_thing": "yes", "lives_from_it": "unclear", "tells_story": "yes", "shows_it": "yes", "excluded": false, "why": "Töpfert in Köln und erzählt, wie die Werkstatt entstand." }
 ```
 See `internal/judge`.
 
@@ -795,7 +795,11 @@ then, so they are no blind test.
 A verdict is kept on the person as `judgement` in the file, with the
 model and when. People shows it on the row as `judgement`, `{ "verdict":
 "no", "label": "Not for the podcast", "why": "…", "rejected": true }`,
-null until judged. `not_judged` is true for an open person the app has
+null until judged. Its verdict is the one as it counts now,
+`store.Data.VerdictOf`: worth asking whose Talks about what they built
+counts as no, for want of a post of their own lately, is `maybe`, here,
+under Who they are and in Compare, while the file keeps the model's
+own. `not_judged` is true for an open person the app has
 no profile text of, so the model cannot judge them, `store.NotJudged`,
 and their row says Not judged, with how to give the app the text in its
 title (Tim, 4 December 2026: "Why is then there no label"). A page Tim

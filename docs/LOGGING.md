@@ -255,7 +255,7 @@ profile again from its text. Tim asked for it on 22 November 2026, issue
 what the person screen shows and the profile text. That is the headline,
 the city, the roles, the age guess and why, when they were last active,
 the rubric's signals with their passages, the language model's verdict,
-why, whether it rejected them and its answers to the four questions as
+why, whether it rejected them and its answers to the five questions as
 it gave them, `checks`, with `no_post_lately` when Talks about what
 they built counts as no for want of a post, the fit as People orders by it
 on the day of the report with each part's points and why, the newest

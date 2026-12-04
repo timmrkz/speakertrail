@@ -29,7 +29,7 @@ import (
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
-// Schema is the JSON the model answers with: the answers to the four
+// Schema is the JSON the model answers with: the answers to the five
 // questions first, in the order of store.Questions, then whether the person is excluded, then why, so it
 // writes why once it has answered them. llama-server holds the model to
 // it, keeping this order, and Parse checks it again.
@@ -38,19 +38,20 @@ const Schema = `{
   "title": "Judgement",
   "type": "object",
   "additionalProperties": false,
-  "required": ["own_business", "real_thing", "lives_from_it", "tells_story", "excluded", "why"],
+  "required": ["own_business", "real_thing", "lives_from_it", "tells_story", "shows_it", "excluded", "why"],
   "properties": {
     "own_business": { "enum": ["yes", "no", "unclear"] },
     "real_thing": { "enum": ["yes", "no", "unclear"] },
     "lives_from_it": { "enum": ["yes", "no", "unclear"] },
     "tells_story": { "enum": ["yes", "no", "unclear"] },
+    "shows_it": { "enum": ["yes", "no", "unclear"] },
     "excluded": { "type": "boolean" },
     "why": { "type": "string", "minLength": 5, "maxLength": 160 }
   }
 }`
 
 // Format is what the model answers and how, after the brief in the
-// system turn: the four questions, store.Questions, whether the person is
+// system turn: the five questions, store.Questions, whether the person is
 // excluded, and why. It is not part of the brief, so a brief Tim writes
 // cannot break it, and the questions, their answers and how the page
 // lists them have one home. Why is German in the third person: in
@@ -60,7 +61,7 @@ var Format = format()
 
 func format() string {
 	var b strings.Builder
-	b.WriteString("You read one LinkedIn profile and answer four questions about the person, each \"yes\", \"no\", or \"unclear\" when the profile does not tell:\n\n")
+	b.WriteString("You read one LinkedIn profile and answer five questions about the person, each \"yes\", \"no\", or \"unclear\" when the profile does not tell:\n\n")
 	for i, q := range store.Questions {
 		fmt.Fprintf(&b, "%d. %s: %s\n", i+1, q.Key, q.Ask)
 	}
@@ -84,6 +85,7 @@ func Parse(answer string) (checks store.Checks, why string, err error) {
 		RealThing   *string `json:"real_thing"`
 		LivesFromIt *string `json:"lives_from_it"`
 		TellsStory  *string `json:"tells_story"`
+		ShowsIt     *string `json:"shows_it"`
 		Excluded    *bool   `json:"excluded"`
 		Why         *string `json:"why"`
 	}
@@ -93,7 +95,7 @@ func Parse(answer string) (checks store.Checks, why string, err error) {
 	if dec.More() {
 		return checks, "", errors.New("it wrote more after the JSON")
 	}
-	for _, a := range []*string{raw.OwnBusiness, raw.RealThing, raw.LivesFromIt, raw.TellsStory} {
+	for _, a := range []*string{raw.OwnBusiness, raw.RealThing, raw.LivesFromIt, raw.TellsStory, raw.ShowsIt} {
 		if a == nil {
 			return checks, "", errors.New("it left out an answer")
 		}
@@ -107,7 +109,7 @@ func Parse(answer string) (checks store.Checks, why string, err error) {
 	case raw.Why == nil:
 		return checks, "", errors.New("it left out why")
 	}
-	checks = store.Checks{OwnBusiness: *raw.OwnBusiness, RealThing: *raw.RealThing, LivesFromIt: *raw.LivesFromIt, TellsStory: *raw.TellsStory, Excluded: *raw.Excluded}
+	checks = store.Checks{OwnBusiness: *raw.OwnBusiness, RealThing: *raw.RealThing, LivesFromIt: *raw.LivesFromIt, TellsStory: *raw.TellsStory, ShowsIt: *raw.ShowsIt, Excluded: *raw.Excluded}
 	written := utf8.RuneCountInString(*raw.Why)
 	why = oneLine(*raw.Why)
 	switch n := utf8.RuneCountInString(why); {

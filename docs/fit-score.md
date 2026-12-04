@@ -67,14 +67,17 @@ learns from Tim and grows as he connects with people.
 ### 1. Who they are
 
 Once the language model judged them, its verdict is the whole part. It
-answers four questions, yes, no or unclear, `store.Questions`, the same
+answers five questions, yes, no or unclear, `store.Questions`, the same
 whatever the brief says: do they run
-a business of their own, does it make something real or bring people
-together, where services, software and apps for other businesses do
-not count, do they live from it, and do they talk about what they
-built, in posts of their own from the last months, their About alone
-not enough. And whether they are one of those never for the podcast,
-like a coach, a consultant or an agency. The model reads dates poorly,
+a business of their own, does it make something real, do a real
+service by hand or bring people together, where software and apps for
+other businesses do not count, do they live from it, do they talk about
+what they built, in posts of their own from the last months, their
+About alone not enough, and does their profile show what they built,
+an About in their own words, the business described under Experience
+and a link to its website or shop. And whether they are one of those
+never for the podcast, like a coach, a consultant or an agency. The
+model reads dates poorly,
 so Talks about what they built is no, whether it said yes or unclear,
 while Active lately gives no points, `rubric.NoPostLately`: with no
 post of their own known, or none recent enough, nearly six months with
@@ -82,14 +85,19 @@ the points the fit starts with. The person says so, and why.
 Tim, 4 December 2026, on a tick there beside no points for Active
 lately, for a last post 19 months old: "a little bit of a
 contradiction". The
-verdict comes from the answers, not from the model: not for the podcast
-for someone excluded or without a business of their own, worth asking
-for one who runs a business that makes something real or brings people
-together and lives from it, maybe for the rest. The verdict sets how much the part can give, all of it
-for worth asking, half for maybe, and the answers place the person
-within it: each yes a quarter, each unclear an eighth. So worth asking
-gives 30 to 40, maybe 3 to 18, never more than worth asking, and not
-for the podcast takes all of it away.
+verdict comes from the answers, not from the model,
+`rubric.Verdict`: not for the podcast for someone excluded or without
+a business of their own, worth asking for a yes to all five, maybe for
+the rest. So worth asking whose Talks about what they built counts as
+no is a maybe, on the row and in the points, `rubric.VerdictOf`. Tim,
+4 December 2026, on people worth asking with empty profiles: "if there
+is no activity or only comments being made and the profile is
+generally empty. Then this should maybe even get demoted." The verdict
+sets how much the part can give, all of it for worth asking, half for
+maybe, and the answers place the person within it: each yes a fifth,
+each unclear a tenth. So worth asking gives 40, maybe 0 to 18, and not
+for the podcast takes all of it away. A judgement from before the
+fifth question counts the four it has until it is judged again.
 So whom it turns down sinks far, to 20 points or fewer with the rest of
 the fit, and below everyone worth asking. Its
 profile is rejected at once too, so they move to Rejected until Tim
@@ -230,16 +238,18 @@ half, which showed +10 beside "City not known" (#91).
 | Likely age | Part |
 | --- | --- |
 | 30 or younger | all of it |
-| 31 to 39 | a tenth less for every year past 30, so 35 has half |
-| 40 | none |
-| 41 to 59 | below none, a tenth more for every year past 40, so 50 takes the part away |
-| 60 or older | minus twice the part |
+| 31 to 34 | a fifth less for every year past 30, so 33 has 4 of 10 |
+| 35 | none |
+| 36 to 44 | below none, a fifth more for every year past 35, so 40 takes the part away |
+| 45 or older | minus twice the part |
 | not known | none |
 
 An age not known gives no points, as a city not known does. Until 27
 November 2026 it gave half, and Tim saw +5 under Younger beside "Age not
 known" (#91). An age the headline gives beats the guess, as today. Nobody is left
-out for age.
+out for age. Until 4 December 2026 it gave none at 40 and minus twice
+the part at 60. Tim rejected people of about 39 and 58 as too old, and
+picked none from 35.
 
 The guess takes the oldest age any step on the profile points to: a
 degree, a school, a student job, or a first job when there are two or

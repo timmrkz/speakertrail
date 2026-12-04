@@ -88,10 +88,10 @@ func TestFitYounger(t *testing.T) {
 		born   int
 		points int
 	}{
-		// Past 40 it goes below none, a point a year, down to -20 at 60
-		// (Tim, 27 November 2026: people around 50 should not make it to
-		// the top).
-		{2002, 10}, {1996, 10}, {1991, 5}, {1987, 1}, {1986, 0}, {1976, -10}, {1970, -16}, {1966, -20}, {1950, -20}, {0, 0},
+		// Two points a year from 30, none at 35, and below none past
+		// it, down to -20 at 45 (Tim, 4 December 2026, picking none from
+		// 35 after rejecting people of about 39 and 58 as too old).
+		{2002, 10}, {1996, 10}, {1994, 6}, {1991, 0}, {1987, -8}, {1986, -10}, {1982, -18}, {1981, -20}, {1966, -20}, {1950, -20}, {0, 0},
 	} {
 		// Someone who wrote today, so the other parts have enough to give.
 		p := FitPerson{BornAbout: tc.born, LastActive: now, LastWrote: now, Wrote: true, Now: now}
@@ -167,7 +167,7 @@ func TestFitWhoTheyAre(t *testing.T) {
 }
 
 // The model's verdict decides Who they are, and with its answers to the
-// four questions the people worth asking are told apart too. Tim,
+// five questions the people worth asking are told apart too. Tim,
 // 3 December 2026: "all of the top twenty, thirty people here just have
 // plus forty".
 func TestFitWhoTheyAreFromTheModel(t *testing.T) {
@@ -175,24 +175,25 @@ func TestFitWhoTheyAreFromTheModel(t *testing.T) {
 	y, n, u := "yes", "no", "unclear"
 	for _, tc := range []struct {
 		verdict string
-		answers [4]string
+		answers [5]string
 		points  int
 		mark    int
 	}{
-		{"ask", [4]string{y, y, y, y}, 40, 1},
-		// An ask whose story is unclear.
-		{"ask", [4]string{y, y, y, u}, 35, 1},
-		{"ask", [4]string{y, y, y, n}, 30, 1},
-		// A maybe gives at most half, so never more than an ask: yes,
-		// yes, unclear, yes is 18, below the 30 of yes, yes, yes, no.
-		{"maybe", [4]string{y, y, u, y}, 18, 0},
-		{"maybe", [4]string{y, n, y, y}, 15, 0},
-		{"maybe", [4]string{u, u, u, u}, 10, 0},
-		{"maybe", [4]string{u, n, n, n}, 3, 0},
-		{"no", [4]string{y, y, y, y}, -40, -1},
+		{"ask", [5]string{y, y, y, y, y}, 40, 1},
+		// A judgement from before the fifth question keeps its points
+		// until it is judged again.
+		{"ask", [5]string{y, y, y, y, ""}, 40, 1},
+		{"ask", [5]string{y, y, y, u, ""}, 35, 1},
+		// A maybe gives at most half, so never more than an ask.
+		{"maybe", [5]string{y, y, y, y, n}, 16, 0},
+		{"maybe", [5]string{y, y, u, y, y}, 18, 0},
+		{"maybe", [5]string{y, n, y, y, y}, 16, 0},
+		{"maybe", [5]string{u, u, u, u, u}, 10, 0},
+		{"maybe", [5]string{u, n, n, n, n}, 2, 0},
+		{"no", [5]string{y, y, y, y, y}, -40, -1},
 		// A verdict from before the questions.
-		{"ask", [4]string{}, 40, 1},
-		{"maybe", [4]string{}, 20, 0},
+		{"ask", [5]string{}, 40, 1},
+		{"maybe", [5]string{}, 20, 0},
 	} {
 		_, parts := Fit(FitPerson{Verdict: tc.verdict, Answers: tc.answers, VerdictWhy: "Töpfert in Köln.", Home: "Köln", City: "Köln", Near: true, Now: now, LastActive: now.Add(-48 * time.Hour), LastWrote: now.Add(-48 * time.Hour), Wrote: true})
 		got := part(t, parts, "who")
@@ -202,35 +203,64 @@ func TestFitWhoTheyAreFromTheModel(t *testing.T) {
 	}
 }
 
+// Worth asking needs a yes to all five questions: an empty profile or no
+// post of their own makes a maybe, and no business of their own or an
+// exclusion a no. Tim, 4 December 2026: "if there is no activity or only
+// comments being made and the profile is generally empty. Then this
+// should maybe even get demoted."
+func TestVerdictNeedsAllFive(t *testing.T) {
+	y, n, u := "yes", "no", "unclear"
+	for _, tc := range []struct {
+		answers  [5]string
+		excluded bool
+		want     string
+	}{
+		{[5]string{y, y, y, y, y}, false, "ask"},
+		{[5]string{y, y, y, y, y}, true, "no"},
+		{[5]string{n, y, y, y, y}, false, "no"},
+		{[5]string{y, y, y, n, y}, false, "maybe"},
+		{[5]string{y, y, y, y, n}, false, "maybe"},
+		{[5]string{y, y, y, y, u}, false, "maybe"},
+		{[5]string{u, y, y, y, y}, false, "maybe"},
+		{[5]string{y, n, n, n, n}, false, "maybe"},
+	} {
+		if got := Verdict(tc.answers, tc.excluded); got != tc.want {
+			t.Errorf("%v, excluded %v: %s, want %s", tc.answers, tc.excluded, got, tc.want)
+		}
+	}
+}
+
 // Talks about what they built counts as no, whatever the model answered,
 // while Active lately gives no points, with the points it really gives,
-// also when a round set them. Tim, 4 December 2026, on a tick there beside
-// no points for Active lately, for a last post 19 months old: "a little
-// bit of a contradiction".
+// also when a round set them, and Worth asking becomes Maybe. Tim, 4
+// December 2026, on a tick there beside no points for Active lately, for
+// a last post 19 months old: "a little bit of a contradiction".
 func TestTalksAboutItCountsOnlyWithActiveLately(t *testing.T) {
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
 	for _, tc := range []struct {
-		name   string
-		tells  string
-		posted time.Duration // 0 is no post known
-		wrote  bool
-		active int
-		who    int
+		name    string
+		tells   string
+		posted  time.Duration // 0 is no post known
+		wrote   bool
+		active  int
+		who     int
+		verdict string
 	}{
-		{"a post 19 months old, the model says yes", "yes", 580 * day, true, 0, 30},
-		{"a post 19 months old, the model says unclear", "unclear", 580 * day, true, 0, 30},
-		{"no post known, only reactions", "yes", 0, true, 0, 30},
-		{"activity of a kind not known", "yes", 0, false, 0, 30},
-		{"a post 10 days old", "yes", 10 * day, true, 30, 40},
-		{"a post 10 days old, the model says unclear", "unclear", 10 * day, true, 30, 35},
+		{"a post 19 months old, the model says yes", "yes", 580 * day, true, 0, 16, "maybe"},
+		{"a post 19 months old, the model says unclear", "unclear", 580 * day, true, 0, 16, "maybe"},
+		{"no post known, only reactions", "yes", 0, true, 0, 16, "maybe"},
+		{"activity of a kind not known", "yes", 0, false, 0, 16, "maybe"},
+		{"a post 10 days old", "yes", 10 * day, true, 30, 40, "ask"},
+		{"a post 10 days old, the model says unclear", "unclear", 10 * day, true, 30, 18, "maybe"},
 		// A round set Active lately to 24: a post of 170 days gives it
 		// nothing, so Talks about it is no too.
-		{"a post 170 days old, Active lately at 24", "yes", 170 * day, true, 24, 30},
+		{"a post 170 days old, Active lately at 24", "yes", 170 * day, true, 24, 16, "maybe"},
 		// At 35 a post of 180 days still gives a point, so it counts.
-		{"a post 180 days old, Active lately at 35", "yes", 180 * day, true, 35, 40},
+		{"a post 180 days old, Active lately at 35", "yes", 180 * day, true, 35, 40, "ask"},
 	} {
-		p := FitPerson{Verdict: "ask", Answers: [4]string{"yes", "yes", "yes", tc.tells}, VerdictWhy: "Töpfert.", Now: now, Wrote: tc.wrote, LastActive: now.Add(-2 * day)}
+		answers := [5]string{"yes", "yes", "yes", tc.tells, "yes"}
+		p := FitPerson{Verdict: Verdict(answers, false), Answers: answers, VerdictWhy: "Töpfert.", Now: now, Wrote: tc.wrote, LastActive: now.Add(-2 * day)}
 		if tc.posted > 0 {
 			p.LastWrote = now.Add(-tc.posted)
 		}
@@ -241,10 +271,19 @@ func TestTalksAboutItCountsOnlyWithActiveLately(t *testing.T) {
 		}
 		_, parts := Fit(p)
 		who, active := part(t, parts, "who"), part(t, parts, "active")
-		if who.Points != tc.who || NoPostLately(tc.tells, active.Points) != (tc.who == 30) {
-			t.Errorf("%s: Who they are %d, Active lately %d, want %d", tc.name, who.Points, active.Points, tc.who)
+		overruled := NoPostLately(tc.tells, active.Points)
+		if who.Points != tc.who || VerdictOf(p) != tc.verdict || overruled != (tc.who == 16) || FitPoints(p) != sumOf(parts) {
+			t.Errorf("%s: Who they are %d, %s, Active lately %d, want %d, %s", tc.name, who.Points, VerdictOf(p), active.Points, tc.who, tc.verdict)
 		}
 	}
+}
+
+func sumOf(parts []Part) int {
+	n := 0
+	for _, p := range parts {
+		n += p.Points
+	}
+	return n
 }
 
 // The worked example in docs/fit-score.md, without the part that learns:
@@ -403,7 +442,8 @@ func TestFitMarks(t *testing.T) {
 		{"city not known", FitPerson{Home: "Köln"}, "near", 0},
 		{"where you are not set", FitPerson{City: "Bonn"}, "near", 0},
 		{"about 26", FitPerson{BornAbout: 2000, Now: now}, "younger", 1},
-		{"about 37", FitPerson{BornAbout: 1989, Now: now}, "younger", 0},
+		{"about 33", FitPerson{BornAbout: 1993, Now: now}, "younger", 0},
+		{"about 37", FitPerson{BornAbout: 1989, Now: now}, "younger", -1},
 		{"about 45", FitPerson{BornAbout: 1981, Now: now}, "younger", -1},
 		{"age not known", FitPerson{Now: now}, "younger", 0},
 	} {

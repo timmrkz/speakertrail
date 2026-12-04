@@ -135,12 +135,12 @@ const walks = [
       const said = (id) => page.locator('ul.fit > li.part').first().locator('ul.why > li').evaluateAll((ls) =>
         ls.map((l) => `${l.classList.contains('against') ? 'x' : l.classList.contains('neither') ? '-' : '+'} ${l.querySelector('.text').innerText}`))
       let lines = await said()
-      let want = ['+ Worth asking: Töpfert in der eigenen Werkstatt und erzählt davon.', '+ Runs a business of their own', '+ Makes something real or brings people together', '+ Lives from it', '+ Talks about what they built']
+      let want = ['+ Worth asking: Töpfert in der eigenen Werkstatt und erzählt davon.', '+ Runs a business of their own', '+ Makes something real or brings people together', '+ Lives from it', '+ Talks about what they built', '+ Their profile shows what they built']
       if (JSON.stringify(lines) !== JSON.stringify(want)) return `Ida's Who they are lists ${JSON.stringify(lines)}`
       await page.goto(`${url}/app/people/${LEA}`)
       await page.locator('ul.fit').first().waitFor()
       lines = await said()
-      want = ['x Not for the podcast: Bietet Training an, kein eigenes Produkt.', 'x Coaching, consulting, marketing or the like', '+ Runs a business of their own', 'x Makes something real or brings people together', '- Lives from it, not clear', 'x Talks about what they built']
+      want = ['x Not for the podcast: Bietet Training an, kein eigenes Produkt.', 'x Coaching, consulting, marketing or the like', '+ Runs a business of their own', 'x Makes something real or brings people together', '- Lives from it, not clear', 'x Talks about what they built', '+ Their profile shows what they built']
       if (JSON.stringify(lines) !== JSON.stringify(want)) return `Lea's Who they are lists ${JSON.stringify(lines)}`
       return ''
     },
@@ -221,9 +221,11 @@ const walks = [
       await page.goto(`${url}/app/people/${MIA}`)
       await page.locator('ul.fit').first().waitFor()
       await page.evaluate(() => window.__listening)
-      if (await page.locator('.fit .text', { hasText: 'Worth asking' }).count()) return 'she shows a verdict before she was judged'
+      if (await page.locator('.fit .text', { hasText: 'Töpfert' }).count()) return 'she shows a verdict before she was judged'
       await button(page).click()
-      await page.waitForFunction(() => [...document.querySelectorAll('.fit .text')].some((x) => x.innerText.startsWith('Worth asking: Töpfert')))
+      // The model would ask her, but no post of her own is known, so
+      // she is a maybe.
+      await page.waitForFunction(() => [...document.querySelectorAll('.fit .text')].some((x) => x.innerText.startsWith('Maybe: Töpfert')))
       return ''
     },
   },

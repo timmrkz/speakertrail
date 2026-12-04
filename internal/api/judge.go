@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/timmrkz/speakertrail/internal/judge"
 	"github.com/timmrkz/speakertrail/internal/store"
@@ -52,9 +53,10 @@ func (v *verdictsJSON) add(verdict string) {
 }
 
 // agreement counts what the model made of the people Tim decided on, on
-// the brief and the profile text there are now. A round's rejections
-// were Claude's guesses, so they do not count.
-func agreement(d *store.Data) agreementJSON {
+// the brief and the profile text there are now, its verdicts as they
+// count now, as People shows them. A round's rejections were Claude's
+// guesses, so they do not count.
+func agreement(d *store.Data, now time.Time) agreementJSON {
 	var out agreementJSON
 	for _, p := range d.People {
 		switch {
@@ -66,9 +68,9 @@ func agreement(d *store.Data) agreementJSON {
 				out.Unjudged++
 			}
 		case p.Connected:
-			out.Connected.add(p.Judgement.Verdict)
+			out.Connected.add(d.VerdictOf(p, now))
 		default:
-			out.Rejected.add(p.Judgement.Verdict)
+			out.Rejected.add(d.VerdictOf(p, now))
 		}
 	}
 	return out
@@ -80,7 +82,7 @@ func (a *API) judging(w http.ResponseWriter, r *http.Request) {
 		out.Job = a.Judge.Now()
 	}
 	a.Store.Read(func(d *store.Data) {
-		out.Agreement = agreement(d)
+		out.Agreement = agreement(d, a.Store.Now())
 		for _, p := range d.People {
 			if store.ModelRejected(p) {
 				out.Rejected++

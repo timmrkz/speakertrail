@@ -220,23 +220,26 @@ func TestAFileWithTheModelsRejectionInTheReviewOpensIt(t *testing.T) {
 	}
 }
 
-// The verdict and the share of Who they are come from the four answers,
+// The verdict and the share of Who they are come from the five answers,
 // so a profile that tells little gets fewer points than one that tells
-// all.
+// all, and Worth asking needs a yes to all five. Checks from before the
+// fifth question count over the four they have.
 func TestTheAnswersMakeTheVerdict(t *testing.T) {
 	for _, tc := range []struct {
 		c       Checks
 		verdict string
 		share   float64
 	}{
-		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes}, Ask, 1},
-		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Unclear}, Ask, 0.875},
-		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: No}, Ask, 0.75},
-		{Checks{OwnBusiness: Yes, RealThing: No, LivesFromIt: Yes, TellsStory: Yes}, Maybe, 0.75},
-		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Unclear, TellsStory: Yes}, Maybe, 0.875},
-		{Checks{OwnBusiness: Unclear, RealThing: Unclear, LivesFromIt: Unclear, TellsStory: Unclear}, Maybe, 0.5},
-		{Checks{OwnBusiness: No, RealThing: Yes, LivesFromIt: No, TellsStory: Yes}, No, 0.5},
-		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, Excluded: true}, No, 1},
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}, Ask, 1},
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Unclear, ShowsIt: Yes}, Maybe, 0.9},
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: No, ShowsIt: Yes}, Maybe, 0.8},
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: No}, Maybe, 0.8},
+		{Checks{OwnBusiness: Yes, RealThing: No, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}, Maybe, 0.8},
+		{Checks{OwnBusiness: Unclear, RealThing: Unclear, LivesFromIt: Unclear, TellsStory: Unclear, ShowsIt: Unclear}, Maybe, 0.5},
+		{Checks{OwnBusiness: No, RealThing: Yes, LivesFromIt: No, TellsStory: Yes, ShowsIt: Yes}, No, 0.6},
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes, Excluded: true}, No, 1},
+		// From before the fifth question.
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Unclear}, Maybe, 0.875},
 	} {
 		if v, s := tc.c.Verdict(), tc.c.Share(); v != tc.verdict || s != tc.share {
 			t.Errorf("%+v: %s, %v, want %s, %v", tc.c, v, s, tc.verdict, tc.share)
@@ -254,7 +257,7 @@ func TestANewWayOfAskingJudgesAgain(t *testing.T) {
 	sum := sha256.Sum256([]byte(d.Brief() + "\x00" + p.LinkedIn.Text))
 	p.Judgement = &Judgement{Verdict: Ask, Why: "Töpfert in Köln.", Of: hex.EncodeToString(sum[:6])}
 	if d.Judged(p) {
-		t.Error("a judgement from before the four questions still counts")
+		t.Error("a judgement from before the questions still counts")
 	}
 	p.Judgement.Of = JudgedOf(d.Brief(), p.LinkedIn.Text)
 	if !d.Judged(p) {
@@ -282,24 +285,30 @@ func TestABriefSavedForVerdictsLosesItsOldAnswer(t *testing.T) {
 }
 
 // The answers set Who they are on the person's fit, not the verdict
-// alone: worth asking with no talk of what they built gives 30, not 40.
+// alone: a maybe with no posts and an empty profile gives 12, one whose
+// profile is not clear 14.
 func TestTheAnswersReachTheFit(t *testing.T) {
 	d := &Data{}
 	d.fill()
 	s, _ := d.AddSearch("Keramik Köln", 0, t0)
 	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", Text: "# Probe Ton\n\nKeramik."}, s, 0, t0)
-	p.Judgement = &Judgement{Verdict: Ask, Why: "Töpfert in Köln.", Of: JudgedOf(d.Brief(), p.LinkedIn.Text),
-		Checks: &Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: No}}
-	_, parts := d.Fit(p, t0)
-	if parts[0].Key != "who" || parts[0].Points != 30 {
-		t.Errorf("Who they are %+v", parts[0])
+	for _, tc := range []struct {
+		shows  string
+		points int
+	}{{No, 12}, {Unclear, 14}} {
+		c := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: No, ShowsIt: tc.shows}
+		p.Judgement = &Judgement{Verdict: c.Verdict(), Why: "Töpfert in Köln.", Of: JudgedOf(d.Brief(), p.LinkedIn.Text), Checks: &c}
+		if _, parts := d.Fit(p, t0); parts[0].Key != "who" || parts[0].Points != tc.points || d.VerdictOf(p, t0) != Maybe {
+			t.Errorf("shows it %s: Who they are %+v", tc.shows, parts[0])
+		}
 	}
 }
 
-// The answers reach the fit with the posts the person has: four yes and a
-// last post 19 months old give 30, since Talks about what they built
-// counts as no, and a post 10 days old 40. The model's own answer stays as
-// it gave it. Tim, 4 December 2026: "a little bit of a contradiction".
+// The answers reach the fit with the posts the person has: five yes and
+// a last post 19 months old make a maybe of 16, since Talks about what
+// they built counts as no, and a post 10 days old Worth asking with 40.
+// The model's own answer and verdict stay as it gave them. Tim, 4
+// December 2026: "a little bit of a contradiction".
 func TestTalksAboutItNeedsAPostThatCounts(t *testing.T) {
 	d := &Data{}
 	d.fill()
@@ -308,16 +317,20 @@ func TestTalksAboutItNeedsAPostThatCounts(t *testing.T) {
 		return "# Probe Ton\n\nKeramik.\n\n## Activity\n\n- [" + at.Format("2006-01-02") + " · Beitrag: Neue Tassen](https://www.linkedin.com/posts/probe-ton)"
 	}
 	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", Text: post(t0.AddDate(0, -19, 0))}, s, 0, t0)
-	p.Judgement = &Judgement{Verdict: Ask, Why: "Töpfert in Köln.", Checks: &Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes}}
-	if _, parts := d.Fit(p, t0); parts[0].Points != 30 || parts[1].Points != 0 {
-		t.Errorf("a post 19 months old: %+v", parts[:2])
+	p.Judgement = &Judgement{Verdict: Ask, Why: "Töpfert in Köln.", Checks: &Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}}
+	if _, parts := d.Fit(p, t0); parts[0].Points != 16 || parts[1].Points != 0 || d.VerdictOf(p, t0) != Maybe {
+		t.Errorf("a post 19 months old: %+v, %s", parts[:2], d.VerdictOf(p, t0))
 	}
-	if p.Judgement.Checks.TellsStory != Yes {
+	if p.Judgement.Checks.TellsStory != Yes || p.Judgement.Verdict != Ask {
 		t.Error("the model's own answer was changed")
 	}
 	d.SetProfileText(p, post(t0.AddDate(0, 0, -10)), t0)
-	if _, parts := d.Fit(p, t0); parts[0].Points != 40 || parts[1].Points == 0 {
-		t.Errorf("a post 10 days old: %+v", parts[:2])
+	if _, parts := d.Fit(p, t0); parts[0].Points != 40 || parts[1].Points == 0 || d.VerdictOf(p, t0) != Ask {
+		t.Errorf("a post 10 days old: %+v, %s", parts[:2], d.VerdictOf(p, t0))
+	}
+	p.Judgement = nil
+	if v := d.VerdictOf(p, t0); v != "" {
+		t.Errorf("not judged: %q", v)
 	}
 }
 

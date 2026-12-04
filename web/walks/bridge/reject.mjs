@@ -89,6 +89,93 @@ for (const [size, viewport] of [['wide', WIDE], ['390 px', NARROW]]) {
       },
     },
     {
+      // Every frame from the click until the next person stands shows
+      // either the person as they were, but for the button, or the next
+      // person whole: never the person redrawn rejected, never a
+      // skeleton, and in a narrow window the same sheet throughout, not
+      // a new one sliding in, scrolled to its top with the keys in it
+      // (Tim, 4 December 2026). The next person's answer is held over
+      // frames, so a skeleton waiting on it would be drawn.
+      name: `${size}: from the click to the next person, every frame shows one of the two, whole`,
+      viewport: size === 'wide' ? viewport : { width: 390, height: 600 },
+      async run(page) {
+        await page.goto(`${url}/app/people`)
+        await page.locator('main .prow').nth(9).waitFor()
+        const { ids, id } = await open(page, -3)
+        const next = ids.at(-2)
+        await page.locator('article.person .first-message').waitFor()
+        let asked
+        const askedFor = new Promise((done) => (asked = done))
+        let release
+        const held = new Promise((done) => (release = done))
+        await page.route(`**/api/people/${next}`, async (route) => {
+          if (route.request().method() !== 'GET') return route.fallback()
+          asked()
+          await held
+          await route.fallback()
+        })
+        const wrong = []
+        // The sheet is scrolled down, as when Tim read further, and the
+        // keys are on the button.
+        const scrolled = await page.evaluate(() => {
+          const sheet = document.querySelector('.sheet')
+          if (!sheet) return null
+          sheet.scrollTop = sheet.scrollHeight
+          return sheet.scrollTop
+        })
+        if (scrolled === 0) wrong.push('the sheet does not scroll, so its scroll back to the top is not seen')
+        await drawn(page)
+        const seen = page.evaluate((next) => new Promise((done) => {
+          const sheet = document.querySelector('.sheet')
+          const scrim = document.querySelector('.scrim')
+          const read = () => {
+            const art = document.querySelector('.detail-body article.person, .sheet article.person')
+            const sheets = document.querySelectorAll('.sheet')
+            return {
+              path: location.pathname,
+              skeleton: !!document.querySelector('.person[aria-busy="true"]'),
+              look: art && JSON.stringify({
+                name: art.getAttribute('aria-label'),
+                message: !!art.querySelector('.first-message'),
+                rejected: !!art.querySelector('.rejected'),
+                buttons: [...art.querySelectorAll('.actions > *')].map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()),
+                fit: !!art.querySelector('.fit'),
+              }),
+              sheet: sheets.length === (sheet ? 1 : 0) && document.querySelector('.sheet') === sheet && document.querySelector('.scrim') === scrim,
+            }
+          }
+          const out = []
+          const button = document.querySelector('article.person button[aria-label="Not this person"]')
+          button.focus()
+          button.click()
+          let after = -1
+          const tick = () => {
+            const f = read()
+            out.push(f)
+            if (after < 0 && f.path.endsWith(`/${next}`) && f.look) after = out.length
+            if (after >= 0 && out.length > after + 2) {
+              done({ out, top: sheet?.scrollTop ?? 0, keys: !sheet || sheet.contains(document.activeElement) })
+            } else requestAnimationFrame(tick)
+          }
+          tick()
+        }), next)
+        await askedFor
+        await drawn(page)
+        await drawn(page)
+        release()
+        const { out: frames, top, keys } = await seen
+        await page.unroute(`**/api/people/${next}`)
+        const looks = frames.map((f) => f.look).filter((l, i, all) => l !== all[i - 1])
+        if (looks.length !== 2) wrong.push(`the person showed ${looks.length} pictures on the way, not 2:\n\t\t${looks.join('\n\t\t')}`)
+        if (frames.some((f) => f.skeleton || !f.look)) wrong.push('a frame showed a skeleton or no person')
+        if (frames.some((f) => !f.sheet)) wrong.push('the sheet was drawn again')
+        if (top !== 0) wrong.push(`the next person starts ${top} px down the sheet`)
+        if (!keys) wrong.push('the keys left the sheet')
+        wrong.push(...(await undo(page, id)))
+        return wrong.join('\n\t')
+      },
+    },
+    {
       name: `${size}: rejecting the last person opens the one above`,
       viewport,
       async run(page) {
@@ -230,6 +317,40 @@ walks.push(
       if ((await page.evaluate(() => location.pathname)) !== `/app/people/${id}`) wrong.push(`${await page.evaluate(() => location.pathname)} opened after the list could not be read`)
       // Undo with the caret in the search would take back its words.
       await search.blur()
+      wrong.push(...(await undo(page, id)))
+      return wrong.join('\n\t')
+    },
+  },
+  {
+    // The person handed over after a reject opens once. Where the pane
+    // and the sheet trade places at another width, they are read again,
+    // with the note saved since (review of #165).
+    name: 'After a reject, a note on the next person still shows once the window turns narrow and wide again',
+    viewport: WIDE,
+    async run(page) {
+      await page.goto(`${url}/app/people`)
+      await page.locator('main .prow').nth(9).waitFor()
+      const { ids, id } = await open(page, -3)
+      const next = ids.at(-2)
+      await notThem(page).click()
+      await page.waitForURL(`**/app/people/${next}`)
+      const note = 'Ein Vermerk nach dem Wechsel'
+      const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(`/api/people/${next}`))
+      await page.locator(`#notes-${next}`).fill(note)
+      await page.locator(`#notes-${next}`).blur()
+      await saved
+      const wrong = []
+      await page.setViewportSize(NARROW)
+      const inSheet = page.locator(`.sheet #notes-${next}`)
+      await page.locator(`.sheet article.person`).waitFor()
+      if ((await inSheet.inputValue()) !== note) wrong.push(`narrow, the note reads ${JSON.stringify(await inSheet.inputValue())}`)
+      await page.setViewportSize(WIDE)
+      const inPane = page.locator(`.detail-pane #notes-${next}`)
+      await page.locator(`.detail-pane article.person`).waitFor()
+      if ((await inPane.inputValue()) !== note) wrong.push(`wide again, the note reads ${JSON.stringify(await inPane.inputValue())}`)
+      // Undo takes back the note, and then the reject.
+      await bridge.menu(page, 'undo')
+      await page.waitForFunction(async (next) => (await fetch(`/api/people/${next}`).then((r) => r.json())).notes === '', next)
       wrong.push(...(await undo(page, id)))
       return wrong.join('\n\t')
     },

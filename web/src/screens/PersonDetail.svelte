@@ -6,7 +6,7 @@
   // never drift apart. The name stands in the row of the cross above it, which the
   // pane and the sheet draw, so onname tells them the name.
   import { onDestroy, tick, untrack } from 'svelte'
-  import { api, ApiError, type PersonDetail, type Profile, type Review } from '../lib/api'
+  import { api, ApiError, type PersonDetail, type Review } from '../lib/api'
   import { Load } from '../lib/load.svelte'
   import { PASTE_HINT, pasting } from '../lib/paste.svelte'
   import { undoHistory } from '../lib/history.svelte'
@@ -29,11 +29,14 @@
   // onmoved follows once the app took a change that moves the person to
   // another list, connected or the profile rejected, or turned it down,
   // so a list can read again what it shows. next says the app took a
-  // reject and the note with it, so the list opens whom it shows next.
-  let { id, onupdate, onmoved, onname }: {
+  // reject and the note with it, so the list opens whom it shows next,
+  // and the answer says whether it did. initial is the person as the
+  // list already read them, so they open drawn, with no skeleton first.
+  let { id, initial, onupdate, onmoved, onname }: {
     id: number
+    initial?: PersonDetail
     onupdate?: (p: PersonDetail) => void
-    onmoved?: (next?: boolean) => void
+    onmoved?: (next?: boolean) => Promise<boolean> | void
     onname?: (id: number, name: string) => void
   } = $props()
 
@@ -48,14 +51,19 @@
 
   // The parent keys this by id, so the id never changes here.
   function load() {
-    person.run(() => api.person(id)).then(() => {
-      notes = savedNotes = person.data?.notes ?? ''
-      // The person's own id goes with the name, so an answer that comes
-      // after another person opened is told apart.
-      if (person.data) onname?.(person.data.id, person.data.name)
-    })
+    person.run(() => api.person(id)).then(shown)
   }
-  load()
+  function shown() {
+    notes = savedNotes = person.data?.notes ?? ''
+    // The person's own id goes with the name, so an answer that comes
+    // after another person opened is told apart.
+    if (person.data) onname?.(person.data.id, person.data.name)
+  }
+  // svelte-ignore state_referenced_locally
+  if (initial?.id === id) {
+    person.data = initial
+    shown()
+  } else load()
 
   // A LinkedIn page pasted as their profile shows at once, with the
   // name, headline and city the page gave. Only a change after it opened
@@ -128,32 +136,32 @@
   // the reject, and once the app took both the list opens the next
   // person (Tim, 2 December 2026, #155). Where the person stays, as
   // under Rejected, the same button again takes it back (Tim, testing
-  // #67 on 22 November 2026). It shows at once and goes back if the app
-  // says no.
+  // #67 on 22 November 2026). The button shows it at once and goes back
+  // if the app says no. The rest of the person keeps its look until the
+  // list said whether they stay, so one who leaves is never first drawn
+  // rejected, a flicker Tim saw on 4 December 2026.
   let reviewing = $state(false)
-  function showReview(of: Profile, next: Review) {
-    if (!person.data) return
-    person.data = { ...person.data, profiles: person.data.profiles.map((x) => (x.id === of.id ? { ...x, review: next } : x)) }
-  }
+  let pressing = $state<Review | null>(null)
   async function toggleRejected() {
     if (!profile || reviewing) return
     const of = profile
     const next: Review = of.review === 'rejected' ? 'confirmed' : 'rejected'
     reviewing = true
+    pressing = next
     rowProblem.clear()
     needsChoice = false
-    showReview(of, next)
     try {
       const noted = await saveNotes()
       await api.patchProfile(of.id, next)
       // The app says what follows from it, the link and the facts.
-      person.data = await api.person(id)
-      onupdate?.(person.data)
-      onmoved?.(next === 'rejected' && noted)
+      const fresh = await api.person(id)
+      if (await onmoved?.(next === 'rejected' && noted)) return
+      person.data = fresh
+      onupdate?.(fresh)
     } catch (e) {
-      showReview(of, of.review)
       rowProblem.failed(e)
     } finally {
+      pressing = null
       reviewing = false
     }
   }
@@ -345,7 +353,7 @@
               title={p.snoozed_until ? `Snoozed until ${fmtUntil(p.snoozed_until, true)}, then back under All and New. Bring them back sooner here` : 'Out of reach for now? Snooze them until later. They wait under Snoozed and come back to All and New on their day'} />
           {/if}
           {#if profile}
-            {@const rejected = profile.review === 'rejected'}
+            {@const rejected = (pressing ?? profile.review) === 'rejected'}
             <button class="btn icon bad" type="button" aria-pressed={rejected} disabled={reviewing} onclick={toggleRejected}
               title={rejected ? 'Rejected as not this person. Click again to take it back' : "Not this person. The LinkedIn profile the search found is someone else's"}
               aria-label="Not this person">

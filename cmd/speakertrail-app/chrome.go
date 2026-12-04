@@ -24,9 +24,8 @@ import (
 // minimise and zoom buttons on top of it. Nothing public moves those
 // buttons: Wails' InvisibleTitleBarHeight only says how far down a click
 // moves the app, and the app asks for none, see macWindow. The one thing
-// that does
-// decide where they sit, the title bar AppKit lays out, is AppKit's to
-// lay out. So the bar stops trying to be a height of its own and becomes
+// that does decide where they sit, the title bar AppKit lays out, is
+// AppKit's to lay out. So the bar stops trying to be a height of its own and becomes
 // exactly the title bar, which centres the buttons in it by construction,
 // on every version of macOS and at every control size.
 //

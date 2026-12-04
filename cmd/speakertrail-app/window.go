@@ -13,17 +13,23 @@ import "github.com/wailsapp/wails/v3/pkg/application"
 // FrameFairy measured and found reads as wrong.
 //
 // The window is dragged by the page's own title bar and the bar of every
-// pane, whose --wails-draggable is drag, see app.css, and by nothing
-// else. Unlike FrameFairy, it asks for no InvisibleTitleBarHeight. With
-// one, Wails starts a drag of the window itself on any click in that
-// many points from the top, before macOS has decided whether the click
-// is on the edge, and only leaves the left and right 5 points alone. On
-// macOS 26 the top edge is caught a point or two inside the window, so a
-// drag of the top edge was a resize and a move of the window at once,
-// and the window jumped up and down under the pointer (Tim, 4 December
-// 2026). Wails' own note on the corners, its issue #4960, says the same.
-// The page's bar never sees a click macOS takes for the edge, so it
-// cannot start a drag there.
+// pane, whose --wails-draggable is drag, see TitleBar.svelte and .bar in
+// app.css, so only a press the page itself gets can start a drag. It
+// asks for no InvisibleTitleBarHeight. With one, Wails watches every
+// press in the app and starts a drag of its own on any in that many
+// points from the top, the ones macOS takes to resize the window by its
+// top edge too, and leaves out only a press near the left or right edge,
+// for the top corners, its issue #4960. The window then jumped between
+// the drag and the resize while its top edge was dragged (Tim, 4
+// December 2026). FrameFairy found the same and makes the same change in
+// its #1092.
+//
+// What the strip gave beyond the bars: a window behind another, dragged
+// by its bar in one motion. Now the first press brings it forward and
+// the second drags it, since WebKit gives a page the first press on a
+// window that is not in front only over a selection. A scrim, of a sheet
+// or of a question that asks first, covers the bar, so the window is
+// not dragged while one is open either.
 func macWindow() application.MacWindow {
 	return application.MacWindow{
 		Backdrop: application.MacBackdropNormal,

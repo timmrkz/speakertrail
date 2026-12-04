@@ -474,7 +474,7 @@ func (d *Data) fill() {
 		d.Settings = map[string]SettingValue{}
 	}
 	// A brief Tim saved on 2 December 2026 still asks for a verdict,
-	// which judge.Format now asks for as four answers, so that part goes
+	// which judge.Format now asks for as answers to questions, so that part goes
 	// and what he wrote about whom he looks for stays.
 	if v, ok := d.Settings[JudgeBrief]; ok {
 		var brief string

@@ -704,8 +704,9 @@ runs. Where the app runs no language model, starting one answers 409.
 ## Judging
 
 The language model judges a person on the Mac: whether Tim should ask
-them onto the podcast, `ask`, the profile shows too little to tell,
-`maybe`, or they are not for the podcast, `no`, with one line on why.
+them onto the podcast, `ask`, perhaps, as the profile or their posts
+tell too little or not all is right, `maybe`, or they are not for the
+podcast, `no`, with one line on why.
 It answers five questions, `yes`, `no` or `unclear`, `store.Questions`,
 and whether the brief says the person is not for the podcast whatever
 else is true, and the verdict and the points come from those answers,

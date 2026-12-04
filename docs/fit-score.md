@@ -70,12 +70,12 @@ Once the language model judged them, its verdict is the whole part. It
 answers five questions, yes, no or unclear, `store.Questions`, the same
 whatever the brief says: do they run
 a business of their own, does it make something real, do a real
-service by hand or bring people together, where software and apps for
+service or bring people together, where software and apps for
 other businesses do not count, do they live from it, do they talk about
 what they built, in posts of their own from the last months, their
 About alone not enough, and does their profile show what they built,
-an About in their own words, the business described under Experience
-and a link to its website or shop. And whether they are one of those
+an About in their own words or the business described under
+Experience, best with a link to it. And whether they are one of those
 never for the podcast, like a coach, a consultant or an agency. The
 model reads dates poorly,
 so Talks about what they built is no, whether it said yes or unclear,

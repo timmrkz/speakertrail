@@ -93,7 +93,7 @@ func TestJudgePeople(t *testing.T) {
 		t.Errorf("Who they are %+v", who)
 	}
 	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)
-	wantLines = []string{"against Not for the podcast: Coaching, no product.", "against Coaching, consulting, marketing or the like", "for Runs a business of their own", "against Makes something real or brings people together", "neither Lives from it, not clear", "against Talks about what they built", "for Their profile shows what they built"}
+	wantLines = []string{"against Not for the podcast: Coaching, no product.", "against Among those the brief rules out", "for Runs a business of their own", "against Makes something real or brings people together", "neither Lives from it, not clear", "against Talks about what they built", "for Their profile shows what they built"}
 	if row.Judgement == nil || row.Judgement.Label != "Not for the podcast" || !row.Judgement.Rejected || !slices.Equal(lines(row.FitParts[0]), wantLines) {
 		t.Errorf("the trainer %+v %v", row.Judgement, lines(row.FitParts[0]))
 	}
@@ -185,5 +185,12 @@ func TestJudgePeople(t *testing.T) {
 	// their own, so Maybe.
 	if row.NotJudged || row.Judgement == nil || row.Judgement.Verdict != "maybe" || row.Judgement.Label != "Maybe" {
 		t.Errorf("after the paste: not judged %v, %+v", row.NotJudged, row.Judgement)
+	}
+	// Their row on People says so too, never the model's own ask.
+	var list struct{ People []personJSON }
+	call(t, a, "GET", "/api/people?filter=all", "", &list)
+	i := slices.IndexFunc(list.People, func(r personJSON) bool { return r.ID == bare })
+	if i < 0 || list.People[i].Judgement == nil || list.People[i].Judgement.Verdict != "maybe" || list.People[i].Judgement.Label != "Maybe" {
+		t.Errorf("their row: %d of %d", i, len(list.People))
 	}
 }

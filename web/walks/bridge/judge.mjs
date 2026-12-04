@@ -140,7 +140,7 @@ const walks = [
       await page.goto(`${url}/app/people/${LEA}`)
       await page.locator('ul.fit').first().waitFor()
       lines = await said()
-      want = ['x Not for the podcast: Bietet Training an, kein eigenes Produkt.', 'x Coaching, consulting, marketing or the like', '+ Runs a business of their own', 'x Makes something real or brings people together', '- Lives from it, not clear', 'x Talks about what they built', '+ Their profile shows what they built']
+      want = ['x Not for the podcast: Bietet Training an, kein eigenes Produkt.', 'x Among those the brief rules out', '+ Runs a business of their own', 'x Makes something real or brings people together', '- Lives from it, not clear', 'x Talks about what they built', '+ Their profile shows what they built']
       if (JSON.stringify(lines) !== JSON.stringify(want)) return `Lea's Who they are lists ${JSON.stringify(lines)}`
       return ''
     },

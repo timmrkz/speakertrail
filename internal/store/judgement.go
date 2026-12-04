@@ -65,7 +65,7 @@ const JudgeBrief = "judge_brief"
 const DefaultJudgeBrief = `You help Tim find guests for his podcast "My First Memory". Each episode tells the story of one person in North Rhine-Westphalia who built something of their own.
 
 Tim looks for:
-- People who build real products you can touch, wear, experience or enjoy, like a fashion label, a café, a brewery, ceramics, jewellery, a sports product, food, or hardware like lamps or a light switch thought anew. A real service done by hand, like clearing out homes, counts too. Software and apps for other businesses are not what he means.
+- People who build real products you can touch, wear, experience or enjoy, like a fashion label, a café, a brewery, ceramics, jewellery, a sports product, food, or hardware like lamps or a light switch thought anew. A real service, like clearing out homes, counts too. Software and apps for other businesses are not what he means.
 - People who bring people together, like a dance school, a sports club, a school for BJJ, wrestling, judo, Muay Thai or boxing, a festival, a community or events.
 - People at the very top of their sport, at the Olympic Games, world championships or the best in Germany.
 - A business of their own that carries them, so they need no job elsewhere. It does not have to sell for millions. It has to work.
@@ -73,7 +73,7 @@ Tim looks for:
 
 Not for the podcast, whatever else is true:
 - Personal trainers, coaches, consultants, therapists and treatments of every kind.
-- Martial arts and other sports apart from those above, unless at the very top.
+- Combat sports other than BJJ, wrestling, judo, Muay Thai and boxing, unless at the very top.
 - Marketing, social media, influencers and agencies.
 - Politics and activism, like gender equality or queer topics, when their work or their posts are about it.
 - Big claims and sensations without a business that works.`
@@ -97,10 +97,10 @@ type Question struct{ Key, Ask, Label string }
 // possible to find anything further".
 var Questions = [5]Question{
 	{"own_business", "Do they run a business of their own? An employee whose own business comes second, a student with an idea but no business yet, or someone open to work or looking for a job does not.", "Runs a business of their own"},
-	{"real_thing", "Does their business make something real that people can touch, wear, experience or enjoy, do a real service by hand, or bring people together, as the brief describes whom Tim looks for? Software and apps for other businesses are not.", "Makes something real or brings people together"},
+	{"real_thing", "Does their business make something real that people can touch, wear, experience or enjoy, do a real service, or bring people together, as the brief describes whom Tim looks for? Software and apps for other businesses are not.", "Makes something real or brings people together"},
 	{"lives_from_it", "Does the business carry them, so they need no job elsewhere?", "Lives from it"},
 	{"tells_story", "Do they talk about what they built, how they started, what they make or what drives them, in posts of their own from the last months? Their About alone is not enough. Comments, likes and reposts are not posts of their own.", "Talks about what they built"},
-	{"shows_it", "Does their profile show what they built, with an About in their own words, the business described under Experience, and a link to its website or shop? A headline repeated as the About, or a business named with nothing about it, does not.", "Their profile shows what they built"},
+	{"shows_it", "Does their profile show what they built, with an About in their own words or the business described under Experience, best with a link to it? A headline repeated as the About, or a business named with nothing about it, does not.", "Their profile shows what they built"},
 }
 
 // Answers a question can have, besides No.

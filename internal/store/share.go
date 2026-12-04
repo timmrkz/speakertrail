@@ -74,7 +74,7 @@ type Shared struct {
 	// them, see Judgement, names and links taken out of why.
 	Verdict    string `json:"verdict,omitempty"`
 	VerdictWhy string `json:"verdict_why,omitempty"`
-	// Checks are the model's answers to the four questions, as the model
+	// Checks are the model's answers to the five questions, as the model
 	// gave them, so a report shows what its verdict came from. Nil before
 	// it answered them.
 	Checks *Checks `json:"checks,omitempty"`

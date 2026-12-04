@@ -74,4 +74,10 @@ func TestTalksAboutItSaysWhyItCountsAsNo(t *testing.T) {
 			t.Errorf("%s with Active lately %d: %+v, want %+v", tc.tells, tc.active, got, tc.want)
 		}
 	}
+	// A judgement from before the fifth question lists no line for it,
+	// since it was never asked.
+	j.Checks.ShowsIt = ""
+	if lines := fitParts([]rubric.Part{{Key: "who", Points: 16}}, nil, j, store.Maybe, true)[0].Lines; len(lines) != 5 || lines[4].Text == store.Questions[4].Label+", not clear" {
+		t.Errorf("from before the fifth question: %+v", lines)
+	}
 }

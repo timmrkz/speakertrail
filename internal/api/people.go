@@ -199,9 +199,14 @@ func checkLines(c *store.Checks, active int, posted bool) []fitLineJSON {
 	const found = "Answered by the language model on this Mac"
 	var out []fitLineJSON
 	if c.Excluded {
-		out = append(out, fitLineJSON{Mark: "against", Text: "Coaching, consulting, marketing or the like", FoundIn: found})
+		out = append(out, fitLineJSON{Mark: "against", Text: "Among those the brief rules out", FoundIn: found})
 	}
 	for i, a := range c.Answers() {
+		if a == "" {
+			// A question asked only since this judgement, so it has no
+			// answer and counts nothing until it is judged again.
+			continue
+		}
 		label := store.Questions[i].Label
 		l := fitLineJSON{Mark: "neither", Text: label + ", not clear", FoundIn: found}
 		switch a {

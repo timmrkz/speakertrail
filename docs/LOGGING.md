@@ -254,7 +254,8 @@ profile again from its text. Tim asked for it on 22 November 2026, issue
 #73, and chose what goes: `people.json` holds every person by id, with
 what the person screen shows and the profile text. That is the headline,
 the city, the roles, the age guess and why, when they were last active,
-the rubric's signals with their passages, the language model's verdict,
+the rubric's signals with their passages, the language model's verdict
+as it gave it, not as People counts it now,
 why, whether it rejected them and its answers to the five questions as
 it gave them, `checks`, with `no_post_lately` when Talks about what
 they built counts as no for want of a post, the fit as People orders by it

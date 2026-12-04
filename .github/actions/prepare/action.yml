@@ -21,8 +21,9 @@
 # it would restore these caches outside its home. Such a job needs keys
 # of its own.
 #
-# Differences from FrameFairy: no ffmpeg or llama-server inputs, and
-# setup-go at the version the rest of this repository pins.
+# Differences from FrameFairy: no ffmpeg or llama-server inputs, setup-go
+# at the version the rest of this repository pins, and Node from the CI
+# image or the Actions cache, see below.
 name: Prepare
 description: Go, Node and the build cache, for one CI job
 
@@ -88,18 +89,47 @@ runs:
       with:
         go-version: ${{ steps.pinned-go.outputs.version }}
         cache: false
-    - if: inputs.node == 'npm'
+    # Node the same way: from the CI image when it is the one .node-version
+    # names, see docker/ci/Dockerfile. Elsewhere setup-node finds it in
+    # the runner's tool cache, which holds only the newest Node 22. So it
+    # is kept in the Actions cache by its version, as Go is above, and a
+    # runner image that moved past .node-version downloads it no more.
+    - id: node
+      if: inputs.node != ''
+      shell: bash
+      run: |
+        want=$(cat .node-version)
+        echo "version=$want" >> "$GITHUB_OUTPUT"
+        have=$([ -z "${SPEAKERTRAIL_CI_NODE:-}" ] || "$SPEAKERTRAIL_CI_NODE" --version | sed 's/^v//')
+        if [ "$have" = "$want" ]; then
+          echo "Node $have from the CI image"
+          echo "there=true" >> "$GITHUB_OUTPUT"
+        fi
+    - if: inputs.node != '' && steps.node.outputs.there != 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+        key: node-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.version }}
+    - if: inputs.node == 'npm' && steps.node.outputs.there != 'true'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version-file: .node-version
         cache: npm
         cache-dependency-path: web/package-lock.json
-    # make looks for Node before it builds anything, and the image has
-    # none, which a runner has.
-    - if: inputs.node == 'node'
+    # make looks for Node before it builds anything.
+    - if: inputs.node == 'node' && steps.node.outputs.there != 'true'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version-file: .node-version
+    # The interface's packages, which setup-node keeps when it sets Node
+    # up, kept here by the same rule when the image brings Node. A key of
+    # its own, since actions/cache would put a cache saved on a runner in
+    # the wrong place in a container.
+    - if: inputs.node == 'npm' && steps.node.outputs.there == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.npm
+        key: npm-image-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/go/pkg/mod/cache/download

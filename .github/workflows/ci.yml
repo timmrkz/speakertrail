@@ -78,6 +78,20 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Node from the runner's tool cache, which holds only the newest Node
+      # 22, or from the Actions cache once a runner image moved past
+      # .node-version, as .github/actions/prepare keeps it. Not prepare
+      # itself, which sets up Go, and this job builds no Go. Nor the CI
+      # image, whose pull would take longer than this job.
+      - id: node
+        working-directory: .
+        run: echo "version=$(cat .node-version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+          key: node-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.version }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
@@ -112,7 +126,9 @@ jobs:
   # run in two jobs, each half the files, since all of them in one ran past
   # its limit (#156). Playwright asks for the machine's IPC, since
   # Chromium's shared memory does not fit a container's 64 MB, and an init
-  # process to reap what it leaves, as in FrameFairy.
+  # process to reap what it leaves, as in FrameFairy. FrameFairy's
+  # containers also mount the runners' work folder where it lies on a
+  # runner, for the ffmpeg it ships, which Speaker Trail has none of.
   bridge:
     needs: [changes, image]
     if: needs.changes.outputs.app == 'true'

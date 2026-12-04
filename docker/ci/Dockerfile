@@ -1,6 +1,6 @@
 # The machine CI's Linux jobs run on, the go job and the walks, ported
 # from FrameFairy's docker/ci/Dockerfile: Ubuntu 24.04, the runners' own
-# system, with every system package they use, Go, golangci-lint and the
+# system, with every system package they use, Go, Node, golangci-lint and the
 # Chromium the pinned Playwright drives, with its libraries and fonts,
 # already installed, in two images of this one file, on one base. A job that runs in
 # one downloads nothing from Ubuntu's mirror, which held the walks past
@@ -12,14 +12,26 @@
 # version in web/package-lock.json. So a change to either makes a new
 # image and an unchanged one is pulled as it is. A file this one comes to
 # read must join that sum and the job's sparse checkout too, or a change
-# to it reuses the old image. Go is in it, the version go.mod names, so a
-# job in it downloads none. .github/actions/prepare takes this Go when it
-# is the one go.mod names, and sets up the one it names otherwise. Node is
-# not in it: setup-node finds it in the runner's tool cache at once.
+# to it reuses the old image. Go is in it, the version go.mod names, and
+# Node, the version .node-version names, so a job in it downloads neither.
+# .github/actions/prepare takes each from here when it is the one named,
+# and sets up the one named otherwise. Unlike FrameFairy's, whose jobs
+# take Node from the runner's tool cache: that holds only the newest Node
+# 22, so once a runner image moves past .node-version every job would
+# download Node again.
+#
+# Left out of FrameFairy's, since Speaker Trail has no use for them: the
+# packages that build the ffmpeg it ships, meson, nasm and patchelf among
+# them, libsoup, the speech library's archive, the base image without
+# tools, the image with WebKit for its nightly walks, and zizmor and
+# osv-scanner, which come with the checks of their own still to be
+# ported, see Keeping up in docs/BUILD.md.
 #
 # The images below are pinned to a digest, so the same file always means
-# the same image. Moving them is a change to this file, which builds anew,
-# and Dependabot moves them once a week, see .github/dependabot.yml.
+# the same image. Moving them is a change to this file, which builds anew.
+# Dependabot moves Ubuntu's and Go's once a week, see
+# .github/dependabot.yml. Node's it cannot, since .node-version must move
+# with it, so Node moves by hand.
 FROM node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS node
 
 FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go
@@ -49,9 +61,14 @@ RUN rm -f /var/lib/man-db/auto-update && \
 		build-essential ca-certificates curl git procps xz-utils zstd && \
 	rm -rf /etc/apt/apt.conf.d/99ci-retries /var/lib/apt/lists/*
 
-# Go, from the official image above, see the head of this file.
+# Go and Node, from the official images above, see the head of this file.
+# Node with npm and npx, which link into its own folder.
 COPY --from=go /usr/local/go /usr/local/go
-ENV PATH=/usr/local/go/bin:$PATH SPEAKERTRAIL_CI_GO=/usr/local/go/bin/go
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+	ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+ENV PATH=/usr/local/go/bin:$PATH SPEAKERTRAIL_CI_GO=/usr/local/go/bin/go SPEAKERTRAIL_CI_NODE=/usr/local/bin/node
 
 LABEL org.opencontainers.image.source=https://github.com/timmrkz/speakertrail
 LABEL org.opencontainers.image.description="The machine speakertrail's Linux CI jobs run on"
@@ -77,12 +94,10 @@ RUN tmp=$(mktemp -d) && cd "$tmp" && \
 # fonts it needs, in the place Playwright's own images keep them. Of
 # Chromium only its headless shell, which is the one a headless launch
 # runs, as the walks' is: the full browser beside it would add some 170
-# MB to every pull and never start. Node is lent from the image above for
-# this step only.
+# MB to every pull and never start.
 FROM base AS walks
 ARG PLAYWRIGHT
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN --mount=type=bind,from=node,source=/usr/local,target=/opt/node \
-	test -n "$PLAYWRIGHT" && \
-	PATH="/opt/node/bin:$PATH" npx --yes "playwright@$PLAYWRIGHT" install --with-deps --only-shell chromium && \
+RUN test -n "$PLAYWRIGHT" && \
+	npx --yes "playwright@$PLAYWRIGHT" install --with-deps --only-shell chromium && \
 	rm -rf /root/.npm /var/lib/apt/lists/*

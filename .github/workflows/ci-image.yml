@@ -10,8 +10,15 @@
 # it: the Dockerfile and the version of Playwright the interface pins. So
 # nearly every run only asks the registry whether that image is there, and
 # builds and pushes one only when one of them changed. The step that
-# builds stops after ten minutes. A file the Dockerfile comes to read joins
-# the sum and the sparse checkout below.
+# builds stops after ten minutes, and the job after 15, where FrameFairy's
+# job has no limit of its own: every job here has one. A file the
+# Dockerfile comes to read joins the sum and the sparse checkout below.
+#
+# It writes packages on a pull request too, from the branch's copy of
+# this file, so a pull request that changes the image builds and tests
+# it. So whoever can push a branch can replace an image main's CI runs
+# in, though not the build Tim installs. As in FrameFairy, see The CI
+# image in docs/BUILD.md.
 name: CI image
 
 on:

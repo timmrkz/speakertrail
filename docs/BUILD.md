@@ -108,14 +108,19 @@ Every job has a limit, five minutes, and `macos` 30 for the time a new
 llama-server takes to build. Every job of CI that builds Go sets up through
 `.github/actions/prepare`, ported from FrameFairy: Go, from the CI image
 when it is the one `go.mod` names and otherwise the version the image
-pins, kept in GitHub's cache on a Mac, Node from `.node-version`, the
-modules Go downloaded, kept by `go.sum`, and what the job built, kept by
+pins, kept in GitHub's cache on a Mac, Node at the version
+`.node-version` names, from the CI image or kept in GitHub's cache by
+that version, the modules Go downloaded, kept by `go.sum`, and what the job built, kept by
 main's last run of that job that passed. A pull request starts from
 there and builds and tests again only the packages it changed, and those
 with a test that reads a file of the repository, since Go knows a file
 by when it changed and a checkout makes every file new. At its end
 `.github/actions/save` trims the build cache to what the job used and,
-on main, saves it. `go` keeps what golangci-lint found beside it, from
+on main, saves it. `builds.yml` sets up the build Tim installs through
+`prepare` too, so it is made with the Go and Node CI tested with, and
+saves its own build cache on main, as in FrameFairy. `web` builds no Go
+and sets Node up itself, the same way, since pulling the image would
+take longer than the whole job. `go` keeps what golangci-lint found beside it, from
 main's last run, untrimmed. `macos` runs
 the test that moves the Exa key out of a keychain every time, because
 the cache cannot see the Mac's keychain. On a pull request `macos` tests only
@@ -134,7 +139,7 @@ WALK_SHARD=1/2` and `2/2`, since all of them ran past the limit of one.
 `go` and `bridge` run in a container, the CI image, ported from
 FrameFairy: Ubuntu 24.04, the runners' own system, with GTK and WebKit,
 which the app's window links on Linux, Go at the version `go.mod`
-names, and for `go` golangci-lint, for `bridge` Playwright's headless
+names, Node at the version `.node-version` names, and for `go` golangci-lint, for `bridge` Playwright's headless
 shell of Chromium with its libraries and fonts. So neither job asks
 Ubuntu's mirror for anything or downloads a browser. The mirror took 30
 s to over three minutes to hand the packages over (#97), and on 3
@@ -154,17 +159,32 @@ one of the two changed. It runs only when `go` or `bridge` will, so it waits for
 few seconds, where FrameFairy's waits for nothing: a change to the docs
 alone still starts no job. A job
 pulls its image from the registry, in one piece, from GitHub's own
-network. The images it starts from are pinned by digest, and Dependabot
-moves them once a week, `.github/dependabot.yml`, which builds the image
-again with that day's security fixes. `make lint` takes golangci-lint
+network. The images it starts from are pinned by digest. Dependabot
+moves Ubuntu's and Go's once a week, `.github/dependabot.yml`, which
+builds the image again with that day's security fixes. Node's moves by
+hand, with `.node-version`, since Dependabot cannot change that file in
+the same pull request. `make lint` takes golangci-lint
 from the image, `SPEAKERTRAIL_CI_TOOLS`, and in CI fails rather than
 fetch a version the image lacks. `internal/workflows` fails when the
 Makefile's golangci-lint, `go.mod`'s Go or `.node-version`'s Node and
-the image's part. Node, which make looks for in both jobs, comes from the
-runner's tool cache through `prepare`. Go's own caches stay caches,
+the image's part. Node is in the image where FrameFairy's jobs take it
+from the runner's tool cache: that holds only the newest Node 22, so
+once a runner image moved past `.node-version`, every job would download
+Node again. Elsewhere `prepare` keeps it in GitHub's cache by its
+version, and `internal/workflows` fails on a setup of Node that does
+not. Go's own caches stay caches,
 since they change with every commit. The image is public, like the
 repository, so the jobs pass no credentials for it and need no
 permission to read packages.
+
+Only the job `image` writes packages, and `internal/workflows` holds
+every other job to that. It writes them on a pull request too, from
+the branch's own copy of `ci-image.yml`, so that a pull request that
+changes the image can build and test it. So whoever can push a branch
+here can replace an image main's CI runs in, and with it main's CI
+results and the build caches main saves. It does not reach the build
+Tim installs, since `builds.yml` and `publish.yml` use neither the image
+nor those caches. FrameFairy has the same door.
 `macos` runs on GitHub's own Mac image, which no image of ours can
 replace.
 
@@ -184,11 +204,14 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
 - **Dependabot**, `.github/dependabot.yml`, opens a pull request once a
   week when a Go module, a package of the interface, an action, ours in
   `.github/actions/` included, or an image the CI image starts from has
-  a newer version. Ubuntu stays on 24.04, the runners' own system, and
+  a newer version, all but Node's, which moves with `.node-version` by
+  hand. Ubuntu stays on 24.04, the runners' own system, and
   takes only its newer builds. A new version waits seven days before
   Dependabot takes it, `cooldown` on every ecosystem, so a hijacked
   release is usually found and pulled by then. GitHub's own wait is
-  three days. A security update does not wait, but Dependabot opens
+  three days. A security update does not wait, once Dependabot alerts
+  and security updates are on in the repository's settings, Advanced
+  Security, which they were not on 4 December 2026. Dependabot opens
   none for a module it is told to ignore, so the speech library's Go
   module, left out below, gets no security pull request, and nothing
   here watches it for one yet. Minor and patch versions
@@ -222,6 +245,11 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   packages needs its script. `npm run` still runs the scripts in
   `package.json`, only their `pre` and `post` steps are skipped.
   `internal/workflows` fails when the setting is gone.
+- **Not ported yet** from FrameFairy, to come in a pull request of its
+  own, see #80: `security.yml`, which runs `govulncheck`, `npm audit`
+  and osv-scanner on every change to the dependencies and once a week,
+  its watcher for what Dependabot cannot move, Node and the speech
+  library, and zizmor, which checks the workflows, in `make lint`.
 
 ## The speech library
 

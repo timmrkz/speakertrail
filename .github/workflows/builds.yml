@@ -145,6 +145,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # The branch as it is, not merged with main: the build Tim tests is
           # the pull request's own.
           ref: ${{ needs.which.outputs.sha }}
@@ -189,16 +190,18 @@ jobs:
             echo "commit=$(echo "$SHA" | cut -c1-12)"
           } >> "$GITHUB_OUTPUT"
 
-      - if: steps.key.outputs.ready == 'true'
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      # Go, Node and Go's build cache, as CI's jobs set them up, so the
+      # build Tim installs is made with the Go and Node CI tested with,
+      # the ones docker/ci/Dockerfile and .node-version pin. The build
+      # cache is the one this job saves on main after every push, below.
+      # Ported from FrameFairy's builds.yml.
+      - id: prepare
+        if: steps.key.outputs.ready == 'true'
+        uses: ./.github/actions/prepare
         with:
-          go-version-file: go.mod
-      - if: steps.key.outputs.ready == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          key: go-v1-app-${{ runner.os }}-${{ needs.which.outputs.sha }}
+          restore-keys: go-v1-app-${{ runner.os }}-
+          node: npm
 
       # The llama-server the app carries takes minutes to build, so it is
       # kept until scripts/build-llama.sh changes, the rule make llama
@@ -251,3 +254,12 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 3
+
+      # Saved after the upload, so no upload sits between a push and its
+      # build on the Updates page: on main, where every build starts from
+      # it, and on a branch only when none was found.
+      - if: steps.zip.outputs.built == 'true'
+        uses: ./.github/actions/save
+        with:
+          key: go-v1-app-${{ runner.os }}-${{ needs.which.outputs.sha }}
+          save: ${{ needs.which.outputs.channel == 'main' || steps.prepare.outputs.matched-key == '' }}

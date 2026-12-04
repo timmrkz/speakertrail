@@ -228,74 +228,97 @@ func TestTheMacJobTestsWhatDiffersOnAMac(t *testing.T) {
 // system packages, the go job and the walks, run in the CI image, which
 // has them, see docker/ci/Dockerfile. A slow mirror held the walks past
 // their limit (#163's bridge, 3 December 2026), and a cache of what apt
-// fetched still had apt ask the mirror. So no step of any workflow runs
-// apt, and the two jobs run in the image ci-image.yml names.
+// fetched still had apt ask the mirror. So no step of any workflow or of
+// any action of our own runs apt, and the two jobs run in the image
+// ci-image.yml names.
 //
-// On the real disk: what is read is the repository's own workflows.
+// On the real disk: what is read is the repository's own workflows and
+// actions.
 func TestNoJobAsksAMirror(t *testing.T) {
 	t.Parallel()
-	dir := filepath.Join("..", "..", ".github", "workflows")
-	files, err := filepath.Glob(filepath.Join(dir, "*.yml"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("found no workflows: %v", err)
+	steps := allSteps(t)
+	if len(steps) == 0 {
+		t.Fatal("found no workflows")
 	}
-	type job struct {
-		Needs     any `yaml:"needs"`
-		Container struct {
-			Image string `yaml:"image"`
-		} `yaml:"container"`
-		Steps []struct {
-			Name string            `yaml:"name"`
-			Uses string            `yaml:"uses"`
-			Run  string            `yaml:"run"`
-			With map[string]string `yaml:"with"`
-		} `yaml:"steps"`
+	for _, s := range steps {
+		if aptCall.MatchString(s.Run) || strings.Contains(s.Run, "--with-deps") {
+			t.Errorf("the step %q of %s runs apt, which asks Ubuntu's mirror: put the package in docker/ci/Dockerfile", s.Name, s.Where)
+		}
 	}
-	var ci map[string]job
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ci struct {
+		Jobs map[string]struct {
+			Container struct {
+				Image string `yaml:"image"`
+			} `yaml:"container"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &ci); err != nil {
+		t.Fatalf("ci.yml: %v", err)
+	}
+	for name, image := range map[string]string{"go": "checkers", "bridge": "walks"} {
+		if got, want := ci.Jobs[name].Container.Image, "${{ needs.image.outputs."+image+" }}"; got != want {
+			t.Errorf("ci.yml's job %s runs in %q, not in the CI image %s", name, got, want)
+		}
+	}
+}
+
+// step is one step of a workflow's job or of a composite action, and
+// where it is, for a message.
+type step struct {
+	Where string
+	Name  string            `yaml:"name"`
+	Uses  string            `yaml:"uses"`
+	Run   string            `yaml:"run"`
+	With  map[string]string `yaml:"with"`
+}
+
+// allSteps reads every step of the workflows and of the actions of our
+// own, .yml and .yaml alike.
+func allSteps(t *testing.T) []step {
+	t.Helper()
+	root := filepath.Join("..", "..", ".github")
+	var files []string
+	for _, pattern := range []string{"workflows/*.yml", "workflows/*.yaml", "actions/*/action.yml", "actions/*/action.yaml"} {
+		found, err := filepath.Glob(filepath.Join(root, pattern))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, found...)
+	}
+	var all []step
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var wf struct {
-			Jobs map[string]job `yaml:"jobs"`
+		var doc struct {
+			Jobs map[string]struct {
+				Steps []step `yaml:"steps"`
+			} `yaml:"jobs"`
+			Runs struct {
+				Steps []step `yaml:"steps"`
+			} `yaml:"runs"`
 		}
-		if err := yaml.Unmarshal(b, &wf); err != nil {
-			t.Fatalf("%s: %v", filepath.Base(f), err)
+		if err := yaml.Unmarshal(b, &doc); err != nil {
+			t.Fatalf("%s: %v", f, err)
 		}
-		for name, j := range wf.Jobs {
+		rel, _ := filepath.Rel(root, f)
+		for name, j := range doc.Jobs {
 			for _, s := range j.Steps {
-				if aptCall.MatchString(s.Run) || strings.Contains(s.Run, "--with-deps") {
-					t.Errorf("the step %q of %s in %s runs apt, which asks Ubuntu's mirror: put the package in docker/ci/Dockerfile", s.Name, name, filepath.Base(f))
-				}
+				s.Where = rel + "'s job " + name
+				all = append(all, s)
 			}
 		}
-		if filepath.Base(f) == "ci.yml" {
-			ci = wf.Jobs
+		for _, s := range doc.Runs.Steps {
+			s.Where = rel
+			all = append(all, s)
 		}
 	}
-	for name, image := range map[string]string{"go": "checkers", "bridge": "walks"} {
-		if got, want := ci[name].Container.Image, "${{ needs.image.outputs."+image+" }}"; got != want {
-			t.Errorf("ci.yml's job %s runs in %q, not in the CI image %s", name, got, want)
-		}
-	}
-	// make looks for Node before it builds anything, and the image has
-	// none, so a job in it that runs make sets Node up first, by
-	// .github/actions/prepare with its input node, or itself.
-	for name, j := range ci {
-		if j.Container.Image == "" {
-			continue
-		}
-		node := false
-		for _, s := range j.Steps {
-			if strings.HasPrefix(s.Uses, "actions/setup-node@") || s.Uses == "./.github/actions/prepare" && s.With["node"] != "" {
-				node = true
-			}
-			if strings.Contains(s.Run, "make ") && !node {
-				t.Errorf("ci.yml's job %s runs make in the CI image, which has no Node, before setup-node", name)
-			}
-		}
-	}
+	return all
 }
 
 // aptCall is a command that runs apt or apt-get, whatever its options.
@@ -363,8 +386,13 @@ func TestTheCIImageCarriesTheGolangciLintTheMakefilePins(t *testing.T) {
 }
 
 // Every job takes Node from .node-version, the full version, and the CI
-// image lends the same Node to the build of its walks. A workflow that
-// names a Node of its own would test with another. Ported from FrameFairy.
+// image brings the same Node. A workflow that names a Node of its own
+// would test with another. Ported from FrameFairy. And every job that
+// sets Node up outside the image keeps it in the Actions cache by its
+// version, since the runner's tool cache holds only the newest Node 22,
+// and a job would download it again once a runner image moved past
+// .node-version. A difference from FrameFairy, whose jobs download it
+// then.
 //
 // On the real disk: what is read is the repository's own workflows,
 // actions, .node-version and CI image.
@@ -379,25 +407,22 @@ func TestNodeIsPinnedOnce(t *testing.T) {
 	if !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(node) {
 		t.Errorf(".node-version holds %q, want a full version like 22.23.5", node)
 	}
-	files, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var actions []string
-	for _, name := range []string{"action.yml", "action.yaml"} {
-		found, err := filepath.Glob(filepath.Join(root, ".github", "actions", "*", name))
-		if err != nil {
-			t.Fatal(err)
+	kept := map[string]bool{}
+	steps := allSteps(t)
+	for _, s := range steps {
+		if strings.HasPrefix(s.With["key"], "node-toolchain-") {
+			kept[s.Where] = true
 		}
-		actions = append(actions, found...)
 	}
-	for _, f := range append(files, actions...) {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
+	for _, s := range steps {
+		if !strings.HasPrefix(s.Uses, "actions/setup-node@") {
+			continue
 		}
-		if regexp.MustCompile(`(?m)^\s*node-version:`).Match(b) {
-			t.Errorf("%s names a Node of its own: take it from node-version-file: .node-version", f)
+		if s.With["node-version"] != "" || s.With["node-version-file"] != ".node-version" {
+			t.Errorf("%s sets up a Node of its own: take it from node-version-file: .node-version", s.Where)
+		}
+		if !kept[s.Where] {
+			t.Errorf("%s sets Node up without keeping it in the Actions cache by its version, key node-toolchain-", s.Where)
 		}
 	}
 	docker, err := os.ReadFile(filepath.Join(root, "docker", "ci", "Dockerfile"))
@@ -409,6 +434,125 @@ func TestNodeIsPinnedOnce(t *testing.T) {
 		image = string(m[1])
 	}
 	if image != node {
-		t.Errorf("the CI image lends Node %s, and .node-version says %s", image, node)
+		t.Errorf("the CI image brings Node %s, and .node-version says %s", image, node)
+	}
+}
+
+// Every image the CI image starts from is pinned to a digest, so the same
+// Dockerfile always builds the same image, and only a change to the file
+// moves one. Ported from FrameFairy.
+//
+// On the real disk: what is read is the repository's own CI image.
+func TestTheCIImageStartsFromDigests(t *testing.T) {
+	t.Parallel()
+	docker, err := os.ReadFile(filepath.Join("..", "..", "docker", "ci", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := regexp.MustCompile(`(?m)^FROM\s+(\S+)`).FindAllSubmatch(docker, -1)
+	if len(from) == 0 {
+		t.Fatal("the CI image starts from nothing")
+	}
+	stages := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^FROM\s+\S+\s+AS\s+(\S+)`).FindAllSubmatch(docker, -1) {
+		stages[string(m[1])] = true
+	}
+	for _, m := range from {
+		image := string(m[1])
+		if stages[image] {
+			continue
+		}
+		if !regexp.MustCompile(`@sha256:[0-9a-f]{64}$`).MatchString(image) {
+			t.Errorf("the CI image starts from %s, which is not pinned to a digest", image)
+		}
+	}
+}
+
+// The CI image is tagged by a sum of what it is built from, the
+// Dockerfile and the Playwright version web/package-lock.json pins, so
+// that a change to either builds a new image and the jobs never run in an
+// old one. Both go into the sum and into the sparse checkout the sum is
+// taken from.
+//
+// On the real disk: what is read is the repository's own ci-image.yml.
+func TestTheCIImageIsTaggedByWhatItIsBuiltFrom(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci-image.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Steps []step `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	var sparse, sum string
+	for _, j := range wf.Jobs {
+		for _, s := range j.Steps {
+			sparse += s.With["sparse-checkout"]
+			if strings.Contains(s.Run, "sha256sum") {
+				sum += s.Run
+			}
+		}
+	}
+	for _, in := range []struct{ file, inSum string }{
+		{"docker/ci/Dockerfile", "cat docker/ci/Dockerfile"},
+		{"web/package-lock.json", `.packages["node_modules/playwright"].version`},
+	} {
+		if !strings.Contains(sparse, in.file) {
+			t.Errorf("ci-image.yml does not check out %s, which the image is built from", in.file)
+		}
+		if !strings.Contains(sum, in.inSum) {
+			t.Errorf("ci-image.yml tags the image without %s in its sum, so a change to %s reuses the old image", in.inSum, in.file)
+		}
+	}
+}
+
+// Only the job that builds the CI image may write packages, the
+// registry it keeps the image in. A job that runs in the image only reads
+// it, and the runner pulls the public image with no credentials of the
+// job's. No workflow hands out every permission at once.
+//
+// On the real disk: what is read is the repository's own workflows.
+func TestOnlyTheImageJobWritesPackages(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "*.y*ml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("found no workflows: %v", err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wf struct {
+			Permissions any `yaml:"permissions"`
+			Jobs        map[string]struct {
+				Permissions any `yaml:"permissions"`
+			} `yaml:"jobs"`
+		}
+		if err := yaml.Unmarshal(b, &wf); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		name := filepath.Base(f)
+		check := func(where string, p any, may bool) {
+			switch p := p.(type) {
+			case string:
+				if p == "write-all" {
+					t.Errorf("%s hands out every permission, write-all", where)
+				}
+			case map[string]any:
+				if p["packages"] == "write" && !may {
+					t.Errorf("%s writes packages, which only the job that builds the CI image may", where)
+				}
+			}
+		}
+		check(name, wf.Permissions, name == "ci-image.yml")
+		for job, j := range wf.Jobs {
+			check(name+"'s job "+job, j.Permissions, name == "ci-image.yml" || name == "ci.yml" && job == "image")
+		}
 	}
 }

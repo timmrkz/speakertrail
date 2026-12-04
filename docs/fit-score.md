@@ -74,8 +74,9 @@ service or bring people together, where software and apps for
 other businesses do not count, do they live from it, do they talk about
 what they built, in posts of their own from the last months, their
 About alone not enough, and does their profile show what they built,
-an About in their own words or the business described under
-Experience, and linked to its website or its company page on LinkedIn.
+both an About in their own words or the business described under
+Experience, and a link to the business, to its website or its company
+page on LinkedIn.
 Tim, rejecting a martial arts school on 4 December 2026: "No link to
 his Gym or Academy." And whether they are one of those
 never for the podcast, like a coach, a consultant or an agency. The

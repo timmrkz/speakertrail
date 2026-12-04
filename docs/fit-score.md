@@ -92,7 +92,9 @@ the rest. So worth asking whose Talks about what they built counts as
 no is a maybe, on the row and in the points, `rubric.VerdictOf`. Tim,
 4 December 2026, on people worth asking with empty profiles: "if there
 is no activity or only comments being made and the profile is
-generally empty. Then this should maybe even get demoted." The verdict
+generally empty. Then this should maybe even get demoted." Either one
+alone makes a maybe, no post of their own lately or a profile that does
+not show it, Tim's pick of the same day over only both together. The verdict
 sets how much the part can give, all of it for worth asking, half for
 maybe, and the answers place the person within it: each yes a fifth,
 each unclear a tenth. So worth asking gives 40, maybe 0 to 18, and not

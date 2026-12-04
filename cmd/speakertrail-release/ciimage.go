@@ -110,14 +110,11 @@ func ciImages(r registry, ref string, onMain bool, log io.Writer) ([]string, err
 			if digest, err = r.build(target, tag); err != nil {
 				return nil, fmt.Errorf("building %s: %w", tag, err)
 			}
-			if !imageDigest.MatchString(digest) {
-				return nil, fmt.Errorf("building %s gave no digest but %q", tag, digest)
-			}
 			fmt.Fprintf(log, "%s built, %s\n", tag, digest)
 			out = append(out, target+"-built="+digest)
 		}
 		if !imageDigest.MatchString(digest) {
-			return nil, fmt.Errorf("the registry gave %s no digest but %q", tag, digest)
+			return nil, fmt.Errorf("%s has no digest but %q", tag, digest)
 		}
 		out = append(out, target+"="+tag+"@"+digest)
 	}
@@ -170,10 +167,7 @@ func (d dockerRegistry) digest(tag string) (string, error) {
 	cmd := exec.Command("docker", "buildx", "imagetools", "inspect", tag, "--format", "{{json .Manifest}}")
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		// buildx says "ERROR: <tag>: not found" for a tag the registry
-		// does not have. Anything else is a failure to ask, never a
-		// reason to build quietly.
-		if strings.Contains(stderr.String(), tag+": not found") {
+		if notThere(tag, stderr.String()) {
 			return "", nil
 		}
 		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
@@ -187,10 +181,31 @@ func (d dockerRegistry) digest(tag string) (string, error) {
 	return m.Digest, nil
 }
 
+// notThere says whether buildx's answer for tag means the registry has
+// no image under it: "ERROR: <tag>: not found". Anything else is a
+// failure to ask, never a reason to build quietly.
+func notThere(tag, stderr string) bool {
+	return strings.Contains(stderr, tag+": not found")
+}
+
+// verifyArgs are gh's arguments to check that main's ci-image.yml, on
+// main, on GitHub's own runner, made the image of that digest.
+func verifyArgs(repo, signer, tag, digest string) []string {
+	return []string{"attestation", "verify", "oci://" + tag + "@" + digest,
+		"--repo", repo, "--cert-identity", signer,
+		"--source-ref", "refs/heads/main", "--deny-self-hosted-runners"}
+}
+
+// buildArgs are docker's arguments to build target, push it under tag
+// and write its digest to meta.
+func buildArgs(target, tag, playwright, meta string) []string {
+	return []string{"buildx", "build", "--push", "--target", target,
+		"--build-arg", "PLAYWRIGHT=" + playwright, "-t", tag, "--metadata-file", meta,
+		"-f", filepath.Join("docker", "ci", "Dockerfile"), "."}
+}
+
 func (d dockerRegistry) verify(tag, digest string) error {
-	out, err := exec.Command("gh", "attestation", "verify", "oci://"+tag+"@"+digest,
-		"--repo", d.repo, "--cert-identity", d.signer,
-		"--source-ref", "refs/heads/main", "--deny-self-hosted-runners").CombinedOutput()
+	out, err := exec.Command("gh", verifyArgs(d.repo, d.signer, tag, digest)...).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -204,9 +219,7 @@ func (d dockerRegistry) build(target, tag string) (string, error) {
 	}
 	defer os.RemoveAll(dir)
 	meta := filepath.Join(dir, "metadata.json")
-	cmd := exec.Command("docker", "buildx", "build", "--push", "--target", target,
-		"--build-arg", "PLAYWRIGHT="+d.playwright, "-t", tag, "--metadata-file", meta,
-		"-f", filepath.Join("docker", "ci", "Dockerfile"), ".")
+	cmd := exec.Command("docker", buildArgs(target, tag, d.playwright, meta)...)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return "", err

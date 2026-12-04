@@ -192,9 +192,13 @@ results and caches count. So a pull request that changed the image has
 main build it once more after the merge. `speakertrail-release
 ci-image`, as main built and signed it, decides all this, with its tests
 in `ciimage_test.go`, where FrameFairy's `ci-image.yml` takes any image
-under its tag and works out the rest in shell. It costs main's image job
-about 15 s more a run: 5 s to fetch and check the release tool and about
-10 s for the two attestations it checks. The attestation names the
+under its tag and works out the rest in shell. It costs the image job,
+which `go` and `bridge` wait for, about 7 s a run to fetch and check the
+release tool, about 23 s once after a change to the tool, which is then
+built from the checkout, and on main about 10 s more for the two
+attestations it checks. A check that fails for any reason, gh's own
+failure too, has main build the image again, about two minutes, rather
+than run in one it could not check. The attestation names the
 image without its tag, and gh checks only the digest, so main would take
 an image main built earlier under another tag. That is still main's own
 content, at worst older tools, and is left so.

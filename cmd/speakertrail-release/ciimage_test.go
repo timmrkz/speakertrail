@@ -181,3 +181,49 @@ func TestTheCIImageIsTaggedByWhatItIsBuiltFrom(t *testing.T) {
 		t.Error("a repository that is no name in the registry gave an image")
 	}
 }
+
+// gh is asked for an attestation made by main's ci-image.yml, from main,
+// on GitHub's own runner. Without --cert-identity any workflow of the
+// repository would do, and without --source-ref any branch.
+func TestTheAttestationMustBeMains(t *testing.T) {
+	t.Parallel()
+	got := verifyArgs("owner/app", "https://github.com/owner/app/.github/workflows/ci-image.yml@refs/heads/main", refSum+"-walks", mainImage)
+	want := []string{"attestation", "verify", "oci://" + refSum + "-walks@" + mainImage,
+		"--repo", "owner/app",
+		"--cert-identity", "https://github.com/owner/app/.github/workflows/ci-image.yml@refs/heads/main",
+		"--source-ref", "refs/heads/main", "--deny-self-hosted-runners"}
+	if !slices.Equal(got, want) {
+		t.Errorf("gh is asked\n%q\nwant\n%q", got, want)
+	}
+}
+
+// The walks image is built with the Playwright the interface pins, and
+// its digest written where ciImages reads it.
+func TestTheImageIsBuiltWithItsPlaywright(t *testing.T) {
+	t.Parallel()
+	got := buildArgs("walks", refSum+"-walks", "1.63.0", "/tmp/m.json")
+	want := []string{"buildx", "build", "--push", "--target", "walks",
+		"--build-arg", "PLAYWRIGHT=1.63.0", "-t", refSum + "-walks", "--metadata-file", "/tmp/m.json",
+		"-f", "docker/ci/Dockerfile", "."}
+	if !slices.Equal(got, want) {
+		t.Errorf("docker is asked\n%q\nwant\n%q", got, want)
+	}
+}
+
+// Only buildx's answer for a missing tag means build. A registry that
+// refused or failed is a failure to ask.
+func TestOnlyAMissingTagIsNotThere(t *testing.T) {
+	t.Parallel()
+	tag := refSum + "-walks"
+	for answer, want := range map[string]bool{
+		"ERROR: " + tag + ": not found\n": true,
+		"ERROR: failed to authorize: failed to fetch anonymous token: unexpected status from GET request to https://ghcr.io/token: 403 Forbidden\n": false,
+		"ERROR: " + tag + ": 502 Bad Gateway\n":       false,
+		"ERROR: " + refSum + "-checkers: not found\n": false,
+		"": false,
+	} {
+		if got := notThere(tag, answer); got != want {
+			t.Errorf("buildx answered %q, and the tag counts as not there: %v, want %v", answer, got, want)
+		}
+	}
+}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { api, type LinksFound, type PeopleFilter, type PeopleSort, type Person, type PersonDetail as Detail } from '../lib/api'
   import { fmtLeft, fmtUntil, plural } from '../lib/format'
   import { pageKey, typing } from '../lib/keys'
@@ -498,12 +498,12 @@
         handed = p
         show(to, { replace: true })
         done(true)
+        // Handed over once, when they open. Kept, it would come back
+        // stale when the pane and the sheet trade places at another
+        // width, without a note saved since.
+        void tick().then(() => (handed = null))
       })
     })
-  })
-  // What was handed over opens only the person it was read for, once.
-  $effect(() => {
-    if (handed && openId !== handed.id) handed = null
   })
 
   // The open person's name, from the person once loaded, and from the

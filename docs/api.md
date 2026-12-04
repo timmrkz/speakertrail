@@ -19,6 +19,10 @@ types.
 
 `sort` is `fit` (the default, the best fit first), `young`, `new` or `name`. `filter` is `all`,
 `new`, `connected`, `rejected` or `snoozed`. `counts` says how many people each filter would show.
+When new words find nobody under the filter Tim picked, People shows the
+first filter, left to right, that has someone, from `counts`, and goes
+back to his once it has someone again or the search is emptied. A filter
+he picks while searching stays, empty or not (Tim, 4 December 2026).
 
 `q` holds words, and a person is listed when every word is found in
 their name, headline, city, current roles, profile text or Tim's notes

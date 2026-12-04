@@ -63,6 +63,38 @@ await walk('A name finds the person, and the row says what they do, as without a
   return (await row.locator('.sub mark').count()) ? 'the row marks a word its name already shows' : ''
 })
 
+// Tim, 4 December 2026: on All, a search found nobody there, while people
+// he connected with had the word in their profile. New words show the
+// first filter with someone, a filter he picks stays, and an emptied
+// search goes back to the one he had.
+await walk('A search shows the first filter with someone, and goes back once emptied', async (page) => {
+  const pressed = (label) => page.locator('main .filters button[aria-pressed="true"]', { hasText: label })
+  const all = await page.request.get(`${url}/api/people?q=paul`)
+  const paul = (await all.json()).people[0].id
+  await page.request.patch(`${url}/api/people/${paul}`, { data: { connected: true } })
+  try {
+    await page.goto(`${url}/app/people`)
+    await page.locator('main .prow').first().waitFor()
+    const field = page.getByRole('searchbox', { name: 'Search people' })
+    await field.fill('wandren')
+    await pressed('Connected').waitFor()
+    await page.locator('main .prow', { hasText: 'Paul Muster' }).waitFor()
+    // Emptied, the search goes back to All, with everyone there.
+    await field.fill('')
+    await pressed('All').waitFor()
+    await page.waitForFunction(() => document.querySelectorAll('main .prow').length > 1)
+    // All, picked while searching, stays, though nobody there has it.
+    await field.fill('wandren')
+    await pressed('Connected').waitFor()
+    await page.locator('main .filters button', { hasText: 'All' }).click()
+    await page.locator('main .rows-wrap', { hasText: 'Only under Connected' }).waitFor()
+    if (!(await pressed('All').count())) return 'All, picked while searching, did not stay'
+    return ''
+  } finally {
+    await page.request.patch(`${url}/api/people/${paul}`, { data: { connected: false } })
+  }
+})
+
 await browser.close()
 await bridge.close()
 if (failed) {

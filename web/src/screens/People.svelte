@@ -75,8 +75,34 @@
   // already, and Run turns into Add.
   let links = $state<LinksFound | null>(null)
 
+  // New words show the first filter, left to right, that has someone,
+  // when the one Tim picked has nobody, rather than leaving him on an
+  // empty one (Tim, 4 December 2026). They go back to the one he picked
+  // once it has someone again, and so does emptying the search. A filter
+  // he picks while searching stays, empty or not, since only new words
+  // move him.
+  const ORDER: PeopleFilter[] = ['all', 'new', 'connected', 'rejected', 'snoozed']
+  // The words the list was last moved for, and the filter Tim picked
+  // before a search moved him from it, null while he is on his own.
+  let movedFor = ''
+  let picks = $state<PeopleFilter | null>(null)
+  function pickFilter(f: PeopleFilter) {
+    picks = null
+    filter = f
+  }
+
   const fetchPeople = (params: { q: string; sort: PeopleSort; filter: PeopleFilter }) => async () => {
-    const r = await api.people(params)
+    let r = await api.people(params)
+    if (params.q === query && params.q.trim() && params.q !== movedFor && !r.links) {
+      movedFor = params.q
+      const own = picks ?? params.filter
+      const to = r.counts[own] > 0 ? own : (ORDER.find((f) => r.counts[f] > 0) ?? own)
+      if (to !== params.filter) {
+        r = await api.people({ ...params, filter: to })
+        picks = to === own ? null : own
+        filter = to
+      }
+    }
     counts = r.counts
     newDays = r.new_days
     // An answer to a search since changed says nothing of this one.
@@ -88,6 +114,16 @@
     const params = { q: query, sort, filter }
     void reload
     people.run(fetchPeople(params))
+  })
+
+  // An emptied search goes back to the filter Tim picked.
+  $effect(() => {
+    if (query.trim()) return
+    untrack(() => {
+      movedFor = ''
+      if (picks) filter = picks
+      picks = null
+    })
   })
 
   // While a run goes, new people come in without a refresh: the list reads
@@ -129,7 +165,7 @@
       runWatch.added = null
       q = ''
       query = ''
-      filter = 'connected'
+      pickFilter('connected')
       if (sort !== 'new') {
         picked ??= sort
         sort = 'new'
@@ -520,7 +556,7 @@
       <ProblemNote of={runWatch.problem} />
       <div class="segmented filters" role="group" aria-label="Show">
         {#each filters as f (f.value)}
-          <button type="button" aria-pressed={filter === f.value} onclick={() => (filter = f.value)} title={f.title}>
+          <button type="button" aria-pressed={filter === f.value} onclick={() => pickFilter(f.value)} title={f.title}>
             {f.label}{#if f.count !== undefined}<span class="n">{f.count}</span>{/if}
           </button>
         {/each}
@@ -541,9 +577,9 @@
           text={empty.text}>
           {#if empty.show}
             {@const show = empty.show}
-            <button class="btn" type="button" onclick={() => (filter = show)}>Show under {filters.find((f) => f.value === show)?.label}</button>
+            <button class="btn" type="button" onclick={() => pickFilter(show)}>Show under {filters.find((f) => f.value === show)?.label}</button>
           {:else if query || filter !== 'all'}
-            <button class="btn" type="button" onclick={() => ((q = ''), (query = ''), (filter = 'all'))}>Show everyone</button>
+            <button class="btn" type="button" onclick={() => ((q = ''), (query = ''), pickFilter('all'))}>Show everyone</button>
           {/if}
         </EmptyState>
       {:else}

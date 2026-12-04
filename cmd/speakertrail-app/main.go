@@ -264,6 +264,12 @@ func open() (*apipkg.API, *engine.Engine, string, error) {
 	if len(r.People) > 0 {
 		theLog.line(zerolog.WarnLevel, "app").Ints64("people", r.People).Msg("judgements another build dropped are back")
 	}
+	if r.Unreadable != "" {
+		theLog.line(zerolog.WarnLevel, "app").Str("file", r.Unreadable).Msg("the copy of the judgements could not be read and was set aside")
+	}
+	if ids := st.Rebuilt(); len(ids) > 0 {
+		theLog.line(zerolog.WarnLevel, "app").Ints64("people", ids).Msg("people a round rejected, which another build had dropped, are the round's again")
+	}
 	if err := st.Update(func(d *store.Data) error { return d.Start(st.Now()) }); err != nil {
 		return nil, nil, "", err
 	}

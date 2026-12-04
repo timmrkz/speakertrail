@@ -469,3 +469,65 @@ func TestJudgementsSurviveABuildWithoutThem(t *testing.T) {
 		t.Errorf("restored again %+v", r)
 	}
 }
+
+// A copy of the judgements that cannot be read is set aside, and the app
+// opens without it rather than keep Tim from his file. One read from a
+// file whose texts move over from the one file, which saves before the
+// copy is read, still brings back what was dropped.
+func TestTheCopyOfTheJudgementsNeverKeepsTheFileShut(t *testing.T) {
+	dir := t.TempDir()
+	st := open(t, dir)
+	var id int64
+	if err := st.Update(func(d *Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-kopie", Name: "Probe Kopie", City: "Köln", Text: "# Probe Kopie\n\nKeramik."}, s, 0, t0)
+		id = p.ID
+		d.Judge(p, Judgement{Verdict: Ask, Why: "Töpfert in Köln.", At: t0}, t0)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A build of pull request 38 kept the texts in the one file, and one
+	// without judgements dropped the judgement.
+	path := filepath.Join(dir, FileName)
+	raw, _ := os.ReadFile(path)
+	var file map[string]any
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	p := file["people"].([]any)[0].(map[string]any)
+	delete(p, "judgement")
+	p["linkedin"].(map[string]any)["text"] = "# Probe Kopie\n\nKeramik."
+	stripped, _ := json.Marshal(file)
+	if err := os.WriteFile(path, stripped, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, TextsName)); err != nil {
+		t.Fatal(err)
+	}
+	again := open(t, dir)
+	again.Read(func(d *Data) {
+		if j := d.Person(id).Judgement; j == nil || d.Person(id).LinkedIn.Text == "" {
+			t.Errorf("after the texts moved over: %+v", j)
+		}
+	})
+	// Now the copy is broken.
+	if err := os.WriteFile(filepath.Join(dir, JudgementsName), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	third, err := Open(dir, func() time.Time { return t0 })
+	if err != nil {
+		t.Fatalf("a broken copy keeps the file shut: %v", err)
+	}
+	if r := third.Restored(); r.Unreadable != filepath.Join(dir, JudgementsName)+".unreadable" {
+		t.Errorf("restored %+v", r)
+	}
+	third.Read(func(d *Data) {
+		if d.Person(id).Judgement == nil {
+			t.Error("the one file's judgement went with the broken copy")
+		}
+	})
+	if b, err := os.ReadFile(filepath.Join(dir, JudgementsName) + ".unreadable"); err != nil || string(b) != "{broken" {
+		t.Errorf("set aside: %q, %v", b, err)
+	}
+}

@@ -212,7 +212,11 @@ Each start says what `judgements.json`, the copy of the language
 model's judgements, held, `judgements`, and how many it brought back
 that a build without judgements had dropped, `restored`, with `times`
 when the times of the last judgements came back too. When any came
-back, a warning lists them by person id, `people`, never by name.
+back, a warning lists them by person id, `people`, never by name. A
+copy that cannot be read is set aside as `judgements.json.unreadable`,
+with a warning, and the app opens without it. When a build without a
+round's list of whom it rejected dropped it, a warning lists by id whom
+the app gave back to that round, read from its reject lines, once.
 Each judgement itself is a line of its own, "a person was judged", with
 the id, the verdict and whether it rejected them.
 

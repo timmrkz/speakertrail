@@ -223,7 +223,9 @@ only the build before can see it. When it does not load, the app stays
 as it was.
 
 Then the step keeps the build before and a copy of `speakertrail.json`,
-`profile-texts.json` and `judgements.json` in `update-before` in the app's folder, and
+`profile-texts.json` and `judgements.json` in `update-before` in the
+app's folder, with `kept-files.json`, the list of the files it looked
+for, and
 the new build is on trial, in `update-before/trial.json`. It says it
 started the first time the interface asks where updates stand, and the
 build before and the copies go.
@@ -238,7 +240,10 @@ build before and the copies go.
 
 The files go back with the build, because an older build drops the
 fields it does not know when it writes, and refuses a file of a newer
-`store.Version`. A build that did not start is written down in
+`store.Version`. Only the files on that list go back, and one it had
+none of is removed. A build before without the list looked for the
+first two alone, so `judgements.json` stays as the build on trial left
+it, rather than lose every judgement. A build that did not start is written down in
 `update-failed.json`, and the app never takes it again, not even when
 Tim picks its channel on Updates.
 Updates says **The newest build did not start**, with the build before

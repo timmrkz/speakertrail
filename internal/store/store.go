@@ -63,10 +63,13 @@ type judgementsFile struct {
 
 // Restored is what opening the file brought back from JudgementsName,
 // which a build without judgements had dropped: the people by id, and
-// whether the times of the last judgements came back too.
+// whether the times of the last judgements came back too. Unreadable is
+// where a copy that could not be read was set aside, so the app opens
+// without it.
 type Restored struct {
-	People []int64
-	Times  bool
+	People     []int64
+	Times      bool
+	Unreadable string
 }
 
 // textsFile is what TextsName holds.
@@ -133,6 +136,9 @@ type Data struct {
 	// rubric.StartPoints.
 	Points *rubric.Points `json:"points,omitempty"`
 
+	// rebuilt are the people fill gave back to the round that rejected
+	// them, see Store.Rebuilt.
+	rebuilt []int64
 	// textsChanged says a profile text arrived since the texts were
 	// written, see SetProfileText.
 	textsChanged bool
@@ -363,9 +369,11 @@ type Store struct {
 	// opened, and restored what it brought back, see Kept and Restored.
 	kept     int
 	restored Restored
-	mu       sync.Mutex
-	data     *Data
-	now      func() time.Time
+	// rebuilt is what Rebuilt says.
+	rebuilt []int64
+	mu      sync.Mutex
+	data    *Data
+	now     func() time.Time
 	// hist is the undo and redo of Tim's changes, see history.go.
 	hist history
 	// joined is what Joined says.
@@ -399,11 +407,20 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 		s.data = d
 	}
 	s.data.fill()
+	s.rebuilt, s.data.rebuilt = s.data.rebuilt, nil
+	// The copy of the judgements first, since reading the texts may save,
+	// and a save writes the copy as memory has it.
+	restored, err := s.readJudgements()
+	if err != nil {
+		return nil, err
+	}
 	if err := s.readTexts(raw); err != nil {
 		return nil, err
 	}
-	if err := s.readJudgements(); err != nil {
-		return nil, err
+	if restored || len(s.rebuilt) > 0 {
+		if err := s.save(); err != nil {
+			return nil, err
+		}
 	}
 	if s.joined = s.data.joinCopies(); s.joined > 0 {
 		if err := s.save(); err != nil {
@@ -413,6 +430,10 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	s.data.readCutAgain()
 	return s, nil
 }
+
+// Rebuilt are the people opening the file gave back to the round that
+// rejected them, after a build without Round.Rejected dropped it.
+func (s *Store) Rebuilt() []int64 { return s.rebuilt }
 
 // Kept is how many judgements JudgementsName held when the file was
 // opened.
@@ -424,19 +445,25 @@ func (s *Store) Restored() Restored { return s.restored }
 // readJudgements gives back each person the judgement a build without
 // judgements dropped, and the times of the last judgements, from
 // JudgementsName. A judgement the one file holds wins, since only a build
-// that knows judgements wrote it. Restored says what came back, and the
-// file is saved at once when anything did.
-func (s *Store) readJudgements() error {
+// that knows judgements wrote it. Restored says what came back, and
+// whether anything did, so Open saves. A copy that cannot be read is set
+// aside rather than keep Tim from his file.
+func (s *Store) readJudgements() (bool, error) {
 	got, err := os.ReadFile(s.judgements)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return nil
+		return false, nil
 	case err != nil:
-		return err
+		return false, err
 	}
 	var f judgementsFile
 	if err := json.Unmarshal(got, &f); err != nil {
-		return fmt.Errorf("%s cannot be read: %w", s.judgements, err)
+		aside := s.judgements + ".unreadable"
+		if err := os.Rename(s.judgements, aside); err != nil {
+			return false, err
+		}
+		s.restored.Unreadable = aside
+		return false, nil
 	}
 	s.kept = len(f.Judgements)
 	for _, p := range s.data.People {
@@ -450,9 +477,9 @@ func (s *Store) readJudgements() error {
 	}
 	if len(s.restored.People) == 0 && !s.restored.Times {
 		s.judged = bytes.TrimSpace(got)
-		return nil
+		return false, nil
 	}
-	return s.save()
+	return true, nil
 }
 
 // judgementsOf is what JudgementsName holds of the data now.
@@ -581,7 +608,14 @@ func (d *Data) fill() {
 	// examples, and Take back would no longer open them. Its reject
 	// lines still name them: whom they name that is rejected now, not
 	// connected and not rejected by another round, the round rejected.
+	// Once, for a round without Recorded, which such a build drops too,
+	// so a round that rejected nobody never claims whom Tim rejects
+	// later. Rebuilt says whom, for the log.
 	for _, r := range d.Rounds {
+		if r.Recorded {
+			continue
+		}
+		r.Recorded = true
 		if len(r.Rejected) > 0 || !r.TakenBack.IsZero() {
 			continue
 		}
@@ -592,6 +626,7 @@ func (d *Data) fill() {
 		for _, id := range rt.Reject {
 			if p := d.Person(id); p != nil && !p.Connected && p.LinkedIn.Review == "rejected" && !d.RoundRejected(id) {
 				r.Rejected = append(r.Rejected, id)
+				d.rebuilt = append(d.rebuilt, id)
 			}
 		}
 	}

@@ -41,8 +41,9 @@ func appFile(t *testing.T, folder, name string) string {
 }
 
 const (
-	appFileName = "speakertrail.json"
-	textsName   = "profile-texts.json"
+	appFileName    = "speakertrail.json"
+	textsName      = "profile-texts.json"
+	judgementsName = "judgements.json"
 )
 
 // relaunched is the step on Relaunch, with a new build that does what
@@ -329,5 +330,44 @@ func TestABuildThatDidNotStartIsNotTakenAgain(t *testing.T) {
 	}
 	if c.staged() != "" {
 		t.Errorf("downloaded %s", c.staged())
+	}
+}
+
+// A build undone after a build before that kept no list of its files,
+// main or a pull request that knows no judgements, leaves judgements.json
+// as it is: that build never kept it, so its missing copy says nothing.
+// One that kept the list removes it when it had none, as any file.
+//
+// On the real disk: an update moves a bundle and the app's files.
+func TestUndoLeavesTheJudgementsAnOlderBuildNeverKept(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		listed bool
+		want   string
+	}{
+		{"kept by a build without the list", false, "judgements"},
+		{"kept by a build with the list", true, "none"},
+	} {
+		s, _, _ := relaunched(t, func(s installStep) {
+			if _, err := startTrial(s.folder, s.version, 77, nil); err != nil {
+				t.Fatal(err)
+			}
+			if !tc.listed {
+				if err := os.Remove(filepath.Join(s.folder, beforeDir, keptName)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The new build judged people, and then hung.
+			appFiles(t, s.folder, map[string]string{appFileName: "new people", judgementsName: "judgements"})
+		})
+		if err := s.run(); err == nil {
+			t.Errorf("%s: the step said nothing of a build that did not start", tc.name)
+		}
+		if got := appFile(t, s.folder, appFileName); got != "old people" {
+			t.Errorf("%s: the app's file says %q", tc.name, got)
+		}
+		if got := appFile(t, s.folder, judgementsName); got != tc.want {
+			t.Errorf("%s: the judgements say %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }

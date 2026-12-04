@@ -68,6 +68,11 @@ type Round struct {
 	Paused []int64 `json:"paused,omitempty"`
 	// Rejected are the people it rejected, by id, those that were open.
 	Rejected []int64 `json:"rejected,omitempty"`
+	// Recorded says Rejected was kept by a build that knows it, so an
+	// empty one means the round rejected nobody. A build that drops
+	// Rejected drops this too, and Data.fill then rebuilds Rejected once
+	// from the round's reject lines.
+	Recorded bool `json:"recorded,omitempty"`
 	// Points are the points lines it set, in its order, and PointsBefore
 	// and PointsAfter the points of the fit before and after, nil where
 	// they start, so Take back puts them back.
@@ -306,7 +311,7 @@ func (d *Data) ApplyRound(text string, at time.Time) (*Round, error) {
 			return nil, fmt.Errorf("no search asks for %s", k)
 		}
 	}
-	r := &Round{N: rt.N, At: at, Text: strings.TrimSpace(text), Points: rt.Points}
+	r := &Round{Recorded: true, N: rt.N, At: at, Text: strings.TrimSpace(text), Points: rt.Points}
 	if len(rt.Points) > 0 {
 		before := d.pointsNow()
 		next := before.Copy()

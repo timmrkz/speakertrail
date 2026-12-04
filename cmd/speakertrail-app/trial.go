@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -60,6 +61,16 @@ const (
 
 // keptFiles are the app's files that go back with the build before.
 var keptFiles = []string{store.FileName, store.TextsName, store.JudgementsName}
+
+// keptName is the file in update-before that lists the app's files
+// keepBefore looked for, so undo puts back or removes only those. A build
+// before it kept no list and looked for keptByOlderBuilds alone: a
+// build undone after one of those leaves judgements.json, which that
+// build never kept, as it is, rather than remove every judgement.
+const keptName = "kept-files.json"
+
+// keptByOlderBuilds are the files every build kept before keptName.
+var keptByOlderBuilds = []string{store.FileName, store.TextsName}
 
 // trial is the build on trial, in update-before/trial.json.
 type trial struct {
@@ -123,7 +134,18 @@ func keepBefore(folder string) error {
 			return err
 		}
 	}
-	return nil
+	return saveJSON(filepath.Join(before, keptName), keptFiles)
+}
+
+// keptIn are the app's files keepBefore looked for in before, see
+// keptName.
+func keptIn(before string) []string {
+	var names []string
+	data, err := os.ReadFile(filepath.Join(before, keptName))
+	if err != nil || json.Unmarshal(data, &names) != nil {
+		return keptByOlderBuilds
+	}
+	return slices.DeleteFunc(names, func(n string) bool { return !slices.Contains(keptFiles, n) })
 }
 
 // undo puts the build before and the app's files back in place of the
@@ -161,7 +183,7 @@ func undo(folder string, stop func(pid int), launch func(app string) error) erro
 	}
 	_ = os.RemoveAll(failed)
 	var errs []error
-	for _, name := range keptFiles {
+	for _, name := range keptIn(before) {
 		kept := filepath.Join(before, name)
 		data, err := os.ReadFile(kept)
 		if errors.Is(err, fs.ErrNotExist) {

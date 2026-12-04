@@ -516,7 +516,7 @@ func TestARoundsRejectionsSurviveABuildThatDropsThem(t *testing.T) {
 	if err := json.Unmarshal(b, &saved); err != nil {
 		t.Fatal(err)
 	}
-	saved.Rounds[0].Rejected = nil
+	saved.Rounds[0].Rejected, saved.Rounds[0].Recorded = nil, false
 	saved.fill()
 	if r := saved.Rounds[0].Rejected; fmt.Sprint(r) != fmt.Sprint([]int64{open1.ID}) {
 		t.Errorf("rejected %v, want %v", r, []int64{open1.ID})
@@ -526,5 +526,50 @@ func TestARoundsRejectionsSurviveABuildThatDropsThem(t *testing.T) {
 	}
 	if tb, err := saved.TakeBackRound(5, t0.Add(time.Hour)); err != nil || tb != (TakenBack{Unrejected: 1}) || saved.Person(open1.ID).Rejected() {
 		t.Errorf("take back: %+v, %v", tb, err)
+	}
+}
+
+// A round that rejected nobody, kept by a build that knows it, never
+// claims whom Tim rejects himself later, and a round rebuilt from its
+// lines never claims whom another round rejected. Rebuilt once.
+func TestARoundClaimsOnlyWhomItRejected(t *testing.T) {
+	d := roundData(t)
+	s := d.Searches[0]
+	add := func(handle string) *Person {
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/" + handle, Name: "Probe " + handle, City: "Köln"}, s, 0, t0)
+		return p
+	}
+	first, later := add("erste"), add("spaeter")
+	if _, err := d.ApplyRound(fmt.Sprintf("Speaker Trail round 5\nreject: %d", first.ID), t0); err != nil {
+		t.Fatal(err)
+	}
+	// Round 6 names the same person and one Tim had not decided on, and
+	// rejects nobody new: the first is round 5's already.
+	if _, err := d.ApplyRound(fmt.Sprintf("Speaker Trail round 6\nreject: %d", first.ID), t0); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Rounds[1].Rejected) != 0 {
+		t.Fatalf("round 6 rejected %v", d.Rounds[1].Rejected)
+	}
+	// Later Tim rejects someone himself, whom round 6 named too.
+	d.Rounds[1].Text += fmt.Sprintf(" %d", later.ID)
+	later.LinkedIn.Review = "rejected"
+	d.fill()
+	if len(d.Rounds[1].Rejected) != 0 || d.RoundRejected(later.ID) || !d.Decided(later) {
+		t.Errorf("a round that rejected nobody claimed %v", d.Rounds[1].Rejected)
+	}
+	// A build without the field drops both rounds' lists: each gets back
+	// only whom it rejected, the first once.
+	d.Rounds[0].Rejected, d.Rounds[0].Recorded = nil, false
+	d.Rounds[1].Rejected, d.Rounds[1].Recorded = nil, false
+	later.LinkedIn.Review = "confirmed"
+	d.fill()
+	if fmt.Sprint(d.Rounds[0].Rejected) != fmt.Sprint([]int64{first.ID}) || len(d.Rounds[1].Rejected) != 0 || len(d.rebuilt) != 1 {
+		t.Errorf("rebuilt %v and %v, said %v", d.Rounds[0].Rejected, d.Rounds[1].Rejected, d.rebuilt)
+	}
+	later.LinkedIn.Review = "rejected"
+	d.fill()
+	if len(d.Rounds[1].Rejected) != 0 {
+		t.Errorf("rebuilt twice: %v", d.Rounds[1].Rejected)
 	}
 }

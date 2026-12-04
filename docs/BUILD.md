@@ -226,11 +226,12 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   takes only its newer builds. A new version waits seven days before
   Dependabot takes it, `cooldown` on every ecosystem, so a hijacked
   release is usually found and pulled by then. GitHub's own wait is
-  three days. Dependabot alerts and security updates stay off in the
-  repository's settings, where FrameFairy has them on: the app runs only
-  on Tim's Mac, so a fix can wait the week like any other update (Tim, 4
-  December 2026). A security update would skip the week, and with it the
-  wait that catches a hijacked release. Minor and patch versions
+  three days. Dependabot alerts are on in the repository's settings, so
+  GitHub tells Tim of a known flaw in a dependency, and Dependabot
+  security updates are off, where FrameFairy has both on: the app runs
+  only on Tim's Mac, so a fix can wait the week like any other update,
+  and a security update would skip the week, and with it the wait that
+  catches a hijacked release (Tim, 4 December 2026). Minor and patch versions
   come together, one pull request for the Go modules and one for the
   interface, and a new major version comes in a pull request of its own,
   so a major that breaks the build holds back nothing else. The Go

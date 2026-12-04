@@ -9,8 +9,8 @@
 # that before it reaches a pull request here. GitHub's own wait, when none
 # is set, is three days. Dependabot security updates, which would skip
 # the week, stay off in the settings, where FrameFairy has them on: the
-# app runs only on Tim's Mac, so a fix waits the week too (Tim, 4
-# December 2026). internal/workflows fails on an ecosystem without the
+# app runs only on Tim's Mac, so a fix waits the week too. Dependabot
+# alerts are on, and only tell of a known flaw (Tim, 4 December 2026). internal/workflows fails on an ecosystem without the
 # week.
 #
 # Wails comes in a pull request of its own, the Go module and

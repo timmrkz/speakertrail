@@ -95,7 +95,7 @@ with `dorny/paths-filter`. As in FrameFairy.
 
 | Changed | Starts |
 | --- | --- |
-| Go: any file outside `web/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `web/` Go reads, its Go files and `web/dist/.keep`, the filter `goread` | `go`, `make lint` and `make unit`, `bridge`, `make bridge-walks`, and `macos`, the app built on a Mac and its Go tests |
+| Go: any file outside `web/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `web/` Go reads, its Go files, `web/dist/.keep` and `web/.npmrc`, the filter `goread` | `go`, `make lint` and `make unit`, `bridge`, `make bridge-walks`, and `macos`, the app built on a Mac and its Go tests |
 | the interface: `web/`, the Makefile and `.github/workflows/` | `web`, `make interface` and the interface built, and `bridge`. Not `macos`, since the build of the pull request in `builds.yml` makes the app with its interface on a Mac already, and a Mac is scarce |
 | only the docs, `docs/`, any `.md`, `.claude/` | nothing |
 
@@ -175,6 +175,50 @@ changes it, so none does: a file of `web/` a Go test needs goes in
 `goread`, and so does the file that keeps the folder `web/embed.go`
 embeds. `internal/workflows` reads every Go test and `web/embed.go` and
 holds them to that.
+
+## Keeping up
+
+What the app is made of and did not write is watched, ported from
+FrameFairy's Keeping up (Tim, 4 December 2026).
+
+- **Dependabot**, `.github/dependabot.yml`, opens a pull request once a
+  week when a Go module, a package of the interface, an action, ours in
+  `.github/actions/` included, or an image the CI image starts from has
+  a newer version. Ubuntu stays on 24.04, the runners' own system, and
+  takes only its newer builds. A new version waits seven days before
+  Dependabot takes it, `cooldown` on every ecosystem, so a hijacked
+  release is usually found and pulled by then. GitHub's own wait is
+  three days. A security update never waits. Minor and patch versions
+  come together, one pull request for the Go modules and one for the
+  interface, and a new major version comes in a pull request of its own,
+  so a major that breaks the build holds back nothing else. The Go
+  modules include the ones `go.mod` marks indirect, `allow:
+  dependency-type: all`, because Dependabot leaves those alone
+  otherwise. The actions come in one pull request, majors included.
+  Every action is pinned to a commit, because a tag can be moved to
+  other code and a commit cannot, and the comment beside it names the
+  full version that commit is, `# v7.0.2` and never `# v7`. Dependabot
+  moves the comment with the commit. Wails comes in a pull request of
+  its own, the Go module and `@wailsio/runtime` together, through one
+  group that spans Go and npm, because the build fails when the two
+  differ. The speech library's Go module is left out, because it moves
+  with the checksums `carry.go` pins. TypeScript stays below 7 until
+  svelte-check accepts 7. Nothing it moves but the actions lies under
+  `.github/`, because GitHub refuses its pull request for a file there
+  from any other ecosystem. With Dependabot security updates on in the
+  repository's settings, it opens one at once for a fix to a known
+  vulnerability. `internal/workflows` fails when an ecosystem waits less
+  than a week, an action is not pinned so, an action of ours is not
+  read, the indirect modules or one half of Wails are left out, or a
+  directory under `.github/` is.
+- **No install scripts.** `web/.npmrc` says `ignore-scripts=true`, so no
+  package of the interface runs code of its own while it is installed,
+  in make, in CI or by hand. A hijacked release that runs on install is
+  how the npm worms of 2026 spread, and it would run on Tim's Mac and in
+  a session that can push before anybody had read it. None of our
+  packages needs its script. `npm run` still runs the scripts in
+  `package.json`, only their `pre` and `post` steps are skipped.
+  `internal/workflows` fails when the setting is gone.
 
 ## The speech library
 

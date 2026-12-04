@@ -24,7 +24,7 @@
 # digest, never by the tag a branch could move after the check. A
 # pull request takes whatever image is there, since only main's results
 # and caches count. Unlike FrameFairy's, which takes any image under its
-# tag, see The CI image in docs/BUILD.md.
+# tag, see The CI image in docs/BUILD.md (Tim, 4 December 2026).
 name: CI image
 
 on:

@@ -181,7 +181,8 @@ Only the job `image` writes packages, and `internal/workflows` holds
 every other job to that. It writes them on a pull request too, from
 the branch's own copy of `ci-image.yml`, so that a pull request that
 changes the image can build and test it. So any branch could push
-another image under main's tag. Main does not run in it: on main the
+another image under main's tag. Main does not run in it (Tim, 4
+December 2026): on main the
 job attests every image it builds, as `release-tool.yml` attests the
 release tool, checks an image it finds for an attestation that says
 main's `ci-image.yml` made it, and builds it again when none does. The

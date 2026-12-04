@@ -1,7 +1,6 @@
 package api
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/timmrkz/speakertrail/internal/draft"
@@ -22,25 +21,27 @@ func (a *API) drafts(w http.ResponseWriter, r *http.Request) {
 	send(w, http.StatusOK, a.Drafts.Jobs())
 }
 
-func (a *API) startDraft(w http.ResponseWriter, r *http.Request) {
+// openedDraft drafts the first message of the person the window opens,
+// when they have none yet, see draft.Drafter.Opened. It answers the
+// draft under way, or 204 when none is needed or can be written now.
+func (a *API) openedDraft(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
 	if a.Drafts == nil {
-		fail(w, http.StatusConflict, errNoDrafts)
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	j, err := a.Drafts.Start(id)
+	j, started, err := a.Drafts.Opened(id)
 	switch {
-	case errors.Is(err, draft.ErrNoModel):
-		fail(w, http.StatusConflict, draft.Sentence(err.Error()))
-		return
 	case err != nil:
 		fail(w, http.StatusNotFound, "Not found")
-		return
+	case !started:
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		send(w, http.StatusOK, j)
 	}
-	send(w, http.StatusOK, j)
 }
 
 func (a *API) cancelDraft(w http.ResponseWriter, r *http.Request) {

@@ -27,7 +27,7 @@ func TestDraftAFirstMessage(t *testing.T) {
 		id = p.ID
 		return nil
 	})
-	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusConflict {
+	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusNoContent {
 		t.Errorf("without drafting: %d", code)
 	}
 	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
@@ -40,12 +40,11 @@ func TestDraftAFirstMessage(t *testing.T) {
 		},
 		Pick: func(int) int { return 0 },
 	}
-	// Without a model, Draft is refused and says why.
+	// Without a model opening them drafts nothing, and the person page
+	// says why from the language model's standing.
 	a.Drafts.Model = func() (language.Model, string, error) { return language.Model{}, "", draft.ErrNoModel }
-	var refused map[string]string
-	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", &refused); code != http.StatusConflict ||
-		!strings.HasPrefix(refused["error"], "Download a language model in Settings first") {
-		t.Errorf("without a model: %d %v", code, refused)
+	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusNoContent {
+		t.Errorf("without a model: %d", code)
 	}
 	a.Drafts.Model = func() (language.Model, string, error) { return m, "/models/" + m.Name, nil }
 	var j draft.Job
@@ -53,6 +52,10 @@ func TestDraftAFirstMessage(t *testing.T) {
 		t.Fatalf("start: %d %+v", code, j)
 	}
 	a.Drafts.Wait()
+	// Opened again with a message, they get no other.
+	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusNoContent {
+		t.Errorf("opened again: %d", code)
+	}
 	var jobs []draft.Job
 	call(t, a, "GET", "/api/drafts", "", &jobs)
 	if len(jobs) != 1 || jobs[0].State != "done" {
@@ -589,5 +592,50 @@ func TestUndoOfALinkToSomeoneHereStopsItsDraft(t *testing.T) {
 	var p personDetail
 	if code := call(t, a, "GET", "/api/people/"+itoa(id), "", &p); code != http.StatusOK || p.Connected || p.Draft != "" {
 		t.Errorf("after undo: %d, connected %v, draft %q", code, p.Connected, p.Draft)
+	}
+}
+
+// Rejecting the profile of someone whose draft is under way stops it, so
+// the next person opened is drafted without waiting for it, and opening
+// them again drafts nothing (Tim, 4 December 2026).
+func TestARejectStopsTheDraft(t *testing.T) {
+	a, st, _ := newAPI(t)
+	var id int64
+	st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/mara-beispiel", Name: "Mara Beispiel",
+			Text: "# Mara Beispiel\n\n## About\n\nKeramik"}, s, 1, t0)
+		id = p.ID
+		return nil
+	})
+	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
+	t.Cleanup(host.Close)
+	m := language.Models()[0]
+	asked := make(chan context.Context, 1)
+	a.Drafts = &draft.Drafter{Store: st, Host: host,
+		Model: func() (language.Model, string, error) { return m, "/models/" + m.Name, nil },
+		// The model writes until the draft is stopped.
+		Ask: func(ctx context.Context, _ *language.Server, _ []language.Message, _ json.RawMessage, _ func(string)) (language.Answer, error) {
+			asked <- ctx
+			<-ctx.Done()
+			return language.Answer{}, ctx.Err()
+		},
+		Pick: func(int) int { return 0 },
+	}
+	t.Cleanup(func() { _ = a.Drafts.Cancel(id); a.Drafts.Wait() })
+	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusOK {
+		t.Fatalf("opened: %d", code)
+	}
+	writing := <-asked
+	if code := call(t, a, "PATCH", "/api/profiles/"+itoa(id), `{"review":"rejected"}`, nil); code != http.StatusNoContent {
+		t.Fatalf("reject: %d", code)
+	}
+	// Cancel stops it before the reject answers.
+	if writing.Err() == nil {
+		t.Fatal("the reject left the draft running")
+	}
+	a.Drafts.Wait()
+	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusNoContent {
+		t.Errorf("opened once rejected: %d", code)
 	}
 }

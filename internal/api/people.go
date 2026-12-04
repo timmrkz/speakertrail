@@ -553,7 +553,8 @@ func (a *API) patchPerson(w http.ResponseWriter, r *http.Request) {
 
 // patchProfile says whether a LinkedIn profile is the person's own. A
 // profile search finds people by their profile, so it is confirmed unless
-// Tim says otherwise.
+// Tim says otherwise. A draft of someone whose profile Tim rejects stops,
+// since they get none, and the next person's draft need not wait for it.
 func (a *API) patchProfile(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -577,6 +578,10 @@ func (a *API) patchProfile(w http.ResponseWriter, r *http.Request) {
 		p.LinkedIn.Review, p.UpdatedAt = body.Review, a.Store.Now()
 		return nil
 	}) {
+		if body.Review == "rejected" && a.Drafts != nil {
+			// A draft that already ended has nothing to stop.
+			_ = a.Drafts.Cancel(id)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

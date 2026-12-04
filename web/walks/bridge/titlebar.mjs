@@ -47,11 +47,15 @@ const walks = [
 ]
 
 // The colour the window was last given, as the bridge saw the app give
-// it, once the page's request for it was answered.
-async function ground(told) {
+// it, once the page's request for it was answered, and the page's own
+// ground, --bg in app.css, which it has to be. So the colours in
+// ground.go cannot drift from the page's.
+async function ground(page, told) {
   await told
   const { grounds } = await bridge.made()
-  return grounds.filter((g) => g.startsWith('app ')).at(-1) ?? '(none)'
+  const given = grounds.filter((g) => g.startsWith('app ')).at(-1)?.slice(4) ?? '(none)'
+  const shown = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())
+  return given === shown ? '' : `the window was given ${given}, the page's ground is ${shown}`
 }
 const toldGround = (page) => page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === '/api/ground')
 
@@ -65,22 +69,19 @@ walks.push({
   async run(page) {
     let told = toldGround(page)
     await page.goto(`${url}/app/settings`)
-    let g = await ground(told)
-    if (g !== 'app #12141f') return `on a dark Mac the window was given ${g}, the page's ground is #12141f`
-    const pick = async (label, want, why) => {
+    let wrong = await ground(page, told)
+    if (wrong) return `on a dark Mac ${wrong}`
+    const steps = [
+      ['with Light picked', () => page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' }).click()],
+      ['back on System, on a dark Mac,', () => page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System' }).click()],
+      ['once the Mac turned light', () => page.emulateMedia({ colorScheme: 'light' })],
+    ]
+    for (const [when, step] of steps) {
       told = toldGround(page)
-      await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: label }).click()
-      g = await ground(told)
-      return g === want ? '' : `${why} the window was given ${g}, the page's ground is ${want.slice(4)}`
+      await step()
+      wrong = await ground(page, told)
+      if (wrong) return `${when} ${wrong}`
     }
-    let wrong = await pick('Light', 'app #e9eef2', 'with Light picked')
-    if (wrong) return wrong
-    wrong = await pick('System', 'app #12141f', 'back on System, on a dark Mac,')
-    if (wrong) return wrong
-    told = toldGround(page)
-    await page.emulateMedia({ colorScheme: 'light' })
-    g = await ground(told)
-    if (g !== 'app #e9eef2') return `once the Mac turned light the window was given ${g}, the page's ground is #e9eef2`
     return ''
   },
 })

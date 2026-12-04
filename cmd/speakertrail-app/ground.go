@@ -24,8 +24,9 @@ import (
 // Mac's own, see systemDark, and the page tells it the one it shows, at
 // once and whenever it changes, see groundAPI.
 //
-// Both are --bg in web/src/app.css, the page's ground, and
-// TestGroundIsThePagesGround keeps them so.
+// Both are --bg in web/src/app.css, the page's ground, and the walk
+// "The window's own colour is the page's ground" in titlebar.mjs keeps
+// them so.
 var (
 	groundLight = application.NewRGB(0xe9, 0xee, 0xf2)
 	groundDark  = application.NewRGB(0x12, 0x14, 0x1f)

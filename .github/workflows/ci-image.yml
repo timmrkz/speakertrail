@@ -16,24 +16,32 @@
 #
 # It writes packages on a pull request too, from the branch's copy of
 # this file, so a pull request that changes the image builds and tests
-# it. So whoever can push a branch can replace an image main's CI runs
-# in, though not the build Tim installs. As in FrameFairy, see The CI
-# image in docs/BUILD.md.
+# it. So any branch could push another image under main's tag. Main does
+# not take that one: on main this job attests every image it builds, as
+# release-tool.yml attests the release tool, checks an image it finds
+# for an attestation that says main's ci-image.yml made it, and builds
+# the image again when there is none. And the jobs pull the image by its
+# digest, never by the tag a branch could move after the check. A
+# pull request takes whatever image is there, since only main's results
+# and caches count. Unlike FrameFairy's, which takes any image under its
+# tag, see The CI image in docs/BUILD.md.
 name: CI image
 
 on:
   workflow_call:
     outputs:
       checkers:
-        description: The image with golangci-lint, by its tag in the registry.
+        description: The image with golangci-lint, by its tag and digest in the registry.
         value: ${{ jobs.image.outputs.checkers }}
       walks:
-        description: The image with Chromium, by its tag in the registry.
+        description: The image with Chromium, by its tag and digest in the registry.
         value: ${{ jobs.image.outputs.walks }}
 
 permissions:
   contents: read
   packages: write
+  id-token: write
+  attestations: write
 
 jobs:
   image:
@@ -41,8 +49,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
-      checkers: ${{ steps.tag.outputs.checkers }}
-      walks: ${{ steps.tag.outputs.walks }}
+      checkers: ${{ steps.image.outputs.checkers }}
+      walks: ${{ steps.image.outputs.walks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,20 +65,53 @@ jobs:
           sum=$({ echo "playwright $playwright"; cat docker/ci/Dockerfile; } | sha256sum | cut -c1-16)
           echo "playwright=$playwright" >> "$GITHUB_OUTPUT"
           echo "ref=ghcr.io/${GITHUB_REPOSITORY}-ci:$sum" >> "$GITHUB_OUTPUT"
-          for target in checkers walks; do echo "$target=ghcr.io/${GITHUB_REPOSITORY}-ci:$sum-$target"; done >> "$GITHUB_OUTPUT"
       - name: The image, unless it is there
+        id: image
         timeout-minutes: 10
         env:
           REF: ${{ steps.tag.outputs.ref }}
           PLAYWRIGHT: ${{ steps.tag.outputs.playwright }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # Builds each of the two that is not there yet, under the sum and
-        # its name. Only the walks' reads the Playwright version, BuildKit
+          GH_TOKEN: ${{ github.token }}
+          MAIN: ${{ github.ref == 'refs/heads/main' }}
+          SIGNER: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/ci-image.yml@refs/heads/main
+        # Builds each of the two that is not there yet, or on main is not
+        # main's own, under the sum and its name, and hands each on by its
+        # digest. Only the walks' reads the Playwright version, BuildKit
         # passes over it in the other.
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           for target in checkers walks; do
             tag=$REF-$target
-            docker buildx imagetools inspect "$tag" >/dev/null 2>&1 && { echo "$tag is there"; continue; }
-            docker buildx build --push --target "$target" --build-arg PLAYWRIGHT="$PLAYWRIGHT" -t "$tag" -f docker/ci/Dockerfile .
+            digest=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty' || true)
+            if [ -n "$digest" ] && [ "$MAIN" = true ] &&
+              ! gh attestation verify "oci://$tag@$digest" --repo "$GITHUB_REPOSITORY" --cert-identity "$SIGNER" --source-ref refs/heads/main --deny-self-hosted-runners >/dev/null; then
+              echo "::warning::$tag is not attested by main's ci-image.yml, so main builds it again."
+              digest=
+            fi
+            if [ -n "$digest" ]; then
+              echo "$tag is there, $digest"
+            else
+              docker buildx build --push --target "$target" --build-arg PLAYWRIGHT="$PLAYWRIGHT" -t "$tag" \
+                --metadata-file "$RUNNER_TEMP/$target.json" -f docker/ci/Dockerfile .
+              digest=$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/$target.json")
+              echo "$target-built=$digest" >> "$GITHUB_OUTPUT"
+            fi
+            if ! [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::no digest for $tag: $digest"
+              exit 1
+            fi
+            echo "$target=$tag@$digest" >> "$GITHUB_OUTPUT"
           done
+      # What main built, attested as main's, so a later run on main knows
+      # the image under the tag is still its own.
+      - if: github.ref == 'refs/heads/main' && steps.image.outputs.checkers-built != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}-ci
+          subject-digest: ${{ steps.image.outputs.checkers-built }}
+      - if: github.ref == 'refs/heads/main' && steps.image.outputs.walks-built != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}-ci
+          subject-digest: ${{ steps.image.outputs.walks-built }}

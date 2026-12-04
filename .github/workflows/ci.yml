@@ -114,6 +114,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/ci-image.yml
 
   # The walks, make bridge-walks: the app's routes, served by the bridge

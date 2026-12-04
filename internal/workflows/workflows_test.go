@@ -556,3 +556,64 @@ func TestOnlyTheImageJobWritesPackages(t *testing.T) {
 		}
 	}
 }
+
+// Main runs only in a CI image main built. Any branch can push an image
+// under main's tag, since a pull request runs the branch's ci-image.yml
+// with packages write. So on main the image job checks the attestation
+// of an image it finds, builds it again when main's ci-image.yml did not
+// make it, attests what it builds, and hands the jobs the image by its
+// digest, which a branch cannot move after the check.
+//
+// On the real disk: what is read is the repository's own ci-image.yml
+// and ci.yml.
+func TestMainRunsOnlyInAnImageItAttested(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci-image.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Permissions map[string]string `yaml:"permissions"`
+		Jobs        map[string]struct {
+			Outputs map[string]string `yaml:"outputs"`
+			Steps   []step            `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	j := wf.Jobs["image"]
+	for _, image := range []string{"checkers", "walks"} {
+		if got, want := j.Outputs[image], "${{ steps.image.outputs."+image+" }}"; got != want {
+			t.Errorf("ci-image.yml hands on %s as %q, not as the step image found it, by digest", image, got)
+		}
+	}
+	var run string
+	attests := 0
+	for _, s := range j.Steps {
+		if s.Name == "The image, unless it is there" {
+			run = s.Run
+		}
+		if strings.HasPrefix(s.Uses, "actions/attest-build-provenance@") && strings.Contains(s.With["subject-digest"], "-built") {
+			attests++
+		}
+	}
+	for _, want := range []string{
+		"gh attestation verify",
+		"--cert-identity \"$SIGNER\"",
+		"--source-ref refs/heads/main",
+		"$tag@$digest",
+	} {
+		if !strings.Contains(run, want) {
+			t.Errorf("ci-image.yml's step that finds the image lacks %s", want)
+		}
+	}
+	if attests != 2 {
+		t.Errorf("ci-image.yml attests %d of the two images it builds", attests)
+	}
+	for _, p := range []string{"id-token", "attestations"} {
+		if wf.Permissions[p] != "write" {
+			t.Errorf("ci-image.yml cannot attest without %s: write", p)
+		}
+	}
+}

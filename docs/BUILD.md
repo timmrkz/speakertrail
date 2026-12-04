@@ -180,11 +180,16 @@ permission to read packages.
 Only the job `image` writes packages, and `internal/workflows` holds
 every other job to that. It writes them on a pull request too, from
 the branch's own copy of `ci-image.yml`, so that a pull request that
-changes the image can build and test it. So whoever can push a branch
-here can replace an image main's CI runs in, and with it main's CI
-results and the build caches main saves. It does not reach the build
-Tim installs, since `builds.yml` and `publish.yml` use neither the image
-nor those caches. FrameFairy has the same door.
+changes the image can build and test it. So any branch could push
+another image under main's tag. Main does not run in it: on main the
+job attests every image it builds, as `release-tool.yml` attests the
+release tool, checks an image it finds for an attestation that says
+main's `ci-image.yml` made it, and builds it again when none does. The
+jobs pull the image by its digest, which a branch cannot move after the
+check. A pull request takes whatever image is there, since only main's
+results and caches count. So a pull request that changed the image has
+main build it once more after the merge. FrameFairy takes any image
+under its tag.
 `macos` runs on GitHub's own Mac image, which no image of ours can
 replace.
 

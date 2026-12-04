@@ -1,16 +1,17 @@
 # Dependabot opens a pull request when a Go module, a package of the
 # interface, an action or an image the CI image starts from has a newer
-# version, once a week, and at once for a security fix when Dependabot
-# security updates are on in the settings. Ported from FrameFairy's, Tim,
+# version, once a week. Ported from FrameFairy's, Tim,
 # 4 December 2026, without its entry for Python, which Speaker Trail has
 # none of. See Keeping up in docs/BUILD.md.
 #
 # A new version waits a week before it is taken, see cooldown below each
 # ecosystem, so a hijacked release is caught by the people who watch for
 # that before it reaches a pull request here. GitHub's own wait, when none
-# is set, is three days. A security update does not wait, but none comes
-# for a module ignored below, the speech library's. internal/workflows
-# fails on an ecosystem without the week.
+# is set, is three days. Dependabot security updates, which would skip
+# the week, stay off in the settings, where FrameFairy has them on: the
+# app runs only on Tim's Mac, so a fix waits the week too (Tim, 4
+# December 2026). internal/workflows fails on an ecosystem without the
+# week.
 #
 # Wails comes in a pull request of its own, the Go module and
 # @wailsio/runtime together, because the two must be the same version and

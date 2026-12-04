@@ -215,12 +215,11 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   takes only its newer builds. A new version waits seven days before
   Dependabot takes it, `cooldown` on every ecosystem, so a hijacked
   release is usually found and pulled by then. GitHub's own wait is
-  three days. A security update does not wait, once Dependabot alerts
-  and security updates are on in the repository's settings, Advanced
-  Security, which they were not on 4 December 2026. Dependabot opens
-  none for a module it is told to ignore, so the speech library's Go
-  module, left out below, gets no security pull request, and nothing
-  here watches it for one yet. Minor and patch versions
+  three days. Dependabot alerts and security updates stay off in the
+  repository's settings, where FrameFairy has them on: the app runs only
+  on Tim's Mac, so a fix can wait the week like any other update (Tim, 4
+  December 2026). A security update would skip the week, and with it the
+  wait that catches a hijacked release. Minor and patch versions
   come together, one pull request for the Go modules and one for the
   interface, and a new major version comes in a pull request of its own,
   so a major that breaks the build holds back nothing else. The Go
@@ -237,9 +236,7 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   with the checksums `carry.go` pins. TypeScript stays below 7 until
   svelte-check accepts 7. Nothing it moves but the actions lies under
   `.github/`, because GitHub refuses its pull request for a file there
-  from any other ecosystem. With Dependabot security updates on in the
-  repository's settings, it opens one at once for a fix to a known
-  vulnerability in what it does not ignore. `internal/workflows` fails when an ecosystem waits less
+  from any other ecosystem. `internal/workflows` fails when an ecosystem waits less
   than a week, an action is not pinned so, an action of ours is not
   read, the indirect modules or one half of Wails are left out, or a
   directory under `.github/` is.

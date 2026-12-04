@@ -28,6 +28,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import Info from '@lucide/svelte/icons/info'
   import Copy from '@lucide/svelte/icons/copy'
+  import Scale from '@lucide/svelte/icons/scale'
   import FileText from '@lucide/svelte/icons/file-text'
   import Code from '@lucide/svelte/icons/code'
   import Image from '@lucide/svelte/icons/image'
@@ -76,6 +77,8 @@
     alert: TriangleAlert,
     info: Info,
     copy: Copy,
+    // Judge, where the language model weighs whether to ask a person.
+    judge: Scale,
     doc: FileText,
     code: Code,
     image: Image,

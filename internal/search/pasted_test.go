@@ -333,6 +333,22 @@ func TestAPastedPageSaysWhenTheyWereLastActive(t *testing.T) {
 	}
 }
 
+// A comment or a repost on a pasted page is no post of their own, Tim,
+// 2 December 2026: "comments don't count".
+func TestAPastedCommentIsNoPost(t *testing.T) {
+	page := "Mara Beispiel\n· 1st\nActivity\nMara Beispiel commented on this\nOtto Muster\n2d •\nEin neues Studio.\nSuper!\n" +
+		"Mara Beispiel reposted this\nOtto Muster\n1w •\nEin Markt.\nMara Beispiel\n3mo •\nUnser erster Markt."
+	p, _ := search.Pasted(page, "https://www.linkedin.com/in/mara-beispiel", pastedAt)
+	for _, kept := range []string{"[2026-11-25 · Comment]", "[2026-11-20 · Comment]", "[2026-08-27 · Post]"} {
+		if !strings.Contains(p.Text, kept) {
+			t.Errorf("the text lacks %q:\n%s", kept, p.Text)
+		}
+	}
+	if wrote, _ := rubric.Writing(p.Text); !wrote.Equal(time.Date(2026, 8, 27, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("posted last %v, want 27 August", wrote)
+	}
+}
+
 // LinkedIn's ages in German and English, each read as the day it was.
 func TestTheAgesOfAPastedPage(t *testing.T) {
 	for age, want := range map[string]time.Time{

@@ -76,6 +76,15 @@ var inventedPeople = []inventedPerson{
 	{"Ben Probe", "Inhaber, Probe Laufladen", "Inhaber, Probe Laufladen", "Essen", 1995, "First job from 2014", 8, 45 * 24, 108, false},
 }
 
+// inventedTexts are the profiles and Tim's notes of some of the invented
+// people, for the search on People to find words in.
+var inventedTexts = map[string]struct{ text, notes string }{
+	"Paul Muster": {
+		text:  "Life Coach | Selbstständig seit 2021\n\nInfo\nIch begleite Menschen in Bonn bei Veränderungen, am liebsten beim Wandern im Siebengebirge.",
+		notes: "Spricht gern über seine Zeit als Bergführer.",
+	},
+}
+
 // invent writes the invented searches and people into the app's file in
 // dir before the app opens it, as of now by the app's own clock, which is
 // the one the bridge runs on.
@@ -148,6 +157,10 @@ func invent(dir string) error {
 				person.Connected, person.ConnectedAt = true, seen.Add(time.Hour)
 			}
 			d.People = append(d.People, person)
+			if t, ok := inventedTexts[p.name]; ok {
+				d.SetProfileText(person, t.text, seen)
+				person.Notes = t.notes
+			}
 		}
 		return nil
 	})

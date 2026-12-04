@@ -9,6 +9,7 @@
   import { undoHistory } from '../lib/history.svelte'
   import { navigate, router } from '../lib/router.svelte'
   import { runCount, runSays, runShare, runWatch } from '../lib/run.svelte'
+  import { judging, judgeWatch } from '../lib/judging.svelte'
   import Busy from '../lib/components/Busy.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
   import Icon from '../lib/components/Icon.svelte'
@@ -75,10 +76,60 @@
   // already, and Run turns into Add.
   let links = $state<LinksFound | null>(null)
 
+  // How many open people the language model has still to judge.
+  let toJudge = $state(0)
+
+  // New words show the first filter, left to right, that has someone,
+  // when the one Tim picked has nobody, rather than leaving him on an
+  // empty one (Tim, 4 December 2026). The app picks it, see first in
+  // docs/api.md. Words after them go back to the one he picked once it
+  // has someone again, and so does emptying the search. A filter he
+  // picks while searching stays, empty or not, since only new words move
+  // him.
+  // picks is the filter Tim picked while a search shows another, null
+  // while it shows his own. movedFor are the words the filter was last
+  // picked for. picked counts his picks, so an answer to words he
+  // picked a filter after never moves him.
+  let picks = $state<PeopleFilter | null>(null)
+  let movedFor = ''
+  let pickedFilters = 0
+  function pickFilter(f: PeopleFilter) {
+    picks = null
+    pickedFilters++
+    filter = f
+  }
+  // setQuery sets the words, and an emptied search goes back to the
+  // filter Tim picked, with one request for both.
+  function setQuery(v: string) {
+    if (!v.trim()) {
+      movedFor = ''
+      if (picks) filter = picks
+      picks = null
+    }
+    query = v
+  }
+
+  // The list as last asked for, so moving to the filter an answer is of
+  // does not ask for it again.
+  let asked = ''
+  const key = (p: { q: string; sort: PeopleSort; filter: PeopleFilter }) => JSON.stringify([p.q, p.sort, p.filter, reload])
+
   const fetchPeople = (params: { q: string; sort: PeopleSort; filter: PeopleFilter }) => async () => {
-    const r = await api.people(params)
+    const fresh = params.q.trim() !== '' && params.q !== movedFor
+    const own = picks ?? params.filter
+    const before = pickedFilters
+    const r = await api.people(fresh ? { ...params, filter: own, first: true } : params)
+    if (fresh && params.q === query && before === pickedFilters && !r.links) {
+      movedFor = params.q
+      picks = r.filter === own ? null : own
+      if (r.filter !== filter) {
+        asked = key({ ...params, filter: r.filter })
+        filter = r.filter
+      }
+    }
     counts = r.counts
     newDays = r.new_days
+    toJudge = r.to_judge
     // An answer to a search since changed says nothing of this one.
     if (params.q === query) links = r.links
     return r.people
@@ -86,7 +137,9 @@
 
   $effect(() => {
     const params = { q: query, sort, filter }
-    void reload
+    const k = key(params)
+    if (k === untrack(() => asked)) return
+    asked = k
     people.run(fetchPeople(params))
   })
 
@@ -105,6 +158,33 @@
     lastLive = t
     untrack(() => people.run(fetchPeople({ q: query, sort, filter }), { quiet: true }))
   })
+
+  // The language model judges people one after another, Judge here or
+  // whom a run found, and each verdict shows as it comes: the list reads
+  // again, quietly, and the row it judges now holds the beam.
+  $effect(() => judgeWatch.watch())
+  let judgeJob = $derived(judging(judgeWatch.job) ? judgeWatch.job : null)
+  let judgedAt = judgeWatch.judged
+  $effect(() => {
+    if (judgeWatch.judged === judgedAt) return
+    judgedAt = judgeWatch.judged
+    untrack(() => people.run(fetchPeople({ q: query, sort, filter }), { quiet: true }))
+  })
+  let judgeLabel = $derived(judgeJob ? 'Judging' : 'Judge')
+  let judgeTitle = $derived.by(() => {
+    const j = judgeJob
+    if (j) {
+      const left = j.seconds_left !== null ? `, ${fmtLeft(j.seconds_left)}` : ''
+      return `${j.state === 'loading' ? 'Loading the language model' : `Judging ${j.done} of ${j.total}${left}`}. Click to stop. Whom it judged keeps the verdict`
+    }
+    if (!toJudge) return 'Every open person is judged. New people are judged after each run'
+    return `Have the language model judge ${plural(toJudge, 'open person', 'open people')} not judged yet: worth asking, maybe, or not for the podcast, and why. It reads each profile on this Mac, a few seconds each`
+  })
+  function judgeAct() {
+    // From the top of the list as it is sorted now, so the row it
+    // judges is where Tim looks (Tim, 2 December 2026).
+    void (judgeJob ? judgeWatch.stop() : judgeWatch.start('open', sort))
+  }
 
   // What adding or a pasted profile changed, or Undo and Redo in the Edit
   // menu took back or did again, shows at once.
@@ -128,8 +208,8 @@
     untrack(() => {
       runWatch.added = null
       q = ''
-      query = ''
-      filter = 'connected'
+      setQuery('')
+      pickFilter('connected')
       if (sort !== 'new') {
         picked ??= sort
         sort = 'new'
@@ -249,11 +329,19 @@
     document.querySelector<HTMLInputElement>('.list-pane .search input')?.focus()
   }
 
+  // Where a word of the search was found that the row does not show,
+  // see docs/api.md.
+  const MATCH_IN = { roles: 'Roles', notes: 'Notes', profile: 'Profile' } as const
+  const MATCH_TITLE = { roles: 'the roles they hold now', notes: 'your notes', profile: 'the profile' } as const
+
   const year = new Date().getFullYear()
   const age = (p: Person) => (p.linkedin?.born_about ? year - p.linkedin.born_about : null)
   // A person's second line, the way a search has one: what they do,
   // where, and about how old, each only when known. Someone added from a
   // link says where reading their profile stands until it is read.
+  // Why an open person has no verdict, see not_judged (Tim, 4 December
+  // 2026: "Why is then there no label").
+  const NO_TEXT = 'Not judged: the app has no profile text of them yet. A profile search that finds them again brings it, or open their profile in Chrome, copy all of the page with ⌘A and ⌘C, and paste it on them with ⌘V'
   function line(p: Person) {
     if (p.read === 'reading') return `Reading the profile from Exa · ${p.read_ms ? fmtLeft((p.read_ms - (now - new Date(p.read_since!).getTime())) / 1000) : 'measuring the time left'}`
     if (p.read === 'waiting') return 'Waits its turn in this run'
@@ -523,7 +611,7 @@
   <section class="list-pane" aria-label="People">
     <div class="controls">
       <div class="toolbar tight">
-        <SearchInput bind:value={q} placeholder="Search or paste LinkedIn links" label="Search people" onsearch={(v) => (query = v)} onenter={enter} />
+        <SearchInput bind:value={q} placeholder="Search or paste LinkedIn links" label="Search people" title="Search names, work, profiles and your notes, or paste LinkedIn links" onsearch={setQuery} onenter={enter} />
         <span class="sort">
           <Pick label="Sort by" title="Order" value={sort} options={sorts} onpick={(v) => ((picked = null), (sort = v as PeopleSort))} />
         </span>
@@ -533,11 +621,17 @@
           {#if going}<Busy fraction={runShare(going)} />{/if}
           <Icon name={mode === 'add' || mode === 'none' ? 'plus' : mode === 'open' ? 'chevron' : going ? 'stop' : 'run'} />{runLabel}
         </button>
+        <button class="btn judge" type="button" onclick={judgeAct} disabled={judgeWatch.busy || (!judgeJob && !toJudge)}
+          title={judgeTitle} aria-label={judgeLabel}>
+          {#if judgeJob}<Busy fraction={judgeJob.fraction} />{/if}
+          <Icon name="judge" />{judgeLabel}
+        </button>
       </div>
       <ProblemNote of={runWatch.problem} />
+      <ProblemNote of={judgeWatch.problem} />
       <div class="segmented filters" role="group" aria-label="Show">
         {#each filters as f (f.value)}
-          <button type="button" aria-pressed={filter === f.value} onclick={() => (filter = f.value)} title={f.title}>
+          <button type="button" aria-pressed={filter === f.value} onclick={() => pickFilter(f.value)} title={f.title}>
             {f.label}{#if f.count !== undefined}<span class="n">{f.count}</span>{/if}
           </button>
         {/each}
@@ -558,23 +652,23 @@
           text={empty.text}>
           {#if empty.show}
             {@const show = empty.show}
-            <button class="btn" type="button" onclick={() => (filter = show)}>Show under {filters.find((f) => f.value === show)?.label}</button>
+            <button class="btn" type="button" onclick={() => pickFilter(show)}>Show under {filters.find((f) => f.value === show)?.label}</button>
           {:else if query || filter !== 'all'}
-            <button class="btn" type="button" onclick={() => ((q = ''), (query = ''), (filter = 'all'))}>Show everyone</button>
+            <button class="btn" type="button" onclick={() => ((q = ''), setQuery(''), pickFilter('all'))}>Show everyone</button>
           {/if}
         </EmptyState>
       {:else}
         <ul class="list rows" data-personal class:stale={people.loading} aria-label="{plural(people.data.length, 'person', 'people')}">
           {#each people.data as p (p.id)}
             <li>
-              <a class="prow" class:reading={p.read === 'reading'} id="person-row-{p.id}" href="/app/people/{p.id}" aria-current={openId === p.id ? 'true' : undefined}>
-                {#if p.read === 'reading'}<Busy fraction={readFill(p)} />{/if}
+              <a class="prow" class:reading={p.read === 'reading' || judgeJob?.person_id === p.id} id="person-row-{p.id}" href="/app/people/{p.id}" aria-current={openId === p.id ? 'true' : undefined}>
+                {#if p.read === 'reading'}<Busy fraction={readFill(p)} />{:else if judgeJob?.person_id === p.id}<Busy />{/if}
                 <span class="who">
                   <b class="ellipsis">{p.name}</b>
                   {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
                   {#if !p.read}<span class="fit num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
                 </span>
-                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{line(p)}</span>
+                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title="The language model's verdict: {p.judgement.why}">{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={NO_TEXT}>Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
               </a>
             </li>
           {/each}
@@ -704,7 +798,15 @@
      the accent, like the dot of someone new. */
   .snoozed { color: var(--ink); font-weight: 600; }
   .back { color: var(--accent); font-weight: 600; }
+  /* The language model's verdict leads the line, in the colour of a
+     tick, of a cross, or of the line itself for maybe. */
+  .verdict { font-weight: 600; }
+  .verdict.ask { color: var(--good); }
+  .verdict.no { color: var(--bad); }
   .sub.bad { color: var(--bad); }
+  /* The word of the search where the profile or the notes have it, in
+     the weight of the name, never a colour of its own. */
+  .sub mark { background: none; color: var(--ink); font-weight: 600; }
   /* Over the fill the line takes the colour of the name, so it reads as
      well as the name does, see walks/bridge/look.mjs. */
   .reading .sub { color: var(--ink); }

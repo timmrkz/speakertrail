@@ -17,13 +17,6 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# The system packages the window builds against, for the go job and the
-# bridge job, named once for apt and for the key of the cache that keeps
-# them, so a package added here is a new key and fetched, never skipped
-# by an older hit.
-env:
-  PACKAGES: '["libgtk-4-dev", "libwebkitgtk-6.0-dev"]'
-
 permissions:
   contents: read
 
@@ -42,8 +35,9 @@ jobs:
   # What the pull request changed, by the files GitHub lists for it. Go is
   # every file outside web/, the docs and .claude/, so a script, the
   # Makefile or a workflow is Go, and the files of web/ Go reads, goread:
-  # the package that embeds the built interface, and dist/.keep, which
-  # keeps the folder it embeds there before the interface is built. The
+  # the package that embeds the built interface, dist/.keep, which
+  # keeps the folder it embeds there before the interface is built, and
+  # .npmrc, which a test reads. The
   # interface is web/, the Makefile and the workflows. See CI in
   # docs/BUILD.md.
   changes:
@@ -70,7 +64,7 @@ jobs:
               - '!**/*.md'
               - '!.claude/**'
             goread:
-              - 'web/{*.go,dist/.keep}'
+              - 'web/{*.go,dist/.keep,.npmrc}'
             interface:
               - '{web/**,.github/workflows/**,Makefile}'
 
@@ -84,9 +78,23 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Node from the runner's tool cache, which holds only the newest Node
+      # 22, or from the Actions cache once a runner image moved past
+      # .node-version, as .github/actions/prepare keeps it. Not prepare
+      # itself, which sets up Go, and this job builds no Go. Nor the CI
+      # image, whose pull would take longer than this job.
+      - id: node
+        working-directory: .
+        run: echo "version=$(cat .node-version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+          key: node-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.version }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Check
@@ -95,19 +103,36 @@ jobs:
       - name: Build
         run: npm run build
 
+  # The machine the go job and the walks run on, with every system
+  # package they use, Go and golangci-lint, and Chromium for the walks, so
+  # none of them waits on Ubuntu's mirror or downloads a browser, see
+  # ci-image.yml. Only when the go job or the walks will run, so a change
+  # to the docs alone still starts nothing.
+  image:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/ci-image.yml
+
   # The walks, make bridge-walks: the app's routes, served by the bridge
   # in cmd/speakertrail-app/bridge_test.go, driven in Chromium, issue #11,
   # every walk since #152. They test Go and the interface together, so
-  # they start when either changed, as macos does. The job needs Go, with
-  # what the go job kept, GTK and WebKit, which the test program links,
-  # Node and Chromium. It keeps Chromium's packages itself, on main, and
-  # restores what the go job kept. Both are kept in ~/debs, which the key
-  # of a cache names, so GTK's are put in and let go of before Chromium's
-  # are restored there. The walks run in two jobs, each half the files,
-  # since all of them after Chromium's packages from apt ran past the
-  # limit of one (#156).
+  # they start when either changed, as macos does. They run in the CI
+  # image with Chromium, which has Go, GTK and WebKit, which the test
+  # program links, and Chromium with its libraries and fonts. Go, Node
+  # and what the job built on main come from .github/actions/prepare. The walks
+  # run in two jobs, each half the files, since all of them in one ran past
+  # its limit (#156). Playwright asks for the machine's IPC, since
+  # Chromium's shared memory does not fit a container's 64 MB, and an init
+  # process to reap what it leaves, as in FrameFairy. FrameFairy's
+  # containers also mount the runners' work folder where it lies on a
+  # runner, for the ffmpeg it ships, which Speaker Trail has none of.
   bridge:
-    needs: changes
+    needs: [changes, image]
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -116,155 +141,85 @@ jobs:
       matrix:
         shard: [1, 2]
     name: bridge (${{ matrix.shard }} of 2)
+    container:
+      image: ${{ needs.image.outputs.walks }}
+      options: --init --ipc=host
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
-          cache: false
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
         with:
-          path: ~/go/pkg/mod
-          key: go-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/.cache/golangci-lint
-          key: go-built-${{ runner.os }}-${{ github.sha }}
-          restore-keys: go-built-${{ runner.os }}-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - id: image
-        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-      - id: gtk
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/debs
-          key: debs-${{ join(fromJSON(env.PACKAGES), '-') }}-${{ steps.image.outputs.version }}
-      - name: GTK and WebKit from apt
-        if: steps.gtk.outputs.cache-hit != 'true'
-        run: sudo apt-get clean && sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends --download-only ${{ join(fromJSON(env.PACKAGES), ' ') }} && mkdir -p ~/debs && cp /var/cache/apt/archives/*.deb ~/debs/
-      - name: GTK and WebKit
-        run: sudo dpkg -i ~/debs/*.deb && rm -rf ~/debs
-      # The walks launch Chromium headless, which is Playwright's headless
-      # shell alone, not the whole browser beside it, 186.8 MiB less to
-      # download on every run. The system packages it needs are kept the
-      # way the go job keeps GTK's, see there.
-      - id: chromium
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/debs
-          key: debs-chromium-${{ steps.image.outputs.version }}-${{ hashFiles('web/package-lock.json') }}
-      - name: Chromium for the walks, its packages from apt
-        if: steps.chromium.outputs.cache-hit != 'true'
-        working-directory: web
-        run: npm ci --silent && sudo apt-get clean && npx playwright install --with-deps --only-shell chromium && mkdir -p ~/debs && cp /var/cache/apt/archives/*.deb ~/debs/
-      # Saved at once, before the walks, so a run that fails or is stopped
-      # after this still spares the next one apt. Only main saves, and only
-      # the first job, since both would save the same.
-      - if: github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.chromium.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/debs
-          key: debs-chromium-${{ steps.image.outputs.version }}-${{ hashFiles('web/package-lock.json') }}
-      # apt, not dpkg, puts the kept packages in, since it orders them: the
-      # image holds libasound2t64 older than the kept libasound2-data, which
-      # breaks it, and dpkg -i unpacked that first and stopped (#87's run
-      # on 26 November 2026). --no-install-recommends keeps it to what
-      # Playwright put in, which asks for no recommended packages either.
-      # apt fetches what the kept files leave out, after reading the lists
-      # Playwright read when they were kept. With --no-download it stopped
-      # on main at 81649e4, "Unable to fetch some archives", the first run
-      # to find the packages kept, without saying which it lacked.
-      - name: Chromium for the walks, its packages kept
-        if: steps.chromium.outputs.cache-hit == 'true'
-        working-directory: web
-        run: npm ci --silent && sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ~/debs/*.deb && npx playwright install --only-shell chromium
-      - name: Walks
+          key: go-v1-bridge-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v1-bridge-${{ runner.os }}-
+          node: npm
+      - id: walks
+        name: Walks
         run: make bridge-walks WALK_SHARD=${{ matrix.shard }}/2
+      # Trimmed to what the job used and saved on main, by the first of
+      # the two, since both build the same, see .github/actions/save.
+      - if: steps.walks.outcome == 'success' && strategy.job-index == 0
+        uses: ./.github/actions/save
+        with:
+          key: go-v1-bridge-${{ runner.os }}-${{ github.sha }}
+          save: ${{ github.ref == 'refs/heads/main' }}
 
-  # Go's modules are kept by go.sum. What Go built and tested, and what
-  # golangci-lint found, are kept from the last run on main, so a pull
-  # request builds and tests again only the packages it changed, and those
-  # with a test that reads a file of the repository, since Go knows a file
-  # by when it changed and a checkout makes every file new. Only main saves
-  # them, and only
-  # after every step passed. Not setup-go's own cache, which is kept by
-  # go.sum alone and so holds a build ever further behind main, and which
-  # publish.yml's jobs that write restore, see #55. See CI in
+  # make lint and make unit in the CI image with golangci-lint, see
+  # ci-image.yml. Go, Node and what this job built on main come from
+  # .github/actions/prepare, so a pull request builds and tests again only
+  # the packages it changed, and those with a test that reads a file of
+  # the repository, since Go knows a file by when it changed and a
+  # checkout makes every file new. What golangci-lint found is kept
+  # beside it, from main's last run by its prefix, untrimmed, which
+  # FrameFairy, whose lint has a job of its own, does not keep. Only main
+  # saves, and only after every step passed. Not setup-go's own cache, which is kept by go.sum alone and so
+  # holds a build ever further behind main, see #55. See CI in
   # docs/BUILD.md.
   go:
-    needs: changes
+    needs: [changes, image]
     if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    container:
+      image: ${{ needs.image.outputs.checkers }}
+      options: --init
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
-          cache: false
-      - id: modules
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
         with:
-          path: ~/go/pkg/mod
-          key: go-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          key: go-v1-go-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v1-go-${{ runner.os }}-
+          node: node
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cache/go-build
-            ~/.cache/golangci-lint
-          key: go-built-${{ runner.os }}-${{ github.sha }}
-          restore-keys: go-built-${{ runner.os }}-
-      # The app's window is a webview, which on Linux is GTK and WebKit.
-      # Ubuntu's mirror took 30 s to over 3 minutes to hand them over, see
-      # #97, so what apt fetched is kept in GitHub's cache and installed
-      # from there with dpkg, with no mirror asked. What apt fetches
-      # depends on what the runner's image has installed already, so the
-      # cache is kept by the image's version, which the runner names in
-      # ImageOS and ImageVersion. Only main saves it, as for Go.
-      - id: image
-        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-      - id: debs
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/debs
-          key: debs-${{ join(fromJSON(env.PACKAGES), '-') }}-${{ steps.image.outputs.version }}
-      - name: GTK and WebKit from apt
-        if: steps.debs.outputs.cache-hit != 'true'
-        run: sudo apt-get clean && sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends --download-only ${{ join(fromJSON(env.PACKAGES), ' ') }} && mkdir -p ~/debs && cp /var/cache/apt/archives/*.deb ~/debs/
-      - name: GTK and WebKit
-        run: sudo dpkg -i ~/debs/*.deb
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ github.sha }}
+          restore-keys: golangci-lint-${{ runner.os }}-
       - name: Lint
         run: make lint
-      - name: Test
+      - id: tests
+        name: Test
         run: make unit
-      - if: github.ref == 'refs/heads/main' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: steps.tests.outcome == 'success'
+        uses: ./.github/actions/save
         with:
-          path: ~/go/pkg/mod
-          key: go-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          key: go-v1-go-${{ runner.os }}-${{ github.sha }}
+          save: ${{ github.ref == 'refs/heads/main' }}
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cache/go-build
-            ~/.cache/golangci-lint
-          key: go-built-${{ runner.os }}-${{ github.sha }}
-      - if: github.ref == 'refs/heads/main' && steps.debs.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/debs
-          key: debs-${{ join(fromJSON(env.PACKAGES), '-') }}-${{ steps.image.outputs.version }}
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ github.sha }}
 
   # The app on the machine it is for. Tim's Mac is Apple silicon, and so is
   # this runner. Its limit leaves room for building llama-server, minutes,
-  # when scripts/build-llama.sh changed and the cache below has none. Go
-  # is kept the way the go job keeps it.
+  # when scripts/build-llama.sh changed and the cache below has none. Go,
+  # Node and the build cache come from .github/actions/prepare, the same
+  # as in the go job. It saves its build cache on main itself, where
+  # FrameFairy's leaves that to its nightly run on a Mac, which Speaker
+  # Trail has none of.
   # Only for Go, not for the interface alone. A Mac is scarce, and the
   # build of every pull request's commit in builds.yml already makes the
   # app with its interface on a Mac. What only this job does, the signing
@@ -277,25 +232,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
-          cache: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - id: modules
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/go/pkg/mod
-          key: go-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/go-build
-          key: go-built-${{ runner.os }}-${{ github.sha }}
-          restore-keys: go-built-${{ runner.os }}-
+          key: go-v1-macos-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v1-macos-${{ runner.os }}-
+          node: npm
       # The llama-server the app carries takes minutes to build, so it is
       # kept until scripts/build-llama.sh changes, the rule make llama
       # follows too. See docs/BUILD.md.
@@ -359,14 +302,8 @@ jobs:
       # its tests run every time.
       - name: The keychain, uncached
         run: go test -count=1 -timeout 2m ./internal/keys/
-      - if: github.ref == 'refs/heads/main' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/save
         with:
-          path: ~/go/pkg/mod
-          key: go-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
-      - if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/go-build
-          key: go-built-${{ runner.os }}-${{ github.sha }}
+          key: go-v1-macos-${{ runner.os }}-${{ github.sha }}
+          save: ${{ github.ref == 'refs/heads/main' }}
 

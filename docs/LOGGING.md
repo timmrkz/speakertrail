@@ -206,6 +206,20 @@ Everything from `debug` up is always written. `trace` lines go to memory
 instead of the file, the last 8000, a few MB at most, for the report to
 take along.
 
+### The judgements
+
+Each start says what `judgements.json`, the copy of the language
+model's judgements, held, `judgements`, and how many it brought back
+that a build without judgements had dropped, `restored`, with `times`
+when the times of the last judgements came back too. When any came
+back, a warning lists them by person id, `people`, never by name. A
+copy that cannot be read is set aside as `judgements.json.unreadable`,
+with a warning, and the app opens without it. When a build without a
+round's list of whom it rejected dropped it, a warning lists by id whom
+the app gave back to that round, read from its reject lines, once.
+Each judgement itself is a line of its own, "a person was judged", with
+the id, the verdict and whether it rejected them.
+
 ## Reading it
 
 The log is JSON lines, read with [jq](https://jqlang.org). For example:
@@ -219,6 +233,8 @@ jq -c 'select(.run == 12)' app.log
 jq -c 'select(.act == "a41")' app.log
 # what took long enough to be felt
 jq -c 'select(.msg | test("reach the screen|took [0-9]+ ms"))' app.log
+# what the copy of the judgements held at each start, and whom it brought back
+jq -c 'select(.msg | test("judgements"))' app.log
 # the lines of the last start of the app
 jq -c --arg s "$(tail -n 1 app.log | jq -r .start)" 'select(.start == $s)' app.log
 ```
@@ -254,9 +270,13 @@ profile again from its text. Tim asked for it on 22 November 2026, issue
 #73, and chose what goes: `people.json` holds every person by id, with
 what the person screen shows and the profile text. That is the headline,
 the city, the roles, the age guess and why, when they were last active,
-the rubric's signals with their passages, the fit as People orders by it
+the rubric's signals with their passages, the language model's verdict
+as it gave it, not as People counts it now,
+why, whether it rejected them and its answers to the five questions as
+it gave them, `checks`, with `no_post_lately` when Talks about what
+they built counts as no for want of a post, the fit as People orders by it
 on the day of the report with each part's points and why, the newest
-post or comment the profile text shows, whether Tim connected with
+post of their own the profile text shows, whether Tim connected with
 them, and their fit and place in People when he did, whether the
 profile is confirmed or rejected, the exclusion that leaves them out,
 when they were found and by which searches, whether a first message was

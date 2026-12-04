@@ -250,6 +250,8 @@ Signals for a good fit:
 | --- | --- |
 | **Likely under 30** | the years of education and first jobs on the LinkedIn profile, see [Next: younger owners](#next-younger-owners) |
 | **Works with people:** coaches, teaches, trains, treats, counsels | titles, about pages, course and class pages |
+| **Makes things:** food, drinks, fashion, jewellery, cosmetics, furniture, crafts, art, games, a physical product | the headline and the roles held now on the LinkedIn profile |
+| **Brings people together:** a dance or martial arts school, a club, a festival, events, a coworking space | the headline and the roles held now on the LinkedIn profile |
 | **Owner-operator:** runs it themselves, small team | imprint names an owner ("Inhaber") or one or two managing directors, the site speaks as "ich", the roles held now on the LinkedIn profile |
 | **Bootstrapped:** built from own means, no investors named | about page, interviews, no funding news |
 | **Runs their own events:** workshops, seminars, open mats, meetups, retreats | event pages where they are host or organiser, not only speaker |
@@ -261,6 +263,9 @@ Signals for a good fit:
 
 Signals against:
 
+- coaching, training or treating one person at a time, **Coaching or
+  treatment**: personal training, life coaching, nutrition advice,
+  physiotherapy, from the headline and the roles held now
 - funding rounds, investors, "Series A", "backed by"
 - corporate titles like "Head of", "VP", "Chief … Officer" at a large
   company
@@ -566,6 +571,13 @@ Built, in the order above:
    Tim: "I'm not interested in AI platforms and social media managers or
    social media anything." A creator many people follow can still be
    worth talking to, so they only take points off the fit.
+17. **Makes things** and **Brings people together**, for, and
+   **Coaching or treatment**, against, from 1 December 2026. Of almost
+   400 people, Tim found the personal trainers, coaches and consultants
+   meaningless: "I'm looking for people who bring people together. And
+   I'm looking for people who actually build real products that you can
+   touch, that you can wear, that you can experience, that you can
+   enjoy." See [fit-score.md](fit-score.md#1-who-they-are).
 
 Waiting:
 

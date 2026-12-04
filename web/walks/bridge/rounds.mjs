@@ -3,8 +3,8 @@
 // shown on Searches and taken back, a round's points shown in Points,
 // set back to the start and undone, the newest three on the page and the
 // whole history in All rounds, and the line on Searches after connecting
-// with the best fit (#68). `make bridge-walks` runs them,
-// and so does CI.
+// with the best fit (#68), and a round that rejects people by their id.
+// `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, bridge } from '../lib/bridge.mjs'
 
@@ -188,6 +188,37 @@ const walks = [
       const said = await line.innerText()
       // The walks share a bridge, so the other width connected one already.
       if (said !== 'Your last connection was in the top 20 by fit' && !/^Of your last (\d+) connections, \1 were in the top 20 by fit$/.test(said)) return `the line says "${said}"`
+      return ''
+    },
+  },
+  {
+    name: 'A round rejects people by their id, and Take back opens them again',
+    async run(page) {
+      await page.goto(`${url}/app/settings`)
+      const field = page.locator('#round-text')
+      await field.waitFor()
+      const people = (filter) => page.evaluate((f) => fetch(`/api/people?filter=${f}`).then((r) => r.json()).then((j) => j.people), filter)
+      const open = (await people('all')).slice(0, 2)
+      if (open.length < 2) return 'the mock has fewer than 2 open people'
+      const before = (await people('rejected')).length
+      // An id nobody has is left out, not refused.
+      await field.fill(`Speaker Trail round 7\nreject: ${open[0].id}, ${open[1].id} 999999`)
+      await page.locator('form.paste button[type=submit]').click()
+      const round = page.locator('details.round[data-round="7"]:not(.back)')
+      await round.waitFor()
+      const said = await round.locator('.said').innerText()
+      if (!said.includes('2 people rejected')) return `the round says "${said}"`
+      if (!(await round.textContent()).includes('Rejected 2 people')) return 'the round does not say how many it rejected'
+      const names = await round.locator('.names[data-personal]').innerText()
+      if (!open.every((p) => names.includes(p.name))) return `the round names "${names}", not whom it rejected`
+      const rejected = await people('rejected')
+      if (rejected.length !== before + 2 || !open.every((p) => rejected.some((r) => r.id === p.id))) return `${rejected.length - before} more rejected, want the 2`
+      await round.getByRole('button', { name: 'Take back' }).click()
+      const ask = page.locator('dialog[open]')
+      if (!(await ask.innerText()).includes('the people it rejected are open again')) return 'Take back does not say the people come back'
+      await ask.locator('button.danger').click()
+      await page.locator('details.round[data-round="7"]:not(.back)').waitFor({ state: 'detached' })
+      if ((await people('rejected')).length !== before) return 'Take back left people rejected'
       return ''
     },
   },

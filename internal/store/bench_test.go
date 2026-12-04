@@ -141,3 +141,35 @@ func BenchmarkPersonLike(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkListPeopleByWords lists 5000 people with a profile of about
+// 6000 characters each by a word nobody has, the most a search on People
+// does: the word is looked for as typed in every field, then with a slip
+// in every word of every profile.
+func BenchmarkListPeopleByWords(b *testing.B) {
+	d := &Data{}
+	d.fill()
+	d.Exclusions = []*Exclusion{}
+	s, _ := d.AddSearch("Yogalehrerin NRW", 0, t0)
+	// Words made of syllables, about half of a profile's words once, the
+	// way a profile written in German has them.
+	syllables := strings.Fields("ge ber in un ter ma ra ke mik stu dio yo ga leh re rin grün de kur se kin der wer kstatt bon köln ar beit team pro jekt")
+	for i := range 5000 {
+		var text strings.Builder
+		for j := 0; text.Len() < 6000; j++ {
+			n := (i*31 + j*17) % 1200
+			for k := range 2 + n%3 {
+				text.WriteString(syllables[(n+k*7)%len(syllables)])
+			}
+			text.WriteString(" ")
+		}
+		d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/p%d", i), Name: fmt.Sprintf("Person %d", i), Headline: "Yogalehrerin",
+			City: "Köln", Text: text.String()}, s, 0, t0)
+	}
+	b.ResetTimer()
+	for range b.N {
+		if _, _, err := d.ListPeople(PeopleQuery{Q: "Töpferwerkstatt", Now: t0}); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

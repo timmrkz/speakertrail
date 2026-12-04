@@ -61,6 +61,10 @@ type personJSON struct {
 	// the days someone counts as new, see store.Person.BackFromSnooze.
 	SnoozedUntil *time.Time `json:"snoozed_until"`
 	Back         bool       `json:"back"`
+	// Match is the passage of Tim's notes or the profile where a word of
+	// the search was found, when name, work and city do not show it, see
+	// store.MatchOf. Only in the list, and only with words.
+	Match *store.Match `json:"match,omitempty"`
 }
 
 // snooze says whether the person is snoozed or back from a snooze, as
@@ -306,6 +310,9 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 			pj := listPerson(p, fitOf(p))
 			rs.mark(p, &pj)
 			pj.snooze(p, now, newFor)
+			if words != "" {
+				pj.Match = store.MatchOf(p, words)
+			}
 			out.People = append(out.People, pj)
 		}
 	})

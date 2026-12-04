@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 // TestWordsFindProfileAndNotes holds what Tim asked for on 4 December
@@ -152,4 +153,58 @@ func TestWordsFindTheProfileAfterTimUndoesAChange(t *testing.T) {
 			t.Errorf("after Undo: %d found, %v, want 1", len(out), err)
 		}
 	})
+}
+
+// TestNewWordsShowTheFirstFilterWithSomeone holds what Tim asked for on 4
+// December 2026: on All, a search found nobody there, while people he
+// connected with had the word in their profile. With First, the list is
+// of the first filter, left to right, that has someone.
+func TestNewWordsShowTheFirstFilterWithSomeone(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	d.Exclusions = []*Exclusion{}
+	s, _ := d.AddSearch("Gründerin Bonn", 0, t0)
+	add := func(name, text string) *Person {
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/" + name, Name: name, City: "Bonn", Text: text}, s, 0, t0)
+		return p
+	}
+	open := add("Mara Probe", "Café am Markt")
+	connected := add("Ida Probe", "Café im Park")
+	connected.Connect(true, t0)
+	rejected := add("Ole Muster", "Keramik und Café")
+	rejected.LinkedIn.Review = "rejected"
+	snoozed := add("Lea Muster", "Keramik im Atelier")
+	snoozed.SnoozedUntil = t0.Add(90 * 24 * time.Hour)
+
+	show := func(q, filter string, first bool) ([]*Person, string) {
+		t.Helper()
+		out, _, shown, err := d.ShowPeople(PeopleQuery{Q: q, Filter: filter, First: first, Now: t0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out, shown
+	}
+	for _, c := range []struct {
+		what, q, filter string
+		first           bool
+		want            string
+		who             *Person
+	}{
+		{"All has someone, so it stays", "cafe", "all", true, "all", open},
+		{"Rejected has someone, so it stays though All does too", "cafe", "rejected", true, "rejected", rejected},
+		{"All has nobody, Connected is the first with someone", "park", "all", true, "connected", connected},
+		{"Connected has nobody, Rejected is the first with someone", "keramik", "connected", true, "rejected", rejected},
+		{"Only Snoozed has someone", "atelier", "all", true, "snoozed", snoozed},
+		{"Without First the filter asked for stays, empty", "park", "all", false, "all", nil},
+		{"Nobody anywhere, so it stays", "glas", "new", true, "new", nil},
+		{"Without words it stays", "", "snoozed", true, "snoozed", snoozed},
+	} {
+		out, shown := show(c.q, c.filter, c.first)
+		if shown != c.want {
+			t.Errorf("%s: shows %s, want %s", c.what, shown, c.want)
+		}
+		if c.who == nil && len(out) != 0 || c.who != nil && (len(out) != 1 || out[0] != c.who) {
+			t.Errorf("%s: %d people", c.what, len(out))
+		}
+	}
 }

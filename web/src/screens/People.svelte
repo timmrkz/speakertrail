@@ -77,30 +77,50 @@
 
   // New words show the first filter, left to right, that has someone,
   // when the one Tim picked has nobody, rather than leaving him on an
-  // empty one (Tim, 4 December 2026). They go back to the one he picked
-  // once it has someone again, and so does emptying the search. A filter
-  // he picks while searching stays, empty or not, since only new words
-  // move him.
-  const ORDER: PeopleFilter[] = ['all', 'new', 'connected', 'rejected', 'snoozed']
-  // The words the list was last moved for, and the filter Tim picked
-  // before a search moved him from it, null while he is on his own.
-  let movedFor = ''
+  // empty one (Tim, 4 December 2026). The app picks it, see first in
+  // docs/api.md. Words after them go back to the one he picked once it
+  // has someone again, and so does emptying the search. A filter he
+  // picks while searching stays, empty or not, since only new words move
+  // him.
+  // picks is the filter Tim picked while a search shows another, null
+  // while it shows his own. movedFor are the words the filter was last
+  // picked for. picked counts his picks, so an answer to words he
+  // picked a filter after never moves him.
   let picks = $state<PeopleFilter | null>(null)
+  let movedFor = ''
+  let pickedFilters = 0
   function pickFilter(f: PeopleFilter) {
     picks = null
+    pickedFilters++
     filter = f
   }
+  // setQuery sets the words, and an emptied search goes back to the
+  // filter Tim picked, with one request for both.
+  function setQuery(v: string) {
+    if (!v.trim()) {
+      movedFor = ''
+      if (picks) filter = picks
+      picks = null
+    }
+    query = v
+  }
+
+  // The list as last asked for, so moving to the filter an answer is of
+  // does not ask for it again.
+  let asked = ''
+  const key = (p: { q: string; sort: PeopleSort; filter: PeopleFilter }) => JSON.stringify([p.q, p.sort, p.filter, reload])
 
   const fetchPeople = (params: { q: string; sort: PeopleSort; filter: PeopleFilter }) => async () => {
-    let r = await api.people(params)
-    if (params.q === query && params.q.trim() && params.q !== movedFor && !r.links) {
+    const fresh = params.q.trim() !== '' && params.q !== movedFor
+    const own = picks ?? params.filter
+    const before = pickedFilters
+    const r = await api.people(fresh ? { ...params, filter: own, first: true } : params)
+    if (fresh && params.q === query && before === pickedFilters && !r.links) {
       movedFor = params.q
-      const own = picks ?? params.filter
-      const to = r.counts[own] > 0 ? own : (ORDER.find((f) => r.counts[f] > 0) ?? own)
-      if (to !== params.filter) {
-        r = await api.people({ ...params, filter: to })
-        picks = to === own ? null : own
-        filter = to
+      picks = r.filter === own ? null : own
+      if (r.filter !== filter) {
+        asked = key({ ...params, filter: r.filter })
+        filter = r.filter
       }
     }
     counts = r.counts
@@ -112,18 +132,10 @@
 
   $effect(() => {
     const params = { q: query, sort, filter }
-    void reload
+    const k = key(params)
+    if (k === untrack(() => asked)) return
+    asked = k
     people.run(fetchPeople(params))
-  })
-
-  // An emptied search goes back to the filter Tim picked.
-  $effect(() => {
-    if (query.trim()) return
-    untrack(() => {
-      movedFor = ''
-      if (picks) filter = picks
-      picks = null
-    })
   })
 
   // While a run goes, new people come in without a refresh: the list reads
@@ -164,7 +176,7 @@
     untrack(() => {
       runWatch.added = null
       q = ''
-      query = ''
+      setQuery('')
       pickFilter('connected')
       if (sort !== 'new') {
         picked ??= sort
@@ -542,7 +554,7 @@
   <section class="list-pane" aria-label="People">
     <div class="controls">
       <div class="toolbar tight">
-        <SearchInput bind:value={q} placeholder="Search or paste LinkedIn links" label="Search people" title="Search names, work, profiles and your notes, or paste LinkedIn links" onsearch={(v) => (query = v)} onenter={enter} />
+        <SearchInput bind:value={q} placeholder="Search or paste LinkedIn links" label="Search people" title="Search names, work, profiles and your notes, or paste LinkedIn links" onsearch={setQuery} onenter={enter} />
         <span class="sort">
           <Pick label="Sort by" title="Order" value={sort} options={sorts} onpick={(v) => ((picked = null), (sort = v as PeopleSort))} />
         </span>
@@ -579,7 +591,7 @@
             {@const show = empty.show}
             <button class="btn" type="button" onclick={() => pickFilter(show)}>Show under {filters.find((f) => f.value === show)?.label}</button>
           {:else if query || filter !== 'all'}
-            <button class="btn" type="button" onclick={() => ((q = ''), (query = ''), pickFilter('all'))}>Show everyone</button>
+            <button class="btn" type="button" onclick={() => ((q = ''), setQuery(''), pickFilter('all'))}>Show everyone</button>
           {/if}
         </EmptyState>
       {:else}

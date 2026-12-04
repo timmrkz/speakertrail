@@ -321,6 +321,9 @@ export interface PeopleQuery {
   q?: string
   sort?: PeopleSort
   filter?: PeopleFilter
+  // With words, the first filter that has someone when filter has
+  // nobody. The answer's filter says which, see docs/api.md.
+  first?: boolean
 }
 
 export interface LastCheck {
@@ -906,7 +909,7 @@ export const api = {
   // Every file of the log goes, after Settings asked. It gives the log as
   // it is then: the one line that says so.
   removeAppLog: () => request<LogStatus>('DELETE', '/api/log'),
-  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number }>('GET', `/api/people${qs(q)}`),
+  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number; filter: PeopleFilter }>('GET', `/api/people${qs(q)}`),
   addPeople: (text: string) => request<Added>('POST', '/api/people', { text }),
   person: (id: number) => request<PersonDetail>('GET', `/api/people/${id}`),
   // Keeps a LinkedIn page Tim copied in Chrome as a person's profile.

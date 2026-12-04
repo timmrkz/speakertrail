@@ -83,12 +83,28 @@ await walk('A search shows the first filter with someone, and goes back once emp
     await field.fill('')
     await pressed('All').waitFor()
     await page.waitForFunction(() => document.querySelectorAll('main .prow').length > 1)
+    // Words that All has someone for go back to All.
+    await field.fill('wandren')
+    await pressed('Connected').waitFor()
+    await field.fill('bonn')
+    await pressed('All').waitFor()
     // All, picked while searching, stays, though nobody there has it.
     await field.fill('wandren')
     await pressed('Connected').waitFor()
     await page.locator('main .filters button', { hasText: 'All' }).click()
     await page.locator('main .rows-wrap', { hasText: 'Only under Connected' }).waitFor()
     if (!(await pressed('All').count())) return 'All, picked while searching, did not stay'
+    // A filter picked while searching is his, so an emptied search stays
+    // on it.
+    await field.fill('wandern')
+    await pressed('Connected').waitFor()
+    await page.locator('main .filters button', { hasText: 'Snoozed' }).click()
+    await pressed('Snoozed').waitFor()
+    const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/people' && !new URL(r.url()).searchParams.get('q'))
+    await field.fill('')
+    await asked
+    await page.locator('main .rows-wrap', { hasText: 'Nobody snoozed' }).waitFor()
+    if (!(await pressed('Snoozed').count())) return 'the emptied search left Snoozed, which was picked while searching'
     return ''
   } finally {
     await page.request.patch(`${url}/api/people/${paul}`, { data: { connected: false } })

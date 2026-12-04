@@ -19,10 +19,14 @@ types.
 
 `sort` is `fit` (the default, the best fit first), `young`, `new` or `name`. `filter` is `all`,
 `new`, `connected`, `rejected` or `snoozed`. `counts` says how many people each filter would show.
-When new words find nobody under the filter Tim picked, People shows the
-first filter, left to right, that has someone, from `counts`, and goes
-back to his once it has someone again or the search is emptied. A filter
-he picks while searching stays, empty or not (Tim, 4 December 2026).
+With `first=true` and words in `q`, a filter that has nobody with them
+gives way to the first of `all`, `new`, `connected`, `rejected` and
+`snoozed` that has someone, and `filter` in the answer says which filter
+the people are of. People asks so for new words, with the filter Tim
+picked, so a search never leaves him on an empty filter, and new words
+his filter has someone for go back to it, as does an emptied search. A
+filter he picks while searching stays, empty or not (Tim, 4 December
+2026).
 
 `q` holds words, and a person is listed when every word is found in
 their name, headline, city, current roles, profile text or Tim's notes
@@ -113,7 +117,7 @@ the links add nobody. `people` are those here, under any filter. Without
 links, `links` is null.
 
 ```json
-{ "people": [], "counts": { "all": 4, "new": 2, "connected": 1, "snoozed": 0, "rejected": 0 }, "links": { "new": 2, "here": [], "other": 1, "act": "add" }, "new_days": 7 }
+{ "people": [], "counts": { "all": 4, "new": 2, "connected": 1, "snoozed": 0, "rejected": 0 }, "links": { "new": 2, "here": [], "other": 1, "act": "add" }, "new_days": 7, "filter": "all" }
 ```
 
 People whom one of Tim's exclusions leaves out are not in the list or the
@@ -139,7 +143,8 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
   ],
   "counts": { "all": 1, "new": 1, "connected": 0, "snoozed": 0, "rejected": 0 },
   "links": null,
-  "new_days": 7
+  "new_days": 7,
+  "filter": "all"
 }
 ```
 

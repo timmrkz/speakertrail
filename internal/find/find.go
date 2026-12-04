@@ -197,7 +197,9 @@ func (w Word) slipped(folded string) (Hit, bool) {
 		}
 		vp, vn, d0, prev := ^uint64(0), uint64(0), uint64(0), uint64(0)
 		score, best, end := m, w.slips, -1
-		for j := start; j < len(folded) && j < start+reach; j++ {
+		// The hit is a beginning of this word, so it ends where the word
+		// does.
+		for j := start; j < len(folded) && j < start+reach && folded[j] != ' '; j++ {
 			pm := peq[folded[j]]
 			tr := ((^d0 & pm) << 1) & prev
 			d0 = (((pm & vp) + vp) ^ vp) | pm | vn | tr

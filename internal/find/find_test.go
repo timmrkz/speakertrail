@@ -93,6 +93,8 @@ func TestIn(t *testing.T) {
 		{"yogalehrerin", "Yogalehrrin und Yogalerherin", true, "yogalehrrin"},
 		{"gruenderin", "Gründerin", true, "grunderin"},
 		{"fotografin", "Photograf", true, ""},
+		// The beginning of one word, never running on into the next.
+		{"keramik", "Keram ik und Glas", true, ""},
 		// Four letters are found only as typed.
 		{"yoga", "Yoda und Toga", true, ""},
 		// Two slips are too many for seven letters.

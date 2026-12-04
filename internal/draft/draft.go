@@ -175,17 +175,19 @@ func (d *Drafter) Jobs() []Job {
 	return out
 }
 
-// Opened drafts the first message of a person Tim opens, when there is
-// none, so a message waits for him without a press (Tim, 4 December
-// 2026). A message he emptied, or Undo took back, is drafted again the
-// next time he opens them. ok says one started, or was under way, and
-// gives it. None starts for someone whose profile Tim rejected as not
-// theirs, who has no LinkedIn profile to write from, or whose profile
-// Exa's index has no copy of, which Tim pastes and whose paste drafts.
-// Without a model none starts, and the person page says why. An undo of
-// a paste or a link never stops it, since opening them asked for it, and
-// the message it writes is no step of Undo in the Edit menu, see Store.Fill.
-func (d *Drafter) Opened(personID int64) (j Job, ok bool, err error) {
+// Due drafts the first message of a person Tim connected with, when
+// there is none, so a message waits for him without a press. Marking
+// them connected asks for it, and so does opening someone connected who
+// has none (Tim, 4 December 2026: opening a person he is not connected
+// with drafts nothing). A message he emptied, or Undo took back, is
+// drafted again the next time he opens them. ok says one started, or was
+// under way, and gives it. None starts for someone whose profile Tim
+// rejected as not theirs, who has no LinkedIn profile to write from, or
+// whose profile Exa's index has no copy of, which Tim pastes and whose
+// paste drafts. Without a model none starts, and the person page says
+// why. The message it writes is no step of Undo in the Edit menu, see
+// Store.Fill, and Undone stops it when Undo takes back the Connect.
+func (d *Drafter) Due(personID int64) (j Job, ok bool, err error) {
 	if _, _, err := d.Model(); errors.Is(err, ErrNoModel) {
 		found := false
 		d.Store.Read(func(data *store.Data) { found = data.Person(personID) != nil })
@@ -205,7 +207,7 @@ func (d *Drafter) Opened(personID int64) (j Job, ok bool, err error) {
 		}
 		text := p.LinkedIn.Text != ""
 		textless = !text
-		wanted = p.Draft == "" && !p.Rejected() && (text || p.LinkedIn.URL != "") &&
+		wanted = p.Connected && p.Draft == "" && !p.Rejected() && (text || p.LinkedIn.URL != "") &&
 			(text || p.ReadError != engine.NotIndexed)
 	})
 	was, there := d.jobs[personID]
@@ -327,11 +329,25 @@ func (d *Drafter) missing(personID int64, link bool) (j Job, ok bool) {
 // any more, as the paste's Undo toast did before Undo moved into the
 // Edit menu. An undo of anything else on them, like their notes, leaves
 // it.
+//
+// An undo that took back Connect stops the draft Connect started, as
+// marking them not connected does, since only a connected person's
+// message is due, see Due.
 func (d *Drafter) Undone(personID int64) {
 	d.mu.Lock()
 	by, ok := d.started[personID]
 	d.mu.Unlock()
 	if !ok {
+		connected := true
+		d.Store.Read(func(data *store.Data) {
+			if p := data.Person(personID); p != nil {
+				connected = p.Connected
+			}
+		})
+		if !connected {
+			// A draft that already ended has nothing to stop.
+			_ = d.Cancel(personID)
+		}
 		return
 	}
 	still := false

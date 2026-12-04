@@ -10,7 +10,7 @@ const review = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).th
 // event undo, see menu.go.
 const menu = (page, how) => bridge.menu(page, how)
 const person = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).then((r) => r.json()), id)
-// The message opening a person drafted, in once the draft is over.
+// The message connecting with a person drafted, in once the draft is over.
 const drafted = (page) => page.waitForFunction(() => {
   const t = document.querySelector('.first-message textarea')
   return t && !t.readOnly && t.value.startsWith('Hallo') && !document.querySelector('.person button.act')
@@ -54,13 +54,12 @@ const walks = [
   {
     // Tim, 21 November 2026: no empty avatar, the name on the row of the
     // cross, and then one row of what he does. Draft went on 4 December
-    // 2026: opening the person drafts the message.
+    // 2026: connecting with the person drafts the message.
     name: 'A person starts with the name beside the cross, then Connect, LinkedIn and Snooze in one row',
     async run(page) {
       await page.goto(`${url}/app/people/1003`)
       const name = page.locator('.detail-top .person-name')
       await page.locator('.person .actions a.btn').waitFor()
-      await drafted(page)
       const want = (await person(page, 1003)).name
       if (!(await name.count())) return 'no name stands beside the cross'
       if ((await name.innerText()).trim() !== want) return `the name beside the cross reads ${await name.innerText()}`
@@ -109,13 +108,16 @@ const walks = [
     // himself.
     name: 'The first message box stays when it is emptied, and what is written in it is kept',
     async run(page) {
+      // The walk before wrote a message of its own.
+      await fetch(`${url}/api/people/1003`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft: '' }) })
+      const opened = page.waitForResponse((r) => /\/api\/people\/1003\/draft$/.test(r.url()))
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.person .actions a.btn').waitFor()
-      await drafted(page)
-      await keepDraft(page, 1003, '')
-      await page.reload()
-      // Opening them drafts the message with the language model, see
+      // Opening them drafts nothing before Tim connected with them.
+      if ((await opened).status() !== 204) return `opening someone not connected answered ${(await opened).status()}, want no draft`
+      // Connecting drafts the message with the language model, see
       // bridge_language_test.go.
+      await page.locator('.person button.connect').click()
       const box = page.locator('.first-message textarea')
       await drafted(page)
       await page.locator('.first-message .state').filter({ hasText: 'Drafted' }).waitFor()
@@ -133,6 +135,7 @@ const walks = [
       await page.waitForFunction(() => document.querySelector('.first-message .state')?.textContent === 'Saved')
       if ((await person(page, 1003)).draft !== 'Hallo Mara, ich schreibe selbst.') return 'what was written in the empty box was not kept'
       await keepDraft(page, 1003, '')
+      await page.evaluate(() => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connected: false }) }))
       await page.goto(`${url}/app/people/1002`)
       await page.locator('.person .actions a.btn').waitFor()
       await keepDraft(page, 1002, '')
@@ -160,7 +163,8 @@ const walks = [
       await site.close()
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.person .actions a.btn').waitFor()
-      await drafted(page)
+      await keepDraft(page, 1003, '')
+      await page.reload()
       const notes = page.locator('#notes-1003')
       await notes.click()
       await page.keyboard.press('Control+V')
@@ -176,10 +180,8 @@ const walks = [
       await page.keyboard.press('Control+Z')
       got = await notes.inputValue()
       if (got !== sent) return `Cmd+Z after a paste left ${JSON.stringify(got)}`
-      // Over the message opening them drafted.
       const box = page.locator('.first-message textarea')
       await box.click()
-      await page.keyboard.press('Control+A')
       await page.keyboard.press('Control+V')
       got = await box.inputValue()
       if (got !== sent) return `the first message took ${JSON.stringify(got)}, want ${JSON.stringify(sent)}`
@@ -645,6 +647,10 @@ const walks = [
       if (await page.locator('.prow', { hasText: 'Connected' }).count()) return 'someone connected is listed under All'
       const all = await count('All')
       const connected = await count('Connected')
+      // Connecting drafts their message, which reads their profile from
+      // Exa and so may change their fit. Exa waits, and taking Connect
+      // back stops the draft before it read anything.
+      await bridge.holdExa()
       const row = page.locator('.prow').nth(1)
       const id = await row.getAttribute('id')
       await row.click()
@@ -671,6 +677,7 @@ const walks = [
       await page.locator('.prow').nth(before.length - 1).waitFor()
       if (JSON.stringify(await rows()) !== JSON.stringify(before)) wrong.push(`taken back, the list is ${await rows()}, was ${before}`)
       if ((await count('All')) !== all) wrong.push(`taken back, All counts ${await count('All')}, want ${all}`)
+      await bridge.releaseExa()
       return wrong.join('\n\t')
     },
   },

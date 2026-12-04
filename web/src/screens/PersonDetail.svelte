@@ -294,7 +294,8 @@
   }
 
   // Connected on LinkedIn, or not. The same button again undoes it. It
-  // shows at once and goes back if the app says no.
+  // shows at once and goes back if the app says no. Connecting drafts
+  // the first message, see draft.Drafter.Due.
   let deciding = $state(false)
   async function toggleConnected() {
     if (!person.data || deciding) return
@@ -306,6 +307,9 @@
     onupdate?.(person.data)
     try {
       await api.patchPerson(id, { connected: !before })
+      // Connecting drafts their first message, and taking it back stops
+      // the draft, so the box shows it at once, before the event.
+      draftWatch.read()
     } catch (e) {
       person.data = { ...person.data, connected: before }
       onupdate?.(person.data)
@@ -335,7 +339,7 @@
         <div class="actions">
           <button class="btn connect good" class:primary={!p.connected} type="button"
             aria-pressed={p.connected} disabled={deciding} onclick={toggleConnected}
-            title={p.connected ? 'Connected on LinkedIn. Click again to take it back' : 'Mark as connected once you connected on LinkedIn. It counts for the search that found them'}>
+            title={p.connected ? 'Connected on LinkedIn. Click again to take it back' : 'Mark as connected once you connected on LinkedIn. It drafts the first message and counts for the search that found them'}>
             <Icon name={p.connected ? 'check' : 'connect'} />{p.connected ? 'Connected' : 'Connect'}
           </button>
           {#if link}

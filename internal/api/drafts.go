@@ -22,7 +22,8 @@ func (a *API) drafts(w http.ResponseWriter, r *http.Request) {
 }
 
 // openedDraft drafts the first message of the person the window opens,
-// when they have none yet, see draft.Drafter.Opened. It answers the
+// when Tim connected with them and they have none yet, see
+// draft.Drafter.Due. It answers the
 // draft under way, or 204 when none is needed or can be written now.
 func (a *API) openedDraft(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
@@ -33,7 +34,7 @@ func (a *API) openedDraft(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	j, started, err := a.Drafts.Opened(id)
+	j, started, err := a.Drafts.Due(id)
 	switch {
 	case err != nil:
 		fail(w, http.StatusNotFound, "Not found")

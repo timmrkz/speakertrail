@@ -37,18 +37,25 @@ const kept = (id) => api('GET', `/api/people/${id}`).then((p) => p.draft)
 const job = async (id) => (await api('GET', '/api/drafts')).find((j) => j.person_id === id)
 
 const box = (page) => page.locator('.first-message textarea')
-// Cancel, which stands in the row while a draft is written. There is no
-// button to draft (Tim, 4 December 2026).
+// Cancel, which stands with the message while a draft is written. There is
+// no button to draft (Tim, 4 December 2026).
 const act = (page) => page.locator('.person button.act').first()
 const step = (page) => page.locator('.first-message .step')
 // Empties their message, so the next time they open it is drafted anew.
 const fresh = (id) => api('PATCH', `/api/people/${id}`, { draft: '' })
+// Connects with them from the app's side, which drafts their message
+// when they have none, as the Connect button does.
+const connect = (id) => api('PATCH', `/api/people/${id}`, { connected: true })
 
-// Opens a person, which drafts their message when they have none.
+// Opens a person and connects with them, as Tim does once he connected
+// on LinkedIn, which drafts their message when they have none. Opening
+// someone connected drafts it too (Tim, 4 December 2026).
 async function open(page, id) {
   await page.goto(`${url}/app/people/${id}`)
   await box(page).waitFor()
   await page.evaluate(() => window.__listening)
+  const connect = page.locator('.person button.connect')
+  if ((await connect.getAttribute('aria-pressed')) !== 'true') await connect.click()
 }
 
 // A draft written from start to end, the whole message, Tim's to change.
@@ -70,9 +77,9 @@ const told = (page, id, state) => page.waitForFunction(([id, state]) => {
 
 const walks = [
   {
-    // Tim, 4 December 2026: opening someone with no message drafts it,
-    // with no button to press.
-    name: 'Opening a person drafts the message where it can be read as it is written',
+    // Tim, 4 December 2026: connecting with someone who has no message
+    // drafts it, with no button to press.
+    name: 'Connecting with a person drafts the message where it can be read as it is written',
     async run(page) {
       // The profile is read from Exa first, and the model loaded, since
       // the app has just started. Both wait for the walk.
@@ -348,8 +355,7 @@ const walks = [
       await page.locator('.detail-top button[aria-label="Close"]').click()
       await cancelled
       await fresh(1007)
-      await page.goto(`${url}/app/people/1007`)
-      await box(page).waitFor()
+      await open(page, 1007)
       await step(page).waitFor()
       if ((await step(page).innerText()).includes('Waiting for the draft before it')) return 'the next person waits behind the one left'
       if ((await job(1001))?.state !== 'cancelled') return `the draft of the one left is ${(await job(1001))?.state}`
@@ -357,15 +363,15 @@ const walks = [
     },
   },
   {
-    name: 'The answer to opening arriving after the event that the draft failed leaves it failed',
+    name: 'The drafts read after Connect arriving after the event that the draft failed leave it failed',
     async run(page) {
-      // The app tells that it failed before its answer to opening reaches
-      // the window, as it did on Tim’s Mac on 20 November 2026. The model
-      // fails to load, and the walk holds the app's answer until the page
-      // took the event.
+      // The app tells that it failed before its answer to reading the
+      // drafts reaches the window, as an answer did on Tim’s Mac on 20
+      // November 2026. The model fails to load, and the walk holds the
+      // app's answers until the page took the event.
       await bridge.language('unload')
       await bridge.language('fails', 'The language model stopped answering')
-      await page.route(/\/api\/people\/1008\/draft$/, async (route) => {
+      await page.route(/\/api\/drafts$/, async (route) => {
         const answer = await route.fetch()
         await told(page, 1008, 'failed')
         await route.fulfill({ response: answer })
@@ -407,7 +413,7 @@ const walks = [
       // answer that still says it writes. The newer end stays.
       await bridge.language('hold')
       await fresh(1007)
-      await api('POST', '/api/people/1007/draft', {})
+      await connect(1007)
       // The answer the page gets is the one of while it wrote, held until
       // the draft is done.
       let release
@@ -458,7 +464,7 @@ const walks = [
     },
   },
   {
-    name: 'Without a language model opening a person drafts nothing, and says so with the way to the model in Settings',
+    name: 'Without a language model connecting drafts nothing, and says so with the way to the model in Settings',
     async run(page) {
       // The model picked is one not downloaded yet.
       await use(qwen)
@@ -517,7 +523,7 @@ const walks = [
     async run(page) {
       await bridge.language('hold')
       await fresh(1005)
-      await api('POST', '/api/people/1005/draft', {})
+      await connect(1005)
       await open(page, 1006)
       await step(page).filter({ hasText: 'Waiting for the draft before it' }).waitFor()
       await use(qwen)

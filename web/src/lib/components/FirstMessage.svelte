@@ -1,9 +1,11 @@
 <script lang="ts">
-  // The first message to a person: opening someone who has none drafts
-  // it on this Mac, from the template with the language model's hook, in
-  // the background, and it grows here as it is written. There is no
-  // button to draft or draft again: Tim needs the template filled in once
-  // and finishes the message in LinkedIn (Tim, 4 December 2026). Then it
+  // The first message to a person: connecting with someone who has none
+  // drafts it on this Mac, from the template with the language model's
+  // hook, in the background, and it grows here as it is written. Opening
+  // someone connected who has none drafts it too, but opening someone
+  // not connected drafts nothing. There is no button to draft or draft
+  // again: Tim needs the template filled in once and finishes the message
+  // in LinkedIn (Tim, 4 December 2026). Then it
   // is Tim's to change, saved the moment he leaves it. The box is always
   // there, empty too, so he can write a message himself, and as tall as
   // the message, so it never scrolls. The copy mark in its corner, there
@@ -28,8 +30,8 @@
 
   let { person, opened = false, onsaved }: {
     person: PersonDetail
-    // The person was just opened, so the app drafts their message if they
-    // have none. Not when this starts again after Undo in the Edit menu,
+    // The person was just opened, so the app drafts their message if Tim
+    // connected with them and they have none. Not when this starts again after Undo in the Edit menu,
     // which may just have taken a draft back.
     opened?: boolean
     onsaved?: (p: PersonDetail) => void
@@ -93,8 +95,9 @@
     }
   }
 
-  // The app drafts their message when they have none, see
-  // draft.Drafter.Opened, and says so with the draft it started. Once, as
+  // The app drafts their message when Tim connected with them and they
+  // have none, see draft.Drafter.Due, and says so with the draft it
+  // started. Once, as
   // they open: a message emptied while they are open stays empty until
   // the next time.
   onMount(() => {
@@ -270,7 +273,7 @@
   {#if problem}
     <p class="failed small" role="alert">{problem}</p>
   {/if}
-  {#if noModel && !text && !busy && !failed}
+  {#if noModel && person.connected && !text && !busy && !failed}
     <!-- Nothing is drafted without the model, and this says why where the
          message would be. -->
     <p class="why small">{languageWatch.state.standing.why}. <a href="/app/settings#language">Open Settings</a></p>

@@ -548,6 +548,16 @@ func (a *API) patchPerson(w http.ResponseWriter, r *http.Request) {
 	}) {
 		return
 	}
+	// Connecting with them drafts their first message, and taking it
+	// back stops the draft (Tim, 4 December 2026). A draft that already
+	// ended stays.
+	if body.Connected != nil && a.Drafts != nil {
+		if *body.Connected {
+			_, _, _ = a.Drafts.Due(id)
+		} else {
+			_ = a.Drafts.Cancel(id)
+		}
+	}
 	a.sendPerson(w, id)
 }
 

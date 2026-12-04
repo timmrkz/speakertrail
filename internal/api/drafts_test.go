@@ -47,9 +47,14 @@ func TestDraftAFirstMessage(t *testing.T) {
 		t.Errorf("without a model: %d", code)
 	}
 	a.Drafts.Model = func() (language.Model, string, error) { return m, "/models/" + m.Name, nil }
-	var j draft.Job
-	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", &j); code != http.StatusOK || j.PersonID != id {
-		t.Fatalf("start: %d %+v", code, j)
+	// Opened before Tim connected with them, they get no message (Tim, 4
+	// December 2026).
+	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusNoContent {
+		t.Errorf("opened, not connected: %d", code)
+	}
+	// Connecting with them drafts it.
+	if code := call(t, a, "PATCH", "/api/people/"+itoa(id), `{"connected":true}`, nil); code != http.StatusOK {
+		t.Fatalf("connect: %d", code)
 	}
 	a.Drafts.Wait()
 	// Opened again with a message, they get no other.
@@ -239,7 +244,7 @@ func TestUndoOfARunStopsTheDraftOfWhomItTakesOut(t *testing.T) {
 		run = d.NewID()
 		d.Runs = append(d.Runs, &store.Run{ID: run, Kind: "manual", StartedAt: t0})
 		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/mara-s-beispiel", Name: "Mara Beispiel", Text: "# Mara Beispiel\nIch töpfere."}, s, run, t0)
-		id = p.ID
+		p.Connected, id = true, p.ID
 		return nil
 	})
 	if err := st.EndRun(run, func(d *store.Data) error {
@@ -606,7 +611,7 @@ func TestARejectStopsTheDraft(t *testing.T) {
 		s, _ := d.AddSearch("Keramik Köln", 0, t0)
 		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/mara-beispiel", Name: "Mara Beispiel",
 			Text: "# Mara Beispiel\n\n## About\n\nKeramik"}, s, 1, t0)
-		id = p.ID
+		p.Connected, id = true, p.ID
 		return nil
 	})
 	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
@@ -653,7 +658,7 @@ func TestUndoAfterAnEmptiedMessageIsDraftedAgain(t *testing.T) {
 			Text: "# Mara Beispiel\n\n## About\n\nKeramik"}, s, 1, t0)
 		o, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/jonas-probe", Name: "Jonas Probe",
 			Text: "# Jonas Probe\n\n## About\n\nHolz"}, s, 1, t0)
-		id, other = p.ID, o.ID
+		p.Connected, o.Connected, id, other = true, true, p.ID, o.ID
 		return nil
 	})
 	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
@@ -727,7 +732,7 @@ func TestUndoAfterARejectTakesBackTheReject(t *testing.T) {
 			Text: "# Mara Beispiel\n\n## About\n\nKeramik"}, s, 1, t0)
 		o, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/jonas-probe", Name: "Jonas Probe",
 			Text: "# Jonas Probe\n\n## About\n\nHolz"}, s, 1, t0)
-		id, next = p.ID, o.ID
+		p.Connected, o.Connected, id, next = true, true, p.ID, o.ID
 		return nil
 	})
 	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
@@ -759,5 +764,59 @@ func TestUndoAfterARejectTakesBackTheReject(t *testing.T) {
 	call(t, a, "GET", "/api/people/"+itoa(next), "", &p)
 	if !strings.HasPrefix(p.Draft, "Hallo Jonas") {
 		t.Errorf("the next person's draft is %q after Undo, want it kept", p.Draft)
+	}
+}
+
+// Connecting with a person drafts their first message, and taking it
+// back, with the button or with Undo in the Edit menu, stops a draft
+// still under way (Tim, 4 December 2026).
+func TestConnectDraftsAndTakingItBackStops(t *testing.T) {
+	a, st, _ := newAPI(t)
+	var id int64
+	st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/mara-beispiel", Name: "Mara Beispiel",
+			Text: "# Mara Beispiel\n\n## About\n\nKeramik"}, s, 1, t0)
+		id = p.ID
+		return nil
+	})
+	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
+	t.Cleanup(host.Close)
+	m := language.Models()[0]
+	asked := make(chan context.Context, 1)
+	a.Drafts = &draft.Drafter{Store: st, Host: host,
+		Model: func() (language.Model, string, error) { return m, "/models/" + m.Name, nil },
+		// The model writes until the draft is stopped.
+		Ask: func(ctx context.Context, _ *language.Server, _ []language.Message, _ json.RawMessage, _ func(string)) (language.Answer, error) {
+			asked <- ctx
+			<-ctx.Done()
+			return language.Answer{}, ctx.Err()
+		},
+		Pick: func(int) int { return 0 },
+	}
+	t.Cleanup(func() { _ = a.Drafts.Cancel(id); a.Drafts.Wait() })
+	for _, takeBack := range []string{"button", "undo"} {
+		if code := call(t, a, "PATCH", "/api/people/"+itoa(id), `{"connected":true}`, nil); code != http.StatusOK {
+			t.Fatalf("connect: %d", code)
+		}
+		writing := <-asked
+		if takeBack == "button" {
+			call(t, a, "PATCH", "/api/people/"+itoa(id), `{"connected":false}`, nil)
+		} else {
+			var u store.Undone
+			if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done {
+				t.Fatalf("undo: %d %+v", code, u)
+			}
+		}
+		// It stops before the answer.
+		if writing.Err() == nil {
+			t.Fatalf("taking the connect back with the %s left the draft running", takeBack)
+		}
+		a.Drafts.Wait()
+	}
+	var p personDetail
+	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
+	if p.Connected || p.Draft != "" {
+		t.Errorf("connected %v, draft %q", p.Connected, p.Draft)
 	}
 }

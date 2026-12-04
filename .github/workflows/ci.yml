@@ -142,7 +142,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/pkg/mod
-          key: go-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          key: go-image-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -159,7 +159,10 @@ jobs:
         run: make bridge-walks WALK_SHARD=${{ matrix.shard }}/2
 
   # In the CI image with golangci-lint, see ci-image.yml. Go's modules
-  # are kept by go.sum. What Go built and tested, and what golangci-lint
+  # are kept by go.sum, under their own key, go-image-modules, since
+  # actions/cache keeps a folder outside the checkout by its way from the
+  # checkout, which differs in a container, so a runner's cache lands
+  # elsewhere there. What Go built and tested, and what golangci-lint
   # found, are kept from the last run on main, so a pull request builds
   # and tests again only the packages it changed, and those with a test
   # that reads a file of the repository, since Go knows a file by when it
@@ -190,11 +193,17 @@ jobs:
           persist-credentials: false
       # See the same step in bridge.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # make looks for Node before it builds anything, and the image has
+      # none, which a runner has. setup-node finds it in the runner's tool
+      # cache, as in FrameFairy's prepare.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
       - id: modules
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/pkg/mod
-          key: go-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          key: go-image-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -210,7 +219,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/pkg/mod
-          key: go-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          key: go-image-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

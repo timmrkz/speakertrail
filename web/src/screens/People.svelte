@@ -448,14 +448,19 @@
   // keys go on from there.
   let gone = $state<{ id: number; at: number; name: string } | null>(null)
   // After a reject the list opens whom it shows next, once it read
-  // again, see below.
-  let after = $state<{ id: number; at: number; answers: number; list: string } | null>(null)
+  // again, see below, and tells the person whether they left.
+  let after = $state<{ id: number; at: number; answers: number; list: string; done: (left: boolean) => void } | null>(null)
   const listKey = () => JSON.stringify([query, sort, filter])
-  function moved(next = false) {
+  function moved(next = false): Promise<boolean> {
     const at = people.data?.findIndex((x) => x.id === openId) ?? -1
     if (openId !== null && at >= 0) gone = { id: openId, at, name: people.data![at].name }
-    after = next && openId !== null && at >= 0 ? { id: openId, at, answers: people.answers, list: listKey() } : null
+    after?.done(false)
+    let done: (left: boolean) => void = () => {}
+    const left = new Promise<boolean>((d) => (done = d))
+    after = next && openId !== null && at >= 0 ? { id: openId, at, answers: people.answers, list: listKey(), done } : null
+    if (!after) done(false)
     people.run(fetchPeople({ q: query, sort, filter }), { quiet: true })
+    return left
   }
 
   // Once the list read again after a reject, whoever took the person's
@@ -466,22 +471,39 @@
   // stays open, and so does another person Tim opened meanwhile. Any
   // answer to the same list counts, since an older request's is never
   // shown once the list asked again. Another search, order or filter
-  // meanwhile is another list, where the place says nothing.
+  // meanwhile is another list, where the place says nothing. A list the
+  // app could not read keeps the person open.
+  //
+  // The next person is read before they open and handed over, so they
+  // open drawn, with no skeleton between the two, which flickered (Tim,
+  // 4 December 2026). Should that read fail, they open and read again.
+  let handed = $state<Detail | null>(null)
   $effect(() => {
     const n = people.answers
-    if (!after || n === after.answers) return
+    const failed = people.error
+    if (!after || (n === after.answers && !failed)) return
     untrack(() => {
-      const { id, at, list: was } = after!
+      const { id, at, answers, list: was, done } = after!
       after = null
-      if (listKey() !== was) return
       const list = people.data ?? []
-      if (openId !== id || list.some((x) => x.id === id)) return
+      if (n === answers || listKey() !== was || openId !== id || list.some((x) => x.id === id)) return done(false)
       if (!list.length) {
         navigate('/app/people', { replace: true })
-        return
+        return done(true)
       }
-      show(list[Math.min(at, list.length - 1)].id, { replace: true })
+      const to = list[Math.min(at, list.length - 1)].id
+      api.person(to).then((p) => p, () => null).then((p) => {
+        // Tim opened someone else while the next person was read.
+        if (openId !== id) return done(false)
+        handed = p
+        show(to, { replace: true })
+        done(true)
+      })
     })
+  })
+  // What was handed over opens only the person it was read for, once.
+  $effect(() => {
+    if (handed && openId !== handed.id) handed = null
   })
 
   // The open person's name, from the person once loaded, and from the
@@ -580,17 +602,17 @@
       </div>
       <div class="detail-body">
         {#key openId}
-          <PersonDetail id={openId} onupdate={updated} onmoved={moved} onname={(id, name) => (named = { id, name })} />
+          <PersonDetail id={openId} initial={handed ?? undefined} onupdate={updated} onmoved={moved} onname={(id, name) => (named = { id, name })} />
         {/key}
       </div>
     </section>
   {/if}
 </div>
 
+<!-- One sheet for whoever is open, so the next person after a reject
+     opens in it rather than in a sheet that slides in again. -->
 {#if openId !== null && !wide}
-  {#key openId}
-    <PersonSheet id={openId} name={people.data?.find((x) => x.id === openId)?.name ?? (gone?.id === openId ? gone.name : undefined)} onclose={() => navigate('/app/people')} onupdate={updated} onmoved={moved} />
-  {/key}
+  <PersonSheet id={openId} initial={handed ?? undefined} name={people.data?.find((x) => x.id === openId)?.name ?? (gone?.id === openId ? gone.name : undefined)} onclose={() => navigate('/app/people')} onupdate={updated} onmoved={moved} />
 {/if}
 
 <style>

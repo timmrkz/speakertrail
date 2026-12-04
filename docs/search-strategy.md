@@ -34,7 +34,7 @@ latest posts, comments and reactions. Exa is asked for up to 30,000
 letters of the profile's text, since it writes the activity last, after
 every job, and is billed by the page, not the length. The dates come
 from all of it. Up to 8,000 letters are kept on the person, which is
-what Draft writes a first message from: when the text is longer, the
+what a draft writes a first message from: when the text is longer, the
 end of the career and the education give way before the activity,
 which keeps up to half. Builds before 27 November 2026 asked for 8,000
 letters, so a long career took the activity along, and the person

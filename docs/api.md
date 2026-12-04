@@ -151,7 +151,7 @@ November 2026, #115). For that one person the app also starts the first
 message, as `POST /api/people/{id}/draft` does, when they have none yet,
 also when they were here already (Tim, 2 December 2026), and `drafting`
 says it did. A first message they have stays as it is, since Tim may have
-changed it, and Draft writes a new one. The draft waits for the run's
+changed it. The draft waits for the run's
 read of their profile rather than ask Exa for it again, so one profile
 is one read, and is written from the name the read found. Without the
 Exa key or budget a profile still to read waits for the next run, so
@@ -209,8 +209,8 @@ like when they were last active, since Exa's copy is older. It answers `{"person
 /api/people/{id}` gives it, and `named` whether the name on the page is
 the one in their link, which makes sure the page is theirs. A page whose
 name is not is read all the same, its name the line LinkedIn puts above
-"· 1st". `drafting` says the paste started the first message, as Draft
-does, see [Drafts](#drafts), for anyone with no first message yet, new or
+"· 1st". `drafting` says the paste started the first message, as
+opening them does, see [Drafts](#drafts), for anyone with no first message yet, new or
 here already, connected or not, so a paste does the whole thing (Tim, 2
 December 2026). A first message they have stays as it is. It is a step that `POST /api/undo` takes back, see
 [Undo](#undo), which also stops the draft it started, if it still
@@ -613,8 +613,9 @@ stays until the app quits, so every draft writes at once. The event
 and what stands in the way when it cannot: `warn` when the model that
 drafts is not downloaded, `err` when this build has no llama-server or
 the model needs more memory than this Mac has. `why` says it in a
-sentence. Settings, the dot on Settings in the sidebar and Draft all show
-this, and none of them works it out alone.
+sentence. Settings, the dot on Settings in the sidebar and the first
+message of a person with none all show this, and none of them works it
+out alone.
 
 `needs` is the memory the model takes while it writes, in bytes, and
 `fit` what this Mac can do with it: `fits`, `tight`, `too big` or
@@ -652,10 +653,20 @@ user turn starts, so the next draft reads only the person's part again. See
 `internal/draft`. Drafts are written one at a time, in the order they
 were asked for.
 
+There is no button to draft or draft again (Tim, 4 December 2026). The
+person page asks for a draft as a person opens, and the app writes one
+when they have no first message: not for someone whose profile Tim
+rejected as not theirs, nor for someone whose profile Exa's index has
+no copy of, which Tim pastes, and whose paste drafts. A message Tim
+emptied, or Undo took back, is drafted anew the next time the person
+opens, from the template as it is then. Rejecting a profile stops its
+draft, if it still runs. A link or a pasted page starts one too, see
+[People](#people).
+
 | Request | What it does |
 | --- | --- |
 | `GET /api/drafts` | the latest draft of each person since the app started, oldest first |
-| `POST /api/people/{id}/draft` | `{}` starts a draft for them and answers it at once. Asked again while theirs is under way, it answers that one. 409 with why when no language model is downloaded, and nothing starts |
+| `POST /api/people/{id}/draft` | `{}`, asked as the person opens, starts a draft for them when they need one, above, and answers it at once. Asked again while theirs is under way, it answers that one. 204 when none is needed, or none can be written since no language model is downloaded. 404 for an id nobody has |
 | `POST /api/people/{id}/draft/cancel` | `{}` stops theirs, 204. 409 when none is under way |
 
 A draft is
@@ -687,8 +698,10 @@ answer to `POST` and the event, whichever arrives last.
 
 A draft that is done is kept on the person as `draft`. Reading a profile
 counts against Exa's monthly budget like a search. A draft that needs
-the Exa key fails with why when macOS keeps it back, and Draft again
-asks macOS again. Each change is sent as
+the Exa key fails with why when macOS keeps it back, and opening the
+person again asks macOS again. A draft a link or a pasted page started
+is a step `POST /api/undo` takes back. One opening the person started is
+the app's own doing, like a run's read, and no step. Each change is sent as
 the Wails event `draft`, one draft at a time, and once a second while one
 runs. Where the app runs no language model, starting one answers 409.
 
@@ -775,6 +788,11 @@ as the Wails event `report-draft`, and whether the window is open as
 
 ## Dictate
 
+Dictate writes what is said into Report a Problem and into the notes on
+a person (Tim, 4 December 2026), one piece in the window for both,
+`web/src/lib/dictate.svelte.ts` and `DictateButton.svelte`. What is said
+in the notes is saved once the dictation ends.
+
 `/api/listen` is answered by the app itself, not by `internal/api`. Every
 request is a POST. See `cmd/speakertrail-app/listen.go`.
 
@@ -807,8 +825,9 @@ page in WebKit, and put Tim's words in twice. See
 
 `POST /api/undo` takes back the last change Tim made, and `POST
 /api/redo` does again what the last undo took back. A change is one
-step: Connect, the notes, the first message, Draft, Not this person and
-a pasted profile, each on one person. So is a search added, paused or
+step: Connect, the notes, the first message, Not this person and a
+pasted profile, each on one person, and the draft a link or a pasted
+page started. So is a search added, paused or
 resumed, an exclusion added or removed, each change to the template,
 Put back the first template among them, a setting changed, and the
 browser profile LinkedIn opens in. Links added on People are one step, and

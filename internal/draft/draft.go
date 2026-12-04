@@ -183,7 +183,8 @@ func (d *Drafter) Jobs() []Job {
 // theirs, who has no LinkedIn profile to write from, or whose profile
 // Exa's index has no copy of, which Tim pastes and whose paste drafts.
 // Without a model none starts, and the person page says why. An undo of
-// a paste or a link never stops it, since opening them asked for it.
+// a paste or a link never stops it, since opening them asked for it, and
+// the message it writes is no step of Undo in the Edit menu.
 func (d *Drafter) Opened(personID int64) (j Job, ok bool, err error) {
 	if _, _, err := d.Model(); errors.Is(err, ErrNoModel) {
 		found := false
@@ -673,10 +674,15 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 	}
 	took.WriteMS = d.now().Sub(writeStart).Milliseconds()
 	written := message.with(hook)
-	// The message is a change made for Tim, opening the person, adding
-	// their link or pasting their page, so Undo in the Edit menu puts
-	// back the one before. How long it took is not.
-	err = d.Store.Edit(func(data *store.Data) error {
+	// A message a link or a pasted page started is part of what Tim did,
+	// so Undo in the Edit menu puts back the one before. One that opening
+	// the person started is the app's own doing, like a run's read, and
+	// no step, so Undo after it still takes back what Tim did last. How
+	// long it took is never a step.
+	d.mu.Lock()
+	_, his := d.started[id]
+	d.mu.Unlock()
+	keep := func(data *store.Data) error {
 		p := data.Person(id)
 		if p == nil {
 			return errGone
@@ -684,7 +690,12 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 		p.Draft, p.DraftedAt, p.UpdatedAt = written, d.now(), d.now()
 		data.Drafted(took)
 		return nil
-	}, store.PersonThing(id))
+	}
+	if his {
+		err = d.Store.Edit(keep, store.PersonThing(id))
+	} else {
+		err = d.Store.Update(keep)
+	}
 	if err != nil {
 		return err
 	}

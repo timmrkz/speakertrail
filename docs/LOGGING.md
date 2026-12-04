@@ -285,7 +285,8 @@ Support/Speaker Trail/report` until Report is pressed, so closing the
 window or the app loses nothing.
 
 Dictate writes what Tim says into the field, on this Mac, with the speech
-model from Settings, Speech models. macOS asks for the microphone the
+model from Settings, Speech models. The notes on a person have the same
+Dictate. macOS asks for the microphone the
 first time. A recording goes on for as long as Tim talks, and stops by
 itself after two minutes without a word, issue #58.
 

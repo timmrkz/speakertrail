@@ -367,7 +367,7 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 	// December 2026). Its draft reads the profile the run reads, see
 	// draft.Drafter.Await. Without the Exa key or budget a profile still
 	// to read waits for the next run, so no draft starts, and without a
-	// model Draft says why.
+	// model the person page says why.
 	if out.Open != 0 && a.Drafts != nil && (out.Wait == "" || a.hasProfile(out.Open)) {
 		_, out.Drafting = a.Drafts.Linked(out.Open)
 	}

@@ -117,7 +117,7 @@ walk.
 - **The language model** is llama-server invented, `bridge_language_test.go`,
   which the app starts in place of the real one and asks over HTTP, the
   way it asks the real one. Gemma 4 26B A4B is in the models folder as a
-  download leaves it, checked, so Draft and Settings take it for the real
+  download leaves it, checked, so drafts and Settings take it for the real
   one. It writes an invented portrait and reason, streamed a few words a
   piece. A walk holds it, lets one load or answer go at a time, makes
   the next load fail, makes its answers leave out the portrait, or lets

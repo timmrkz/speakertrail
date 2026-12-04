@@ -59,6 +59,13 @@ async function undo(page, id) {
   return (await review(page, id)) === 'rejected' ? [`Undo left ${id} rejected`] : []
 }
 
+// Opening a person drafts their first message, which may read their
+// profile from Exa first and so move them in a list sorted by fit. Here
+// the model picked is one not downloaded, so nothing is drafted and the
+// list stays as each walk found it.
+const picked = await fetch(`${url}/api/language/use`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Qwen3-14B-Q4_K_M.gguf' }) })
+if (!picked.ok) throw new Error(`the model was not picked: ${picked.status}`)
+
 const walks = []
 for (const [size, viewport] of [['wide', WIDE], ['390 px', NARROW]]) {
   walks.push(

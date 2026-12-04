@@ -1,8 +1,9 @@
 <script lang="ts">
-  // One person, with room to read: Connect and LinkedIn in one row, the first message to them, why they fit, which search found
-  // them, and Tim's notes. The pane beside the list in a wide window and
-  // the sheet in a narrow one both show this, so the two never drift
-  // apart. The name stands in the row of the cross above it, which the
+  // One person, with room to read: Connect and LinkedIn in one row, the
+  // first message to them, why they fit, which search found them, and
+  // Tim's notes, which he can dictate. The pane beside the list in a
+  // wide window and the sheet in a narrow one both show this, so the two
+  // never drift apart. The name stands in the row of the cross above it, which the
   // pane and the sheet draw, so onname tells them the name.
   import { tick, untrack, type Snippet } from 'svelte'
   import { api, ApiError, type PersonDetail, type Profile, type Review } from '../lib/api'
@@ -13,6 +14,9 @@
   import { errorText, Problem } from '../lib/problem.svelte'
   import { runWatch } from '../lib/run.svelte'
   import { stepOut } from '../lib/keys'
+  import { Dictate } from '../lib/dictate.svelte'
+  import { dictated } from '../lib/fieldundo'
+  import DictateButton from '../lib/components/DictateButton.svelte'
   import Busy from '../lib/components/Busy.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
   import FirstMessage from '../lib/components/FirstMessage.svelte'
@@ -181,6 +185,39 @@
     }
   }
 
+  // The notes can be dictated, as Report a Problem is, with the
+  // microphone in the corner of their field (Tim, 4 December 2026). What
+  // was said is saved once the dictation ends, see lib/dictate.svelte.ts.
+  let notesField = $state<HTMLTextAreaElement>()
+  const dictate = new Dictate({
+    field: () => notesField!,
+    steps: () => dictated(notesField!),
+    changed: () => {
+      notes = notesField!.value
+      noteState = 'idle'
+    },
+    ended: () => void saveNotes(),
+    problem: (text) => noteProblem.say(text),
+    pressed: () => noteProblem.clear(),
+    home: () => {
+      const at = document.activeElement
+      if (!at || at === document.body) notesField?.focus({ preventScroll: true })
+    },
+  })
+  $effect(() => dictate.follows())
+  // Dictate keeps the focus in the field when pressed with the mouse,
+  // as in Report a Problem.
+  function stay(e: MouseEvent) {
+    if (document.activeElement === notesField) e.preventDefault()
+  }
+  // A key in the notes, which a dictation in hand hears of, see
+  // Dictate.typed.
+  function notesTyped() {
+    noteState = 'idle'
+    noteProblem.clear()
+    dictate.typed(notes)
+  }
+
   // The notes save when the field lets go of the caret, and before a
   // reject. A save on its way is waited for, so the two never cross, and
   // the answer says whether what the field holds is saved.
@@ -259,6 +296,10 @@
     }
   }
 </script>
+
+<!-- Enter and Escape keep what was said while the notes are dictated, and
+     Tab waits, see Dictate.key. -->
+<svelte:window onkeydowncapture={(e) => dictate.key(e)} />
 
 {#if person.error && !person.data}
   <EmptyState icon="alert" tone="bad" title="Could not load this person" text={person.error}>
@@ -366,9 +407,14 @@
         </span>
       </div>
       <div class="box">
-        <textarea id="notes-{p.id}" class="textarea" rows="4" bind:value={notes} use:pasteAsShown oninput={() => { noteState = 'idle'; noteProblem.clear() }} onblur={saveNotes}
+        <textarea id="notes-{p.id}" class="textarea notes" rows="4" bind:this={notesField} bind:value={notes} use:pasteAsShown
+          oninput={notesTyped} onbeforeinput={(e) => dictate.spacing(e)} onblur={saveNotes}
+          oncompositionstart={dictate.compose} oncompositionend={dictate.composed}
           onkeydown={(e) => stepOut(e, `person-row-${p.id}`)}
-          placeholder="Where you met, what to ask"></textarea>
+          placeholder={dictate.listening ? '' : 'Where you met, what to ask'}></textarea>
+        <span class="mic">
+          <DictateButton d={dictate} off={dictate.hearing} what="Say your notes." onpress={() => { if (!dictate.hearing) void dictate.press() }} onmousedown={stay} />
+        </span>
         <ProblemNote of={noteProblem} over />
       </div>
     </section>
@@ -402,6 +448,12 @@
   .found { font-size: 13px; color: var(--ink-3); }
   .box { position: relative; min-width: 0; }
   .box .textarea { display: block; width: 100%; }
+  /* Dictate sits in the field's bottom right corner, on the field's
+     ground, and the words keep clear of it. */
+  .box .notes { padding-right: calc(30px + 8px); }
+  .mic { position: absolute; right: 4px; bottom: 4px; }
+  .mic :global(.dictate) { width: 30px; height: 30px; border-color: transparent; color: var(--ink-2); }
+  .mic :global(.dictate.listening) { color: var(--accent); }
   .rejected { color: var(--ink-3); }
   .paste-hint { color: var(--bad); }
   .note-state { color: var(--ink-3); }

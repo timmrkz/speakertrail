@@ -10,6 +10,11 @@ const review = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).th
 // event undo, see menu.go.
 const menu = (page, how) => bridge.menu(page, how)
 const person = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).then((r) => r.json()), id)
+// The message opening a person drafted, in once the draft is over.
+const drafted = (page) => page.waitForFunction(() => {
+  const t = document.querySelector('.first-message textarea')
+  return t && !t.readOnly && t.value.startsWith('Hallo') && !document.querySelector('.person button.act')
+})
 const keepDraft = (page, id, draft) =>
   page.evaluate(([id, draft]) => fetch(`/api/people/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft }) }), [id, draft])
 // A first message as long as the ones the app drafts, invented.
@@ -48,13 +53,14 @@ async function scrollsOnlyWhenNeeded(page, where, scroller, content) {
 const walks = [
   {
     // Tim, 21 November 2026: no empty avatar, the name on the row of the
-    // cross, and then one row of what he does, Draft between Connect and
-    // LinkedIn.
-    name: 'A person starts with the name beside the cross, then Connect, Draft, LinkedIn and Snooze in one row',
+    // cross, and then one row of what he does. Draft went on 4 December
+    // 2026: opening the person drafts the message.
+    name: 'A person starts with the name beside the cross, then Connect, LinkedIn and Snooze in one row',
     async run(page) {
       await page.goto(`${url}/app/people/1003`)
       const name = page.locator('.detail-top .person-name')
       await page.locator('.person .actions a.btn').waitFor()
+      await drafted(page)
       const want = (await person(page, 1003)).name
       if (!(await name.count())) return 'no name stands beside the cross'
       if ((await name.innerText()).trim() !== want) return `the name beside the cross reads ${await name.innerText()}`
@@ -63,7 +69,7 @@ const walks = [
       if (await page.locator('.person .avatar').count()) return 'the avatar is still there'
       const row = await page.locator('.person .actions > *').evaluateAll((all) => all.map((e) => [e.getAttribute('aria-label') ?? e.textContent.trim(), Math.round(e.getBoundingClientRect().top)]))
       const order = row.map(([what]) => what).join(', ')
-      if (order !== 'Connect, Draft, LinkedIn, Snooze, Not this person') return `the row reads ${order}`
+      if (order !== 'Connect, LinkedIn, Snooze, Not this person') return `the row reads ${order}`
       if (new Set(row.map(([, top]) => top)).size !== 1) return 'the buttons are not in one row'
       return ''
     },
@@ -105,10 +111,13 @@ const walks = [
     async run(page) {
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.person .actions a.btn').waitFor()
-      // The language model drafts the message, see bridge_language_test.go.
-      await page.locator('.person button.act', { hasText: /^Draft/ }).click()
+      await drafted(page)
+      await keepDraft(page, 1003, '')
+      await page.reload()
+      // Opening them drafts the message with the language model, see
+      // bridge_language_test.go.
       const box = page.locator('.first-message textarea')
-      await page.waitForFunction(() => { const t = document.querySelector('.first-message textarea'); return t && !t.readOnly && t.value.startsWith('Hallo') })
+      await drafted(page)
       await page.locator('.first-message .state').filter({ hasText: 'Drafted' }).waitFor()
       await box.fill('')
       if (!(await box.count())) return 'the box went away once it was emptied'
@@ -151,8 +160,7 @@ const walks = [
       await site.close()
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.person .actions a.btn').waitFor()
-      await keepDraft(page, 1003, '')
-      await page.reload()
+      await drafted(page)
       const notes = page.locator('#notes-1003')
       await notes.click()
       await page.keyboard.press('Control+V')
@@ -168,8 +176,10 @@ const walks = [
       await page.keyboard.press('Control+Z')
       got = await notes.inputValue()
       if (got !== sent) return `Cmd+Z after a paste left ${JSON.stringify(got)}`
+      // Over the message opening them drafted.
       const box = page.locator('.first-message textarea')
       await box.click()
+      await page.keyboard.press('Control+A')
       await page.keyboard.press('Control+V')
       got = await box.inputValue()
       if (got !== sent) return `the first message took ${JSON.stringify(got)}, want ${JSON.stringify(sent)}`
@@ -413,6 +423,55 @@ const walks = [
       await notes.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })
       await drawn(page)
       if (await page.evaluate(() => location.pathname) !== '/app/people/1003') wrong.push('at 390 px an Escape while composing closed the sheet')
+      return wrong.join('\n\t')
+    },
+  },
+  {
+    // Tim, 4 December 2026: the notes take Dictate, as Report a Problem
+    // does. What is said goes where the caret is, Enter or Escape keeps
+    // it and saves it, and Cmd+Z takes it back as one step. Escape in
+    // the narrow sheet keeps the words and leaves the sheet open.
+    name: 'Dictate in the notes writes what was said, keeps and saves it, and Cmd+Z takes it back as one',
+    async run(page) {
+      await bridge.speech()
+      const wrong = []
+      const said = 'The run stopped at the third search.'
+      for (const [w, h, key] of [[1280, 900, 'Enter'], [390, 844, 'Escape']]) {
+        await page.setViewportSize({ width: w, height: h })
+        await page.goto(`${url}/app/people/1006`)
+        await page.evaluate(() => window.__listening)
+        const notes = page.locator('#notes-1006')
+        const was = (await person(page, 1006)).notes
+        await notes.click()
+        await page.keyboard.press('ControlOrMeta+End')
+        await page.keyboard.type(' Met at the fair.')
+        const typed = await notes.inputValue()
+        const mic = page.locator('.person .mic button.dictate')
+        // The microphone sits inside the field, and the words keep clear of it.
+        const [f, m] = await Promise.all([notes.boundingBox(), mic.boundingBox()])
+        if (m.x < f.x || m.x + m.width > f.x + f.width || m.y < f.y || m.y + m.height > f.y + f.height) wrong.push(`at ${w} px the microphone is not inside the notes`)
+        const pad = await notes.evaluate((t) => parseFloat(getComputedStyle(t).paddingRight))
+        if (f.x + f.width - pad > m.x) wrong.push(`at ${w} px the words run under the microphone`)
+        const listening = page.waitForResponse((r) => r.url().endsWith('/api/listen'))
+        await mic.click()
+        if ((await mic.getAttribute('aria-label')) !== 'Stop') wrong.push(`at ${w} px Dictate says ${await mic.getAttribute('aria-label')} while it listens`)
+        await listening
+        const saved = page.waitForResponse((r) => r.url().endsWith('/api/people/1006') && r.request().method() === 'PATCH')
+        await page.keyboard.press(key)
+        await page.waitForFunction(() => document.querySelector('.person .mic button.dictate')?.getAttribute('aria-label') === 'Dictate')
+        const text = await notes.inputValue()
+        if (text !== `${typed} ${said}`) wrong.push(`at ${w} px after ${key} the notes read ${JSON.stringify(text)}`)
+        await saved
+        if ((await person(page, 1006)).notes !== `${typed} ${said}`) wrong.push(`at ${w} px what was said was not saved`)
+        if (await page.evaluate(() => location.pathname) !== '/app/people/1006') wrong.push(`at ${w} px ${key} put the person away`)
+        if (!(await page.evaluate(() => document.activeElement?.id === 'notes-1006'))) wrong.push(`at ${w} px the caret left the notes`)
+        await bridge.menu(page, 'undo')
+        await page.waitForFunction((typed) => document.querySelector('#notes-1006')?.value === typed, typed).catch(() => wrong.push(`at ${w} px Cmd+Z did not take back what was said as one`))
+        const wide = await page.evaluate(() => document.scrollingElement.scrollWidth - innerWidth)
+        if (wide > 0) wrong.push(`at ${w} px the page is ${wide} px wider than the window`)
+        await page.evaluate(() => document.activeElement?.blur())
+        await page.evaluate((notes) => fetch('/api/people/1006', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes }) }), was)
+      }
       return wrong.join('\n\t')
     },
   },

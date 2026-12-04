@@ -11,7 +11,7 @@
   // draft is written, Cancel stands in the person's row of buttons,
   // between Connect and LinkedIn, which row draws. See internal/draft and
   // docs/api.md, Drafts.
-  import { untrack, type Snippet } from 'svelte'
+  import { onMount, type Snippet } from 'svelte'
   import { fit, fitNow } from '../fit'
   import { api, type DraftJob, type PersonDetail } from '../api'
   import { draftWatch, underWay } from '../drafts.svelte'
@@ -64,21 +64,30 @@
 
   // A draft that ends done is kept by the app: take it from there, the
   // way it was saved.
+  // Before the page is drawn, so the box takes the message in the same
+  // pass as the end and is fitted to it, see lib/fit.ts.
   let seen = ''
-  $effect(() => {
+  $effect.pre(() => {
     const now = job ? `${job.id}:${job.state}` : ''
     if (now === seen) return
     seen = now
     if (!busy) cancelling = false
-    if (job?.state === 'done') take()
+    if (job?.state === 'done') take(job.text ?? '')
   })
 
-  async function take() {
+  // The message the draft wrote shows in the same frame it ends, so the
+  // box never stands empty in between, and what the app kept with it, when
+  // it was drafted, follows. Typed in meanwhile, the box keeps what was
+  // typed.
+  async function take(written: string) {
+    if (written) {
+      text = saved = written
+      saveState = 'idle'
+    }
     try {
       const p = await api.person(person.id)
-      text = saved = p.draft
+      if (text === written) text = saved = p.draft
       draftedAt = p.drafted_at
-      saveState = 'idle'
       onsaved?.(p)
     } catch (e) {
       boxProblem.failed(e)
@@ -86,13 +95,12 @@
   }
 
   // The app drafts their message when they have none, see
-  // draft.Drafter.Opened, and says so with the draft it started.
-  $effect(() => {
+  // draft.Drafter.Opened, and says so with the draft it started. Once, as
+  // they open: a message emptied while they are open stays empty until
+  // the next time.
+  onMount(() => {
     if (!opened) return
-    const id = person.id
-    untrack(() => {
-      api.openedDraft(id).then((j) => { if (j) draftWatch.put(j) }, (e) => boxProblem.failed(e))
-    })
+    api.openedDraft(person.id).then((j) => { if (j) draftWatch.put(j) }, (e) => boxProblem.failed(e))
   })
 
   async function cancel() {
@@ -267,7 +275,7 @@
   {#if problem}
     <p class="failed small" role="alert">{problem}</p>
   {/if}
-  {#if noModel && !text && !job}
+  {#if noModel && !text && !busy && !failed}
     <!-- Nothing is drafted without the model, and this says why where the
          message would be. -->
     <p class="why small">{languageWatch.state.standing.why}. <a href="/app/settings#language">Open Settings</a></p>

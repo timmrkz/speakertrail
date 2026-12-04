@@ -244,7 +244,6 @@ for (const theme of ['light', 'dark']) {
       wrong.push(...(await greyed(page, [
         ['Run', page.locator('main button.start')],
         ['Connect', page.locator('.detail-pane button.connect')],
-        ['Draft', page.locator('.detail-pane button.btn', { hasText: 'Draft' })],
         ['the one who is not a fit', page.locator('.detail-pane button.btn:not(.primary)').last()],
       ])))
       // A toggle that is on, the one connected, in the colour it says.

@@ -141,10 +141,7 @@ func main() {
 		Height:    820,
 		MinWidth:  390,
 		MinHeight: 560,
-		// What shows where the page has not painted yet, while an edge
-		// is dragged above all, see ground.go.
-		BackgroundColour: ground(systemDark()),
-		URL:              "/app/people",
+		URL:       "/app/people",
 		Mac: application.MacWindow{
 			Backdrop: application.MacBackdropNormal,
 			// The page reaches up under the title bar, the way Mail and
@@ -209,9 +206,7 @@ func openReportWindow(app *application.App, main *application.WebviewWindow, rep
 		InitialPosition: start,
 		X:               x,
 		Y:               y,
-		// The page's ground, as for the app's window, see ground.go.
-		BackgroundColour: ground(systemDark()),
-		URL:              "/report",
+		URL:             "/report",
 		Mac: application.MacWindow{
 			Backdrop:                application.MacBackdropNormal,
 			InvisibleTitleBarHeight: 28,

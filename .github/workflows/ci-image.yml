@@ -7,12 +7,13 @@
 # none of, and an image with WebKit for its nightly walks.
 #
 # It is kept in GitHub's container registry under a sum of what goes into
-# it: the Dockerfile and the version of Playwright the interface pins. So
-# nearly every run only asks the registry whether that image is there, and
-# builds and pushes one only when one of them changed. The step that
+# it: the Dockerfile and the version of Playwright the interface pins,
+# taken by speakertrail-release ci-image. So nearly every run only asks
+# the registry whether that image is there, and builds and pushes one only
+# when one of them changed. The step that
 # builds stops after ten minutes, and the job after 15, where FrameFairy's
 # job has no limit of its own: every job here has one. A file the
-# Dockerfile comes to read joins the sum and the sparse checkout below.
+# Dockerfile comes to read joins the sum in ciimage.go.
 #
 # It writes packages on a pull request too, from the branch's copy of
 # this file, so a pull request that changes the image builds and tests
@@ -24,7 +25,7 @@
 # digest, never by the tag a branch could move after the check. A
 # pull request takes whatever image is there, since only main's results
 # and caches count. Unlike FrameFairy's, which takes any image under its
-# tag, see The CI image in docs/BUILD.md (Tim, 4 December 2026).
+# tag and works out the sum and what to build in shell here, see The CI image in docs/BUILD.md (Tim, 4 December 2026).
 name: CI image
 
 on:
@@ -52,57 +53,25 @@ jobs:
       checkers: ${{ steps.image.outputs.checkers }}
       walks: ${{ steps.image.outputs.walks }}
     steps:
+      # The whole checkout, which the release tool is checked against or
+      # built from, see .github/actions/release-tool.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            docker/ci/Dockerfile
-            web/package-lock.json
-          sparse-checkout-cone-mode: false
-      - id: tag
-        run: |
-          playwright=$(jq -r '.packages["node_modules/playwright"].version' web/package-lock.json)
-          sum=$({ echo "playwright $playwright"; cat docker/ci/Dockerfile; } | sha256sum | cut -c1-16)
-          echo "playwright=$playwright" >> "$GITHUB_OUTPUT"
-          echo "ref=ghcr.io/${GITHUB_REPOSITORY}-ci:$sum" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/release-tool
+      # What to build, what to take and by which digest is decided in
+      # speakertrail-release ci-image, with its tests, see ciimage.go.
       - name: The image, unless it is there
         id: image
         timeout-minutes: 10
         env:
-          REF: ${{ steps.tag.outputs.ref }}
-          PLAYWRIGHT: ${{ steps.tag.outputs.playwright }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           MAIN: ${{ github.ref == 'refs/heads/main' }}
           SIGNER: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/ci-image.yml@refs/heads/main
-        # Builds each of the two that is not there yet, or on main is not
-        # main's own, under the sum and its name, and hands each on by its
-        # digest. Only the walks' reads the Playwright version, BuildKit
-        # passes over it in the other.
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for target in checkers walks; do
-            tag=$REF-$target
-            digest=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty' || true)
-            if [ -n "$digest" ] && [ "$MAIN" = true ] &&
-              ! gh attestation verify "oci://$tag@$digest" --repo "$GITHUB_REPOSITORY" --cert-identity "$SIGNER" --source-ref refs/heads/main --deny-self-hosted-runners >/dev/null; then
-              echo "::warning::$tag is not attested by main's ci-image.yml, so main builds it again."
-              digest=
-            fi
-            if [ -n "$digest" ]; then
-              echo "$tag is there, $digest"
-            else
-              docker buildx build --push --target "$target" --build-arg PLAYWRIGHT="$PLAYWRIGHT" -t "$tag" \
-                --metadata-file "$RUNNER_TEMP/$target.json" -f docker/ci/Dockerfile .
-              digest=$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/$target.json")
-              echo "$target-built=$digest" >> "$GITHUB_OUTPUT"
-            fi
-            if ! [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
-              echo "::error::no digest for $tag: $digest"
-              exit 1
-            fi
-            echo "$target=$tag@$digest" >> "$GITHUB_OUTPUT"
-          done
+          speakertrail-release ci-image -repo "$GITHUB_REPOSITORY" -main="$MAIN" -signer "$SIGNER" >> "$GITHUB_OUTPUT"
       # What main built, attested as main's, so a later run on main knows
       # the image under the tag is still its own.
       - if: github.ref == 'refs/heads/main' && steps.image.outputs.checkers-built != ''

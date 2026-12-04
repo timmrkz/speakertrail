@@ -274,6 +274,8 @@ type step struct {
 	Uses  string            `yaml:"uses"`
 	Run   string            `yaml:"run"`
 	With  map[string]string `yaml:"with"`
+	Env   map[string]string `yaml:"env"`
+	If    string            `yaml:"if"`
 }
 
 // allSteps reads every step of the workflows and of the actions of our
@@ -468,49 +470,6 @@ func TestTheCIImageStartsFromDigests(t *testing.T) {
 	}
 }
 
-// The CI image is tagged by a sum of what it is built from, the
-// Dockerfile and the Playwright version web/package-lock.json pins, so
-// that a change to either builds a new image and the jobs never run in an
-// old one. Both go into the sum and into the sparse checkout the sum is
-// taken from.
-//
-// On the real disk: what is read is the repository's own ci-image.yml.
-func TestTheCIImageIsTaggedByWhatItIsBuiltFrom(t *testing.T) {
-	t.Parallel()
-	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci-image.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var wf struct {
-		Jobs map[string]struct {
-			Steps []step `yaml:"steps"`
-		} `yaml:"jobs"`
-	}
-	if err := yaml.Unmarshal(b, &wf); err != nil {
-		t.Fatal(err)
-	}
-	var sparse, sum string
-	for _, j := range wf.Jobs {
-		for _, s := range j.Steps {
-			sparse += s.With["sparse-checkout"]
-			if strings.Contains(s.Run, "sha256sum") {
-				sum += s.Run
-			}
-		}
-	}
-	for _, in := range []struct{ file, inSum string }{
-		{"docker/ci/Dockerfile", "cat docker/ci/Dockerfile"},
-		{"web/package-lock.json", `.packages["node_modules/playwright"].version`},
-	} {
-		if !strings.Contains(sparse, in.file) {
-			t.Errorf("ci-image.yml does not check out %s, which the image is built from", in.file)
-		}
-		if !strings.Contains(sum, in.inSum) {
-			t.Errorf("ci-image.yml tags the image without %s in its sum, so a change to %s reuses the old image", in.inSum, in.file)
-		}
-	}
-}
-
 // Only the job that builds the CI image may write packages, the
 // registry it keeps the image in. A job that runs in the image only reads
 // it, and the runner pulls the public image with no credentials of the
@@ -559,13 +518,14 @@ func TestOnlyTheImageJobWritesPackages(t *testing.T) {
 
 // Main runs only in a CI image main built. Any branch can push an image
 // under main's tag, since a pull request runs the branch's ci-image.yml
-// with packages write. So on main the image job checks the attestation
-// of an image it finds, builds it again when main's ci-image.yml did not
-// make it, attests what it builds, and hands the jobs the image by its
-// digest, which a branch cannot move after the check.
+// with packages write. So the image job hands the decision to
+// speakertrail-release ci-image, as main built and signed it, which on
+// main takes only an image main's ci-image.yml attested, and gives each
+// image by its digest, see its tests in ciimage_test.go. Here: that the
+// job calls it so, and attests on main what it built (Tim, 4 December
+// 2026).
 //
-// On the real disk: what is read is the repository's own ci-image.yml
-// and ci.yml.
+// On the real disk: what is read is the repository's own ci-image.yml.
 func TestMainRunsOnlyInAnImageItAttested(t *testing.T) {
 	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci-image.yml"))
@@ -585,31 +545,46 @@ func TestMainRunsOnlyInAnImageItAttested(t *testing.T) {
 	j := wf.Jobs["image"]
 	for _, image := range []string{"checkers", "walks"} {
 		if got, want := j.Outputs[image], "${{ steps.image.outputs."+image+" }}"; got != want {
-			t.Errorf("ci-image.yml hands on %s as %q, not as the step image found it, by digest", image, got)
+			t.Errorf("ci-image.yml hands on %s as %q, not as speakertrail-release ci-image found it, by digest", image, got)
 		}
 	}
-	var run string
-	attests := 0
+	tool, found := false, false
+	attested := map[string]bool{}
 	for _, s := range j.Steps {
+		if s.Uses == "./.github/actions/release-tool" {
+			tool = true
+		}
 		if s.Name == "The image, unless it is there" {
-			run = s.Run
+			found = true
+			if !tool {
+				t.Error("ci-image.yml runs speakertrail-release ci-image before .github/actions/release-tool puts main's build of it on the path")
+			}
+			if !strings.Contains(s.Run, `speakertrail-release ci-image -repo "$GITHUB_REPOSITORY" -main="$MAIN" -signer "$SIGNER" >> "$GITHUB_OUTPUT"`) {
+				t.Errorf("ci-image.yml's step image does not run speakertrail-release ci-image as main must: %s", s.Run)
+			}
+			if got, want := s.Env["MAIN"], "${{ github.ref == 'refs/heads/main' }}"; got != want {
+				t.Errorf("ci-image.yml says it is on main by %q, want %q", got, want)
+			}
+			if got, want := s.Env["SIGNER"], "${{ github.server_url }}/${{ github.repository }}/.github/workflows/ci-image.yml@refs/heads/main"; got != want {
+				t.Errorf("ci-image.yml takes an image attested by %q, want main's ci-image.yml, %q", got, want)
+			}
 		}
-		if strings.HasPrefix(s.Uses, "actions/attest-build-provenance@") && strings.Contains(s.With["subject-digest"], "-built") {
-			attests++
+		if strings.HasPrefix(s.Uses, "actions/attest-build-provenance@") {
+			for _, image := range []string{"checkers", "walks"} {
+				built := "${{ steps.image.outputs." + image + "-built }}"
+				if s.With["subject-digest"] == built && s.If == "github.ref == 'refs/heads/main' && steps.image.outputs."+image+"-built != ''" {
+					attested[image] = true
+				}
+			}
 		}
 	}
-	for _, want := range []string{
-		"gh attestation verify",
-		"--cert-identity \"$SIGNER\"",
-		"--source-ref refs/heads/main",
-		"$tag@$digest",
-	} {
-		if !strings.Contains(run, want) {
-			t.Errorf("ci-image.yml's step that finds the image lacks %s", want)
-		}
+	if !found {
+		t.Error("ci-image.yml has no step The image, unless it is there")
 	}
-	if attests != 2 {
-		t.Errorf("ci-image.yml attests %d of the two images it builds", attests)
+	for _, image := range []string{"checkers", "walks"} {
+		if !attested[image] {
+			t.Errorf("ci-image.yml does not attest on main the %s image it built", image)
+		}
 	}
 	for _, p := range []string{"id-token", "attestations"} {
 		if wf.Permissions[p] != "write" {

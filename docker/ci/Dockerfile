@@ -11,8 +11,8 @@
 # container registry, tagged by a sum of this file and of the Playwright
 # version in web/package-lock.json. So a change to either makes a new
 # image and an unchanged one is pulled as it is. A file this one comes to
-# read must join that sum and the job's sparse checkout too, or a change
-# to it reuses the old image. Go is in it, the version go.mod names, and
+# read must join that sum, in cmd/speakertrail-release/ciimage.go, or a
+# change to it reuses the old image. Go is in it, the version go.mod names, and
 # Node, the version .node-version names, so a job in it downloads neither.
 # .github/actions/prepare takes each from here when it is the one named,
 # and sets up the one named otherwise. Unlike FrameFairy's, whose jobs

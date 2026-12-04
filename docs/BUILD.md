@@ -189,8 +189,15 @@ main's `ci-image.yml` made it, and builds it again when none does. The
 jobs pull the image by its digest, which a branch cannot move after the
 check. A pull request takes whatever image is there, since only main's
 results and caches count. So a pull request that changed the image has
-main build it once more after the merge. FrameFairy takes any image
-under its tag.
+main build it once more after the merge. `speakertrail-release
+ci-image`, as main built and signed it, decides all this, with its tests
+in `ciimage_test.go`, where FrameFairy's `ci-image.yml` takes any image
+under its tag and works out the rest in shell. It costs main's image job
+about 15 s more a run: 5 s to fetch and check the release tool and about
+10 s for the two attestations it checks. The attestation names the
+image without its tag, and gh checks only the digest, so main would take
+an image main built earlier under another tag. That is still main's own
+content, at worst older tools, and is left so.
 `macos` runs on GitHub's own Mac image, which no image of ours can
 replace.
 

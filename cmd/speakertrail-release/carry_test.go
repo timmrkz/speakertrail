@@ -456,7 +456,7 @@ func TestTheSpeechLibraryIsTheProgramsProcessors(t *testing.T) {
 		t.Error("no speech library pinned for the app's Apple silicon")
 	}
 	for name, data := range map[string][]byte{
-		"no program": []byte("library"),
+		"no program":          []byte("library"),
 		"a universal program": fat(program{}, program{cpu: 0x01000007}),
 	} {
 		exe := filepath.Join(t.TempDir(), "speakertrail-app")

@@ -8,7 +8,8 @@
 # A new version waits a week before it is taken, see cooldown below each
 # ecosystem, so a hijacked release is caught by the people who watch for
 # that before it reaches a pull request here. GitHub's own wait, when none
-# is set, is three days. A security update never waits. internal/workflows
+# is set, is three days. A security update does not wait, but none comes
+# for a module ignored below, the speech library's. internal/workflows
 # fails on an ecosystem without the week.
 #
 # Wails comes in a pull request of its own, the Go module and

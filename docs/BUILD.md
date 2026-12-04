@@ -188,7 +188,10 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   takes only its newer builds. A new version waits seven days before
   Dependabot takes it, `cooldown` on every ecosystem, so a hijacked
   release is usually found and pulled by then. GitHub's own wait is
-  three days. A security update never waits. Minor and patch versions
+  three days. A security update does not wait, but Dependabot opens
+  none for a module it is told to ignore, so the speech library's Go
+  module, left out below, gets no security pull request, and nothing
+  here watches it for one yet. Minor and patch versions
   come together, one pull request for the Go modules and one for the
   interface, and a new major version comes in a pull request of its own,
   so a major that breaks the build holds back nothing else. The Go
@@ -207,7 +210,7 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   `.github/`, because GitHub refuses its pull request for a file there
   from any other ecosystem. With Dependabot security updates on in the
   repository's settings, it opens one at once for a fix to a known
-  vulnerability. `internal/workflows` fails when an ecosystem waits less
+  vulnerability in what it does not ignore. `internal/workflows` fails when an ecosystem waits less
   than a week, an action is not pinned so, an action of ours is not
   read, the indirect modules or one half of Wails are left out, or a
   directory under `.github/` is.

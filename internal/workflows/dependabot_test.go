@@ -11,8 +11,10 @@ import (
 )
 
 // The tests of how dependencies come in, ported from FrameFairy's
-// internal/workflows, Tim, 4 December 2026, with one of our own: every
-// ecosystem waits a week for a new version.
+// internal/workflows, Tim, 4 December 2026, in a file of their own here.
+// Two are ours: every ecosystem waits a week for a new version, and
+// Dependabot reads every action of our own. TestEveryActionIsPinned
+// lists the files it reads itself, where FrameFairy's shares a helper.
 
 // dependabotConfig is what the tests below read of .github/dependabot.yml.
 type dependabotConfig struct {
@@ -24,7 +26,10 @@ type dependabotConfig struct {
 		Group       string   `yaml:"multi-ecosystem-group"`
 		Patterns    []string `yaml:"patterns"`
 		Cooldown    struct {
-			Days int `yaml:"default-days"`
+			Days  int  `yaml:"default-days"`
+			Major *int `yaml:"semver-major-days"`
+			Minor *int `yaml:"semver-minor-days"`
+			Patch *int `yaml:"semver-patch-days"`
 		} `yaml:"cooldown"`
 		Allow []struct {
 			Type string `yaml:"dependency-type"`
@@ -65,6 +70,11 @@ func TestEveryEcosystemWaitsAWeek(t *testing.T) {
 	for _, u := range readDependabot(t).Updates {
 		if u.Cooldown.Days < 7 {
 			t.Errorf("dependabot.yml's %s entry for %s%v takes a new version after %d days, want cooldown default-days of 7 or more", u.Ecosystem, u.Directory, u.Directories, u.Cooldown.Days)
+		}
+		for kind, days := range map[string]*int{"major": u.Cooldown.Major, "minor": u.Cooldown.Minor, "patch": u.Cooldown.Patch} {
+			if days != nil && *days < 7 {
+				t.Errorf("dependabot.yml's %s entry for %s%v takes a new %s version after %d days, want 7 or more", u.Ecosystem, u.Directory, u.Directories, kind, *days)
+			}
 		}
 	}
 }

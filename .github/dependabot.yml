@@ -1,0 +1,38 @@
+# Dependabot moves the images the CI image starts from,
+# docker/ci/Dockerfile, once a week, in one pull request, which builds
+# the image anew with the security fixes of that day. Ported from the
+# docker entry of FrameFairy's dependabot.yml, and only that entry: the
+# Go modules, the interface's packages and the actions are moved by hand
+# here, as before.
+#
+# Ubuntu stays on 24.04, the system the runners run: a newer Ubuntu is a
+# change to the runners too, made by hand. Go's image moves only within
+# the Go go.mod names: a newer Go is taken in go.mod first, by hand, and
+# internal/workflows fails when the two part. Node's image only lends npx
+# to the build, and moves by hand with the Node CI runs.
+#
+# The Dockerfile lies outside .github/ on purpose: GitHub refuses a pull
+# request from Dependabot that changes a file there for any ecosystem
+# but the actions, which is how FrameFairy's CI image got no update for a
+# month.
+#
+# A new version waits a week before it is taken, so a hijacked release is
+# caught by the people who watch for that before it reaches a pull
+# request here.
+version: 2
+updates:
+  - package-ecosystem: docker
+    cooldown:
+      default-days: 7
+    directory: /docker/ci
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: node
+      - dependency-name: golang
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: ubuntu
+        versions: [">24.04"]
+    groups:
+      ci-image:
+        patterns: ["*"]

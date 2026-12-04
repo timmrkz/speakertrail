@@ -1,0 +1,87 @@
+# The machine CI's Linux jobs run on, the go job and the walks, ported
+# from FrameFairy's docker/ci/Dockerfile: Ubuntu 24.04, the runners' own
+# system, with every system package they use, Go, golangci-lint and the
+# Chromium the pinned Playwright drives, with its libraries and fonts,
+# already installed, in three images of this one file. A job that runs in
+# one downloads nothing from Ubuntu's mirror, which held the walks past
+# their limit on 3 December 2026 (#163) and took 30 s to over 3 minutes
+# before that (#97).
+#
+# .github/workflows/ci-image.yml builds it and keeps it in GitHub's
+# container registry, tagged by a sum of this file and of the Playwright
+# version in web/package-lock.json. So a change to either makes a new
+# image and an unchanged one is pulled as it is. A file this one comes to
+# read must join that sum and the job's sparse checkout too, or a change
+# to it reuses the old image. Go is in it, the version go.mod names, so a
+# job in it downloads none. Node is not in it: setup-node finds it in the
+# runner's tool cache at once.
+#
+# The images below are pinned to a digest, so the same file always means
+# the same image. Moving them is a change to this file, which builds anew,
+# and Dependabot moves them once a week, see .github/dependabot.yml.
+FROM node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS node
+
+FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go
+
+FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac AS base
+
+# Every package comes from Ubuntu's archive of the day the image is
+# built. The image is built once for each sum of this file and kept in
+# the registry, so what the jobs run stays the same until this file
+# changes, and the base images' digests pin the rest.
+#
+# What a runner has and an Ubuntu image does not: a compiler, git for the
+# checkout, ps, curl and the certificates it checks https against, xz and
+# zstd, the last for actions/cache, which keeps what it saves with zstd
+# when it finds it. GTK and WebKit, which the app's window links on
+# Linux, with pkg-config to find them. man-db would index every manual
+# page installed, and nobody reads one here. A download that stalls is
+# tried again rather than waited on, and a list the archive did not hand
+# over stops the build there: apt only warns of it, and then finds none
+# of the packages.
+ENV LANG=C.UTF-8
+RUN rm -f /var/lib/man-db/auto-update && \
+	printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "20";' >/etc/apt/apt.conf.d/99ci-retries && \
+	apt-get -q update --error-on=any && \
+	apt-get -q install -y --no-install-recommends \
+		pkg-config libgtk-4-dev libwebkitgtk-6.0-dev \
+		build-essential ca-certificates curl git procps xz-utils zstd && \
+	rm -rf /etc/apt/apt.conf.d/99ci-retries /var/lib/apt/lists/*
+
+# Go, from the official image above, see the head of this file.
+COPY --from=go /usr/local/go /usr/local/go
+ENV PATH=/usr/local/go/bin:$PATH
+
+LABEL org.opencontainers.image.source=https://github.com/timmrkz/speakertrail
+LABEL org.opencontainers.image.description="The machine speakertrail's Linux CI jobs run on"
+
+# The go job's machine is the one above with golangci-lint, which make
+# lint runs, in a folder named for its version and checked against its
+# sha256. make fetched it from GitHub in every go job. make lint takes it
+# from SPEAKERTRAIL_CI_TOOLS and fails in CI when it lacks the version the
+# Makefile pins, and internal/workflows fails when the two part, so
+# raising one is a line here too.
+FROM base AS checkers
+ENV SPEAKERTRAIL_CI_TOOLS=/opt/ci-tools
+RUN tmp=$(mktemp -d) && cd "$tmp" && \
+	fetch() { curl -sSfL --retry 3 --retry-all-errors -o "$1" "$2" && echo "$3  $1" | sha256sum -c -; } && \
+	fetch golangci-lint.tar.gz https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-linux-amd64.tar.gz \
+		ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab && \
+	tar -xzf golangci-lint.tar.gz && \
+	install -D golangci-lint-2.14.0-linux-amd64/golangci-lint /opt/ci-tools/golangci-lint-2.14.0/golangci-lint && \
+	cd / && rm -rf "$tmp"
+
+# The walks' machine is the first one above, without golangci-lint, with
+# Chromium for the Playwright the interface pins, with the libraries and
+# fonts it needs, in the place Playwright's own images keep them. Of
+# Chromium only its headless shell, which is the one a headless launch
+# runs, as the walks' is: the full browser beside it would add some 170
+# MB to every pull and never start. Node is lent from the image above for
+# this step only.
+FROM base AS walks
+ARG PLAYWRIGHT
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN --mount=type=bind,from=node,source=/usr/local,target=/opt/node \
+	test -n "$PLAYWRIGHT" && \
+	PATH="/opt/node/bin:$PATH" npx --yes "playwright@$PLAYWRIGHT" install --with-deps --only-shell chromium && \
+	rm -rf /root/.npm /var/lib/apt/lists/*

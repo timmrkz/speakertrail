@@ -224,79 +224,121 @@ func TestTheMacJobTestsWhatDiffersOnAMac(t *testing.T) {
 	}
 }
 
-// What a job of ci.yml found kept in GitHub's cache it puts in without
-// asking a mirror, since a slow mirror stopped a job at its limit
-// (#163's bridge, 3 December 2026). A step that runs on a cache hit
-// updates no package lists and gives apt no source but the kept files:
-// given a mirror as well, apt fetched from it every kept file whose
-// version the mirror also had. And Playwright's headless shell, which the
-// walks run, is kept too, so it is not downloaded on every run.
+// No job asks Ubuntu's mirror for anything. The Linux jobs that need
+// system packages, the go job and the walks, run in the CI image, which
+// has them, see docker/ci/Dockerfile. A slow mirror held the walks past
+// their limit (#163's bridge, 3 December 2026), and a cache of what apt
+// fetched still had apt ask the mirror. So no step of any workflow runs
+// apt, and the two jobs run in the image ci-image.yml names.
 //
-// On the real disk: what is read is the repository's own CI.
-func TestWhatIsKeptIsPutInWithoutAMirror(t *testing.T) {
+// On the real disk: what is read is the repository's own workflows.
+func TestNoJobAsksAMirror(t *testing.T) {
 	t.Parallel()
-	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
-	if err != nil {
-		t.Fatal(err)
+	dir := filepath.Join("..", "..", ".github", "workflows")
+	files, err := filepath.Glob(filepath.Join(dir, "*.yml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("found no workflows: %v", err)
 	}
-	var wf struct {
-		Jobs map[string]struct {
-			Steps []struct {
-				Name string            `yaml:"name"`
-				If   string            `yaml:"if"`
-				Uses string            `yaml:"uses"`
-				Run  string            `yaml:"run"`
-				With map[string]string `yaml:"with"`
-			} `yaml:"steps"`
-		} `yaml:"jobs"`
+	type job struct {
+		Needs     any `yaml:"needs"`
+		Container struct {
+			Image string `yaml:"image"`
+		} `yaml:"container"`
+		Steps []struct {
+			Name string `yaml:"name"`
+			Run  string `yaml:"run"`
+		} `yaml:"steps"`
 	}
-	if err := yaml.Unmarshal(b, &wf); err != nil {
-		t.Fatal(err)
-	}
-	hits := 0
-	for name, job := range wf.Jobs {
-		for _, s := range job.Steps {
-			if !strings.Contains(s.If, "cache-hit == 'true'") {
-				continue
-			}
-			hits++
-			if strings.Contains(s.Run, "apt-get update") || strings.Contains(s.Run, "apt update") {
-				t.Errorf("the step %q of %s reads the package lists from a mirror though its packages were kept", s.Name, name)
-			}
-			for _, cmd := range strings.Split(s.Run, "&&") {
-				if !aptCall.MatchString(cmd) {
-					continue
-				}
-				if !strings.Contains(cmd, "-o Dir::Etc::SourceList=/dev/null") || !strings.Contains(cmd, "-o Dir::Etc::SourceParts=/dev/null") {
-					t.Errorf("the step %q of %s lets apt reach a mirror for what was kept: %s", s.Name, name, strings.TrimSpace(cmd))
+	var ci map[string]job
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wf struct {
+			Jobs map[string]job `yaml:"jobs"`
+		}
+		if err := yaml.Unmarshal(b, &wf); err != nil {
+			t.Fatalf("%s: %v", filepath.Base(f), err)
+		}
+		for name, j := range wf.Jobs {
+			for _, s := range j.Steps {
+				if aptCall.MatchString(s.Run) {
+					t.Errorf("the step %q of %s in %s runs apt, which asks Ubuntu's mirror: put the package in docker/ci/Dockerfile", s.Name, name, filepath.Base(f))
 				}
 			}
 		}
-	}
-	if hits == 0 {
-		t.Error("no step of ci.yml runs on a cache hit, so this test reads it wrong")
-	}
-	// The shell is restored, and saved by main under the same key, or
-	// the restore would never find it.
-	var restored, saved string
-	for _, s := range wf.Jobs["bridge"].Steps {
-		if !strings.Contains(s.With["path"], ".cache/ms-playwright") {
-			continue
-		}
-		switch {
-		case strings.HasPrefix(s.Uses, "actions/cache/restore@"):
-			restored = s.With["key"]
-		case strings.HasPrefix(s.Uses, "actions/cache/save@") && strings.Contains(s.If, "github.ref == 'refs/heads/main'"):
-			saved = s.With["key"]
+		if filepath.Base(f) == "ci.yml" {
+			ci = wf.Jobs
 		}
 	}
-	if restored == "" {
-		t.Error("the bridge job downloads Playwright's headless shell on every run instead of restoring it from the cache")
-	}
-	if saved != restored {
-		t.Errorf("main saves Playwright's headless shell as %q but the bridge job restores %q", saved, restored)
+	for name, image := range map[string]string{"go": "checkers", "bridge": "walks"} {
+		if got, want := ci[name].Container.Image, "${{ needs.image.outputs."+image+" }}"; got != want {
+			t.Errorf("ci.yml's job %s runs in %q, not in the CI image %s", name, got, want)
+		}
 	}
 }
 
 // aptCall is a command that runs apt or apt-get, whatever its options.
-var aptCall = regexp.MustCompile(`(^|[\s/])apt(-get)?\s`)
+var aptCall = regexp.MustCompile(`(^|[\s/;&|(])apt(-get)?\s`)
+
+// The CI image brings the Go that go.mod names, so a job in it tests
+// with that Go and downloads none. Ported from FrameFairy.
+//
+// On the real disk: what is read is the repository's own go.mod and CI image.
+func TestTheCIImageBringsTheGoOfGoMod(t *testing.T) {
+	t.Parallel()
+	mod, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "none"
+	if m := regexp.MustCompile(`(?m)^go (\d+\.\d+)`).FindSubmatch(mod); m != nil {
+		want = string(m[1])
+	}
+	docker, err := os.ReadFile(filepath.Join("..", "..", "docker", "ci", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := "none"
+	if m := regexp.MustCompile(`(?m)^FROM golang:(\d+\.\d+)[.-]`).FindSubmatch(docker); m != nil {
+		image = string(m[1])
+	}
+	if image != want {
+		t.Errorf("the CI image brings Go %s, and go.mod names %s", image, want)
+	}
+}
+
+// The CI image carries golangci-lint at the version the Makefile pins,
+// and CI refuses to fetch one the image lacks. So a version raised in one
+// place and not the other turns this test red on the pull request that
+// raises it, rather than the go job after the merge. Ported from
+// FrameFairy.
+//
+// On the real disk: what is read is the repository's own Makefile and CI
+// image.
+func TestTheCIImageCarriesTheGolangciLintTheMakefilePins(t *testing.T) {
+	t.Parallel()
+	read := func(name ...string) string {
+		b, err := os.ReadFile(filepath.Join(append([]string{"..", ".."}, name...)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	docker := read("docker", "ci", "Dockerfile")
+	if !regexp.MustCompile(`(?m)^ENV SPEAKERTRAIL_CI_TOOLS=/opt/ci-tools$`).MatchString(docker) {
+		t.Error("the CI image does not say where golangci-lint is, ENV SPEAKERTRAIL_CI_TOOLS=/opt/ci-tools")
+	}
+	carries := "none"
+	if m := regexp.MustCompile(`/opt/ci-tools/golangci-lint-(\d+\.\d+\.\d+)/golangci-lint`).FindStringSubmatch(docker); m != nil {
+		carries = m[1]
+	}
+	pins := "none"
+	if m := regexp.MustCompile(`(?m)^GOLANGCI_LINT_VERSION := (\S+)$`).FindStringSubmatch(read("Makefile")); m != nil {
+		pins = m[1]
+	}
+	if carries != pins {
+		t.Errorf("the Makefile pins golangci-lint %s, and the CI image carries %s", pins, carries)
+	}
+}

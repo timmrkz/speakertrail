@@ -88,7 +88,7 @@ try that should not touch the real one.
 
 ## CI
 
-`.github/workflows/ci.yml` runs the targets above in four jobs. A pull
+`.github/workflows/ci.yml` runs the targets above in four jobs, two of them in the CI image, see [The CI image](#the-ci-image). A pull
 request starts only the jobs whose code it changed, by the filters of the
 job `changes`, which reads the files GitHub lists for the pull request
 with `dorny/paths-filter`. As in FrameFairy.
@@ -119,28 +119,44 @@ darwin, by its name or its `//go:build` line, or a read of
 finds them. A push to main tests every package there, so what no file
 marks is still tried on a Mac after every merge (#81). So does a run
 started by hand, Run workflow on the CI workflow's page on GitHub, on a
-branch, before it is called ready when it touches what no file marks. The walks need Playwright's
-headless shell of Chromium alone. `bridge` needs Go, GTK and WebKit,
-which its test program links, and Chromium, so it restores what `go`
-keeps and keeps Chromium's packages itself, saved as soon as apt put
-them in. It runs as two jobs, each half the walk files, `make
-bridge-walks WALK_SHARD=1/2` and `2/2`, since all of them after a fetch
-from apt ran past the limit of one.
+branch, before it is called ready when it touches what no file marks. `bridge`
+runs as two jobs, each half the walk files, `make bridge-walks
+WALK_SHARD=1/2` and `2/2`, since all of them ran past the limit of one.
 
-The system packages the jobs need, GTK and WebKit for `go` and what
-Chromium needs for `bridge`, came from Ubuntu's mirror on every run, in 30
-s to over three minutes (#97). What apt fetched is now kept in GitHub's
-cache as `.deb` files and installed from there, GTK's with `dpkg`,
-with no mirror asked. Chromium's go in with apt, to put them in the
-right order, but with no source except the kept files. Given the mirror
-too, apt fetched from it every kept file the mirror also had, 21.1 MB
-on every run, and a slow mirror stopped `bridge` at its limit on 3
-December 2026 (#163). Since what apt fetches depends on what the runner's image
-has installed, the cache is kept by the image's version, and for
-Chromium by `web/package-lock.json` too, which pins Playwright. The
-headless shell itself is kept by `web/package-lock.json` as well. Only
-main saves them. A new image, or any change to the lock file, fetches
-once.
+### The CI image
+
+`go` and `bridge` run in a container, the CI image, ported from
+FrameFairy: Ubuntu 24.04, the runners' own system, with GTK and WebKit,
+which the app's window links on Linux, Go at the version `go.mod`
+names, and for `go` golangci-lint, for `bridge` Playwright's headless
+shell of Chromium with its libraries and fonts. So neither job asks
+Ubuntu's mirror for anything or downloads a browser. The mirror took 30
+s to over three minutes to hand the packages over (#97), and on 3
+December 2026 held `bridge` past its limit (#163), even with what apt
+fetched kept in GitHub's cache, since apt still fetched it all again.
+`internal/workflows` fails on any workflow step that runs apt.
+
+`docker/ci/Dockerfile` is the recipe, three images of one file: the base,
+`checkers` with golangci-lint for `go`, and `walks` with Chromium for
+`bridge`. `.github/workflows/ci-image.yml` keeps them in GitHub's
+container registry, `ghcr.io/timmrkz/speakertrail-ci`, tagged by a sum
+of the Dockerfile and the Playwright version `web/package-lock.json`
+pins. The job `image` in `ci.yml` asks the registry whether the images
+for that sum are there, in seconds, and builds and pushes them only when
+one of the two changed. It runs only when `go` or `bridge` will. A job
+pulls its image from the registry, in one piece, from GitHub's own
+network. The images it starts from are pinned by digest, and Dependabot
+moves them once a week, `.github/dependabot.yml`, which builds the image
+again with that day's security fixes. `make lint` takes golangci-lint
+from the image, `SPEAKERTRAIL_CI_TOOLS`, and in CI fails rather than
+fetch a version the image lacks. `internal/workflows` fails when the
+Makefile's golangci-lint or `go.mod`'s Go and the image's part. Node
+comes from the runner's tool cache through setup-node, as before. Go's
+own caches stay caches, since they change with every commit: what `go`
+built is kept under its own key, `go-image-built`, because Go keeps what
+it built by the folder, and the checkout lies elsewhere in a container.
+`macos` runs on GitHub's own Mac image, which no image of ours can
+replace.
 
 A push to main starts every job. No branch rule requires a check, so
 a pull request of the docs alone waits on nothing. A Go test that read

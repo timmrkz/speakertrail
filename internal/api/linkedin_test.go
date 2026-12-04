@@ -36,11 +36,18 @@ func (m *macs) Open(ctx context.Context, app, folder, link string) error {
 // lea adds an invented person with a LinkedIn profile and gives their id.
 func lea(t *testing.T, st *store.Store, review string) string {
 	t.Helper()
+	return withProfile(t, st, "Lea Beispiel", "https://www.linkedin.com/in/lea-beispiel", review)
+}
+
+// withProfile adds an invented person with the LinkedIn profile at link and
+// gives their id.
+func withProfile(t *testing.T, st *store.Store, name, link, review string) string {
+	t.Helper()
 	var id int64
 	err := st.Update(func(d *store.Data) error {
 		id = d.NewID()
-		d.People = append(d.People, &store.Person{ID: id, Name: "Lea Beispiel",
-			LinkedIn: store.LinkedIn{URL: "https://www.linkedin.com/in/lea-beispiel", Review: review}})
+		d.People = append(d.People, &store.Person{ID: id, Name: name,
+			LinkedIn: store.LinkedIn{URL: link, Review: review}})
 		return nil
 	})
 	if err != nil {
@@ -86,10 +93,11 @@ func TestLinkedInOpensInTheChosenProfile(t *testing.T) {
 		t.Errorf("opened %v", m.opened)
 	}
 	// A profile Tim rejected still opens, so he can look at it again.
-	if code := call(t, a, "POST", "/api/people/"+lea(t, st, "rejected")+"/linkedin", `{}`, nil); code != http.StatusNoContent {
+	rejected := withProfile(t, st, "Mia Muster", "https://www.linkedin.com/in/mia-muster", "rejected")
+	if code := call(t, a, "POST", "/api/people/"+rejected+"/linkedin", `{}`, nil); code != http.StatusNoContent {
 		t.Errorf("a rejected profile: %d", code)
 	}
-	if len(m.opened) != 2 || m.opened[1] != "Google Chrome|Profile 1|https://www.linkedin.com/in/lea-beispiel" {
+	if len(m.opened) != 2 || m.opened[1] != "Google Chrome|Profile 1|https://www.linkedin.com/in/mia-muster" {
 		t.Errorf("opened %v", m.opened)
 	}
 	var list struct{ Settings []struct{ Key string } }

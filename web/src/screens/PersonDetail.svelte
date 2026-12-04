@@ -119,13 +119,17 @@
     }))
   })
 
-  // The LinkedIn profile the search found, and the link the app opens,
-  // which it leaves out once Tim said the profile is not them.
+  // The LinkedIn profile the search found, and whether it is theirs, as
+  // it is until Tim says it is not them. Only theirs gets a draft. The
+  // button still opens a rejected profile, so Tim can look at it again
+  // (Tim, 4 December 2026).
   let profile = $derived(person.data?.profiles.find((x) => x.platform === 'linkedin'))
-  let linkedin = $derived(person.data?.linkedin?.url ?? '')
+  let link = $derived(profile?.url ?? '')
+  let theirs = $derived(!!link && profile?.review !== 'rejected')
 
   // A search can find the wrong person's profile. Not this person rejects
-  // it, so LinkedIn no longer opens it and the person moves to Rejected.
+  // it, so the person moves to Rejected and gets no draft. LinkedIn
+  // still opens it.
   // The note Tim typed saves first, so Undo in the Edit menu takes back
   // the reject, and once the app took both the list opens the next
   // person (Tim, 2 December 2026, #155). Where the person stays, as
@@ -286,8 +290,8 @@
             <Icon name={p.connected ? 'check' : 'connect'} />{p.connected ? 'Connected' : 'Connect'}
           </button>
           {#if draft}{@render draft()}{/if}
-          {#if linkedin}
-            <a class="btn" href={linkedin} target="_blank" rel="noopener noreferrer" aria-busy={opening} onclick={openLinkedin}
+          {#if link}
+            <a class="btn" href={link} target="_blank" rel="noopener noreferrer" aria-busy={opening} onclick={openLinkedin}
               title="Open the LinkedIn profile in the browser profile chosen in Settings">
               {#if opening}<Busy />{/if}<Icon name="external" />{opening ? 'Opening' : 'LinkedIn'}
             </a>
@@ -329,7 +333,7 @@
       </div>
     {/snippet}
 
-    {#if linkedin}
+    {#if theirs}
       <!-- Started again after Undo or Redo in the Edit menu, which may
            have changed the message it holds. -->
       {#key undone}<FirstMessage person={p} {row} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}

@@ -118,7 +118,8 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
 `connected` says whether Tim connected with the person on LinkedIn.
 `fit_score` is their fit from 0 to 100, worked out as of now and never
 kept, see [fit-score.md](fit-score.md).
-`linkedin` is null once the profile is rejected.
+`linkedin` is null once the profile is rejected. Its link stays in
+`profiles`, and the LinkedIn button still opens it.
 `snoozed_until` is when someone Tim snoozed comes back to `all` and
 `new`, null unless they are snoozed now. `back` says their snooze ended,
 by its date or by Tim's hand, during the last `new_days` days, and they
@@ -401,8 +402,9 @@ chooses. A browser or profile that is not on this Mac gets 400.
 
 `POST /api/people/{id}/linkedin` with `{}` opens that person's LinkedIn
 profile there and answers 204. The interface names the person and the
-app takes the link from its file, so it opens nothing else. A person
-without a profile, or whose profile is rejected, gets 404. With nothing
+app takes the link from its file, so it opens nothing else. A rejected
+profile opens too, so Tim can look at it again. A person without a
+profile gets 404. With nothing
 chosen, or a browser that is gone, it answers 409 with what to do and
 `"choose": true`, and the interface leads to Settings.
 

@@ -424,33 +424,43 @@ const walks = [
     // and the same button again takes it back. Tim found it gone once
     // pressed, testing #67 on 22 November 2026, and could not get anyone
     // out of Rejected. Whom the list shows, the next person follows, see
-    // reject.mjs.
-    name: 'Not this person rejects the LinkedIn profile, stays, and takes it back',
+    // reject.mjs. LinkedIn stays too, and still opens the profile, so Tim
+    // can look at it again (Tim, 4 December 2026).
+    name: 'Not this person rejects the LinkedIn profile, stays, keeps LinkedIn, and takes it back',
     async run(page) {
       await page.goto(`${url}/app/people/1001`)
       const linkedin = page.locator('.actions a.btn')
       const notThem = page.getByRole('button', { name: 'Not this person' })
+      const pressed = (yes) => page.locator(`button[aria-label="Not this person"][aria-pressed="${yes}"]`).waitFor()
       await linkedin.waitFor()
+      const link = await linkedin.getAttribute('href')
       const before = await review(page, 1001)
       if ((await notThem.getAttribute('aria-pressed')) !== 'false') return 'Not this person is pressed before it was pressed'
       await notThem.click()
-      await linkedin.waitFor({ state: 'detached' })
+      await pressed(true)
       if ((await review(page, 1001)) !== 'rejected') return 'the profile was not rejected'
       if (!(await notThem.isVisible())) return 'Not this person is gone once the profile is rejected'
-      if ((await notThem.getAttribute('aria-pressed')) !== 'true') return 'Not this person is not pressed once the profile is rejected'
       if (await page.locator('.toast').getByRole('button', { name: 'Undo' }).count()) return 'a toast offers Undo, which the Edit menu has now'
+      // Rejected, LinkedIn still opens the profile. Nothing is chosen in
+      // Settings yet, so the app asks for a choice rather than refusing.
+      await drawn(page)
+      if (!(await linkedin.isVisible())) return 'LinkedIn is gone once the profile is rejected'
+      if ((await linkedin.getAttribute('href')) !== link) return `rejected, LinkedIn leads to ${await linkedin.getAttribute('href')}, not ${link}`
+      await linkedin.click()
+      const line = page.locator('.top .problem')
+      await line.waitFor()
+      if ((await line.getByRole('link', { name: 'Settings' }).count()) !== 1) return `rejected, LinkedIn says ${await line.innerText()}`
       await menu(page, 'undo')
-      await linkedin.waitFor()
+      await pressed(false)
       const after = await review(page, 1001)
       if (after !== before) return `Undo left the profile ${after}, it was ${before}`
       // The same button takes it back too.
       await notThem.click()
-      await linkedin.waitFor({ state: 'detached' })
-      await page.locator('button[aria-label="Not this person"][aria-pressed="true"]').waitFor()
+      await pressed(true)
       await notThem.click()
-      await linkedin.waitFor()
+      await pressed(false)
       if ((await review(page, 1001)) === 'rejected') return 'pressed again, the profile is still rejected'
-      if ((await notThem.getAttribute('aria-pressed')) !== 'false') return 'pressed again, Not this person is still pressed'
+      if (!(await linkedin.isVisible())) return 'pressed again, LinkedIn is gone'
       return ''
     },
   },

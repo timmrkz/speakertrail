@@ -19,7 +19,8 @@ type profileJSON struct {
 }
 
 type linkedInJSON struct {
-	// URL is the profile the LinkedIn button shows and opens.
+	// URL is the profile, null with the rest once it is rejected. The
+	// LinkedIn button takes its link from Profiles, so it stays.
 	URL        string     `json:"url"`
 	BornAbout  *int       `json:"born_about"`
 	AgeReason  string     `json:"age_reason"`

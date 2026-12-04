@@ -201,7 +201,7 @@ func TestTheReleaseToolIsBuiltForEveryRunnerThatRunsIt(t *testing.T) {
 	names := map[string]string{
 		"ubuntu-24.04":   "speakertrail-release-Linux-X64",
 		"macos-15":       "speakertrail-release-macOS-ARM64",
-		"macos-15-intel": "speakertrail-release-macOS-X64",
+		"macos-26-intel": "speakertrail-release-macOS-X64",
 	}
 	makes := map[string]string{
 		"speakertrail-release-Linux-X64":   `cp "$RUNNER_TEMP/release-tool/built/speakertrail-release" "$RUNNER_TEMP/release-tool/built/speakertrail-release-Linux-X64"`,

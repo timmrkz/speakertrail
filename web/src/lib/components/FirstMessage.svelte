@@ -8,10 +8,11 @@
   // moment he leaves it. The box is always there, empty too, so he can
   // write a message himself, and as tall as the message, so it never
   // scrolls. The copy mark in its corner, there while the pointer is on
-  // the box, copies it in one press. While a draft is written, Cancel
-  // stands under the box with what it does now, not in the person's row
-  // of buttons, so LinkedIn never moves as a draft starts and ends
-  // (review of #167). See internal/draft and docs/api.md, Drafts.
+  // the box, copies it in one press. While a draft is written, what it
+  // does now stands on the message's line, and Connect carries its beam
+  // and fill and stops it, so nothing on the page moves as a draft
+  // starts and ends (Tim, 4 December 2026). See internal/draft and
+  // docs/api.md, Drafts.
   import { fit, fitNow } from '../fit'
   import { api, type DraftJob, type PersonDetail } from '../api'
   import { draftWatch, underWay } from '../drafts.svelte'
@@ -21,7 +22,6 @@
   import { said } from '../said'
   import { stepOut } from '../keys'
   import { errorText, Problem } from '../problem.svelte'
-  import Busy from './Busy.svelte'
   import Icon from './Icon.svelte'
   import ProblemNote from './ProblemNote.svelte'
 
@@ -48,9 +48,6 @@
   let draftedAt = $state(person.drafted_at)
   let saveState = $state<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
-  // Cancel pressed, which takes a moment to reach the model.
-  let cancelling = $state(false)
-
   // What went wrong with the message, a draft that could not stop, a save
   // or a copy, says so over the top of the box, where the click was (Tim,
   // testing #60 on 22 November 2026, #72).
@@ -65,7 +62,6 @@
     const now = job ? `${job.id}:${job.state}` : ''
     if (now === seen) return
     seen = now
-    if (!busy) cancelling = false
     if (job?.state === 'done') take(job.text ?? '')
   })
 
@@ -85,20 +81,6 @@
       onsaved?.(p)
     } catch (e) {
       boxProblem.failed(e)
-    }
-  }
-
-  async function cancel() {
-    if (!busy) return
-    cancelling = true
-    boxProblem.clear()
-    try {
-      await api.cancelDraft(person.id)
-    } catch (e) {
-      cancelling = false
-      boxProblem.say(e)
-      // The app knows better how the draft stands.
-      draftWatch.read()
     }
   }
 
@@ -182,7 +164,7 @@
         return `Writing with ${j.model ?? 'the language model'}`
     }
   }
-  const fraction = $derived(running && running.fraction >= 0 ? running.fraction : -1)
+  const elapsed = $derived(running ? fmtElapsed(now - new Date(running.started_at).getTime()) : '')
   const left = $derived(
     running?.seconds_left == null ? 'measuring the time left' : fmtLeft(running.seconds_left - (now - toldAt) / 1000),
   )
@@ -214,9 +196,17 @@
 </script>
 
 <section class="section first-message" aria-labelledby="message-{person.id}">
-  <div class="row between">
+  <!-- What the draft does now, how long it ran and about how long is
+       left stand on the message's own line, where Saved does, so nothing
+       moves as a draft starts and ends. The beam and the fill are on
+       Connect, which started it and stops it (Tim, 4 December 2026). -->
+  <div class="field-head">
     <label class="label" id="message-{person.id}" for="message-text-{person.id}">First message</label>
-    <span class="small state" aria-live="polite">{stateText}</span>
+    {#if running}
+      <span class="small state draft-progress" aria-live="polite" title="{stepOf(running)}, {elapsed} so far, {left}"><span class="step">{stepOf(running)}</span>, <span class="meta num">{elapsed} so far, {left}</span></span>
+    {:else}
+      <span class="small state" aria-live="polite">{stateText}</span>
+    {/if}
   </div>
   <div class="box">
     <textarea id="message-text-{person.id}" class="textarea" rows="3" value={shown} readonly={busy}
@@ -230,22 +220,6 @@
     {/if}
     <ProblemNote of={boxProblem} over />
   </div>
-  {#if running}
-    <!-- What the draft does now, how long it ran and about how long is
-         left, beside Cancel, as wide as its words, which carries the beam
-         and the fill, in the one control that can do something about it,
-         as a download does in Settings. -->
-    <div class="draft-progress">
-      <div class="said" aria-live="polite">
-        <p class="step ellipsis">{stepOf(running)}</p>
-        <p class="meta num">{fmtElapsed(now - new Date(running.started_at).getTime())} so far, {left}</p>
-      </div>
-      <button class="btn act" type="button" disabled={cancelling} onclick={cancel}
-        title="Stop writing. The message before it stays as it was">
-        <Busy {fraction} />{cancelling ? 'Cancelling' : 'Cancel'}
-      </button>
-    </div>
-  {/if}
   {#if failed}
     <p class="failed small" role="alert">
       <!-- A failure that needs the Exa key leads to the top of Settings,
@@ -266,7 +240,6 @@
 <style>
   .first-message { display: grid; gap: var(--gap-group); }
   .state { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .act { position: relative; }
   /* The box is as tall as the message, see lib/fit.ts, so it never
      scrolls and needs no handle to pull it longer. */
   .box { position: relative; min-width: 0; }
@@ -284,10 +257,7 @@
   .box .copy.copied { color: var(--good); }
   /* What went wrong lies over the top of the box, beside the mark. */
   .box { --problem-end: 38px; }
-  .draft-progress { display: flex; align-items: center; gap: var(--gap-control); min-width: 0; }
-  .draft-progress .said { flex: 1; display: grid; gap: 6px; min-width: 0; }
-  .step { font-size: 14px; font-weight: 600; color: var(--ink); min-height: 1.4em; }
-  .meta { font-size: 12px; color: var(--ink-2); }
+  .step { color: var(--ink); }
   .failed { color: var(--bad); }
   .why { color: var(--ink-3); }
 </style>

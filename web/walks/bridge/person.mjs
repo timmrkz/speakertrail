@@ -13,7 +13,7 @@ const person = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).th
 // The message connecting with a person drafted, in once the draft is over.
 const drafted = (page) => page.waitForFunction(() => {
   const t = document.querySelector('.first-message textarea')
-  return t && !t.readOnly && t.value.startsWith('Hallo') && !document.querySelector('.person button.act')
+  return t && !t.readOnly && t.value.startsWith('Hallo') && !document.querySelector('.person button.connect[aria-busy="true"]')
 })
 const keepDraft = (page, id, draft) =>
   page.evaluate(([id, draft]) => fetch(`/api/people/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft }) }), [id, draft])
@@ -429,6 +429,32 @@ const walks = [
     },
   },
   {
+    // Tim, 4 December 2026: Saved came in a line of another height and
+    // moved the page as it came and went. The line over a field is one
+    // height, empty or not.
+    name: 'Saved over the notes and the first message moves nothing',
+    async run(page) {
+      await page.goto(`${url}/app/people/1008`)
+      await page.locator('#notes-1008').waitFor()
+      await page.waitForFunction(() => !document.querySelector('.detail-pane')?.getAnimations().length)
+      const tops = () => page.evaluate(() => ['#notes-1008', '#message-text-1008', '.first-message > div:first-of-type', '.section:has(#notes-1008) > div:first-of-type']
+        .map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return `${Math.round(r.y)} ${Math.round(r.height)}` }).join(' | '))
+      const before = await tops()
+      const was = await person(page, 1008)
+      const wrong = []
+      for (const [field, state] of [['#notes-1008', '.section:has(#notes-1008) .note-state'], ['#message-text-1008', '.first-message .state']]) {
+        await page.locator(field).click()
+        await page.keyboard.press('ControlOrMeta+End')
+        await page.keyboard.type(' x')
+        await page.locator(field).blur()
+        await page.locator(state).filter({ hasText: /^Saved$/ }).waitFor()
+        if ((await tops()) !== before) wrong.push(`with Saved over ${field} the page moved:\n\t${await tops()}\n\twas ${before}`)
+      }
+      await page.evaluate(([notes, draft]) => fetch('/api/people/1008', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes, draft }) }), [was.notes, was.draft])
+      return wrong.join('\n\t')
+    },
+  },
+  {
     // Tim, 4 December 2026: the notes take Dictate, as Report a Problem
     // does. What is said goes where the caret is, Enter or Escape keeps
     // it and saves it, and Cmd+Z takes it back as one step. Escape in
@@ -648,8 +674,8 @@ const walks = [
       const all = await count('All')
       const connected = await count('Connected')
       // Connecting drafts their message, which reads their profile from
-      // Exa and so may change their fit. Exa waits, and taking Connect
-      // back stops the draft before it read anything.
+      // Exa and so may change their fit. Exa waits, and Connect pressed
+      // again stops the draft before it read anything.
       await bridge.holdExa()
       const row = page.locator('.prow').nth(1)
       const id = await row.getAttribute('id')
@@ -667,6 +693,10 @@ const walks = [
       await page.locator('main .filters button', { hasText: 'Connected' }).click()
       await page.locator(`#${id}`).waitFor()
       await page.locator(`#${id}`).click()
+      // The first click stops the draft Connect started, and the next
+      // takes the Connect back.
+      await page.locator('.detail-pane button.connect[aria-busy="true"]').click()
+      await page.locator('.detail-pane button.connect[aria-busy="false"]:not([disabled])').waitFor()
       await page.locator('.detail-pane button.connect[aria-pressed="true"]').click()
       await page.locator(`#${id}`).waitFor({ state: 'detached' })
       await page.locator('main .filters button', { hasText: 'All' }).click()

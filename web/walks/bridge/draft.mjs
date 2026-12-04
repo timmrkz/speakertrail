@@ -37,9 +37,17 @@ const kept = (id) => api('GET', `/api/people/${id}`).then((p) => p.draft)
 const job = async (id) => (await api('GET', '/api/drafts')).find((j) => j.person_id === id)
 
 const box = (page) => page.locator('.first-message textarea')
-// Cancel, which stands with the message while a draft is written. There is
-// no button to draft (Tim, 4 December 2026).
-const act = (page) => page.locator('.person button.act').first()
+// Connect while a draft is written: it carries the beam and the fill, and
+// a click stops the draft. There is no button to draft, and no Cancel of
+// its own (Tim, 4 December 2026).
+const act = (page) => page.locator('.person button.connect[aria-busy="true"]')
+// Where everything above and at the top of the message stands: each
+// button of the row, the line over the message, and the box's top.
+const places = (page) => page.evaluate(() => {
+  const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)].join(' ') }
+  return [...document.querySelectorAll('.person .actions > *'), document.querySelector('.first-message .field-head'), document.querySelector('.first-message textarea')]
+    .map((e) => (e === document.querySelector('.first-message textarea') ? r(e).split(' ').slice(0, 3).join(' ') : r(e))).join(' | ')
+})
 const step = (page) => page.locator('.first-message .step')
 // Empties their message, so the next time they open it is drafted anew.
 const fresh = (id) => api('PATCH', `/api/people/${id}`, { draft: '' })
@@ -95,15 +103,15 @@ const walks = [
       await open(page, 1003)
       await step(page).filter({ hasText: 'Reading their profile from Exa' }).waitFor()
       if (await page.locator('.person button', { hasText: /^Draft/ }).count()) return 'a Draft button stands in the row'
-      if ((await act(page).innerText()).trim() !== 'Cancel') return `while it runs the button reads ${await act(page).innerText()}`
-      // Cancel stands with the message, not in the row, so LinkedIn stays
-      // where it is as the draft starts and ends (review of #167).
-      const linkedin = page.locator('.person .actions a.btn')
-      // Measured once the pane stands where it stays, as it slides in
-      // when the person opens.
+      if ((await act(page).count()) !== 1) return 'Connect carries no beam while the draft is written'
+      if ((await act(page).innerText()).trim() !== 'Connected') return `while it runs Connect reads ${await act(page).innerText()}`
+      if (await page.locator('.person button.act').count()) return 'a Cancel of its own shows'
+      // Nothing moves as the draft starts, goes on and ends: what it does
+      // stands on the message's line, and the beam is on Connect. Measured
+      // once the pane stands where it stays, as it slides in when the
+      // person opens.
       await page.waitForFunction(() => !document.querySelector('.detail-pane')?.getAnimations().length)
-      const left = (await linkedin.boundingBox()).x
-      if (await page.locator('.person .actions button.act').count()) return 'Cancel stands in the row of buttons'
+      const where = await places(page)
       await bridge.releaseExa()
       await step(page).filter({ hasText: 'Loading Gemma 4 26B A4B' }).waitFor()
       await bridge.language('pass')
@@ -114,11 +122,12 @@ const walks = [
       if (!(await box(page).evaluate((t) => t.readOnly))) return 'the box can be typed in while the model writes'
       // Earlier drafts say how long one takes, so the time left is known.
       await page.waitForFunction(() => /^\d+ s so far, about \d+ s left$/.test(document.querySelector('.first-message .meta')?.textContent.trim() ?? ''))
-      // One progress, the fill in Cancel, and no second bar beside it.
-      if (await page.locator('.first-message .progress').count()) return 'a bar of its own shows beside Cancel'
+      // One progress, the fill in Connect, and no second bar.
+      if (await page.locator('.first-message .progress').count()) return 'a bar of its own shows'
       const fill = await act(page).locator('.fill i').evaluate((i) => i.style.transform)
       const at = /^translateX\(-([\d.]+)%\)$/.exec(fill)
-      if (!at || !(Number(at[1]) > 0 && Number(at[1]) < 100)) return `Cancel is filled ${JSON.stringify(fill)}`
+      if (!at || !(Number(at[1]) > 0 && Number(at[1]) < 100)) return `Connect is filled ${JSON.stringify(fill)}`
+      if ((await places(page)) !== where) return `while it writes the page moved:\n\t${await places(page)}\n\twas ${where}`
       await bridge.language('release')
       await page.waitForFunction((want) => {
         const t = document.querySelector('.first-message textarea')
@@ -126,8 +135,32 @@ const walks = [
       }, message(firstOrigin, 'Mia'))
       if ((await kept(1003)) !== message(firstOrigin, 'Mia')) return 'the app did not keep the message'
       await drawn(page)
-      if ((await linkedin.boundingBox()).x !== left) return 'LinkedIn moved as the draft ended'
+      if ((await places(page)) !== where) return `as the draft ended the page moved:\n\t${await places(page)}\n\twas ${where}`
       return ''
+    },
+  },
+  {
+    // Tim, 4 December 2026: Connect started the draft, so while it is
+    // written a click on it stops the draft, and they stay connected.
+    // Once it is written, a click takes the Connect back.
+    name: 'Connect pressed while the message is written stops the draft, and they stay connected',
+    async run(page) {
+      await bridge.language('hold')
+      try {
+        await fresh(1009)
+        await open(page, 1009)
+        await step(page).waitFor()
+        const title = await act(page).getAttribute('title')
+        if (!/stop/i.test(title ?? '')) return `while it writes Connect says ${JSON.stringify(title)}`
+        await act(page).click()
+        await told(page, 1009, 'cancelled')
+        await page.locator('.person button.connect[aria-busy="false"]').waitFor()
+        if (!(await api('GET', '/api/people/1009')).connected) return 'stopping the draft took the Connect back'
+        if (await step(page).count()) return 'the message still says it is written'
+        return ''
+      } finally {
+        await bridge.language('release')
+      }
     },
   },
   {

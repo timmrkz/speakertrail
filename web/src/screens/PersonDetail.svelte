@@ -13,7 +13,7 @@
   import { pasteAsShown } from '../lib/pastedlines'
   import { errorText, Problem } from '../lib/problem.svelte'
   import { runWatch } from '../lib/run.svelte'
-  import { draftWatch } from '../lib/drafts.svelte'
+  import { draftWatch, underWay } from '../lib/drafts.svelte'
   import { stepOut } from '../lib/keys'
   import { Dictate } from '../lib/dictate.svelte'
   import { dictated } from '../lib/fieldundo'
@@ -284,9 +284,37 @@
 
   // Connected on LinkedIn, or not. The same button again undoes it. It
   // shows at once and goes back if the app says no. Connecting drafts
-  // the first message, see draft.Drafter.Due.
+  // the first message, see draft.Drafter.Due, and while the draft is
+  // written Connect carries its beam and fill, the way a download's
+  // button does, and a click stops the draft and leaves them connected.
+  // Once it is written, a click takes the Connect back as before (Tim, 4
+  // December 2026: no Cancel of its own under the box, which moved the
+  // page as it came and went).
+  $effect(() => draftWatch.watch())
+  const draftJob = $derived(draftWatch.of(id))
+  const drafting = $derived(underWay(draftJob))
+  const draftFraction = $derived(drafting && draftJob!.fraction >= 0 ? draftJob!.fraction : -1)
+  let stopping = $state(false)
+  $effect(() => {
+    if (!drafting) stopping = false
+  })
+  async function stopDraft() {
+    if (stopping) return
+    stopping = true
+    rowProblem.clear()
+    try {
+      await api.cancelDraft(id)
+    } catch (e) {
+      stopping = false
+      rowProblem.say(e)
+      // The app knows better how the draft stands.
+      draftWatch.read()
+    }
+  }
+
   let deciding = $state(false)
   async function toggleConnected() {
+    if (drafting) return stopDraft()
     if (!person.data || deciding) return
     const before = person.data.connected
     deciding = true
@@ -327,9 +355,11 @@
       <div class="top">
         <div class="actions">
           <button class="btn connect good" class:primary={!p.connected} type="button"
-            aria-pressed={p.connected} disabled={deciding} onclick={toggleConnected}
-            title={p.connected ? 'Connected on LinkedIn. Click again to take it back' : 'Mark as connected once you connected on LinkedIn. It drafts the first message and counts for the search that found them'}>
-            <Icon name={p.connected ? 'check' : 'connect'} />{p.connected ? 'Connected' : 'Connect'}
+            aria-pressed={p.connected} aria-busy={drafting} disabled={deciding || stopping} onclick={toggleConnected}
+            title={drafting
+              ? stopping ? 'Stopping the draft' : 'Writing their first message. Click to stop it. They stay connected'
+              : p.connected ? 'Connected on LinkedIn. Click again to take it back' : 'Mark as connected once you connected on LinkedIn. It drafts the first message and counts for the search that found them'}>
+            {#if drafting}<Busy fraction={draftFraction} />{/if}<Icon name={p.connected ? 'check' : 'connect'} />{p.connected ? 'Connected' : 'Connect'}
           </button>
           {#if link}
             <a class="btn" href={link} target="_blank" rel="noopener noreferrer" aria-busy={opening} onclick={openLinkedin}
@@ -408,11 +438,18 @@
     {/if}
 
     <section class="section">
-      <div class="row between">
+      <!-- What the microphone hears, why a dictation stopped by itself,
+           as in Report a Problem, and Saved share the line over the
+           notes, so nothing moves as they come and go. -->
+      <div class="field-head">
         <label class="label" for="notes-{p.id}">Notes</label>
-        <span class="small note-state" aria-live="polite">
-          {noteState === 'saving' ? 'Saving' : noteState === 'saved' ? 'Saved' : noteState === 'error' ? 'Not saved' : ''}
-        </span>
+        {#if dictate.listening && dictate.unheard}
+          <span class="small note-state bad" aria-live="polite" title={dictate.unheard}>{dictate.unheard}</span>
+        {:else if !dictate.listening && !dictate.hearing && dictate.note && noteState !== 'saving' && noteState !== 'error'}
+          <span class="small note-state" aria-live="polite" title={dictate.note}>{dictate.note}</span>
+        {:else}
+          <span class="small note-state" aria-live="polite">{noteState === 'saving' ? 'Saving' : noteState === 'saved' ? 'Saved' : noteState === 'error' ? 'Not saved' : ''}</span>
+        {/if}
       </div>
       <div class="box">
         <textarea id="notes-{p.id}" class="textarea notes" rows="4" bind:this={notesField} bind:value={notes} use:pasteAsShown
@@ -425,13 +462,6 @@
         </span>
         <ProblemNote of={noteProblem} over />
       </div>
-      <!-- Only what the microphone hears, and why a recording stopped by
-           itself, as in Report a Problem. -->
-      {#if dictate.listening && dictate.unheard}
-        <p class="heard small bad">{dictate.unheard}</p>
-      {:else if !dictate.listening && !dictate.hearing && dictate.note}
-        <p class="heard small">{dictate.note}</p>
-      {/if}
     </section>
   </article>
 {:else}
@@ -463,15 +493,17 @@
   .found { font-size: 13px; color: var(--ink-3); }
   .box { position: relative; min-width: 0; }
   .box .textarea { display: block; width: 100%; }
-  /* Dictate sits in the field's bottom right corner, on the field's
-     ground, and the words keep clear of it. */
+  /* Dictate sits in the field's top right corner, where the message's
+     copy mark sits, on the field's ground, and the words keep clear of
+     it (Tim, 4 December 2026). What went wrong lies over the top of the
+     field beside it. */
   .box .notes { padding-right: calc(30px + 8px); }
-  .mic { position: absolute; right: 4px; bottom: 4px; }
-  .heard { color: var(--ink-2); }
-  .heard.bad { color: var(--bad); }
+  .box:has(.notes) { --problem-end: 38px; }
+  .mic { position: absolute; right: 4px; top: 4px; }
   .mic :global(.dictate) { width: 30px; height: 30px; border-color: transparent; color: var(--ink-2); }
   .mic :global(.dictate.listening) { color: var(--accent); }
   .rejected { color: var(--ink-3); }
   .paste-hint { color: var(--bad); }
   .note-state { color: var(--ink-3); }
+  .note-state.bad { color: var(--bad); }
 </style>

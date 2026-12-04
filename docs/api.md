@@ -658,7 +658,10 @@ were asked for.
 There is no button to draft or draft again (Tim, 4 December 2026).
 Marking a person connected, `PATCH /api/people/{id}` with `connected`
 true, drafts their first message when they have none, and taking it
-back stops the draft, if it still runs. Opening a person drafts
+back stops the draft, if it still runs. On the person page Connect
+carries the draft's beam and fill while it is written, and a click on it
+then stops the draft, `POST /api/people/{id}/draft/cancel`, and leaves
+them connected. Opening a person drafts
 nothing, since Tim writes only to whom he connected with (Tim, 4
 December 2026: "just opening a profile isn't the trigger anymore"). A
 draft goes on when Tim leaves the person, so the message is there when
@@ -801,8 +804,10 @@ as the Wails event `report-draft`, and whether the window is open as
 
 Dictate writes what is said into Report a Problem and into the notes on
 a person (Tim, 4 December 2026), one piece in the window for both,
-`web/src/lib/dictate.svelte.ts` and `DictateButton.svelte`. What is said
-in the notes is saved once the dictation ends.
+`web/src/lib/dictate.svelte.ts` and `DictateButton.svelte`. In the notes
+the microphone sits in the field's top right corner, and what it hears
+and why it stopped stand on the line over the notes, where Saved does.
+What is said in the notes is saved once the dictation ends.
 
 `/api/listen` is answered by the app itself, not by `internal/api`. Every
 request is a POST. See `cmd/speakertrail-app/listen.go`.

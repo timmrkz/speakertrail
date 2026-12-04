@@ -105,7 +105,7 @@ FrameFairy. A run stopped that way is not run again: it would stop the
 newer run in its turn.
 
 Every job has a limit, five minutes, and `macos` 30 for the time a new
-llama-server takes to build. Every job that builds Go sets up through
+llama-server takes to build. Every job of CI that builds Go sets up through
 `.github/actions/prepare`, ported from FrameFairy: Go, from the CI image
 when it is the one `go.mod` names and otherwise the version the image
 pins, kept in GitHub's cache on a Mac, Node from `.node-version`, the
@@ -115,8 +115,8 @@ there and builds and tests again only the packages it changed, and those
 with a test that reads a file of the repository, since Go knows a file
 by when it changed and a checkout makes every file new. At its end
 `.github/actions/save` trims the build cache to what the job used and,
-on main, saves it. `go` keeps what golangci-lint found the same way, by
-main's last run. `macos` runs
+on main, saves it. `go` keeps what golangci-lint found beside it, from
+main's last run, untrimmed. `macos` runs
 the test that moves the Exa key out of a keychain every time, because
 the cache cannot see the Mac's keychain. On a pull request `macos` tests only
 the Go packages that build or test differently on a Mac: a file for
@@ -163,7 +163,8 @@ Makefile's golangci-lint, `go.mod`'s Go or `.node-version`'s Node and
 the image's part. Node, which make looks for in both jobs, comes from the
 runner's tool cache through `prepare`. Go's own caches stay caches,
 since they change with every commit. The image is public, like the
-repository, so the jobs pull it without a token.
+repository, so the jobs pass no credentials for it and need no
+permission to read packages.
 `macos` runs on GitHub's own Mac image, which no image of ours can
 replace.
 

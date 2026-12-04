@@ -368,7 +368,7 @@ func TestTheCIImageCarriesTheGolangciLintTheMakefilePins(t *testing.T) {
 //
 // On the real disk: what is read is the repository's own workflows,
 // actions, .node-version and CI image.
-func TestEveryJobTakesTheNodeOfNodeVersion(t *testing.T) {
+func TestNodeIsPinnedOnce(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..")
 	b, err := os.ReadFile(filepath.Join(root, ".node-version"))
@@ -383,9 +383,13 @@ func TestEveryJobTakesTheNodeOfNodeVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	actions, err := filepath.Glob(filepath.Join(root, ".github", "actions", "*", "action.yml"))
-	if err != nil {
-		t.Fatal(err)
+	var actions []string
+	for _, name := range []string{"action.yml", "action.yaml"} {
+		found, err := filepath.Glob(filepath.Join(root, ".github", "actions", "*", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		actions = append(actions, found...)
 	}
 	for _, f := range append(files, actions...) {
 		b, err := os.ReadFile(f)

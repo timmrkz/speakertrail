@@ -150,10 +150,10 @@ jobs:
   # .github/actions/prepare, so a pull request builds and tests again only
   # the packages it changed, and those with a test that reads a file of
   # the repository, since Go knows a file by when it changed and a
-  # checkout makes every file new. What golangci-lint found is kept the
-  # same way beside it, which FrameFairy, whose lint has a job of its
-  # own, does not keep. Only main saves, and only after every step
-  # passed. Not setup-go's own cache, which is kept by go.sum alone and so
+  # checkout makes every file new. What golangci-lint found is kept
+  # beside it, from main's last run by its prefix, untrimmed, which
+  # FrameFairy, whose lint has a job of its own, does not keep. Only main
+  # saves, and only after every step passed. Not setup-go's own cache, which is kept by go.sum alone and so
   # holds a build ever further behind main, see #55. See CI in
   # docs/BUILD.md.
   go:
@@ -198,7 +198,9 @@ jobs:
   # this runner. Its limit leaves room for building llama-server, minutes,
   # when scripts/build-llama.sh changed and the cache below has none. Go,
   # Node and the build cache come from .github/actions/prepare, the same
-  # as in the go job.
+  # as in the go job. It saves its build cache on main itself, where
+  # FrameFairy's leaves that to its nightly run on a Mac, which Speaker
+  # Trail has none of.
   # Only for Go, not for the interface alone. A Mac is scarce, and the
   # build of every pull request's commit in builds.yml already makes the
   # app with its interface on a Mac. What only this job does, the signing
@@ -211,6 +213,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/prepare
         with:
           key: go-v1-macos-${{ runner.os }}-${{ github.sha }}

@@ -2,7 +2,7 @@
 # of its kind to start from. .github/actions/prepare made every entry old
 # when it restored the cache, so what is still old was not used, and goes:
 # the packages of an older commit, a module no longer in go.sum, a test
-# removed since. Every run says how much it kept, and only main saves,
+# removed since. The inputs fuzzing found stay. Every run says how much it kept, and only main saves,
 # since a cache a pull request writes is its own. A job calls it once its
 # command passed: one that stopped early used little of the cache, and
 # would save that little for the next. Ported from FrameFairy.

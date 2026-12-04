@@ -14,6 +14,15 @@
 # The modules come from their own cache, the zips Go downloaded, one for
 # each go.sum, so a module no longer in go.sum is gone with it. Go unpacks
 # them itself.
+#
+# Every Linux job that calls it runs in the CI image. actions/cache keeps
+# a folder outside the checkout by its way from the checkout, which lies
+# elsewhere in a container, so a Linux job on a bare runner that called
+# it would restore these caches outside its home. Such a job needs keys
+# of its own.
+#
+# Differences from FrameFairy: no ffmpeg or llama-server inputs, and
+# setup-go at the version the rest of this repository pins.
 name: Prepare
 description: Go, Node and the build cache, for one CI job
 
@@ -32,6 +41,9 @@ outputs:
   cache-hit:
     description: true when the Go build cache of the key itself was there.
     value: ${{ steps.go.outputs.cache-hit }}
+  matched-key:
+    description: The key of the Go build cache it found, by the key or a prefix, empty when none.
+    value: ${{ steps.go.outputs.cache-matched-key }}
 
 runs:
   using: composite

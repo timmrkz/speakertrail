@@ -48,9 +48,9 @@
   let draftedAt = $state(person.drafted_at)
   let saveState = $state<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
-  // What went wrong with the message, a draft that could not stop, a save
-  // or a copy, says so over the top of the box, where the click was (Tim,
-  // testing #60 on 22 November 2026, #72).
+  // What went wrong with the message, a save or a copy, says so over the
+  // top of the box, where the click was (Tim, testing #60 on 22 November
+  // 2026, #72).
   const boxProblem = new Problem()
 
   // A draft that ends done is kept by the app: take it from there, the
@@ -189,6 +189,17 @@
   // A draft the model's answer did not fit has … where its part goes, and
   // says why until the next draft.
   const problem = $derived(job?.state === 'done' ? (job.problem ?? '') : '')
+  // How a draft ended badly, or why none can be written, lies over the
+  // top of the box, as a save that failed does, so nothing under it moves
+  // as it comes and goes (Tim, 4 December 2026). Typing in the box puts a
+  // hook that did not fit away: the message is Tim's to finish.
+  let putAway = $state('')
+  const noDraft = $derived(noModel && person.connected && !text && !busy && !failed)
+  const says = new Problem()
+  $effect(() => {
+    says.text = failed || (problem && putAway !== job?.id ? problem : '') || (noDraft ? languageWatch.state.standing.why : '')
+    says.report = false
+  })
   const stateText = $derived(
     saveState === 'saving' ? 'Saving' : saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Not saved'
       : draftedAt && !busy ? `Drafted ${fmtAgo(draftedAt)}` : '',
@@ -196,21 +207,22 @@
 </script>
 
 <section class="section first-message" aria-labelledby="message-{person.id}">
-  <!-- What the draft does now, how long it ran and about how long is
-       left stand on the message's own line, where Saved does, so nothing
-       moves as a draft starts and ends. The beam and the fill are on
+  <!-- How long the draft ran, about how long is left and what it does
+       now stand on the message's own line, where Saved does, so nothing
+       moves as a draft starts and ends. The times come first, so the
+       narrow window cuts the step, whose words are in the title. The beam and the fill are on
        Connect, which started it and stops it (Tim, 4 December 2026). -->
   <div class="field-head">
     <label class="label" id="message-{person.id}" for="message-text-{person.id}">First message</label>
     {#if running}
-      <span class="small state draft-progress" aria-live="polite" title="{stepOf(running)}, {elapsed} so far, {left}"><span class="step">{stepOf(running)}</span>, <span class="meta num">{elapsed} so far, {left}</span></span>
+      <span class="small state draft-progress" aria-live="polite" title="{elapsed} so far, {left}. {stepOf(running)}"><span class="meta num">{elapsed} so far, {left}</span> · <span class="step">{stepOf(running)}</span></span>
     {:else}
       <span class="small state" aria-live="polite">{stateText}</span>
     {/if}
   </div>
   <div class="box">
     <textarea id="message-text-{person.id}" class="textarea" rows="3" value={shown} readonly={busy}
-      bind:this={field} use:fit use:pasteAsShown aria-busy={busy} oninput={(e) => { text = e.currentTarget.value; saveState = 'idle'; boxProblem.clear() }} onblur={save}
+      bind:this={field} use:fit use:pasteAsShown aria-busy={busy} oninput={(e) => { text = e.currentTarget.value; saveState = 'idle'; boxProblem.clear(); if (problem && job) putAway = job.id }} onblur={save}
       onkeydown={(e) => stepOut(e, `person-row-${person.id}`)}></textarea>
     {#if text && !busy}
       <button class="btn icon copy" class:copied type="button" onclick={copy} aria-label={copied ? 'Copied' : 'Copy'}
@@ -218,23 +230,25 @@
         <Icon name={copied ? 'check' : 'copy'} />
       </button>
     {/if}
-    <ProblemNote of={boxProblem} over />
+    {#if boxProblem.text}
+      <ProblemNote of={boxProblem} over />
+    {:else}
+      <ProblemNote of={says} over>
+        {#if failed}
+          <!-- A failure that needs the Exa key leads to the top of
+               Settings, where the key is, and any other to the language
+               model. -->
+          <span class="failed">{failed}{#if failed.includes('Settings')}{' '}<a href={failed.includes('Exa') ? '/app/settings' : '/app/settings#language'}>Open Settings</a>{/if}</span>
+        {:else if says.text === problem}
+          <span class="failed">{problem}</span>
+        {:else}
+          <!-- Nothing is drafted without the model, and this says why
+               where the message would be. -->
+          <span class="why">{languageWatch.state.standing.why}. <a href="/app/settings#language">Open Settings</a></span>
+        {/if}
+      </ProblemNote>
+    {/if}
   </div>
-  {#if failed}
-    <p class="failed small" role="alert">
-      <!-- A failure that needs the Exa key leads to the top of Settings,
-           where the key is, and any other to the language model. -->
-      {failed}{#if failed.includes('Settings')}{' '}<a href={failed.includes('Exa') ? '/app/settings' : '/app/settings#language'}>Open Settings</a>{/if}
-    </p>
-  {/if}
-  {#if problem}
-    <p class="failed small" role="alert">{problem}</p>
-  {/if}
-  {#if noModel && person.connected && !text && !busy && !failed}
-    <!-- Nothing is drafted without the model, and this says why where the
-         message would be. -->
-    <p class="why small">{languageWatch.state.standing.why}. <a href="/app/settings#language">Open Settings</a></p>
-  {/if}
 </section>
 
 <style>
@@ -258,6 +272,4 @@
   /* What went wrong lies over the top of the box, beside the mark. */
   .box { --problem-end: 38px; }
   .step { color: var(--ink); }
-  .failed { color: var(--bad); }
-  .why { color: var(--ink-3); }
 </style>

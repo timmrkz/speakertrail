@@ -43,6 +43,13 @@ const box = (page) => page.locator('.first-message textarea')
 const act = (page) => page.locator('.person button.connect[aria-busy="true"]')
 // Where everything above and at the top of the message stands: each
 // button of the row, the line over the message, and the box's top.
+// Whether what the message says lies over its box, moving nothing, as
+// a save that failed does (Tim, 4 December 2026).
+const overBox = (page) => page.evaluate(() => {
+  const note = document.querySelector('.first-message .box .problem')?.getBoundingClientRect()
+  const box = document.querySelector('.first-message .box')?.getBoundingClientRect()
+  return !!note && !!box && note.top >= box.top && note.bottom <= box.bottom
+})
 const places = (page) => page.evaluate(() => {
   const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)].join(' ') }
   return [...document.querySelectorAll('.person .actions > *'), document.querySelector('.first-message .field-head'), document.querySelector('.first-message textarea')]
@@ -157,6 +164,37 @@ const walks = [
         await page.locator('.person button.connect[aria-busy="false"]').waitFor()
         if (!(await api('GET', '/api/people/1009')).connected) return 'stopping the draft took the Connect back'
         if (await step(page).count()) return 'the message still says it is written'
+        return ''
+      } finally {
+        await bridge.language('release')
+      }
+    },
+  },
+  {
+    // Review of #167, round 3: a pasted page drafts for someone not
+    // connected too, and Connect then still connects them, rather than
+    // stop that draft.
+    name: 'Connect on someone not connected whose pasted page drafts connects them',
+    async run(page) {
+      await bridge.language('hold')
+      try {
+        // Emil, not connected, with no message and no draft so far.
+        await page.goto(`${url}/app/people/1006`)
+        await box(page).waitFor()
+        await page.evaluate(() => window.__listening)
+        if ((await page.locator('.person button.connect').getAttribute('aria-pressed')) === 'true') return 'Emil is connected already'
+        await page.evaluate(() => {
+          document.activeElement?.blur()
+          const data = new DataTransfer()
+          data.setData('text/plain', 'Emil Beispiel\n· 1st\nInhaber\nAbout\nIch unterrichte Kampfsport.')
+          document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }))
+        })
+        await step(page).waitFor()
+        if (await act(page).count()) return 'Connect carries the beam of a draft for someone not connected'
+        await page.locator('.person button.connect').click()
+        await page.locator('.person button.connect[aria-pressed="true"]').waitFor()
+        if (!(await api('GET', '/api/people/1006')).connected) return 'Connect did not connect them'
+        if (['cancelled', 'failed'].includes((await job(1006))?.state)) return `Connect stopped the draft, ${(await job(1006))?.state}`
         return ''
       } finally {
         await bridge.language('release')
@@ -422,7 +460,8 @@ const walks = [
       await open(page, 1008)
       await page.locator('.first-message .failed').filter({ hasText: 'The language model stopped answering' }).waitFor()
       await drawn(page)
-      if (await act(page).count()) return 'Cancel stays after it failed'
+      if (!(await overBox(page))) return 'the failure does not lie over the message box'
+      if (await act(page).count()) return 'Connect still carries the beam after it failed'
       if (await step(page).count()) return 'the draft still waits after it failed'
       return ''
     },
@@ -516,6 +555,7 @@ const walks = [
         await open(page, 1000)
         const why = page.locator('.first-message .why')
         await why.waitFor()
+        if (!(await overBox(page))) return 'why no draft is written does not lie over the message box'
         const was = await job(1000)
         if (was && !['done', 'failed', 'cancelled'].includes(was.state)) return 'the app started a draft with no model'
         const said = (await why.innerText()).trim()
@@ -567,6 +607,8 @@ const walks = [
       await bridge.language('hold')
       await fresh(1005)
       await connect(1005)
+      // Emil has the message his pasted page drafted, walk above.
+      await fresh(1006)
       await open(page, 1006)
       await step(page).filter({ hasText: 'Waiting for the draft before it' }).waitFor()
       await use(qwen)
@@ -644,7 +686,8 @@ const walks = [
       }
       const line = page.locator('.first-message .failed')
       await line.filter({ hasText: 'it left out portrait' }).waitFor()
-      if ((await line.getAttribute('role')) !== 'alert') return 'the line is not read out'
+      if ((await line.locator('xpath=ancestor::p[1]').getAttribute('role')) !== 'alert') return 'the line is not read out'
+      if (!(await overBox(page))) return 'the line does not lie over the message box'
       if (await box(page).evaluate((t) => t.readOnly)) return 'the message cannot be changed'
       // The next draft that fits says nothing of it: the message emptied
       // and the person opened again.
@@ -661,7 +704,22 @@ const walks = [
     name: 'At 390 px the message fits with nothing to scroll sideways',
     viewport: { width: 390, height: 844 },
     async run(page) {
-      await open(page, 1010)
+      // While it is written, the times stand whole on the message's line,
+      // and only the step may be cut.
+      await bridge.language('hold')
+      try {
+        await open(page, 1010)
+        await page.locator('.first-message .meta').waitFor()
+        await drawn(page)
+        const cut = await page.evaluate(() => {
+          const line = document.querySelector('.first-message .draft-progress').getBoundingClientRect()
+          const meta = document.querySelector('.first-message .meta').getBoundingClientRect()
+          return meta.left >= line.left && meta.right <= line.right ? '' : `the times run from ${meta.left} to ${meta.right} on a line from ${line.left} to ${line.right}`
+        })
+        if (cut) return cut
+      } finally {
+        await bridge.language('release')
+      }
       await drafted(page, message(firstOrigin, 'Ida'))
       const wide = await page.evaluate(() => [document.scrollingElement.scrollWidth, innerWidth])
       if (wide[0] > wide[1]) return `the page is ${wide[0]} px wide in a window of ${wide[1]}`

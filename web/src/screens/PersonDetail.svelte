@@ -198,6 +198,11 @@
   // microphone in the corner of their field (Tim, 4 December 2026). What
   // was said is saved once the dictation ends, see lib/dictate.svelte.ts.
   let notesField = $state<HTMLTextAreaElement>()
+  const heard = new Problem()
+  $effect(() => {
+    heard.text = dictate.listening ? dictate.unheard : !dictate.hearing ? dictate.note : ''
+    heard.report = false
+  })
   const dictate = new Dictate({
     field: () => notesField!,
     steps: () => dictated(notesField!),
@@ -292,7 +297,9 @@
   // page as it came and went).
   $effect(() => draftWatch.watch())
   const draftJob = $derived(draftWatch.of(id))
-  const drafting = $derived(underWay(draftJob))
+  // Only for someone connected: a pasted page drafts for anyone, and
+  // Connect on someone not connected still connects them.
+  const drafting = $derived(!!person.data?.connected && underWay(draftJob))
   const draftFraction = $derived(drafting && draftJob!.fraction >= 0 ? draftJob!.fraction : -1)
   let stopping = $state(false)
   $effect(() => {
@@ -438,18 +445,9 @@
     {/if}
 
     <section class="section">
-      <!-- What the microphone hears, why a dictation stopped by itself,
-           as in Report a Problem, and Saved share the line over the
-           notes, so nothing moves as they come and go. -->
       <div class="field-head">
         <label class="label" for="notes-{p.id}">Notes</label>
-        {#if dictate.listening && dictate.unheard}
-          <span class="small note-state bad" aria-live="polite" title={dictate.unheard}>{dictate.unheard}</span>
-        {:else if !dictate.listening && !dictate.hearing && dictate.note && noteState !== 'saving' && noteState !== 'error'}
-          <span class="small note-state" aria-live="polite" title={dictate.note}>{dictate.note}</span>
-        {:else}
-          <span class="small note-state" aria-live="polite">{noteState === 'saving' ? 'Saving' : noteState === 'saved' ? 'Saved' : noteState === 'error' ? 'Not saved' : ''}</span>
-        {/if}
+        <span class="small note-state" aria-live="polite">{noteState === 'saving' ? 'Saving' : noteState === 'saved' ? 'Saved' : noteState === 'error' ? 'Not saved' : ''}</span>
       </div>
       <div class="box">
         <textarea id="notes-{p.id}" class="textarea notes" rows="4" bind:this={notesField} bind:value={notes} use:pasteAsShown
@@ -460,7 +458,11 @@
         <span class="mic">
           <DictateButton d={dictate} off={dictate.hearing} what="Say your notes." onpress={() => { if (!dictate.hearing) void dictate.press() }} onmousedown={stay} />
         </span>
-        <ProblemNote of={noteProblem} over />
+        <!-- What the microphone does not hear, and why a dictation
+             stopped by itself, as in Report a Problem, said whole over
+             the top of the notes, so nothing moves as it comes and
+             goes. -->
+        <ProblemNote of={noteProblem.text ? noteProblem : heard} over />
       </div>
     </section>
   </article>
@@ -505,5 +507,4 @@
   .rejected { color: var(--ink-3); }
   .paste-hint { color: var(--bad); }
   .note-state { color: var(--ink-3); }
-  .note-state.bad { color: var(--bad); }
 </style>

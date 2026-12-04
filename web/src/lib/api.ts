@@ -298,7 +298,8 @@ export interface Added {
 }
 
 export interface LinkedInFacts {
-  // The profile the LinkedIn button shows and opens.
+  // The profile, gone with the rest once it is rejected. The LinkedIn
+  // button takes its link from profiles, so it stays.
   url: string
   // The likely year of birth, and the step on the profile that shows it.
   born_about: number | null

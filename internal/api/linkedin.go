@@ -112,7 +112,8 @@ func (a *API) setLinkedin(w http.ResponseWriter, r *http.Request) {
 
 // openLinkedin opens a person's LinkedIn profile where LinkedIn opens.
 // The interface names the person, and the link comes from the file, so
-// nothing but a profile a search kept is ever opened.
+// nothing but the profile a search found is ever opened. A rejected one
+// opens too, so Tim can look at it again (Tim, 4 December 2026).
 func (a *API) openLinkedin(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -123,9 +124,7 @@ func (a *API) openLinkedin(w http.ResponseWriter, r *http.Request) {
 	a.Store.Read(func(d *store.Data) {
 		if p := d.Person(id); p != nil {
 			found = true
-			if !p.Rejected() {
-				link = p.LinkedIn.URL
-			}
+			link = p.LinkedIn.URL
 		}
 	})
 	switch {

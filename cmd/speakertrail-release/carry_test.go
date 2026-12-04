@@ -419,3 +419,52 @@ func TestWhatIsNoProgramIsNotPassed(t *testing.T) {
 		t.Error("a shell script passed as a program")
 	}
 }
+
+// The build runs on an Intel Mac and makes the app for Apple silicon, so
+// which speech library goes beside the program is read from the program,
+// never from the Mac this runs on, which the code before it asked.
+func TestTheSpeechLibraryIsTheProgramsProcessors(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		data   []byte
+		arch   string
+		triple string
+	}{
+		{"Apple silicon", program{}.bytes(), "arm64", "aarch64-apple-darwin"},
+		{"Intel", program{cpu: 0x01000007}.bytes(), "amd64", "x86_64-apple-darwin"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			exe := filepath.Join(t.TempDir(), "speakertrail-app")
+			if err := os.WriteFile(exe, c.data, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			arch, err := programArch(exe)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if arch != c.arch {
+				t.Errorf("read %s, want %s", arch, c.arch)
+			}
+			if got := speechTriple(arch); got != c.triple {
+				t.Errorf("speech library from %s, want %s", got, c.triple)
+			}
+		})
+	}
+	if _, ok := speechPins["darwin/arm64"]; !ok {
+		t.Error("no speech library pinned for the app's Apple silicon")
+	}
+	for name, data := range map[string][]byte{
+		"no program": []byte("library"),
+		"a universal program": fat(program{}, program{cpu: 0x01000007}),
+	} {
+		exe := filepath.Join(t.TempDir(), "speakertrail-app")
+		if err := os.WriteFile(exe, data, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if arch, err := programArch(exe); err == nil {
+			t.Errorf("%s read as %s, want a refusal", name, arch)
+		}
+	}
+}

@@ -187,9 +187,9 @@ export interface Person {
   // What the language model made of them, null until it judged them. See
   // docs/api.md, Judging.
   judgement: Judgement | null
-  // The app has no profile text of them, so the language model cannot
-  // judge them yet, and the row says Not judged.
-  no_text: boolean
+  // Open, but the language model cannot judge them, since the app has no
+  // profile text of them, so the row says Not judged.
+  not_judged: boolean
 }
 
 // The language model's verdict on a person: ask them onto the podcast,
@@ -208,7 +208,7 @@ export interface Judgement {
 export interface JudgeJob {
   state: 'loading' | 'judging' | 'done' | 'failed' | 'cancelled'
   // What started it: Judge on People, a run, or Compare in Settings.
-  from: 'open' | 'run' | 'decided'
+  from: 'open' | 'run' | 'paste' | 'decided'
   // Whom it judges now, missing between two.
   person_id?: number
   done: number

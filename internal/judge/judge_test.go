@@ -376,6 +376,44 @@ func TestCancel(t *testing.T) {
 	}
 }
 
+// Close, as the app closes, stops the judging under way and returns once
+// it ended, and nothing judges after it, whoever asks: the bridge removed
+// the app's folder while a judging a walk's run started still wrote to it
+// (CI on 4 December 2026). The app closes from several goroutines at once
+// when Cmd+Q and the shutdown hook meet.
+func TestCloseStopsJudgingForGood(t *testing.T) {
+	r := newRig(t)
+	ids := r.people(t)
+	r.block.Store(true)
+	if _, err := r.j.Start("open", ids); err != nil {
+		t.Fatal(err)
+	}
+	<-r.blocked
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(r.j.Close)
+	}
+	wg.Wait()
+	if now := r.j.Now(); now.State != "cancelled" || now.Done != 0 {
+		t.Errorf("after Close: %+v", now)
+	}
+	asks := r.asks.Load()
+	r.block.Store(false)
+	if _, err := r.j.Start("open", ids); !errors.Is(err, ErrClosed) {
+		t.Errorf("Start after Close: %v", err)
+	}
+	if _, err := r.j.Open("fit"); !errors.Is(err, ErrClosed) {
+		t.Errorf("Judge after Close: %v", err)
+	}
+	r.j.Wait()
+	if n := r.asks.Load(); n != asks {
+		t.Errorf("the model was asked %d times after Close", n-asks)
+	}
+	if j := r.judgement(ids[0]); j != nil {
+		t.Errorf("judged after Close: %+v", j)
+	}
+}
+
 // Without a model nothing starts.
 func TestNoModel(t *testing.T) {
 	r := newRig(t)

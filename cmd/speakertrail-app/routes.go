@@ -170,7 +170,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	// is ready goes in place, once, see closeDown. On macOS app.Run never
 	// returns, Cmd+Q ends the process from inside Cocoa once the shutdown
 	// hooks have run, so this has to be one of them.
-	w.stop = sync.OnceFunc(func() { closeDown(e, ups.Load(), w.dictate, w.host, w.writer) })
+	w.stop = sync.OnceFunc(func() { closeDown(e, ups.Load(), w.dictate, w.host, w.writer, answers.Judge) })
 	// What Cmd+Q does, see quit.go. The hook above stays for whatever ends
 	// the app without asking, a signal from the terminal among them.
 	w.leave = &leaving{

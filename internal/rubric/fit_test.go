@@ -172,31 +172,77 @@ func TestFitWhoTheyAre(t *testing.T) {
 // plus forty".
 func TestFitWhoTheyAreFromTheModel(t *testing.T) {
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	y, n, u := "yes", "no", "unclear"
 	for _, tc := range []struct {
 		verdict string
-		share   float64
+		answers [4]string
 		points  int
 		mark    int
 	}{
-		{"ask", 1, 40, 1},
+		{"ask", [4]string{y, y, y, y}, 40, 1},
 		// An ask whose story is unclear.
-		{"ask", 0.875, 35, 1},
-		{"ask", 0.75, 30, 1},
+		{"ask", [4]string{y, y, y, u}, 35, 1},
+		{"ask", [4]string{y, y, y, n}, 30, 1},
 		// A maybe gives at most half, so never more than an ask: yes,
 		// yes, unclear, yes is 18, below the 30 of yes, yes, yes, no.
-		{"maybe", 0.875, 18, 0},
-		{"maybe", 0.75, 15, 0},
-		{"maybe", 0.5, 10, 0},
-		{"maybe", 0.125, 3, 0},
-		{"no", 1, -40, -1},
+		{"maybe", [4]string{y, y, u, y}, 18, 0},
+		{"maybe", [4]string{y, n, y, y}, 15, 0},
+		{"maybe", [4]string{u, u, u, u}, 10, 0},
+		{"maybe", [4]string{u, n, n, n}, 3, 0},
+		{"no", [4]string{y, y, y, y}, -40, -1},
 		// A verdict from before the questions.
-		{"ask", 0, 40, 1},
-		{"maybe", 0, 20, 0},
+		{"ask", [4]string{}, 40, 1},
+		{"maybe", [4]string{}, 20, 0},
 	} {
-		_, parts := Fit(FitPerson{Verdict: tc.verdict, VerdictShare: tc.share, VerdictWhy: "Töpfert in Köln.", Home: "Köln", City: "Köln", Near: true, Now: now, LastActive: now.Add(-48 * time.Hour), LastWrote: now.Add(-48 * time.Hour), Wrote: true})
+		_, parts := Fit(FitPerson{Verdict: tc.verdict, Answers: tc.answers, VerdictWhy: "Töpfert in Köln.", Home: "Köln", City: "Köln", Near: true, Now: now, LastActive: now.Add(-48 * time.Hour), LastWrote: now.Add(-48 * time.Hour), Wrote: true})
 		got := part(t, parts, "who")
 		if got.Points != tc.points || got.Mark != tc.mark || got.Why != "Töpfert in Köln." {
-			t.Errorf("%s at %v: %d, mark %d, %q, want %d, mark %d", tc.verdict, tc.share, got.Points, got.Mark, got.Why, tc.points, tc.mark)
+			t.Errorf("%s with %v: %d, mark %d, %q, want %d, mark %d", tc.verdict, tc.answers, got.Points, got.Mark, got.Why, tc.points, tc.mark)
+		}
+	}
+}
+
+// Talks about what they built counts as no, whatever the model answered,
+// while Active lately gives no points, with the points it really gives,
+// also when a round set them. Tim, 4 December 2026, on a tick there beside
+// no points for Active lately, for a last post 19 months old: "a little
+// bit of a contradiction".
+func TestTalksAboutItCountsOnlyWithActiveLately(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	for _, tc := range []struct {
+		name   string
+		tells  string
+		posted time.Duration // 0 is no post known
+		wrote  bool
+		active int
+		who    int
+	}{
+		{"a post 19 months old, the model says yes", "yes", 580 * day, true, 0, 30},
+		{"a post 19 months old, the model says unclear", "unclear", 580 * day, true, 0, 30},
+		{"no post known, only reactions", "yes", 0, true, 0, 30},
+		{"activity of a kind not known", "yes", 0, false, 0, 30},
+		{"a post 10 days old", "yes", 10 * day, true, 30, 40},
+		{"a post 10 days old, the model says unclear", "unclear", 10 * day, true, 30, 35},
+		// A round set Active lately to 24: a post of 170 days gives it
+		// nothing, so Talks about it is no too.
+		{"a post 170 days old, Active lately at 24", "yes", 170 * day, true, 24, 30},
+		// At 35 a post of 180 days still gives a point, so it counts.
+		{"a post 180 days old, Active lately at 35", "yes", 180 * day, true, 35, 40},
+	} {
+		p := FitPerson{Verdict: "ask", Answers: [4]string{"yes", "yes", "yes", tc.tells}, VerdictWhy: "Töpfert.", Now: now, Wrote: tc.wrote, LastActive: now.Add(-2 * day)}
+		if tc.posted > 0 {
+			p.LastWrote = now.Add(-tc.posted)
+		}
+		if tc.active != 30 && tc.active != 0 {
+			pts := StartPoints()
+			pts.Active = tc.active
+			p.Points = &pts
+		}
+		_, parts := Fit(p)
+		who, active := part(t, parts, "who"), part(t, parts, "active")
+		if who.Points != tc.who || NoPostLately(tc.tells, active.Points) != (tc.who == 30) {
+			t.Errorf("%s: Who they are %d, Active lately %d, want %d", tc.name, who.Points, active.Points, tc.who)
 		}
 	}
 }

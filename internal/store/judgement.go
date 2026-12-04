@@ -108,9 +108,6 @@ type Checks struct {
 	LivesFromIt string `json:"lives_from_it"`
 	TellsStory  string `json:"tells_story"`
 	Excluded    bool   `json:"excluded"`
-	// NoPostLately says Answers turned the model's yes on Talks about
-	// what they built into no, for want of a post that still counts.
-	NoPostLately bool `json:"-"`
 }
 
 // Verdict is what the answers come to: no for someone excluded or without
@@ -126,42 +123,13 @@ func (c Checks) Verdict() string {
 	return Maybe
 }
 
-// Answers are the model's answers on the person as they count now: Talks
-// about what they built is no once they have no post of their own that
-// still counts in Active lately, whatever the model said, since it reads
-// dates poorly, see rubric.PostedLately. Nil before the model answered
-// the questions.
-func Answers(p *Person, now time.Time) *Checks {
-	j := p.Judgement
-	if j == nil || j.Checks == nil {
-		return nil
-	}
-	c := *j.Checks
-	if c.TellsStory == Yes && !rubric.PostedLately(p.LinkedIn.LastWrote, now) {
-		c.TellsStory, c.NoPostLately = No, true
-	}
-	return &c
-}
-
 // Answers are the answers to Questions, in their order.
 func (c Checks) Answers() [4]string {
 	return [4]string{c.OwnBusiness, c.RealThing, c.LivesFromIt, c.TellsStory}
 }
 
-// Share is how much of Who they are the answers give, from 0 to 1: a
-// quarter for each yes, an eighth for each unclear.
-func (c Checks) Share() float64 {
-	sum := 0.0
-	for _, a := range c.Answers() {
-		switch a {
-		case Yes:
-			sum += 1
-		case Unclear:
-			sum += 0.5
-		}
-	}
-	return sum / 4
-}
+// Share is how much of Who they are the answers give, see rubric.Share.
+func (c Checks) Share() float64 { return rubric.Share(c.Answers()) }
 
 // JudgeVersion is how the model is asked, part of every Judgement.Of, so
 // a change to it judges everyone again. 2 is the four questions of 3
@@ -294,7 +262,21 @@ func (d *Data) RoundRejected(id int64) bool {
 // Whom the model rejected itself is judged again on a new brief, so a
 // looser brief opens them again.
 func (d *Data) Judgeable(p *Person, now time.Time, hidden map[int64]string) bool {
-	return !p.Connected && p.LinkedIn.Review != "rejected" && !p.Snoozed(now) && hidden[p.ID] == "" && p.LinkedIn.Text != "" && !d.Judged(p)
+	return openToAll(p, now, hidden) && p.LinkedIn.Text != "" && !d.Judged(p)
+}
+
+// NotJudged says the model cannot judge the person, though they are open:
+// the app has no profile text of them, so their row says Not judged
+// rather than nothing. Tim, 4 December 2026: "Why is then there no label
+// even though the judgment process processed this profile."
+func NotJudged(p *Person, now time.Time, hidden map[int64]string) bool {
+	return openToAll(p, now, hidden) && p.LinkedIn.Text == ""
+}
+
+// openToAll says whether the person is open, whom All shows: not connected,
+// rejected, snoozed or hidden by an exclusion.
+func openToAll(p *Person, now time.Time, hidden map[int64]string) bool {
+	return !p.Connected && p.LinkedIn.Review != "rejected" && !p.Snoozed(now) && hidden[p.ID] == ""
 }
 
 // InListOrder puts the ids in the order People shows them by sort, from

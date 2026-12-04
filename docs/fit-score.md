@@ -75,9 +75,10 @@ not count, do they live from it, and do they talk about what they
 built, in posts of their own from the last months, their About alone
 not enough. And whether they are one of those never for the podcast,
 like a coach, a consultant or an agency. The model reads dates poorly,
-so Talks about what they built is no, whatever it said, once their
-newest post of their own no longer counts in Active lately, about five
-and a half months on, `rubric.PostedLately`, and the person says so.
+so Talks about what they built is no, whether it said yes or unclear,
+while Active lately gives no points, `rubric.NoPostLately`: with no
+post of their own known, or none recent enough, nearly six months with
+the points the fit starts with. The person says so, and why.
 Tim, 4 December 2026, on a tick there beside no points for Active
 lately, for a last post 19 months old: "a little bit of a
 contradiction". The

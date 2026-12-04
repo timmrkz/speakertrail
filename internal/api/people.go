@@ -64,11 +64,12 @@ type personJSON struct {
 	// until it judged them. Why is the model's, untrusted, and shown as
 	// text.
 	Judgement *judgementJSON `json:"judgement"`
-	// NoText says the app has no profile text of them, so the language
-	// model cannot judge them until a search finds them again or Tim
-	// pastes their page. The row says Not judged, so a row without a
+	// NotJudged says the person is open but the language model cannot
+	// judge them, since the app has no profile text of them, until a
+	// search finds them again or Tim pastes their page, see
+	// store.NotJudged. The row says Not judged, so a row without a
 	// verdict is never left unexplained (Tim, 4 December 2026).
-	NoText bool `json:"no_text"`
+	NotJudged bool `json:"not_judged"`
 }
 
 type judgementJSON struct {
@@ -142,9 +143,18 @@ var verdicts = map[string]string{store.Ask: "Worth asking", store.Maybe: "Maybe"
 // person shows one list: every signal under the part it belongs to, see
 // rubric.PartOf. A signal under Active lately or Younger says what the
 // part's why says, so only Who they are shows its signals.
-func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judgement, answers *store.Checks) []fitPartJSON {
+//
+// posted says some post of their own is known, however old, so the line
+// on Talks about what they built says why it counts as no.
+func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judgement, posted bool) []fitPartJSON {
 	marks := map[int]string{1: "for", 0: "neither", -1: "against"}
 	out := make([]fitPartJSON, 0, len(parts))
+	active := 0
+	for _, pt := range parts {
+		if pt.Key == "active" {
+			active = pt.Points
+		}
+	}
 	for _, pt := range parts {
 		f := fitPartJSON{Key: pt.Key, Label: pt.Label, Points: pt.Points, Why: pt.Why, Lines: []fitLineJSON{}}
 		if pt.Key == "who" && judgement != nil {
@@ -153,7 +163,7 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 			// Why is the model's own sentence, not a passage of the
 			// profile, so it is the line itself, never shown as a quote.
 			f.Lines = append(f.Lines, fitLineJSON{Mark: marks[pt.Mark], Text: verdicts[judgement.Verdict] + ": " + judgement.Why, FoundIn: "Judged by the language model on this Mac"})
-			f.Lines = append(f.Lines, checkLines(answers)...)
+			f.Lines = append(f.Lines, checkLines(judgement.Checks, active, posted)...)
 		}
 		if pt.Key == "who" && judgement == nil {
 			for _, s := range signals {
@@ -174,11 +184,13 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 	return out
 }
 
-// checkLines are the model's answers to the four questions as they count
-// now, store.Answers, one line each, labelled as store.Questions says, so
-// Tim sees what the verdict and the points come from. A judgement from
-// before the questions has none.
-func checkLines(c *store.Checks) []fitLineJSON {
+// checkLines are the model's answers to the four questions as they count,
+// one line each, labelled as store.Questions says, so Tim sees what the
+// verdict and the points come from. Talks about what they built counts as
+// no while Active lately gives no points, active, as rubric.NoPostLately
+// decides for the points too. A judgement from before the questions has
+// none.
+func checkLines(c *store.Checks, active int, posted bool) []fitLineJSON {
 	if c == nil {
 		return nil
 	}
@@ -196,8 +208,11 @@ func checkLines(c *store.Checks) []fitLineJSON {
 		case store.No:
 			l.Mark, l.Text = "against", label
 		}
-		if i == 3 && c.NoPostLately {
-			l.Text, l.FoundIn = label+", but no post of their own lately", "The language model said yes, but their last post of their own is too old to count"
+		if i == 3 && rubric.NoPostLately(a, active) {
+			l.Mark, l.Text, l.FoundIn = "against", label+", but no post of their own known", "Only a post of their own counts, and none is known"
+			if posted {
+				l.Text, l.FoundIn = label+", but no post of their own lately", "Their last post of their own is too old to count in Active lately"
+			}
 		}
 		out = append(out, l)
 	}
@@ -213,7 +228,6 @@ func listPerson(p *store.Person, fit int) personJSON {
 	if out.Signals == nil {
 		out.Signals = []store.Signal{}
 	}
-	out.NoText = p.LinkedIn.Text == ""
 	if j := p.Judgement; j != nil {
 		out.Judgement = &judgementJSON{Verdict: j.Verdict, Label: verdicts[j.Verdict], Why: j.Why, Rejected: store.ModelRejected(p)}
 	}
@@ -292,7 +306,8 @@ func detailPerson(d *store.Data, p *store.Person, now time.Time) personDetail {
 	if p.LinkedIn.Text != "" {
 		out.ProfileReadAt = ptrTime(p.LinkedIn.TextAt)
 	}
-	out.FitParts = fitParts(parts, p.Signals, p.Judgement, store.Answers(p, now))
+	out.FitParts = fitParts(parts, p.Signals, p.Judgement, !p.LinkedIn.LastWrote.IsZero())
+	out.NotJudged = store.NotJudged(p, now, d.Hidden())
 	out.snooze(p, now, d.Days(store.NewDays))
 	for _, s := range p.FoundBy {
 		name := "a search since removed"
@@ -375,8 +390,10 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		out.People = make([]personJSON, 0, len(people))
 		fitOf := d.Fitter(now)
 		newFor := d.Days(store.NewDays)
+		hidden := d.Hidden()
 		for _, p := range people {
 			pj := listPerson(p, fitOf(p))
+			pj.NotJudged = store.NotJudged(p, now, hidden)
 			rs.mark(p, &pj)
 			pj.snooze(p, now, newFor)
 			out.People = append(out.People, pj)
@@ -556,6 +573,7 @@ func (a *API) paste(w http.ResponseWriter, r *http.Request, id int64, text strin
 	if a.Drafts != nil {
 		_, drafting = a.Drafts.Pasted(id)
 	}
+	a.judgePasted(id)
 	out := a.detail(id)
 	if out == nil {
 		fail(w, http.StatusNotFound, "Not found")
@@ -567,6 +585,25 @@ func (a *API) paste(w http.ResponseWriter, r *http.Request, id int64, text strin
 		Drafting bool          `json:"drafting"`
 		Added    bool          `json:"added"`
 	}{out, named, drafting, added})
+}
+
+// judgePasted has the language model judge whom Tim pasted the page of,
+// as a run's people are judged, if they are open and not judged on this
+// text, so a row that said Not judged gets its verdict. Without a model,
+// or once the app is closing, nothing starts and the paste stands.
+func (a *API) judgePasted(id int64) {
+	if a.Judge == nil {
+		return
+	}
+	judge := false
+	now := a.Store.Now()
+	a.Store.Read(func(d *store.Data) {
+		p := d.Person(id)
+		judge = p != nil && d.Judgeable(p, now, d.Hidden())
+	})
+	if judge {
+		_, _ = a.Judge.Start("paste", []int64{id})
+	}
 }
 
 func (a *API) person(w http.ResponseWriter, r *http.Request) {

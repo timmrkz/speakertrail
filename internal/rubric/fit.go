@@ -266,10 +266,10 @@ type FitPerson struct {
 	// Once there, Who they are reads it rather than the signals, see
 	// whoPart.
 	Verdict, VerdictWhy string
-	// VerdictShare is how much of Who they are the model's answers give,
-	// above 0 when it answered the four questions, see
-	// store.Checks.Share. 0 on a verdict alone, from before them.
-	VerdictShare float64
+	// Answers are the model's answers to the four questions, in the order
+	// of store.Questions, yes, no or unclear, all empty on a verdict alone
+	// from before them. How much of Who they are they give is Share.
+	Answers [4]string
 }
 
 // points are the points the fit gives this person by.
@@ -350,9 +350,12 @@ func whoPart(p FitPerson, say bool) Part {
 	// plus forty for who they are".
 	if p.Verdict != "" {
 		part := Part{Key: "who", Label: "Who they are", Why: p.VerdictWhy}
-		share := p.VerdictShare
-		if share <= 0 {
-			share = 1
+		share := 1.0
+		if a := p.Answers; a != [4]string{} {
+			if NoPostLately(a[3], activePart(p, false).Points) {
+				a[3] = "no"
+			}
+			share = Share(a)
 		}
 		switch p.Verdict {
 		case "no":
@@ -431,13 +434,28 @@ func fading(since time.Duration, half time.Duration) float64 {
 	return math.Pow(0.5, float64(since)/float64(half))
 }
 
-// PostedLately says whether their newest post of their own still counts
-// in Active lately as the points start, more than none. Talks about what
-// they built is yes only then: Tim saw it ticked beside no points for
-// Active lately, for a last post 19 months old, and called it a
-// contradiction (4 December 2026).
-func PostedLately(lastWrote, now time.Time) bool {
-	return !lastWrote.IsZero() && points(StartPoints().Active, fading(now.Sub(lastWrote), ActiveHalf)) > 0
+// Share is how much of Who they are the model's answers give, from 0 to
+// 1: a quarter for each yes, an eighth for each unclear.
+func Share(answers [4]string) float64 {
+	sum := 0.0
+	for _, a := range answers {
+		switch a {
+		case "yes":
+			sum += 1
+		case "unclear":
+			sum += 0.5
+		}
+	}
+	return sum / 4
+}
+
+// NoPostLately says whether Talks about what they built counts as no,
+// whatever the model answered, tells: Active lately gives no points, so
+// no post of their own counts. The model reads dates poorly. Tim, 4
+// December 2026, on a tick there beside no points for Active lately, for
+// a last post 19 months old: "a little bit of a contradiction".
+func NoPostLately(tells string, active int) bool {
+	return tells != "" && tells != "no" && active <= 0
 }
 
 func activePart(p FitPerson, say bool) Part {

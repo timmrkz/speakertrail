@@ -78,6 +78,10 @@ type Shared struct {
 	// gave them, so a report shows what its verdict came from. Nil before
 	// it answered them.
 	Checks *Checks `json:"checks,omitempty"`
+	// NoPostLately says Talks about what they built counts as no in the
+	// fit, whatever the model answered, since Active lately gives no
+	// points, see rubric.NoPostLately.
+	NoPostLately bool `json:"no_post_lately,omitempty"`
 	// ModelRejected says the model's no rejected them, see ModelRejected.
 	ModelRejected bool `json:"model_rejected,omitempty"`
 	// HasDraft says a first message was drafted for them.
@@ -150,6 +154,9 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 		s.Fit, s.FitParts, s.LastWrote, s.Wrote = fit, make([]SharedPart, 0, len(parts)), when(l.LastWrote), l.Wrote
 		for _, pt := range parts {
 			s.FitParts = append(s.FitParts, SharedPart{Key: pt.Key, Points: pt.Points, Why: pt.Why})
+			if pt.Key == "active" && s.Checks != nil {
+				s.NoPostLately = rubric.NoPostLately(s.Checks.TellsStory, pt.Points)
+			}
 		}
 		for _, f := range p.FoundBy {
 			if search := d.Search(f.SearchID); search != nil {

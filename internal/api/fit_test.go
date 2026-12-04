@@ -22,7 +22,7 @@ func TestFitPartsAreOneList(t *testing.T) {
 		{Key: "active_on_linkedin", Label: "Active on LinkedIn", For: true, Passage: "Last active on 22 June 2026"},
 		{Key: "studies", Label: "Studies or in training", Passage: "Student Business Law @Probe"},
 	}
-	got := fitParts(parts, signals, nil, nil)
+	got := fitParts(parts, signals, nil, false)
 	want := [][]fitLineJSON{
 		{{Mark: "for", Text: "Runs their own business", Passage: "Inhaber, Probe Shop", FoundIn: "LinkedIn profile"},
 			{Mark: "against", Text: "Studies or in training", Passage: "Student Business Law @Probe"}},
@@ -41,7 +41,33 @@ func TestFitPartsAreOneList(t *testing.T) {
 		}
 	}
 	// Without a signal, Who they are says why it has none.
-	if l := fitParts(parts[:1], nil, nil, nil)[0].Lines; len(l) != 1 || l[0] != (fitLineJSON{Mark: "neither", Text: "Studies or in training"}) {
+	if l := fitParts(parts[:1], nil, nil, false)[0].Lines; len(l) != 1 || l[0] != (fitLineJSON{Mark: "neither", Text: "Studies or in training"}) {
 		t.Errorf("no signals: %+v", l)
+	}
+}
+
+// Talks about what they built shows as no while Active lately gives no
+// points, whatever the model answered, and says why: a post too old, or
+// none known. Tim, 4 December 2026: "a little bit of a contradiction".
+func TestTalksAboutItSaysWhyItCountsAsNo(t *testing.T) {
+	j := &store.Judgement{Verdict: store.Ask, Why: "Töpfert in Köln."}
+	for _, tc := range []struct {
+		tells  string
+		active int
+		posted bool
+		want   fitLineJSON
+	}{
+		{store.Yes, 12, true, fitLineJSON{Mark: "for", Text: "Talks about what they built", FoundIn: "Answered by the language model on this Mac"}},
+		{store.Yes, 0, true, fitLineJSON{Mark: "against", Text: "Talks about what they built, but no post of their own lately", FoundIn: "Their last post of their own is too old to count in Active lately"}},
+		{store.Unclear, 0, false, fitLineJSON{Mark: "against", Text: "Talks about what they built, but no post of their own known", FoundIn: "Only a post of their own counts, and none is known"}},
+		{store.Unclear, 12, true, fitLineJSON{Mark: "neither", Text: "Talks about what they built, not clear", FoundIn: "Answered by the language model on this Mac"}},
+		{store.No, 0, true, fitLineJSON{Mark: "against", Text: "Talks about what they built", FoundIn: "Answered by the language model on this Mac"}},
+	} {
+		j.Checks = &store.Checks{OwnBusiness: store.Yes, RealThing: store.Yes, LivesFromIt: store.Yes, TellsStory: tc.tells}
+		parts := []rubric.Part{{Key: "who", Label: "Who they are", Points: 30, Mark: 1}, {Key: "active", Label: "Active lately", Points: tc.active}}
+		lines := fitParts(parts, nil, j, tc.posted)[0].Lines
+		if got := lines[len(lines)-1]; got != tc.want {
+			t.Errorf("%s with Active lately %d: %+v, want %+v", tc.tells, tc.active, got, tc.want)
+		}
 	}
 }

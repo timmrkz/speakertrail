@@ -161,4 +161,25 @@ func TestJudgePeople(t *testing.T) {
 	if code := call(t, a, "POST", "/api/judge/cancel", "{}", nil); code != http.StatusConflict {
 		t.Errorf("Stop with nothing under way: %d", code)
 	}
+	// Whom the app had no profile text of says Not judged, and the page
+	// Tim pastes on them is judged at once, as a run's people are.
+	var bare int64
+	st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Bonn", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/probe-bare", Name: "Probe Bare", Headline: "Inhaberin"}, s, 1, t0)
+		bare = p.ID
+		return nil
+	})
+	call(t, a, "GET", "/api/people/"+itoa(bare), "", &row)
+	if !row.NotJudged || row.Judgement != nil {
+		t.Errorf("without a text: not judged %v, %+v", row.NotJudged, row.Judgement)
+	}
+	if code := call(t, a, "PUT", "/api/people/"+itoa(bare)+"/profile", `{"text":"Probe Bare\nInhaberin, Probe Keramik\nBonn\n\nAbout\nIch töpfere Tassen in meiner Werkstatt."}`, nil); code != http.StatusOK {
+		t.Fatalf("paste: %d", code)
+	}
+	a.Judge.Wait()
+	call(t, a, "GET", "/api/people/"+itoa(bare), "", &row)
+	if row.NotJudged || row.Judgement == nil || row.Judgement.Verdict != "ask" {
+		t.Errorf("after the paste: not judged %v, %+v", row.NotJudged, row.Judgement)
+	}
 }

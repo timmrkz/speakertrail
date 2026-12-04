@@ -296,10 +296,10 @@ func TestTheAnswersReachTheFit(t *testing.T) {
 	}
 }
 
-// Talks about what they built is yes only while a post of their own still
-// counts in Active lately, whatever the model said. Tim, 4 December 2026,
-// on a tick beside no points for Active lately, for a last post 19 months
-// old: "a little bit of a contradiction".
+// The answers reach the fit with the posts the person has: four yes and a
+// last post 19 months old give 30, since Talks about what they built
+// counts as no, and a post 10 days old 40. The model's own answer stays as
+// it gave it. Tim, 4 December 2026: "a little bit of a contradiction".
 func TestTalksAboutItNeedsAPostThatCounts(t *testing.T) {
 	d := &Data{}
 	d.fill()
@@ -308,11 +308,7 @@ func TestTalksAboutItNeedsAPostThatCounts(t *testing.T) {
 		return "# Probe Ton\n\nKeramik.\n\n## Activity\n\n- [" + at.Format("2006-01-02") + " · Beitrag: Neue Tassen](https://www.linkedin.com/posts/probe-ton)"
 	}
 	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", Text: post(t0.AddDate(0, -19, 0))}, s, 0, t0)
-	yes := &Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes}
-	p.Judgement = &Judgement{Verdict: Ask, Why: "Töpfert in Köln.", Checks: yes}
-	if c := Answers(p, t0); c.TellsStory != No || !c.NoPostLately || c.Share() != 0.75 {
-		t.Errorf("a post 19 months old: %+v", c)
-	}
+	p.Judgement = &Judgement{Verdict: Ask, Why: "Töpfert in Köln.", Checks: &Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes}}
 	if _, parts := d.Fit(p, t0); parts[0].Points != 30 || parts[1].Points != 0 {
 		t.Errorf("a post 19 months old: %+v", parts[:2])
 	}
@@ -320,10 +316,36 @@ func TestTalksAboutItNeedsAPostThatCounts(t *testing.T) {
 		t.Error("the model's own answer was changed")
 	}
 	d.SetProfileText(p, post(t0.AddDate(0, 0, -10)), t0)
-	if c := Answers(p, t0); c.TellsStory != Yes || c.NoPostLately {
-		t.Errorf("a post 10 days old: %+v", c)
-	}
 	if _, parts := d.Fit(p, t0); parts[0].Points != 40 || parts[1].Points == 0 {
 		t.Errorf("a post 10 days old: %+v", parts[:2])
+	}
+}
+
+// Not judged is said of exactly the open people the model cannot judge,
+// for want of a profile text, and of nobody it could judge or nobody All
+// does not show. Tim, 4 December 2026: "Why is then there no label".
+func TestNotJudgedIsWhomTheModelCannotJudge(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	for _, tc := range []struct {
+		name string
+		make func(p *Person) map[int64]string
+		want bool
+	}{
+		{"open without a text", func(*Person) map[int64]string { return nil }, true},
+		{"open with a text", func(p *Person) map[int64]string { p.LinkedIn.Text = "# Probe"; return nil }, false},
+		{"connected", func(p *Person) map[int64]string { p.Connected = true; return nil }, false},
+		{"rejected", func(p *Person) map[int64]string { p.LinkedIn.Review = "rejected"; return nil }, false},
+		{"snoozed", func(p *Person) map[int64]string { p.SnoozedUntil = t0.AddDate(0, 3, 0); return nil }, false},
+		{"hidden by an exclusion", func(p *Person) map[int64]string { return map[int64]string{p.ID: "Coach"} }, false},
+	} {
+		p := &Person{ID: 7, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/probe", Review: "confirmed"}}
+		hidden := tc.make(p)
+		if got := NotJudged(p, t0, hidden); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+		if tc.want && d.Judgeable(p, t0, hidden) {
+			t.Errorf("%s: Not judged, yet the model may judge them", tc.name)
+		}
 	}
 }

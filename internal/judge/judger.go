@@ -51,6 +51,9 @@ func (j Job) Ended() bool {
 // ErrNoModel is judging asked for before a language model is downloaded.
 var ErrNoModel = errors.New("download a language model in Settings first. It judges people on this Mac")
 
+// ErrClosed is the answer to judging asked for once the app is closing.
+var ErrClosed = errors.New("the app is closing")
+
 // tries is how often the model is asked for a verdict that fits.
 const tries = 2
 
@@ -84,6 +87,8 @@ type Judger struct {
 	began time.Time
 	// idle is closed when the queue runs dry. Tests wait on it.
 	idle chan struct{}
+	// closed says the app is closing, see Close: nothing more starts.
+	closed bool
 	// tell sends the changes in order, one goroutine at a time.
 	untold  []Job
 	telling bool
@@ -179,6 +184,10 @@ func (j *Judger) Start(from string, ids []int64) (Job, error) {
 		return Job{}, err
 	}
 	j.mu.Lock()
+	if j.closed {
+		j.mu.Unlock()
+		return Job{}, ErrClosed
+	}
 	going := j.job != nil && !j.job.Ended()
 	if !going {
 		j.job = &Job{State: "judging", From: from, StartedAt: j.now(), Fraction: -1}
@@ -206,6 +215,22 @@ func (j *Judger) Start(from string, ids []int64) (Job, error) {
 	return out, nil
 }
 
+// Close stops the judging under way and returns once it has ended and
+// saved what it judged, and nothing starts after it, so judging never
+// writes the app's file once the app has closed. A run's end, which
+// starts judging, may come after it. The bridge removed the app's folder
+// while a judging that a walk's run started still wrote to it (CI on 4
+// December 2026). Closing twice, or from several goroutines, is the same.
+func (j *Judger) Close() {
+	j.mu.Lock()
+	j.closed = true
+	if j.cancel != nil {
+		j.cancel()
+	}
+	j.mu.Unlock()
+	j.Wait()
+}
+
 // Cancel stops the judging. Whom it judged keeps the verdict.
 func (j *Judger) Cancel() error {
 	j.mu.Lock()
@@ -218,8 +243,8 @@ func (j *Judger) Cancel() error {
 }
 
 // Wait returns once nothing is judged and every change is told, also
-// what a job asked for as the one before it ended. The app does not need
-// it, a test does.
+// what a job asked for as the one before it ended. Close waits with it,
+// and tests do.
 func (j *Judger) Wait() {
 	for {
 		j.mu.Lock()

@@ -755,8 +755,10 @@ they are, never as a quote, and the answers as one line each below it.
 One judging runs at a time. People asked for while it runs join it,
 and once it found nothing left to judge they start one of their own. A
 run's end starts one for whom it found new or read the profile of, if
-they are open and not judged, `from` `run`, and nothing when no model
-is downloaded. Open is whom All shows: not connected, rejected, snoozed
+they are open and not judged, `from` `run`, and so does a page Tim
+pastes, `from` `paste`, and nothing when no model is downloaded. Once
+the app closes, nothing judges, and a judging under way stops,
+`Judger.Close`. Open is whom All shows: not connected, rejected, snoozed
 or hidden by an exclusion, with a profile text. A person is judged
 again once the brief or their profile text changed, or how the model is
 asked, `store.JudgeVersion`, all three in `Judgement.Of`, but
@@ -793,10 +795,11 @@ then, so they are no blind test.
 A verdict is kept on the person as `judgement` in the file, with the
 model and when. People shows it on the row as `judgement`, `{ "verdict":
 "no", "label": "Not for the podcast", "why": "…", "rejected": true }`,
-null until judged. `no_text` is true when the app has no profile text
-of them, so the model cannot judge them, and an open person's row says
-Not judged, with how to give the app the text in its title (Tim, 4
-December 2026: "Why is then there no label"). The person shows the
+null until judged. `not_judged` is true for an open person the app has
+no profile text of, so the model cannot judge them, `store.NotJudged`,
+and their row says Not judged, with how to give the app the text in its
+title (Tim, 4 December 2026: "Why is then there no label"). A page Tim
+pastes on someone open has them judged at once, `from` `paste`. The person shows the
 judgement as Who they are, see
 [fit-score.md](fit-score.md#1-who-they-are). `GET /api/people` says how
 many open people are still to judge, `to_judge`. Why is the model's,

@@ -42,7 +42,7 @@ func carry(d *Data, out **Person) error {
 	p.Score = 72
 	// The model's why may name them, whatever the brief says.
 	p.Judgement = &Judgement{Verdict: Ask, Why: "Wiebke runs her own studio, see wiebke-quandtmann-7a1.", At: t0,
-		Checks: &Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Unclear, TellsStory: No}}
+		Checks: &Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Unclear, TellsStory: Yes}}
 	p.Connect(true, t0)
 	*out = p
 	return nil
@@ -61,7 +61,7 @@ func check(t *testing.T, p *Person, shared []Shared) {
 	if got.Headline != "Inhaberin Yoga [name] | Yogalehrerin" || got.Roles != "Inhaberin, Yoga [name]" {
 		t.Errorf("headline %q, roles %q", got.Headline, got.Roles)
 	}
-	if got.Verdict != Ask || got.VerdictWhy != "[name] runs her own studio, see [name]." || got.Checks == nil || got.Checks.LivesFromIt != Unclear {
+	if got.Verdict != Ask || got.VerdictWhy != "[name] runs her own studio, see [name]." || got.Checks == nil || got.Checks.LivesFromIt != Unclear || got.NoPostLately {
 		t.Errorf("verdict %q, why %q", got.Verdict, got.VerdictWhy)
 	}
 	if got.Notes != "[name] is older than the app says, see [link]" || got.Draft != "Hallo [name]" {
@@ -180,5 +180,20 @@ func TestUnnamedTakesEveryPersonOutOfTheLog(t *testing.T) {
 	}
 	if got := st.Unnamed()("Wiebke wq"); got != "[name] wq" {
 		t.Errorf("a later call gave %q, want the new name out and a handle of two letters kept", got)
+	}
+}
+
+// A report says when Talks about what they built counts as no in the fit
+// beside the model's own yes, for want of a post that counts, so the
+// answers and the points it shows agree.
+func TestAReportSaysWhenTalksAboutItCountsAsNo(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", Text: "# Probe Ton\n\nKeramik."}, s, 0, t0)
+	p.Judgement = &Judgement{Verdict: Ask, Why: "Töpfert in Köln.", Checks: &Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes}}
+	shared, _ := d.share(t0)
+	if len(shared) != 1 || !shared[0].NoPostLately || shared[0].Checks.TellsStory != Yes {
+		t.Errorf("shared %+v", shared)
 	}
 }

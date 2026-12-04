@@ -485,6 +485,27 @@ func (d *Data) fill() {
 			}
 		}
 	}
+	// A build without Round.Rejected saves the file without it, as
+	// pull request 150 did with the round of 2 December 2026 five
+	// minutes after Tim pasted it. Then whom the round rejected would
+	// count as rejected by Tim himself, in Compare and as the model's
+	// examples, and Take back would no longer open them. Its reject
+	// lines still name them: whom they name that is rejected now, not
+	// connected and not rejected by another round, the round rejected.
+	for _, r := range d.Rounds {
+		if len(r.Rejected) > 0 || !r.TakenBack.IsZero() {
+			continue
+		}
+		rt, err := ReadRound(r.Text)
+		if err != nil {
+			continue
+		}
+		for _, id := range rt.Reject {
+			if p := d.Person(id); p != nil && !p.Connected && p.LinkedIn.Review == "rejected" && !d.RoundRejected(id) {
+				r.Rejected = append(r.Rejected, id)
+			}
+		}
+	}
 	// Builds of pull request 12 before 14 November 2026 kept where
 	// LinkedIn opens as two settings. Their choice moves over once.
 	if v, ok := d.Settings["linkedin_profile"]; ok {

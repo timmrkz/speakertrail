@@ -143,9 +143,11 @@ func (c Checks) Share() float64 { return rubric.Share(c.Answers()) }
 // a change to it judges everyone again. 2 is the four questions of 3
 // December 2026, 3 their sharper wording of 4 December, 4 the fifth
 // question and the brief of that afternoon, 5 the link it asks for
-// again and the martial arts schools Tim rules out that evening. A
+// again and the martial arts schools Tim rules out that evening, 6
+// excluded only for whom the brief lists as not for the podcast, after
+// the model rejected software and people without posts that way. A
 // change to Questions or judge.Format raises it.
-const JudgeVersion = "5"
+const JudgeVersion = "6"
 
 // JudgedOf is the hash a judgement keeps of the brief and the profile
 // text it read, see Judgement.Of.

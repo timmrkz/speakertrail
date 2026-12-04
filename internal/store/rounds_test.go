@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -486,4 +487,44 @@ func TestRejectingRoundsFromSeveralGoroutines(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A build without Round.Rejected saves the file without it, as pull
+// request 150 did on 2 December 2026. Whom the round rejected stays the
+// round's, not Tim's own, and Take back still opens them.
+func TestARoundsRejectionsSurviveABuildThatDropsThem(t *testing.T) {
+	d := roundData(t)
+	s := d.Searches[0]
+	add := func(handle string) *Person {
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/" + handle, Name: "Probe " + handle, City: "Köln"}, s, 0, t0)
+		return p
+	}
+	open1, open2, byTim := add("open-eins"), add("open-zwei"), add("eigen")
+	text := fmt.Sprintf("Speaker Trail round 5\nreject: %d %d", open1.ID, open2.ID)
+	if _, err := d.ApplyRound(text, t0); err != nil {
+		t.Fatal(err)
+	}
+	byTim.LinkedIn.Review = "rejected"
+	// Since, Tim connected with one of them.
+	open2.Connected = true
+	// What the older build saved: everything but the round's rejected.
+	b, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved Data
+	if err := json.Unmarshal(b, &saved); err != nil {
+		t.Fatal(err)
+	}
+	saved.Rounds[0].Rejected = nil
+	saved.fill()
+	if r := saved.Rounds[0].Rejected; fmt.Sprint(r) != fmt.Sprint([]int64{open1.ID}) {
+		t.Errorf("rejected %v, want %v", r, []int64{open1.ID})
+	}
+	if !saved.RoundRejected(open1.ID) || saved.Decided(saved.Person(open1.ID)) || !saved.Decided(saved.Person(byTim.ID)) {
+		t.Error("whom the round rejected counts as Tim's own")
+	}
+	if tb, err := saved.TakeBackRound(5, t0.Add(time.Hour)); err != nil || tb != (TakenBack{Unrejected: 1}) || saved.Person(open1.ID).Rejected() {
+		t.Errorf("take back: %+v, %v", tb, err)
+	}
 }

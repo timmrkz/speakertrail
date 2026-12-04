@@ -85,6 +85,13 @@ func TestTheSchemaAsksTheQuestionsInOrder(t *testing.T) {
 			t.Errorf("Format does not ask %s", q.Key)
 		}
 	}
+	// An exclusion rejects at once, so it is only for whom the brief
+	// rules out. Tim's report of 4 December 2026, 19:11: the model
+	// excluded software and people without posts, and 40 of 69 people
+	// left All at once.
+	if !strings.Contains(Format, "excluded is true only when the person is one of those the brief lists as not for the podcast") {
+		t.Error("Format lets the model exclude for anything")
+	}
 }
 
 // person adds an invented person with a profile text.

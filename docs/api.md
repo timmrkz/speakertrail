@@ -708,8 +708,10 @@ them onto the podcast, `ask`, perhaps, as the profile or their posts
 tell too little or not all is right, `maybe`, or they are not for the
 podcast, `no`, with one line on why.
 It answers five questions, `yes`, `no` or `unclear`, `store.Questions`,
-and whether the brief says the person is not for the podcast whatever
-else is true, and the verdict and the points come from those answers,
+and whether the person is one of those the brief lists as not for the
+podcast whatever else is true, `excluded`, only that, since it rejects
+at once. Software, no posts or age the questions answer (Tim's report
+of 4 December 2026, 19:11, where the model excluded for them). The verdict and the points come from those answers,
 `store.Checks`, see [fit-score.md](fit-score.md#1-who-they-are).
 Tim, 2 December 2026: matching words "is not good enough. There needs
 to be an element of intelligence, and this is exactly why we have the

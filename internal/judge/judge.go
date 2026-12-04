@@ -65,7 +65,7 @@ func format() string {
 	for i, q := range store.Questions {
 		fmt.Fprintf(&b, "%d. %s: %s\n", i+1, q.Key, q.Ask)
 	}
-	b.WriteString("\nexcluded is true when the brief says the person is not for the podcast, whatever else is true. why is one short sentence in German, in the third person and in your own words, never a quote and never their name, with what decides it, under 120 characters. Answer with JSON.")
+	b.WriteString("\nexcluded is true only when the person is one of those the brief lists as not for the podcast, whatever else is true. Anything else that speaks against them, like software or apps, a service for businesses, no posts of their own, their age, a job elsewhere or an empty profile, is answered by the questions above, never by excluded. why is one short sentence in German, in the third person and in your own words, never a quote and never their name, with what decides it, under 120 characters. Answer with JSON.")
 	return b.String()
 }
 

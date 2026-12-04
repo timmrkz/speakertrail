@@ -184,6 +184,17 @@ export interface Person {
   // are snoozed now. back says their snooze ended within new_days.
   snoozed_until: string | null
   back: boolean
+  // Where the profile or Tim's notes hold a word of the search on People
+  // that name, work and city do not show, so the row can say why the
+  // person is there. Only in the list, and only with words.
+  match?: PersonMatch
+}
+
+export interface PersonMatch {
+  in: 'notes' | 'profile'
+  before: string
+  hit: string
+  after: string
 }
 
 // What a search that holds links would add: profiles new to the app, the

@@ -18,8 +18,31 @@ types.
 `GET /api/people?q=lea&sort=fit&filter=all`
 
 `sort` is `fit` (the default, the best fit first), `young`, `new` or `name`. `filter` is `all`,
-`new`, `connected`, `rejected` or `snoozed`. `q` looks in the name, the headline and the city.
-`counts` says how many people each filter would show.
+`new`, `connected`, `rejected` or `snoozed`. `counts` says how many people each filter would show.
+
+`q` holds words, and a person is listed when every word is found in
+their name, headline, city, current roles, profile text or Tim's notes
+(Tim, 4 December 2026). Case and accents do not count, so `koln` finds
+Köln and `bergfuhrer` finds Bergführer. A word is found inside a word,
+so `lehrerin` finds Yogalehrerin, except that a word of three letters or
+fewer must be a whole word in the profile text and the notes, or `lea`
+would find every Leadership. A word of five to seven letters is also
+found with one slip at the start of a word, a letter wrong, missing,
+added or two swapped, one of eight letters or more with two. How a word
+is found is `internal/find`.
+
+With words, the closest come first, in the order `sort` asks for within
+each: every word in the name, then every word in name, headline, city
+and roles, then in the profile text or notes, then found only with a
+slip. A person whose name, headline and city do not show a word has
+`match`, the passage of the notes or the profile where it was found, so
+the row can say why they are there. `in` is `notes` or `profile`,
+`hit` the word as the text writes it, `before` and `after` the words
+around it, cut with an ellipsis, each line break a space:
+
+```json
+"match": { "in": "profile", "before": "…am liebsten beim ", "hit": "Wandern", "after": " im Siebengebirge." }
+```
 
 Someone Tim connected with is only under `connected`, someone whose
 profile he rejected only under `rejected`, and someone he snoozed only

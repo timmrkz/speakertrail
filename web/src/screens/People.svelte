@@ -501,7 +501,7 @@
   <section class="list-pane" aria-label="People">
     <div class="controls">
       <div class="toolbar tight">
-        <SearchInput bind:value={q} placeholder="Search or paste LinkedIn links" label="Search people" onsearch={(v) => (query = v)} onenter={enter} />
+        <SearchInput bind:value={q} placeholder="Search or paste LinkedIn links" label="Search people" title="Search names, work, profiles and your notes, or paste LinkedIn links" onsearch={(v) => (query = v)} onenter={enter} />
         <span class="sort">
           <Pick label="Sort by" title="Order" value={sort} options={sorts} onpick={(v) => ((picked = null), (sort = v as PeopleSort))} />
         </span>
@@ -552,7 +552,7 @@
                   {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
                   {#if !p.read}<span class="fit num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
                 </span>
-                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{line(p)}</span>
+                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${p.match.in === 'notes' ? 'your notes' : 'the profile'}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.match && !p.read}{p.match.in === 'notes' ? 'Notes' : 'Profile'}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
               </a>
             </li>
           {/each}
@@ -683,6 +683,9 @@
   .snoozed { color: var(--ink); font-weight: 600; }
   .back { color: var(--accent); font-weight: 600; }
   .sub.bad { color: var(--bad); }
+  /* The word of the search where the profile or the notes have it, in
+     the weight of the name, never a colour of its own. */
+  .sub mark { background: none; color: var(--ink); font-weight: 600; }
   /* Over the fill the line takes the colour of the name, so it reads as
      well as the name does, see walks/bridge/look.mjs. */
   .reading .sub { color: var(--ink); }

@@ -13,8 +13,9 @@
 # image and an unchanged one is pulled as it is. A file this one comes to
 # read must join that sum and the job's sparse checkout too, or a change
 # to it reuses the old image. Go is in it, the version go.mod names, so a
-# job in it downloads none. Node is not in it: setup-node finds it in the
-# runner's tool cache at once.
+# job in it downloads none. .github/actions/prepare takes this Go when it
+# is the one go.mod names, and sets up the one it names otherwise. Node is
+# not in it: setup-node finds it in the runner's tool cache at once.
 #
 # The images below are pinned to a digest, so the same file always means
 # the same image. Moving them is a change to this file, which builds anew,
@@ -50,7 +51,7 @@ RUN rm -f /var/lib/man-db/auto-update && \
 
 # Go, from the official image above, see the head of this file.
 COPY --from=go /usr/local/go /usr/local/go
-ENV PATH=/usr/local/go/bin:$PATH
+ENV PATH=/usr/local/go/bin:$PATH SPEAKERTRAIL_CI_GO=/usr/local/go/bin/go
 
 LABEL org.opencontainers.image.source=https://github.com/timmrkz/speakertrail
 LABEL org.opencontainers.image.description="The machine speakertrail's Linux CI jobs run on"

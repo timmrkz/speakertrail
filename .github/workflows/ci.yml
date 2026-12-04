@@ -79,7 +79,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Check
@@ -106,8 +106,8 @@ jobs:
   # every walk since #152. They test Go and the interface together, so
   # they start when either changed, as macos does. They run in the CI
   # image with Chromium, which has Go, GTK and WebKit, which the test
-  # program links, and Chromium with its libraries and fonts. Go's
-  # modules and what the go job built are restored from main. The walks
+  # program links, and Chromium with its libraries and fonts. Go, Node
+  # and what the job built on main come from .github/actions/prepare. The walks
   # run in two jobs, each half the files, since all of them in one ran past
   # its limit (#156). Playwright asks for the machine's IPC, since
   # Chromium's shared memory does not fit a container's 64 MB, and an init
@@ -122,116 +122,83 @@ jobs:
       matrix:
         shard: [1, 2]
     name: bridge (${{ matrix.shard }} of 2)
-    permissions:
-      contents: read
-      packages: read
     container:
       image: ${{ needs.image.outputs.walks }}
       options: --init --ipc=host
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # In the CI image a job runs as root and the checkout is the
-      # runner's user's, so git refuses the folder, and go build, which
-      # asks git for the commit it stamps, fails with it.
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/prepare
         with:
-          path: ~/go/pkg/mod
-          key: go-image-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/.cache/golangci-lint
-          key: go-image-built-${{ runner.os }}-${{ github.sha }}
-          restore-keys: go-image-built-${{ runner.os }}-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Walks
+          key: go-v1-bridge-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v1-bridge-${{ runner.os }}-
+          node: npm
+      - id: walks
+        name: Walks
         run: make bridge-walks WALK_SHARD=${{ matrix.shard }}/2
+      # Trimmed to what the job used and saved on main, by the first of
+      # the two, since both build the same, see .github/actions/save.
+      - if: steps.walks.outcome == 'success' && strategy.job-index == 0
+        uses: ./.github/actions/save
+        with:
+          key: go-v1-bridge-${{ runner.os }}-${{ github.sha }}
+          save: ${{ github.ref == 'refs/heads/main' }}
 
-  # In the CI image with golangci-lint, see ci-image.yml. Go's modules
-  # are kept by go.sum, under their own key, go-image-modules, since
-  # actions/cache keeps a folder outside the checkout by its way from the
-  # checkout, which differs in a container, so a runner's cache lands
-  # elsewhere there. What Go built and tested, and what golangci-lint
-  # found, are kept from the last run on main, so a pull request builds
-  # and tests again only the packages it changed, and those with a test
-  # that reads a file of the repository, since Go knows a file by when it
-  # changed and a checkout makes every file new. Only main saves them, and
-  # only after every step passed. Its own key, go-image-built, since the
-  # checkout lies elsewhere in the image than on a runner, and Go keeps
-  # what it built by the folder. Not setup-go's own cache, which is kept
-  # by go.sum alone and so holds a build ever further behind main, and
-  # which publish.yml's jobs that write restore, see #55. See CI in
+  # make lint and make unit in the CI image with golangci-lint, see
+  # ci-image.yml. Go, Node and what this job built on main come from
+  # .github/actions/prepare, so a pull request builds and tests again only
+  # the packages it changed, and those with a test that reads a file of
+  # the repository, since Go knows a file by when it changed and a
+  # checkout makes every file new. What golangci-lint found is kept the
+  # same way beside it, which FrameFairy, whose lint has a job of its
+  # own, does not keep. Only main saves, and only after every step
+  # passed. Not setup-go's own cache, which is kept by go.sum alone and so
+  # holds a build ever further behind main, see #55. See CI in
   # docs/BUILD.md.
   go:
     needs: [changes, image]
     if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      contents: read
-      packages: read
     container:
       image: ${{ needs.image.outputs.checkers }}
       options: --init
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # See the same step in bridge.
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      # make looks for Node before it builds anything, and the image has
-      # none, which a runner has. setup-node finds it in the runner's tool
-      # cache, as in FrameFairy's prepare.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/prepare
         with:
-          node-version: 22
-      - id: modules
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/go/pkg/mod
-          key: go-image-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          key: go-v1-go-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v1-go-${{ runner.os }}-
+          node: node
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cache/go-build
-            ~/.cache/golangci-lint
-          key: go-image-built-${{ runner.os }}-${{ github.sha }}
-          restore-keys: go-image-built-${{ runner.os }}-
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ github.sha }}
+          restore-keys: golangci-lint-${{ runner.os }}-
       - name: Lint
         run: make lint
-      - name: Test
+      - id: tests
+        name: Test
         run: make unit
-      - if: github.ref == 'refs/heads/main' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: steps.tests.outcome == 'success'
+        uses: ./.github/actions/save
         with:
-          path: ~/go/pkg/mod
-          key: go-image-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          key: go-v1-go-${{ runner.os }}-${{ github.sha }}
+          save: ${{ github.ref == 'refs/heads/main' }}
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cache/go-build
-            ~/.cache/golangci-lint
-          key: go-image-built-${{ runner.os }}-${{ github.sha }}
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ github.sha }}
 
   # The app on the machine it is for. Tim's Mac is Apple silicon, and so is
   # this runner. Its limit leaves room for building llama-server, minutes,
-  # when scripts/build-llama.sh changed and the cache below has none. Go
-  # is kept the way the go job keeps it.
+  # when scripts/build-llama.sh changed and the cache below has none. Go,
+  # Node and the build cache come from .github/actions/prepare, the same
+  # as in the go job.
   # Only for Go, not for the interface alone. A Mac is scarce, and the
   # build of every pull request's commit in builds.yml already makes the
   # app with its interface on a Mac. What only this job does, the signing
@@ -244,25 +211,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/prepare
         with:
-          go-version-file: go.mod
-          cache: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - id: modules
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/go/pkg/mod
-          key: go-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/go-build
-          key: go-built-${{ runner.os }}-${{ github.sha }}
-          restore-keys: go-built-${{ runner.os }}-
+          key: go-v1-macos-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v1-macos-${{ runner.os }}-
+          node: npm
       # The llama-server the app carries takes minutes to build, so it is
       # kept until scripts/build-llama.sh changes, the rule make llama
       # follows too. See docs/BUILD.md.
@@ -326,14 +279,8 @@ jobs:
       # its tests run every time.
       - name: The keychain, uncached
         run: go test -count=1 -timeout 2m ./internal/keys/
-      - if: github.ref == 'refs/heads/main' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/save
         with:
-          path: ~/go/pkg/mod
-          key: go-modules-${{ runner.os }}-${{ hashFiles('go.sum') }}
-      - if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/go-build
-          key: go-built-${{ runner.os }}-${{ github.sha }}
+          key: go-v1-macos-${{ runner.os }}-${{ github.sha }}
+          save: ${{ github.ref == 'refs/heads/main' }}
 

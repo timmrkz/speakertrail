@@ -105,12 +105,18 @@ FrameFairy. A run stopped that way is not run again: it would stop the
 newer run in its turn.
 
 Every job has a limit, five minutes, and `macos` 30 for the time a new
-llama-server takes to build. Go's modules are kept in GitHub's cache by
-`go.sum`, and what Go built and tested, and what golangci-lint found, by
-main's last run that passed: a pull request starts from there and builds
-and tests again only the packages it changed, and those with a test that
-reads a file of the repository, since Go knows a file by when it changed
-and a checkout makes every file new. Only main saves them. `macos` runs
+llama-server takes to build. Every job that builds Go sets up through
+`.github/actions/prepare`, ported from FrameFairy: Go, from the CI image
+when it is the one `go.mod` names and otherwise the version the image
+pins, kept in GitHub's cache on a Mac, Node from `.node-version`, the
+modules Go downloaded, kept by `go.sum`, and what the job built, kept by
+main's last run of that job that passed. A pull request starts from
+there and builds and tests again only the packages it changed, and those
+with a test that reads a file of the repository, since Go knows a file
+by when it changed and a checkout makes every file new. At its end
+`.github/actions/save` trims the build cache to what the job used and,
+on main, saves it. `go` keeps what golangci-lint found the same way, by
+main's last run. `macos` runs
 the test that moves the Exa key out of a keychain every time, because
 the cache cannot see the Mac's keychain. On a pull request `macos` tests only
 the Go packages that build or test differently on a Mac: a file for
@@ -153,14 +159,11 @@ moves them once a week, `.github/dependabot.yml`, which builds the image
 again with that day's security fixes. `make lint` takes golangci-lint
 from the image, `SPEAKERTRAIL_CI_TOOLS`, and in CI fails rather than
 fetch a version the image lacks. `internal/workflows` fails when the
-Makefile's golangci-lint or `go.mod`'s Go and the image's part. Node,
-which make looks for in both jobs, comes from the runner's tool cache
-through setup-node. Go's
-own caches stay caches, since they change with every commit: what `go`
-built and Go's modules are kept under keys of their own,
-`go-image-built` and `go-image-modules`, since the checkout lies
-elsewhere in a container, and both Go and `actions/cache` keep a folder
-by where it lies.
+Makefile's golangci-lint, `go.mod`'s Go or `.node-version`'s Node and
+the image's part. Node, which make looks for in both jobs, comes from the
+runner's tool cache through `prepare`. Go's own caches stay caches,
+since they change with every commit. The image is public, like the
+repository, so the jobs pull it without a token.
 `macos` runs on GitHub's own Mac image, which no image of ours can
 replace.
 

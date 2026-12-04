@@ -245,9 +245,10 @@ func TestNoJobAsksAMirror(t *testing.T) {
 			Image string `yaml:"image"`
 		} `yaml:"container"`
 		Steps []struct {
-			Name string `yaml:"name"`
-			Uses string `yaml:"uses"`
-			Run  string `yaml:"run"`
+			Name string            `yaml:"name"`
+			Uses string            `yaml:"uses"`
+			Run  string            `yaml:"run"`
+			With map[string]string `yaml:"with"`
 		} `yaml:"steps"`
 	}
 	var ci map[string]job
@@ -279,14 +280,15 @@ func TestNoJobAsksAMirror(t *testing.T) {
 		}
 	}
 	// make looks for Node before it builds anything, and the image has
-	// none, so a job in it that runs make sets Node up first.
+	// none, so a job in it that runs make sets Node up first, by
+	// .github/actions/prepare with its input node, or itself.
 	for name, j := range ci {
 		if j.Container.Image == "" {
 			continue
 		}
 		node := false
 		for _, s := range j.Steps {
-			if strings.HasPrefix(s.Uses, "actions/setup-node@") {
+			if strings.HasPrefix(s.Uses, "actions/setup-node@") || s.Uses == "./.github/actions/prepare" && s.With["node"] != "" {
 				node = true
 			}
 			if strings.Contains(s.Run, "make ") && !node {
@@ -357,5 +359,52 @@ func TestTheCIImageCarriesTheGolangciLintTheMakefilePins(t *testing.T) {
 	}
 	if carries != pins {
 		t.Errorf("the Makefile pins golangci-lint %s, and the CI image carries %s", pins, carries)
+	}
+}
+
+// Every job takes Node from .node-version, the full version, and the CI
+// image lends the same Node to the build of its walks. A workflow that
+// names a Node of its own would test with another. Ported from FrameFairy.
+//
+// On the real disk: what is read is the repository's own workflows,
+// actions, .node-version and CI image.
+func TestEveryJobTakesTheNodeOfNodeVersion(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..")
+	b, err := os.ReadFile(filepath.Join(root, ".node-version"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := strings.TrimSpace(string(b))
+	if !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(node) {
+		t.Errorf(".node-version holds %q, want a full version like 22.23.5", node)
+	}
+	files, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	actions, err := filepath.Glob(filepath.Join(root, ".github", "actions", "*", "action.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range append(files, actions...) {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if regexp.MustCompile(`(?m)^\s*node-version:`).Match(b) {
+			t.Errorf("%s names a Node of its own: take it from node-version-file: .node-version", f)
+		}
+	}
+	docker, err := os.ReadFile(filepath.Join(root, "docker", "ci", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := "none"
+	if m := regexp.MustCompile(`(?m)^FROM node:([0-9.]+)-`).FindSubmatch(docker); m != nil {
+		image = string(m[1])
+	}
+	if image != node {
+		t.Errorf("the CI image lends Node %s, and .node-version says %s", image, node)
 	}
 }

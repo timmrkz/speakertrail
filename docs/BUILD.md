@@ -88,7 +88,7 @@ try that should not touch the real one.
 
 ## CI
 
-`.github/workflows/ci.yml` runs the targets above in four jobs, two of them in the CI image, see [The CI image](#the-ci-image). A pull
+`.github/workflows/ci.yml` runs the targets above in four jobs, two of them in the CI image, which a fifth job, `image`, finds or builds, see [The CI image](#the-ci-image). A pull
 request starts only the jobs whose code it changed, by the filters of the
 job `changes`, which reads the files GitHub lists for the pull request
 with `dorny/paths-filter`. As in FrameFairy.
@@ -134,27 +134,33 @@ Ubuntu's mirror for anything or downloads a browser. The mirror took 30
 s to over three minutes to hand the packages over (#97), and on 3
 December 2026 held `bridge` past its limit (#163), even with what apt
 fetched kept in GitHub's cache, since apt still fetched it all again.
-`internal/workflows` fails on any workflow step that runs apt.
+`internal/workflows` fails on any workflow step that runs apt, or
+Playwright's `--with-deps`, which runs apt.
 
-`docker/ci/Dockerfile` is the recipe, three images of one file: the base,
-`checkers` with golangci-lint for `go`, and `walks` with Chromium for
-`bridge`. `.github/workflows/ci-image.yml` keeps them in GitHub's
+`docker/ci/Dockerfile` is the recipe, two images of one file on one
+base: `checkers` with golangci-lint for `go`, and `walks` with Chromium
+for `bridge`. `.github/workflows/ci-image.yml` keeps them in GitHub's
 container registry, `ghcr.io/timmrkz/speakertrail-ci`, tagged by a sum
 of the Dockerfile and the Playwright version `web/package-lock.json`
 pins. The job `image` in `ci.yml` asks the registry whether the images
 for that sum are there, in seconds, and builds and pushes them only when
-one of the two changed. It runs only when `go` or `bridge` will. A job
+one of the two changed. It runs only when `go` or `bridge` will, so it waits for `changes`, a
+few seconds, where FrameFairy's waits for nothing: a change to the docs
+alone still starts no job. A job
 pulls its image from the registry, in one piece, from GitHub's own
 network. The images it starts from are pinned by digest, and Dependabot
 moves them once a week, `.github/dependabot.yml`, which builds the image
 again with that day's security fixes. `make lint` takes golangci-lint
 from the image, `SPEAKERTRAIL_CI_TOOLS`, and in CI fails rather than
 fetch a version the image lacks. `internal/workflows` fails when the
-Makefile's golangci-lint or `go.mod`'s Go and the image's part. Node
-comes from the runner's tool cache through setup-node, as before. Go's
+Makefile's golangci-lint or `go.mod`'s Go and the image's part. Node,
+which make looks for in both jobs, comes from the runner's tool cache
+through setup-node. Go's
 own caches stay caches, since they change with every commit: what `go`
-built is kept under its own key, `go-image-built`, because Go keeps what
-it built by the folder, and the checkout lies elsewhere in a container.
+built and Go's modules are kept under keys of their own,
+`go-image-built` and `go-image-modules`, since the checkout lies
+elsewhere in a container, and both Go and `actions/cache` keep a folder
+by where it lies.
 `macos` runs on GitHub's own Mac image, which no image of ours can
 replace.
 

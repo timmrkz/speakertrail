@@ -2,7 +2,7 @@
 # from FrameFairy's docker/ci/Dockerfile: Ubuntu 24.04, the runners' own
 # system, with every system package they use, Go, golangci-lint and the
 # Chromium the pinned Playwright drives, with its libraries and fonts,
-# already installed, in three images of this one file. A job that runs in
+# already installed, in two images of this one file, on one base. A job that runs in
 # one downloads nothing from Ubuntu's mirror, which held the walks past
 # their limit on 3 December 2026 (#163) and took 30 s to over 3 minutes
 # before that (#97).

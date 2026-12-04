@@ -1,10 +1,10 @@
 # The machines the go job and the walks run on in CI, docker/ci/Dockerfile:
 # Ubuntu with every system package they use, so none of them downloads
-# from Ubuntu's mirror. Three images of one file: ref, the base, checkers,
-# the base with golangci-lint, for the go job, and walks, the base with
-# Playwright's Chromium, for the walks. Called by ci.yml. Ported from
-# FrameFairy's ci-image.yml, which has a fourth image with WebKit for its
-# nightly walks, which Speaker Trail has none of.
+# from Ubuntu's mirror. Two images of one file: checkers, the base with
+# golangci-lint, for the go job, and walks, the base with Playwright's
+# Chromium, for the walks. Called by ci.yml. Ported from FrameFairy's
+# ci-image.yml, which also pushes the base, for jobs Speaker Trail has
+# none of, and an image with WebKit for its nightly walks.
 #
 # It is kept in GitHub's container registry under a sum of what goes into
 # it: the Dockerfile and the version of Playwright the interface pins. So
@@ -17,9 +17,6 @@ name: CI image
 on:
   workflow_call:
     outputs:
-      ref:
-        description: The image without a browser or golangci-lint, by its tag in the registry.
-        value: ${{ jobs.image.outputs.ref }}
       checkers:
         description: The image with golangci-lint, by its tag in the registry.
         value: ${{ jobs.image.outputs.checkers }}
@@ -37,7 +34,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
-      ref: ${{ steps.tag.outputs.ref }}
       checkers: ${{ steps.tag.outputs.checkers }}
       walks: ${{ steps.tag.outputs.walks }}
     steps:
@@ -61,14 +57,13 @@ jobs:
           REF: ${{ steps.tag.outputs.ref }}
           PLAYWRIGHT: ${{ steps.tag.outputs.playwright }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # Builds each of the three that is not there yet, base under the
-        # tag ref, the others under ref and their name. Only the walks'
-        # reads the Playwright version, BuildKit passes over it in the
-        # others.
+        # Builds each of the two that is not there yet, under the sum and
+        # its name. Only the walks' reads the Playwright version, BuildKit
+        # passes over it in the other.
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for target in base checkers walks; do
-            case $target in base) tag=$REF ;; *) tag=$REF-$target ;; esac
+          for target in checkers walks; do
+            tag=$REF-$target
             docker buildx imagetools inspect "$tag" >/dev/null 2>&1 && { echo "$tag is there"; continue; }
             docker buildx build --push --target "$target" --build-arg PLAYWRIGHT="$PLAYWRIGHT" -t "$tag" -f docker/ci/Dockerfile .
           done

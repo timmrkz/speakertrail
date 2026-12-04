@@ -246,6 +246,7 @@ func TestNoJobAsksAMirror(t *testing.T) {
 		} `yaml:"container"`
 		Steps []struct {
 			Name string `yaml:"name"`
+			Uses string `yaml:"uses"`
 			Run  string `yaml:"run"`
 		} `yaml:"steps"`
 	}
@@ -263,7 +264,7 @@ func TestNoJobAsksAMirror(t *testing.T) {
 		}
 		for name, j := range wf.Jobs {
 			for _, s := range j.Steps {
-				if aptCall.MatchString(s.Run) {
+				if aptCall.MatchString(s.Run) || strings.Contains(s.Run, "--with-deps") {
 					t.Errorf("the step %q of %s in %s runs apt, which asks Ubuntu's mirror: put the package in docker/ci/Dockerfile", s.Name, name, filepath.Base(f))
 				}
 			}
@@ -275,6 +276,22 @@ func TestNoJobAsksAMirror(t *testing.T) {
 	for name, image := range map[string]string{"go": "checkers", "bridge": "walks"} {
 		if got, want := ci[name].Container.Image, "${{ needs.image.outputs."+image+" }}"; got != want {
 			t.Errorf("ci.yml's job %s runs in %q, not in the CI image %s", name, got, want)
+		}
+	}
+	// make looks for Node before it builds anything, and the image has
+	// none, so a job in it that runs make sets Node up first.
+	for name, j := range ci {
+		if j.Container.Image == "" {
+			continue
+		}
+		node := false
+		for _, s := range j.Steps {
+			if strings.HasPrefix(s.Uses, "actions/setup-node@") {
+				node = true
+			}
+			if strings.Contains(s.Run, "make ") && !node {
+				t.Errorf("ci.yml's job %s runs make in the CI image, which has no Node, before setup-node", name)
+			}
 		}
 	}
 }

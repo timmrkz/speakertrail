@@ -445,6 +445,19 @@ func speechTriple(arch string) string {
 	return "x86_64-apple-darwin"
 }
 
+// speechFrom is the folder of the speech module's libraries that fit the
+// program, and the program's processor.
+func speechFrom(program, module string) (from, arch string, err error) {
+	if arch, err = programArch(program); err != nil {
+		return "", "", err
+	}
+	from = filepath.Join(module, "lib", speechTriple(arch))
+	if _, err := os.Stat(from); err != nil {
+		return "", "", fmt.Errorf("no speech library at %s", from)
+	}
+	return from, arch, nil
+}
+
 // carryLibsCommand is make's step after it builds the program on a Mac.
 func carryLibsCommand(args []string) error {
 	if len(args) != 2 {
@@ -466,13 +479,9 @@ func carryLibsCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	arch, err := programArch(program)
+	from, arch, err := speechFrom(program, module)
 	if err != nil {
 		return err
-	}
-	from := filepath.Join(module, "lib", speechTriple(arch))
-	if _, err := os.Stat(from); err != nil {
-		return fmt.Errorf("no speech library at %s", from)
 	}
 	// The script carried the module's libraries whenever fetching these
 	// failed, and the bundle then refused them for espeak-ng. Now only a

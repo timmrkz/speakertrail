@@ -27,6 +27,10 @@ import (
 	"strings"
 )
 
+// appArch is the processor the app is for, as GOARCH names it, Apple
+// silicon, wherever it is built. The Makefile's MAC_ARCH says the same.
+const appArch = "arm64"
+
 // infoPlist is the app's Info.plist. %[1]s is the version, escaped, and
 // %[2]s the icon's key, or nothing.
 const infoPlist = `<?xml version="1.0" encoding="UTF-8"?>
@@ -166,6 +170,21 @@ func bundleApp(root, bin, version string, b bundler) (string, error) {
 	}
 	if gpl != nil {
 		return "", fmt.Errorf("a speech library in the bundle carries espeak-ng:\n%s", strings.Join(gpl, "\n"))
+	}
+
+	// Every program in it is for Apple silicon and nothing else. The
+	// build makes them on GitHub's Intel Mac, where a setting lost on the
+	// way from make to Go or CMake would make one for Intel without a
+	// word, and Tim's Mac would refuse to start it.
+	programs := append([]string{inApp, filepath.Join(contents, "MacOS", "llama-server")}, libs...)
+	for _, p := range programs {
+		arch, err := programArch(p)
+		if err != nil {
+			return "", err
+		}
+		if arch != appArch {
+			return "", fmt.Errorf("%s is built for %s, and the app is for Apple silicon, %s. See docs/BUILD.md", filepath.Base(p), arch, appArch)
+		}
 	}
 
 	icon := isFile(filepath.Join(root, "build", "icon.png"))

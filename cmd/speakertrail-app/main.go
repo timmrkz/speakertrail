@@ -21,7 +21,6 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -70,9 +69,6 @@ func main() {
 	// made after them, since its window is served by them, so each asks
 	// for it as it is used.
 	var app *application.App
-	// The app's window and the report window while it is open, for the
-	// colour the page asks for, see ground.go.
-	var appWindow, reportWindow atomic.Pointer[application.WebviewWindow]
 	emit := func(name string, data any) {
 		if app != nil {
 			app.Event.Emit(name, data)
@@ -92,15 +88,6 @@ func main() {
 		show:      showInFolder,
 		speech:    asr.OpenOne,
 		quit:      func() { app.Quit() },
-		ground: func(window string, colour application.RGBA) {
-			at := &appWindow
-			if window == "report" {
-				at = &reportWindow
-			}
-			if win := at.Load(); win != nil {
-				win.SetBackgroundColour(colour)
-			}
-		},
 	})
 	api, ups, report, leave := w.api, w.ups, w.report, w.leave
 	// A llama-server this app left running when it crashed holds the
@@ -176,7 +163,6 @@ func main() {
 	// The title bar is as tall as the one macOS lays out, measured rather
 	// than chosen, the way FrameFairy does it. The page hears it on the
 	// event called chrome whenever it changes, see lib/chrome.svelte.ts.
-	appWindow.Store(window)
 	w.chrome.Store(watchChrome(func(c Chrome) { app.Event.Emit("chrome", c) }, window))
 	// The report window goes when the app's window does, see bugs.go.
 	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
@@ -184,11 +170,7 @@ func main() {
 		report.closeWindow("app")
 	})
 	report.make = func(closed func()) (front, shut func()) {
-		return openReportWindow(app, window, report, func() {
-			reportWindow.Store(nil)
-			closed()
-		}, func(rw *application.WebviewWindow) {
-			reportWindow.Store(rw)
+		return openReportWindow(app, window, report, closed, func(rw *application.WebviewWindow) {
 			w.reportChrome.Store(watchChrome(func(c Chrome) { app.Event.Emit("chrome-report", c) }, rw))
 		})
 	}

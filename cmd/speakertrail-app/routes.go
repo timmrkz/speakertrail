@@ -9,7 +9,6 @@ import (
 
 	"github.com/rs/zerolog"
 	"github.com/spf13/afero"
-	"github.com/wailsapp/wails/v3/pkg/application"
 
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
 	"github.com/timmrkz/speakertrail/internal/draft"
@@ -42,9 +41,6 @@ type shell struct {
 	mic func() microphone
 	// quit quits the app for real, app.Quit.
 	quit func()
-	// ground gives a window, "app" or "report", the colour that shows
-	// where the page has not painted yet, see ground.go.
-	ground func(window string, colour application.RGBA)
 }
 
 // wiring is the app's routes and what main still needs of the parts
@@ -81,9 +77,6 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	// Where macOS put the title bar and its buttons, once the window is
 	// made, see chrome.go.
 	api.Handle("/api/chrome", chromeAPI{get: w.chrome.Load, report: w.reportChrome.Load})
-	// The light or dark the page shows, for the window's own colour, see
-	// ground.go.
-	api.Handle("/api/ground", groundAPI{set: sh.ground})
 	// The window's lines and acts, and the log as Settings shows it, see
 	// applog_api.go.
 	logs := newLogAPI(theLog, e.Store, sh.show)

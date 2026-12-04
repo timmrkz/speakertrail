@@ -132,9 +132,6 @@ type bridge struct {
 	// shown is every file shown in Finder, a report among them, and
 	// opened every link opened in Chrome.
 	shown, opened []string
-	// grounds every colour a window was given, its name and the colour,
-	// "app #12141f", see ground.go.
-	grounds []string
 	// showFails is why the next file Finder is asked to show is not
 	// shown, when a walk asked for that, see /bridge/show-fails.
 	showFails string
@@ -216,11 +213,6 @@ func openBridge(t *testing.T) *bridge {
 		speech:    func(string) (speech.Recognizer, error) { return sayingSpeech{}, nil },
 		mic:       func() microphone { return &playingMicrophone{samples: tone(2)} },
 		quit:      func() {},
-		ground: func(window string, colour application.RGBA) {
-			b.mu.Lock()
-			defer b.mu.Unlock()
-			b.grounds = append(b.grounds, window+" "+cssColour(colour))
-		},
 	})
 	// The language model runs in the invented llama-server, on a Mac with
 	// Tim's 32 GB, whatever the machine the walks run on.
@@ -597,9 +589,8 @@ func (b *bridge) handler(dist string) http.Handler {
 			shown[i] = strings.TrimPrefix(s, b.home)
 		}
 		opened := append([]string{}, b.opened...)
-		grounds := append([]string{}, b.grounds...)
 		b.mu.Unlock()
-		answer(w, http.StatusOK, map[string][]string{"reports": reports, "shown": shown, "opened": opened, "grounds": grounds})
+		answer(w, http.StatusOK, map[string][]string{"reports": reports, "shown": shown, "opened": opened})
 	})
 	mux.Handle("/", unloaded(handler(os.DirFS(dist), b.wired.api), os.Stdout))
 	return mux

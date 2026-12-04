@@ -184,7 +184,7 @@ func (d *Drafter) Jobs() []Job {
 // Exa's index has no copy of, which Tim pastes and whose paste drafts.
 // Without a model none starts, and the person page says why. An undo of
 // a paste or a link never stops it, since opening them asked for it, and
-// the message it writes is no step of Undo in the Edit menu.
+// the message it writes is no step of Undo in the Edit menu, see Store.Fill.
 func (d *Drafter) Opened(personID int64) (j Job, ok bool, err error) {
 	if _, _, err := d.Model(); errors.Is(err, ErrNoModel) {
 		found := false
@@ -677,8 +677,10 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 	// A message a link or a pasted page started is part of what Tim did,
 	// so Undo in the Edit menu puts back the one before. One that opening
 	// the person started is the app's own doing, like a run's read, and
-	// no step, so Undo after it still takes back what Tim did last. How
-	// long it took is never a step.
+	// no step, so Undo after it still takes back what Tim did last, a
+	// reject that opened the next person above all. Store.Fill keeps the
+	// step that emptied the message able to bring the old one back
+	// (review of #167). How long it took is never a step.
 	d.mu.Lock()
 	_, his := d.started[id]
 	d.mu.Unlock()
@@ -694,7 +696,7 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 	if his {
 		err = d.Store.Edit(keep, store.PersonThing(id))
 	} else {
-		err = d.Store.Update(keep)
+		err = d.Store.Fill(keep, store.PersonThing(id))
 	}
 	if err != nil {
 		return err

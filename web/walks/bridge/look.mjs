@@ -499,7 +499,7 @@ walks.push({
         // What opens on a page has rows of controls too: the exclusions
         // on Searches, and the question before removing the log.
         // A person open, in the pane at 1280 px and in the sheet at 390,
-        // with Connect, Draft, LinkedIn and Not this person in one row.
+        // with Connect, LinkedIn, Snooze and Not this person in one row.
         if (where === '/app/people') {
           await page.locator('.prow').first().click()
           await page.locator('.person .connect').waitFor()

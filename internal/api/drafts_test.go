@@ -79,11 +79,11 @@ func TestDraftAFirstMessage(t *testing.T) {
 		t.Errorf("emptied draft %q drafted at %v", p.Draft, p.DraftedAt)
 	}
 	// Undo in the Edit menu takes back each change Tim made. The message
-	// opening them drafted is the app's doing, and no step.
+	// opening them drafted is the app's doing and no step, so it stays.
 	for _, want := range []string{"Hallo Mara, danke!", "Hallo Mara,\n\nsuper cool", "Hallo Mara,\n\nsuper cool"} {
 		call(t, a, "POST", "/api/undo", "{}", nil)
 		call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
-		if !strings.HasPrefix(p.Draft, want) || p.DraftedAt == nil {
+		if !strings.HasPrefix(p.Draft, want) || (want == "") != (p.DraftedAt == nil) {
 			t.Errorf("after undo the draft is %q drafted at %v, want %q", p.Draft, p.DraftedAt, want)
 		}
 	}
@@ -638,5 +638,126 @@ func TestARejectStopsTheDraft(t *testing.T) {
 	a.Drafts.Wait()
 	if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusNoContent {
 		t.Errorf("opened once rejected: %d", code)
+	}
+}
+
+// A message Tim emptied and drafted anew as he opens them again comes
+// back with Undo in the Edit menu, and the steps before stay (review of
+// #167: an Undo found the message changed since and lost them all).
+func TestUndoAfterAnEmptiedMessageIsDraftedAgain(t *testing.T) {
+	a, st, _ := newAPI(t)
+	var id, other int64
+	st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/mara-beispiel", Name: "Mara Beispiel",
+			Text: "# Mara Beispiel\n\n## About\n\nKeramik"}, s, 1, t0)
+		o, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/jonas-probe", Name: "Jonas Probe",
+			Text: "# Jonas Probe\n\n## About\n\nHolz"}, s, 1, t0)
+		id, other = p.ID, o.ID
+		return nil
+	})
+	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
+	t.Cleanup(host.Close)
+	m := language.Models()[0]
+	a.Drafts = &draft.Drafter{Store: st, Host: host,
+		Model: func() (language.Model, string, error) { return m, "/models/" + m.Name, nil },
+		Ask: func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
+			return language.Answer{Text: `{"reason":"du töpferst.","portrait":"Töpferin"}`, Finish: "stop"}, nil
+		},
+		Pick: func(int) int { return 0 },
+	}
+	call(t, a, "PATCH", "/api/people/"+itoa(other), `{"notes":"Messe Köln"}`, nil)
+	opened := func() {
+		t.Helper()
+		if code := call(t, a, "POST", "/api/people/"+itoa(id)+"/draft", "{}", nil); code != http.StatusOK {
+			t.Fatalf("opened: %d", code)
+		}
+		a.Drafts.Wait()
+	}
+	opened()
+	var p personDetail
+	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
+	first := p.Draft
+	call(t, a, "PATCH", "/api/people/"+itoa(id), `{"draft":""}`, nil)
+	a.Drafts.Pick = func(n int) int { return n - 1 }
+	opened()
+	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
+	if p.Draft == "" || p.Draft == first {
+		t.Fatalf("drafted again: %q, the first was %q", p.Draft, first)
+	}
+	// The drafts written on open are no step: the one Undo takes back is
+	// Tim's emptying, and it brings back the message he emptied.
+	var u store.Undone
+	if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done {
+		t.Fatalf("undo of the emptying: %d %+v", code, u)
+	}
+	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
+	if p.Draft != first || p.DraftedAt == nil {
+		t.Errorf("after the undo the draft is %q, want the one emptied, %q", p.Draft, first)
+	}
+	// And Redo empties it again.
+	if code := call(t, a, "POST", "/api/redo", "{}", &u); code != http.StatusOK || !u.Done {
+		t.Fatalf("redo of the emptying: %d %+v", code, u)
+	}
+	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
+	if p.Draft != "" {
+		t.Errorf("after the redo the draft is %q, want it empty", p.Draft)
+	}
+	if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done {
+		t.Fatalf("undo of the emptying again: %d %+v", code, u)
+	}
+	// The note on someone else, from before, is still a step to take back.
+	if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done {
+		t.Fatalf("undo of the note: %d %+v", code, u)
+	}
+	call(t, a, "GET", "/api/people/"+itoa(other), "", &p)
+	if p.Notes != "" {
+		t.Errorf("the note is %q after its undo", p.Notes)
+	}
+}
+
+// Rejecting a person opens the next, which drafts their message. Undo
+// then takes back the reject, not the draft the app wrote by itself.
+func TestUndoAfterARejectTakesBackTheReject(t *testing.T) {
+	a, st, _ := newAPI(t)
+	var id, next int64
+	st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/mara-beispiel", Name: "Mara Beispiel",
+			Text: "# Mara Beispiel\n\n## About\n\nKeramik"}, s, 1, t0)
+		o, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/jonas-probe", Name: "Jonas Probe",
+			Text: "# Jonas Probe\n\n## About\n\nHolz"}, s, 1, t0)
+		id, next = p.ID, o.ID
+		return nil
+	})
+	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
+	t.Cleanup(host.Close)
+	m := language.Models()[0]
+	a.Drafts = &draft.Drafter{Store: st, Host: host,
+		Model: func() (language.Model, string, error) { return m, "/models/" + m.Name, nil },
+		Ask: func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
+			return language.Answer{Text: `{"reason":"du schreinerst.","portrait":"Schreiner"}`, Finish: "stop"}, nil
+		},
+		Pick: func(int) int { return 0 },
+	}
+	if code := call(t, a, "PATCH", "/api/profiles/"+itoa(id), `{"review":"rejected"}`, nil); code != http.StatusNoContent {
+		t.Fatalf("reject: %d", code)
+	}
+	if code := call(t, a, "POST", "/api/people/"+itoa(next)+"/draft", "{}", nil); code != http.StatusOK {
+		t.Fatalf("opened: %d", code)
+	}
+	a.Drafts.Wait()
+	var u store.Undone
+	if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done {
+		t.Fatalf("undo: %d %+v", code, u)
+	}
+	var p personDetail
+	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
+	if len(p.Profiles) == 0 || p.Profiles[0].Review == "rejected" {
+		t.Error("the reject is still there after Undo")
+	}
+	call(t, a, "GET", "/api/people/"+itoa(next), "", &p)
+	if !strings.HasPrefix(p.Draft, "Hallo Jonas") {
+		t.Errorf("the next person's draft is %q after Undo, want it kept", p.Draft)
 	}
 }

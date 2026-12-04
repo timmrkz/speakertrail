@@ -8,27 +8,26 @@
   // there, empty too, so he can write a message himself, and as tall as
   // the message, so it never scrolls. The copy mark in its corner, there
   // while the pointer is on the box, copies it in one press. While a
-  // draft is written, Cancel stands in the person's row of buttons,
-  // between Connect and LinkedIn, which row draws. See internal/draft and
+  // draft is written, Cancel stands under the box with what it does now,
+  // not in the person's row of buttons, so LinkedIn never moves as a
+  // draft starts and ends (review of #167). See internal/draft and
   // docs/api.md, Drafts.
-  import { onMount, type Snippet } from 'svelte'
+  import { onMount } from 'svelte'
   import { fit, fitNow } from '../fit'
   import { api, type DraftJob, type PersonDetail } from '../api'
   import { draftWatch, underWay } from '../drafts.svelte'
   import { fmtAgo, fmtElapsed, fmtLeft } from '../format'
   import { languageWatch } from '../language.svelte'
   import { pasteAsShown } from '../pastedlines'
-    import { said } from '../said'
+  import { said } from '../said'
   import { stepOut } from '../keys'
   import { errorText, Problem } from '../problem.svelte'
   import Busy from './Busy.svelte'
   import Icon from './Icon.svelte'
   import ProblemNote from './ProblemNote.svelte'
 
-  let { person, row, opened = false, onsaved }: {
+  let { person, opened = false, onsaved }: {
     person: PersonDetail
-    // The person's row of buttons, handed Cancel to place.
-    row: Snippet<[Snippet]>
     // The person was just opened, so the app drafts their message if they
     // have none. Not when this starts again after Undo in the Edit menu,
     // which may just have taken a draft back.
@@ -228,20 +227,6 @@
   )
 </script>
 
-<!-- While a draft is written, Cancel stands in the row, as wide as its
-     words, and carries the beam and the fill, in the one control that can
-     do something about it, as a download does in Settings. -->
-{#snippet cancelButton()}
-  {#if busy}
-    <button class="btn act" type="button" disabled={cancelling} onclick={cancel}
-      title="Stop writing. The message before it stays as it was">
-      <Busy {fraction} />{cancelling ? 'Cancelling' : 'Cancel'}
-    </button>
-  {/if}
-{/snippet}
-
-{@render row(cancelButton)}
-
 <section class="section first-message" aria-labelledby="message-{person.id}">
   <div class="row between">
     <label class="label" id="message-{person.id}" for="message-text-{person.id}">First message</label>
@@ -260,9 +245,19 @@
     <ProblemNote of={boxProblem} over />
   </div>
   {#if running}
-    <div class="draft-progress" aria-live="polite">
-      <p class="step ellipsis">{stepOf(running)}</p>
-      <p class="meta num">{fmtElapsed(now - new Date(running.started_at).getTime())} so far, {left}</p>
+    <!-- What the draft does now, how long it ran and about how long is
+         left, beside Cancel, as wide as its words, which carries the beam
+         and the fill, in the one control that can do something about it,
+         as a download does in Settings. -->
+    <div class="draft-progress">
+      <div class="said" aria-live="polite">
+        <p class="step ellipsis">{stepOf(running)}</p>
+        <p class="meta num">{fmtElapsed(now - new Date(running.started_at).getTime())} so far, {left}</p>
+      </div>
+      <button class="btn act" type="button" disabled={cancelling} onclick={cancel}
+        title="Stop writing. The message before it stays as it was">
+        <Busy {fraction} />{cancelling ? 'Cancelling' : 'Cancel'}
+      </button>
     </div>
   {/if}
   {#if failed}
@@ -303,7 +298,8 @@
   .box .copy.copied { color: var(--good); }
   /* What went wrong lies over the top of the box, beside the mark. */
   .box { --problem-end: 38px; }
-  .draft-progress { display: grid; gap: 6px; min-width: 0; }
+  .draft-progress { display: flex; align-items: center; gap: var(--gap-control); min-width: 0; }
+  .draft-progress .said { flex: 1; display: grid; gap: 6px; min-width: 0; }
   .step { font-size: 14px; font-weight: 600; color: var(--ink); min-height: 1.4em; }
   .meta { font-size: 12px; color: var(--ink-2); }
   .failed { color: var(--bad); }

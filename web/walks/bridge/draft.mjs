@@ -83,6 +83,14 @@ const walks = [
       await step(page).filter({ hasText: 'Reading their profile from Exa' }).waitFor()
       if (await page.locator('.person button', { hasText: /^Draft/ }).count()) return 'a Draft button stands in the row'
       if ((await act(page).innerText()).trim() !== 'Cancel') return `while it runs the button reads ${await act(page).innerText()}`
+      // Cancel stands with the message, not in the row, so LinkedIn stays
+      // where it is as the draft starts and ends (review of #167).
+      const linkedin = page.locator('.person .actions a.btn')
+      // Measured once the pane stands where it stays, as it slides in
+      // when the person opens.
+      await page.waitForFunction(() => !document.querySelector('.detail-pane')?.getAnimations().length)
+      const left = (await linkedin.boundingBox()).x
+      if (await page.locator('.person .actions button.act').count()) return 'Cancel stands in the row of buttons'
       await bridge.releaseExa()
       await step(page).filter({ hasText: 'Loading Gemma 4 26B A4B' }).waitFor()
       await bridge.language('pass')
@@ -104,6 +112,8 @@ const walks = [
         return t && !t.readOnly && t.value === want
       }, message(firstOrigin, 'Mia'))
       if ((await kept(1003)) !== message(firstOrigin, 'Mia')) return 'the app did not keep the message'
+      await drawn(page)
+      if ((await linkedin.boundingBox()).x !== left) return 'LinkedIn moved as the draft ended'
       return ''
     },
   },
@@ -325,6 +335,28 @@ const walks = [
     },
   },
   {
+    // Review of #167: opening people one after another queued a draft for
+    // each, which ran on after Tim left them, and the one on screen waited
+    // behind them. Leaving a person stops theirs.
+    name: 'Leaving a person stops their draft, so the next one opened is not drafted behind it',
+    async run(page) {
+      await bridge.language('hold')
+      await fresh(1001)
+      await open(page, 1001)
+      await step(page).waitFor()
+      const cancelled = page.waitForResponse((r) => /\/api\/people\/1001\/draft\/cancel$/.test(r.url()))
+      await page.locator('.detail-top button[aria-label="Close"]').click()
+      await cancelled
+      await fresh(1007)
+      await page.goto(`${url}/app/people/1007`)
+      await box(page).waitFor()
+      await step(page).waitFor()
+      if ((await step(page).innerText()).includes('Waiting for the draft before it')) return 'the next person waits behind the one left'
+      if ((await job(1001))?.state !== 'cancelled') return `the draft of the one left is ${(await job(1001))?.state}`
+      return ''
+    },
+  },
+  {
     name: 'The answer to opening arriving after the event that the draft failed leaves it failed',
     async run(page) {
       // The app tells that it failed before its answer to opening reaches
@@ -374,6 +406,7 @@ const walks = [
       // tells that the draft is done before that answer arrives, an
       // answer that still says it writes. The newer end stays.
       await bridge.language('hold')
+      await fresh(1007)
       await api('POST', '/api/people/1007/draft', {})
       // The answer the page gets is the one of while it wrote, held until
       // the draft is done.

@@ -623,8 +623,8 @@ out alone.
 comfortably, the one Settings offers. `inUse` marks the one that drafts:
 the one picked in Settings, kept in the app's file as `language_model`,
 here or not, and with none picked the largest on this Mac. While the one
-picked is not downloaded, a draft is refused with 409 rather than
-written with another. `job` is in the shape of a speech model's
+picked is not downloaded, no draft is started rather than one written
+with another. `job` is in the shape of a speech model's
 download.
 
 Where a download stands is sent as the Wails event `language`, in the
@@ -660,7 +660,9 @@ rejected as not theirs, nor for someone whose profile Exa's index has
 no copy of, which Tim pastes, and whose paste drafts. A message Tim
 emptied, or Undo took back, is drafted anew the next time the person
 opens, from the template as it is then. Rejecting a profile stops its
-draft, if it still runs. A link or a pasted page starts one too, see
+draft, if it still runs, and so does leaving the person: the window
+cancels it, so the next person opened is not drafted behind people Tim
+left, and opening them again drafts anew. A link or a pasted page starts one too, see
 [People](#people).
 
 | Request | What it does |
@@ -701,9 +703,13 @@ counts against Exa's monthly budget like a search. A draft that needs
 the Exa key fails with why when macOS keeps it back, and opening the
 person again asks macOS again. A draft a link or a pasted page started
 is a step `POST /api/undo` takes back. One opening the person started is
-the app's own doing, like a run's read, and no step. Each change is sent as
-the Wails event `draft`, one draft at a time, and once a second while one
-runs. Where the app runs no language model, starting one answers 409.
+the app's own doing and no step, so an undo still takes back what Tim
+did last, like a Not this person that opened the next person. When Tim
+emptied the message and opening the person drafted it again, an undo of
+the emptying brings back his old message, and a redo empties it again.
+Each change is sent as the Wails event `draft`, one draft at a
+time, and once a second while one runs. Where the app runs no language
+model, opening a person answers 204 and starts none.
 
 ## First message template
 
@@ -825,9 +831,9 @@ page in WebKit, and put Tim's words in twice. See
 
 `POST /api/undo` takes back the last change Tim made, and `POST
 /api/redo` does again what the last undo took back. A change is one
-step: Connect, the notes, the first message, Not this person and a
-pasted profile, each on one person, and the draft a link or a pasted
-page started. So is a search added, paused or
+step: Connect, the notes, the first message, a draft a link or a paste
+started, Not this person
+and a pasted profile, each on one person. So is a search added, paused or
 resumed, an exclusion added or removed, each change to the template,
 Put back the first template among them, a setting changed, and the
 browser profile LinkedIn opens in. Links added on People are one step, and

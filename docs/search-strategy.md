@@ -109,8 +109,8 @@ practices, most of them between 30 and 50. A founder who writes
   LinkedIn. Filters: all, under 30, connected, rejected. Someone Tim
   connected with is only under connected, and someone whose profile he
   rejected as not this person only under rejected, so all and under 30
-  shrink to whom he can still reach out to. A person's view has
-  Draft, which writes a first message to them on the Mac.
+  shrink to whom he can still reach out to. Opening a person with no
+  first message drafts one on the Mac.
 - **Searches**, the profile searches. Add one, pause one, see how many
   people each found and how many of them Tim connected with, in the
   order runs take them, see below. The exclusions sit here too, behind

@@ -5,7 +5,7 @@
   // wide window and the sheet in a narrow one both show this, so the two
   // never drift apart. The name stands in the row of the cross above it, which the
   // pane and the sheet draw, so onname tells them the name.
-  import { tick, untrack, type Snippet } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import { api, ApiError, type PersonDetail, type Profile, type Review } from '../lib/api'
   import { Load } from '../lib/load.svelte'
   import { PASTE_HINT, pasting } from '../lib/paste.svelte'
@@ -13,6 +13,7 @@
   import { pasteAsShown } from '../lib/pastedlines'
   import { errorText, Problem } from '../lib/problem.svelte'
   import { runWatch } from '../lib/run.svelte'
+  import { draftWatch, underWay } from '../lib/drafts.svelte'
   import { stepOut } from '../lib/keys'
   import { Dictate } from '../lib/dictate.svelte'
   import { dictated } from '../lib/fieldundo'
@@ -185,6 +186,17 @@
     }
   }
 
+  // A draft of theirs still under way stops once Tim leaves them, so the
+  // next person he opens is not drafted behind people he left, and no
+  // work runs where nobody sees it (review of #167). Opening them again
+  // drafts anew.
+  // Their id as they opened: as the pane closes, the parent's id is gone.
+  // svelte-ignore state_referenced_locally
+  const left = id
+  onDestroy(() => {
+    if (underWay(draftWatch.of(left))) api.cancelDraft(left).catch(() => {})
+  })
+
   // The notes can be dictated, as Report a Problem is, with the
   // microphone in the corner of their field (Tim, 4 December 2026). What
   // was said is saved once the dictation ends, see lib/dictate.svelte.ts.
@@ -309,10 +321,8 @@
   {@const p = person.data}
   <article class="person" data-personal aria-label={p.name}>
     <!-- One row of what Tim does with a person, in the order he does it:
-         connect, then open LinkedIn to send the first message. While the
-         message is drafted, Cancel stands between them. It belongs to the
-         first message, which hands it here. -->
-    {#snippet row(draft?: Snippet)}
+         connect, then open LinkedIn to send the first message. -->
+    {#snippet row()}
       <div class="top">
         <div class="actions">
           <button class="btn connect good" class:primary={!p.connected} type="button"
@@ -320,7 +330,6 @@
             title={p.connected ? 'Connected on LinkedIn. Click again to take it back' : 'Mark as connected once you connected on LinkedIn. It counts for the search that found them'}>
             <Icon name={p.connected ? 'check' : 'connect'} />{p.connected ? 'Connected' : 'Connect'}
           </button>
-          {#if draft}{@render draft()}{/if}
           {#if link}
             <a class="btn" href={link} target="_blank" rel="noopener noreferrer" aria-busy={opening} onclick={openLinkedin}
               title="Open the LinkedIn profile in the browser profile chosen in Settings">
@@ -360,13 +369,12 @@
       </div>
     {/snippet}
 
+    {@render row()}
     {#if theirs}
       <!-- Started again after Undo or Redo in the Edit menu, which may
            have changed the message it holds, and then it drafts nothing:
            an Undo that took a draft back means it. -->
-      {#key undone}<FirstMessage person={p} {row} opened={undone === 0} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}
-    {:else}
-      {@render row()}
+      {#key undone}<FirstMessage person={p} opened={undone === 0} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}
     {/if}
 
     {#if p.fit_parts?.length}
@@ -417,6 +425,13 @@
         </span>
         <ProblemNote of={noteProblem} over />
       </div>
+      <!-- Only what the microphone hears, and why a recording stopped by
+           itself, as in Report a Problem. -->
+      {#if dictate.listening && dictate.unheard}
+        <p class="heard small bad">{dictate.unheard}</p>
+      {:else if !dictate.listening && !dictate.hearing && dictate.note}
+        <p class="heard small">{dictate.note}</p>
+      {/if}
     </section>
   </article>
 {:else}
@@ -452,6 +467,8 @@
      ground, and the words keep clear of it. */
   .box .notes { padding-right: calc(30px + 8px); }
   .mic { position: absolute; right: 4px; bottom: 4px; }
+  .heard { color: var(--ink-2); }
+  .heard.bad { color: var(--bad); }
   .mic :global(.dictate) { width: 30px; height: 30px; border-color: transparent; color: var(--ink-2); }
   .mic :global(.dictate.listening) { color: var(--accent); }
   .rejected { color: var(--ink-3); }

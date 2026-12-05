@@ -24,9 +24,6 @@
 # checksum beside the Go module's version, see carry.go in
 # cmd/speakertrail-release.
 #
-# Left out for now: malgo, the sound library Dictate records with, while
-# issue #177 decides whether code of our own replaces it.
-#
 # The CI image, docker/ci/Dockerfile, starts from images pinned to a
 # digest. Dependabot moves Ubuntu's digest when the tag gets a new build,
 # with the security fixes in it, in one pull request a week, which builds
@@ -85,10 +82,6 @@ updates:
       # In the group wails, with its runtime, see the head of this file.
       - dependency-name: github.com/wailsapp/wails/v3
       - dependency-name: github.com/k2-fsa/sherpa-onnx-go*
-      # The sound library Dictate records with. Issue #177 asks whether
-      # code of our own replaces it, and until that is decided it stays on
-      # the version the app has now. Take this out once #177 is decided.
-      - dependency-name: github.com/gen2brain/malgo
     groups:
       go:
         patterns: ["*"]

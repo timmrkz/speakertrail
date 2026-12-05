@@ -262,18 +262,23 @@ func TestOneSpeechModelIsLoadedAtATime(t *testing.T) {
 	}
 }
 
-// firstSentence stands in for the speech model at its worst: it hears a
-// word in every half second of a hum, and once a quiet half second has
-// followed a word it hears nothing more, the way Parakeet skipped a
-// German sentence after an English one and the last sentence of Tim's
-// note. Heard alone, a sentence is heard. It keeps where each pass it
-// was asked for started, in samples, from its length.
-type firstSentence struct{ lengths []int }
+// oneSentence stands in for the speech model at its worst: it hears a
+// word in every half second of a hum, and of sentences parted by a quiet
+// half second it hears only the first, or with last only the last, the
+// way Parakeet skipped a German sentence after an English one, or the
+// English one before it, and the last sentence of Tim's note. Heard
+// alone, a sentence is heard. It keeps the length of every piece it was
+// handed, in samples.
+type oneSentence struct {
+	last    bool
+	lengths []int
+}
 
-func (f *firstSentence) Recognize(samples []float32, rate int) []Token {
+func (f *oneSentence) Recognize(samples []float32, rate int) []Token {
 	f.lengths = append(f.lengths, len(samples))
 	step := rate / 2
-	var tokens []Token
+	var sentences [][]Token
+	quiet := true
 	for at := 0; at+step/2 <= len(samples); at += step {
 		part := samples[at:min(at+step, len(samples))]
 		power := 0.0
@@ -281,17 +286,39 @@ func (f *firstSentence) Recognize(samples []float32, rate int) []Token {
 			power += float64(s) * float64(s)
 		}
 		if power/float64(len(part)) < 1e-3 {
-			if len(tokens) > 0 {
-				break
-			}
+			quiet = true
 			continue
 		}
-		tokens = append(tokens, Token{Text: " wort", Start: float64(at)/float64(rate) + 0.05, Duration: 0.4})
+		if quiet {
+			sentences = append(sentences, nil)
+			quiet = false
+		}
+		sentences[len(sentences)-1] = append(sentences[len(sentences)-1], Token{Text: " wort", Start: float64(at)/float64(rate) + 0.05, Duration: 0.4})
 	}
-	return tokens
+	switch {
+	case len(sentences) == 0:
+		return nil
+	case f.last:
+		return sentences[len(sentences)-1]
+	}
+	return sentences[0]
 }
 
-func (*firstSentence) Close() {}
+func (*oneSentence) Close() {}
+
+// said stands in for a speech model that hears the same words in
+// whatever it is handed, and keeps how often it was asked.
+type said struct {
+	tokens []Token
+	asked  int
+}
+
+func (s *said) Recognize([]float32, int) []Token {
+	s.asked++
+	return s.tokens
+}
+
+func (*said) Close() {}
 
 // A sentence the speech model skipped is heard again on its own, and its
 // words go in where it was said, after the ones before it. A sound too
@@ -307,7 +334,7 @@ func TestASentenceTheSpeechModelSkippedIsHeardAgain(t *testing.T) {
 	}
 	// Said from 0.5 s to 2.5 s and from 3.5 s to 5.5 s.
 	two := dictated(6, [2]float64{0, 0.5}, [2]float64{2.5, 3.5}, [2]float64{5.5, 6})
-	rec := &firstSentence{}
+	rec := &oneSentence{}
 	words, again := Heard(rec, two, 0)
 	// The second is heard from 0.15 s before it starts, 3.35 s, to 0.15 s
 	// after it ends.
@@ -317,6 +344,21 @@ func TestASentenceTheSpeechModelSkippedIsHeardAgain(t *testing.T) {
 	}
 	if want := []int{6 * SampleRate, 2.3 * SampleRate}; !slices.Equal(rec.lengths, want) || again != 1 {
 		t.Errorf("the speech model heard %v samples, want %v, and said it heard %d again, want 1", rec.lengths, want, again)
+	}
+
+	// Skipped before the words heard, its words go in front of them.
+	rec = &oneSentence{last: true}
+	words, again = Heard(rec, two, 0)
+	if want := []float64{0.4, 0.9, 1.4, 1.9, 2.4, 3.55, 4.05, 4.55, 5.05}; !slices.Equal(starts(words), want) || again != 1 {
+		t.Errorf("with the first sentence skipped the words start at %v, want %v, and %d were heard again, want 1", starts(words), want, again)
+	}
+
+	// The voice of a word reaches past where the speech model says it
+	// ends, here 0.6 s, all but 0.4 s of it within the reach of a word,
+	// which is less than a sentence and not heard again.
+	long := &said{tokens: []Token{{Text: " Wort", Start: 0.5, Duration: 1.4}}}
+	if words, again := Heard(long, dictated(3, [2]float64{0, 0.5}, [2]float64{2.5, 3}), 0); len(words) != 1 || again != 0 || long.asked != 1 {
+		t.Errorf("a word whose voice goes on after it gave %v, heard %d again and was asked %d times, want it once", words, again, long.asked)
 	}
 
 	for _, c := range []struct {
@@ -331,7 +373,7 @@ func TestASentenceTheSpeechModelSkippedIsHeardAgain(t *testing.T) {
 		{"written down already", two, 5.6 * SampleRate, []float64{0.55, 1.05, 1.55, 2.05}},
 		{"a quiet room", dictated(3, [2]float64{0, 3}), 0, nil},
 	} {
-		rec := &firstSentence{}
+		rec := &oneSentence{}
 		words, again := Heard(rec, c.samples, c.after)
 		if got := starts(words); !slices.Equal(got, c.want) || len(rec.lengths) != 1 || again != 0 {
 			t.Errorf("%s: the words start at %v, want %v, and the speech model was asked %d times and heard %d again, want once and none", c.name, got, c.want, len(rec.lengths), again)

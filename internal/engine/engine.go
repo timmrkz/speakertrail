@@ -1101,17 +1101,21 @@ func careerOf(prof search.Profile, now time.Time) (born int, reason, roles strin
 	return born, reason, roles
 }
 
-// older is the year of birth the years of work in a profile text point
-// to, see rubric.WorkedSince, when it makes the person older than born,
-// or born as it is. An age the headline states is never changed. An age
-// the years of work gave before is read again, so it can also get younger
-// or not known, when a newer rubric reads the text better.
+// older is the year of birth the jobs, the education and the years of
+// work in a profile text point to, see rubric.StepsOf and
+// rubric.WorkedSince, when it makes the person older than born, or born
+// as it is. An age the headline states is never changed. An age the
+// years of work gave before is read again, so it can also get younger or
+// not known, when a newer rubric reads the text better.
 func older(born int, reason, text string, year int) (int, string) {
 	if strings.HasPrefix(reason, "Headline says") {
 		return born, reason
 	}
 	if rubric.FromWork(reason) {
 		born, reason = 0, ""
+	}
+	if b, why := rubric.BornAbout(rubric.StepsOf(text)); b > 0 && (born == 0 || b < born) {
+		born, reason = b, why
 	}
 	if b, why := rubric.WorkedSince(text, year); b > 0 && (born == 0 || b < born) {
 		return b, why

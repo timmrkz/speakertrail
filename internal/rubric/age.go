@@ -25,13 +25,21 @@ type stage struct {
 }
 
 // Degrees and schools by how old people usually are, in Germany. An MBA,
-// a course or a certificate can come at any age and says nothing.
+// a course or a certificate can come at any age and says nothing. A
+// Diplom, a Magister or a Staatsexamen is a first degree, begun after
+// school like a bachelor's and ended at about 25, not begun after one
+// like a master's: a Diplom from 2001 was a person of about 20 then, not
+// 23. A Fachwirt, Betriebswirt or Kommunikationswirt is trained after
+// school too, and a Meister after an apprenticeship and some years of
+// work.
 var schooling = []stage{
 	{"Doctorate", words(`ph\.? ?d\.?|dr\.|doktor\w*|promotion|doctor\w*`), 26, 29},
-	{"Master", words(`master\w*|m\.? ?sc\.?|msc|m\.? ?a\.?|m\.? ?eng\.?|diplom\w*|dipl\.|magister|staatsexamen`), 23, 25},
-	{"Bachelor", words(`bachelor\w*|b\.? ?sc\.?|bsc|b\.? ?a\.?|b\.? ?eng\.?|studium|undergraduate`), 19, 22},
+	{"Diplom", words(`diplom\w*|dipl\.|magister\w*|staatsexamen`), 20, 25},
+	{"Master", words(`master\w*|m\.? ?sc\.?|msc|m\.? ?a\.?|m\.? ?eng\.?`), 23, 25},
+	{"Bachelor", words(`bachelor\w*|b\.? ?sc\.?|bsc|b\.? ?a\.?|b\.? ?eng\.?|studium|undergraduate|\w+wirt(?:in)?`), 19, 22},
+	{"Meister", words(`\w*meister(?:in)?|meisterschule|meisterprüfung`), 22, 25},
 	// Not "Ausbildung" alone, which is also a yoga teacher's training at 40.
-	{"Apprenticeship", words(`apprenticeship|berufsausbildung|duale? ausbildung|lehre|\w*kauf(?:mann|frau)|geselle|gesellin|ihk`), 17, 20},
+	{"Apprenticeship", words(`apprenticeship|berufsausbildung|duale? ausbildung|lehre|\w*kauf(?:mann|frau)|geselle|gesellin|ihk|merchant|vocational training`), 17, 20},
 	{"School", words(`abitur|fachabitur|abi|gymnasium|realschule|gesamtschule|hauptschule|mittlere reife|high school|secondary school|a-levels?|schule`), 0, 19},
 }
 
@@ -93,9 +101,41 @@ func BornAbout(steps []Step) (year int, reason string) {
 		}
 	}
 	if firstJob > 0 {
-		try(firstJob-22, fmt.Sprintf("First job from %d", firstJob))
+		if OwnFirst(steps) {
+			try(firstJob-OwnStart, fmt.Sprintf("Own business from %d", firstJob))
+		} else {
+			try(firstJob-22, fmt.Sprintf("First job from %d", firstJob))
+		}
 	}
 	return year, reason
+}
+
+// OwnStart is the age a person is taken to have started a business of
+// their own at, when it is the first step their profile shows, with no
+// years of a school or a degree before it. Few start one at 20, and
+// whoever did shows a school, a degree or a student job beside it. In
+// Germany founders were 34 on average in 2025, and 37 to 38 around 2000,
+// says the KfW-Gründungsmonitor. Tim, 5 December 2026, on people whose
+// profile begins with their own studio years ago: "Too old".
+const OwnStart = 25
+
+// ownBusiness finds a role in a business of one's own.
+var ownBusiness = words(`\w*gründer\w*|founder|co-founder|owner|\w*inhaber\w*|selbst(?:st)?ändig\w*|geschäftsführ\w*|ceo|freelance\w*|freiberuf\w*|self-employed|unternehmer\w*`)
+
+// OwnFirst says whether the first job a profile shows, by its year, is
+// in a business of their own, and no school or degree with a year comes
+// before it, see OwnStart.
+func OwnFirst(steps []Step) bool {
+	first := Step{}
+	for _, s := range steps {
+		if s.Education && (s.From > 0 || s.To > 0) {
+			return false
+		}
+		if !s.Education && s.From > 0 && (first.From == 0 || s.From < first.From) {
+			first = s
+		}
+	}
+	return first.From > 0 && (ownBusiness.MatchString(first.Title) || ownBusiness.MatchString(first.Org))
 }
 
 // WorkStart is the age most people start working at, which years of
@@ -107,14 +147,15 @@ const WorkStart = 20
 var totalExperience = regexp.MustCompile(`(?i)total experience: (\d{1,2}) years?`)
 
 // yearsOfWork finds years of work a person states about themselves, like
-// "23 Jahre war ich bei IKEA", "seit 15 Jahren bei", "20 years at",
+// "23 Jahre war ich bei IKEA", "seit 15 Jahren bei", "Seit über 30
+// Jahren stehe ich auf der Matte", "seit 20 Jahren selbstständig", "20 years at",
 // "über 20 Jahre Führungserfahrung", "mit 20 Jahren Erfahrung" or
 // "25-jährige Berufserfahrung". Its second group is a word before the
 // number that makes it something else: "mit 20 Jahren" alone is an age,
-// "vor 10 Jahren" is when, and "von 4 bis 12 Jahren" or "ab 10 Jahren"
-// are the ages of others. Its fourth group is the experience after it.
-var yearsOfWork = regexp.MustCompile(`(?i)(^|[^\pL\pN])((?:mit|vor|von|bis|ab|für|from|to|ages?|aged|under) )?(\d{1,2})\+?[ -]?(?:jahre|jahren|years?|-?jährige[rn]?)\b(?: lang)?` +
-	`(?: (?:war ich|habe ich|bei|at|with|in der|im|als|as|in leadership)\b| ((?:\pL+ )?\pL*(?:erfahrung|experience))\b)`)
+// "vor 10 Jahren" is when, "in 10 Jahren will ich" is to come, and "von
+// 4 bis 12 Jahren" or "ab 10 Jahren" are the ages of others. Its fourth group is the experience after it.
+var yearsOfWork = regexp.MustCompile(`(?i)(^|[^\pL\pN])((?:mit|vor|von|bis|ab|für|in|nach|from|to|ages?|aged|under) )?(\d{1,2})\+?[ -]?(?:jahre|jahren|years?|-?jährige[rn]?)\b(?: lang)?` +
+	`(?: (?:\pL+ ich|bei|at|with|in der|im|als|as|in leadership|selbst(?:st)?ändig|tätig)\b| ((?:\pL+ )?\pL*(?:erfahrung|experience))\b)`)
 
 // notOwn finds a sentence whose years are not the person's own: those of
 // a team, a firm, its clients or children, like "Gemeinsam bringen wir
@@ -137,12 +178,18 @@ var sentence = regexp.MustCompile(`[.!?\n]+`)
 // report of 29 November 2026). Only the About counts of what they wrote,
 // since the activity quotes other people's posts, and in it only a
 // sentence about the person, see notOwn.
+//
+// Where the first job the text shows is a business of their own, see
+// OwnFirst, the years of jobs are counted from OwnStart instead.
 func WorkedSince(text string, year int) (born int, reason string) {
-	most, why := 0, ""
+	most, why, start := 0, "", WorkStart
 	if m := totalExperience.FindStringSubmatch(text); m != nil {
 		n := 0
 		fmt.Sscan(m[1], &n)
 		most, why = n, fmt.Sprintf("%d years of jobs on the profile", n)
+		if OwnFirst(StepsOf(text)) {
+			why, start = fmt.Sprintf("%d years of jobs on the profile, from a business of their own", n), OwnStart
+		}
 	}
 	for _, s := range sentence.Split(aboutOf(text), -1) {
 		if notOwn.MatchString(s) {
@@ -155,19 +202,19 @@ func WorkedSince(text string, year int) (born int, reason string) {
 			n := 0
 			fmt.Sscan(m[3], &n)
 			if n > most && n <= 50 {
-				most, why = n, fmt.Sprintf("About says %d years of work", n)
+				most, why, start = n, fmt.Sprintf("About says %d years of work", n), WorkStart
 			}
 		}
 	}
 	if most < 10 {
 		return 0, ""
 	}
-	return year - most - WorkStart, why
+	return year - most - start, why
 }
 
 // FromWork tells whether a reason for an age is one WorkedSince gave.
 func FromWork(reason string) bool {
-	return strings.HasSuffix(reason, " years of work") || strings.HasSuffix(reason, " years of jobs on the profile")
+	return strings.HasSuffix(reason, " years of work") || strings.Contains(reason, " years of jobs on the profile")
 }
 
 // aboutOf is the About of a profile text as Exa's index writes it, from

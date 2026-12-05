@@ -444,6 +444,31 @@ func TestRecoverReadsTheAgeAgain(t *testing.T) {
 	})
 }
 
+// Everyone found before reads their age again from the jobs and the
+// education in their profile text too, so a degree the search's answer
+// lacked, or a better reading of one, makes them older. Tim's report of 5
+// December 2026 had people guessed in their thirties whom he found too
+// old.
+func TestRecoverReadsTheAgeFromTheSteps(t *testing.T) {
+	e, st := newEngine(t, &finder{})
+	text := "# Rike Probe\n\n## About\n\nTänzerin.\n\n## Experience\n\n### Inhaberin - Probe Tanzstudio (Current)\n\nJan 2015 - Present\n\n### Tänzerin - Muster Theater\n\nMar 2010 - Dec 2014\n\n## Education\n\n### Diplom Tanz at Muster Hochschule\n\n2003 - 2008 (5 years)"
+	_ = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Tanzschule Köln", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/rike-probe", Name: "Rike Probe", Headline: "Inhaberin Tanzstudio",
+			BornAbout: 1988, AgeReason: "First job from 2010", Text: text}, s, 0, t0)
+		p.Rubric = rubric.Version - 1
+		return nil
+	})
+	if err := e.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		if l := d.People[0].LinkedIn; l.BornAbout != 1983 || l.AgeReason != "Diplom from 2003" {
+			t.Errorf("born %d, %q", l.BornAbout, l.AgeReason)
+		}
+	})
+}
+
 // An age the years of work gave is read again by a newer rubric, so one
 // a rubric read wrongly, from a team's years, becomes not known again
 // rather than stay as old as it was (the review of 29 November 2026).

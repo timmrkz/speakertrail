@@ -126,16 +126,23 @@ var ownBusiness = words(`\w*gründer\w*|founder|co-founder|owner|\w*inhaber\w*|s
 // in a business of their own, and no school or degree with a year comes
 // before it, see OwnStart.
 func OwnFirst(steps []Step) bool {
+	_, ok := ownFirst(steps)
+	return ok
+}
+
+// ownFirst is the year of the first job a profile shows, when OwnFirst
+// holds.
+func ownFirst(steps []Step) (from int, ok bool) {
 	first := Step{}
 	for _, s := range steps {
 		if s.Education && (s.From > 0 || s.To > 0) {
-			return false
+			return 0, false
 		}
 		if !s.Education && s.From > 0 && (first.From == 0 || s.From < first.From) {
 			first = s
 		}
 	}
-	return first.From > 0 && (ownBusiness.MatchString(first.Title) || ownBusiness.MatchString(first.Org))
+	return first.From, first.From > 0 && (ownBusiness.MatchString(first.Title) || ownBusiness.MatchString(first.Org))
 }
 
 // WorkStart is the age most people start working at, which years of
@@ -180,14 +187,16 @@ var sentence = regexp.MustCompile(`[.!?\n]+`)
 // sentence about the person, see notOwn.
 //
 // Where the first job the text shows is a business of their own, see
-// OwnFirst, the years of jobs are counted from OwnStart instead.
+// OwnFirst, and it began as long ago as the years of jobs say, the years
+// are counted from OwnStart instead. Where they say more, the text leaves
+// out jobs before it, which the years count from WorkStart.
 func WorkedSince(text string, year int) (born int, reason string) {
 	most, why, start := 0, "", WorkStart
 	if m := totalExperience.FindStringSubmatch(text); m != nil {
 		n := 0
 		fmt.Sscan(m[1], &n)
 		most, why = n, fmt.Sprintf("%d years of jobs on the profile", n)
-		if OwnFirst(StepsOf(text)) {
+		if from, ok := ownFirst(StepsOf(text)); ok && from <= year-n+1 {
 			why, start = fmt.Sprintf("%d years of jobs on the profile, from a business of their own", n), OwnStart
 		}
 	}

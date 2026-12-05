@@ -84,7 +84,7 @@ func (a *API) judging(w http.ResponseWriter, r *http.Request) {
 	a.Store.Read(func(d *store.Data) {
 		out.Agreement = agreement(d, a.Store.Now())
 		for _, p := range d.People {
-			if store.ModelRejected(p) {
+			if store.JudgingRejected(p) {
 				out.Rejected++
 			}
 		}
@@ -98,7 +98,7 @@ func (a *API) judging(w http.ResponseWriter, r *http.Request) {
 func (a *API) takeBackJudged(w http.ResponseWriter, r *http.Request) {
 	n := 0
 	// One step of Undo, which rejects them all again.
-	err := a.Store.Bring(func(d *store.Data) []store.Thing { return d.ModelRejectedPeople() }, func(d *store.Data) ([]int64, error) {
+	err := a.Store.Bring(func(d *store.Data) []store.Thing { return d.JudgingRejectedPeople() }, func(d *store.Data) ([]int64, error) {
 		n = d.TakeBackJudged(a.Store.Now())
 		return nil, nil
 	})

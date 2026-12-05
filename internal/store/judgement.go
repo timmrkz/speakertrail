@@ -219,17 +219,17 @@ func (d *Data) Judged(p *Person) bool {
 // Decided says whether Tim decided on the person himself: he connected
 // with them, or rejected their profile by his own hand. A round's
 // rejections were Claude's guesses, see RoundRejected, and the language
-// model's never touch the profile, see ModelRejected.
+// model's never touch the profile, see JudgingRejected.
 func (d *Data) Decided(p *Person) bool {
 	return p.Connected || p.LinkedIn.Review == "rejected" && !d.RoundRejected(p.ID)
 }
 
-// ModelRejected says whether the person is rejected because judging
+// JudgingRejected says whether the person is rejected because judging
 // turned them down, the language model's no or RejectedBecause, and Tim
 // has not taken it back. It lives on the judgement alone, never in the
 // profile's review, so a build that drops judgements when it saves
 // leaves them open rather than rejected by Tim.
-func ModelRejected(p *Person) bool {
+func JudgingRejected(p *Person) bool {
 	j := p.Judgement
 	return !p.Connected && p.LinkedIn.Review != "rejected" && j != nil && j.Rejected && !j.TakenBack
 }
@@ -353,12 +353,12 @@ func (d *Data) Judge(p *Person, j Judgement, now time.Time) bool {
 	return j.Rejected
 }
 
-// ModelRejectedPeople is everyone the language model rejected, which Tim
+// JudgingRejectedPeople is everyone judging rejected, which Tim
 // has not taken back, as Undo names them.
-func (d *Data) ModelRejectedPeople() []Thing {
+func (d *Data) JudgingRejectedPeople() []Thing {
 	var out []Thing
 	for _, p := range d.People {
-		if ModelRejected(p) {
+		if JudgingRejected(p) {
 			out = append(out, PersonThing(p.ID))
 		}
 	}
@@ -370,7 +370,7 @@ func (d *Data) ModelRejectedPeople() []Thing {
 func (d *Data) TakeBackJudged(now time.Time) int {
 	n := 0
 	for _, p := range d.People {
-		if ModelRejected(p) {
+		if JudgingRejected(p) {
 			takeBack(p, now)
 			n++
 		}
@@ -390,7 +390,7 @@ func takeBack(p *Person, now time.Time) {
 // Opening one the model rejected takes that back, so it is never rejected
 // again.
 func (d *Data) Reviewed(p *Person, review string, now time.Time) {
-	if review != "rejected" && ModelRejected(p) {
+	if review != "rejected" && JudgingRejected(p) {
 		takeBack(p, now)
 	}
 	p.LinkedIn.Review, p.UpdatedAt = review, now
@@ -481,13 +481,15 @@ func (d *Data) InListOrder(ids []int64, sort string, now time.Time) []int64 {
 
 // ToJudgeAgain is every open person with a profile text judged on the
 // brief and text there are now, by id, whom Judge on People judges once
-// more after ToJudge, so their answers add up, see Together. Whom the
-// judging rejected is not among them: Not this person opens them again.
+// more after ToJudge, so their answers add up, see Together. Whom
+// judging rejected is among them, unless Tim took it back, so one stray
+// no of the model's is outvoted, and an age or a fit that changed since
+// is read again.
 func (d *Data) ToJudgeAgain(now time.Time) []int64 {
 	hidden := d.Hidden()
 	var out []int64
 	for _, p := range d.People {
-		if openToAll(p, now, hidden) && !ModelRejected(p) && p.LinkedIn.Text != "" && d.Judged(p) {
+		if openToAll(p, now, hidden) && p.LinkedIn.Text != "" && d.Judged(p) {
 			out = append(out, p.ID)
 		}
 	}

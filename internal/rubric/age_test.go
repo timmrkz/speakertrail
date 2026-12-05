@@ -256,6 +256,7 @@ func TestWorkedSinceReadsYearsOfWork(t *testing.T) {
 		// The years Exa sums, of a profile whose first job is a business
 		// of their own, with no school or degree before it, count from 25.
 		{"summed, from an own business", "# Probe\n\n## About\n\nTotal Experience: 13 years\n\n## Experience\n\n### Selbständig - Pilates Studio Beispiel (Current)\n\nOct 2013 - Present (12 years and 11 months) in Essen\n\n## Education\n\n### Pilatestrainerin at Muster Akademie\n\n## Social", 1988, "13 years of jobs on the profile, from a business of their own"},
+		{"summed, more than the own business shows", "# Probe\n\n## About\n\nTotal Experience: 11 years\n\n## Experience\n\n### Gründerin - Probe Keramik (Current)\n\nMar 2025 - Present\n\n## Social", 1995, "11 years of jobs on the profile"},
 		{"summed, from an own business after a degree", "# Probe\n\n## About\n\nTotal Experience: 13 years\n\n## Experience\n\n### Inhaberin - Pilates Studio Beispiel (Current)\n\nOct 2013 - Present\n\n## Education\n\n### Bachelor of Arts at Muster Hochschule\n\n2009 - 2012 (3 years)", 1993, "13 years of jobs on the profile"},
 	} {
 		born, why := rubric.WorkedSince(c.text, 2026)

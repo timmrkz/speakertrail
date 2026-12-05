@@ -318,21 +318,24 @@ func TestJudgeOpenPeople(t *testing.T) {
 			t.Errorf("fit of the maker %d %+v, of the trainer %d", fm, parts[0], ft)
 		}
 		maybe := d.Person(ids[2])
-		if !store.ModelRejected(trainer) || maker.Rejected() || !store.ModelRejected(maybe) || trainer.Judgement.Because != "" {
+		if !store.JudgingRejected(trainer) || maker.Rejected() || !store.JudgingRejected(maybe) || trainer.Judgement.Because != "" {
 			t.Errorf("rejected: the maker %v, the trainer %v, the maybe %v", maker.Rejected(), trainer.Rejected(), maybe.Rejected())
 		}
 		if fit, _ := d.Fit(maybe, r.clock.Now()); fit >= store.FitFloor || maybe.Judgement.Because != fmt.Sprintf("A fit of %d, under 15", fit) {
 			t.Errorf("the maybe: fit %d, because %q", fit, maybe.Judgement.Because)
 		}
 	})
-	// Judged on this brief and text, whoever is still open is judged
-	// once more, and the answers add up.
-	if job, _ := r.j.Open("fit"); job.Total != 1 {
+	// Judged on this brief and text, everyone open and everyone judging
+	// rejected is judged once more, and the answers add up.
+	if job, _ := r.j.Open("fit"); job.Total != 3 {
 		t.Errorf("judged again: %+v", job)
 	}
 	r.j.Wait()
 	if j := r.judgement(ids[0]); j == nil || len(j.Each) != 2 || j.Verdict != store.Ask || j.Rejected {
 		t.Errorf("the maker judged again: %+v", j)
+	}
+	if j := r.judgement(ids[1]); j == nil || len(j.Each) != 2 || j.Verdict != store.No || !j.Rejected {
+		t.Errorf("the trainer judged again: %+v", j)
 	}
 	// A new brief asks for everyone open again, and whom it rejected
 	// itself, so a looser brief can open them.
@@ -606,8 +609,8 @@ func TestWhomTheModelTurnsDownIsRejectedUntilTakenBack(t *testing.T) {
 	r.j.Wait()
 	r.st.Read(func(d *store.Data) {
 		p := d.Person(trainer)
-		if !store.ModelRejected(p) || d.Decided(p) {
-			t.Errorf("model rejected %v, decided by Tim %v", store.ModelRejected(p), d.Decided(p))
+		if !store.JudgingRejected(p) || d.Decided(p) {
+			t.Errorf("model rejected %v, decided by Tim %v", store.JudgingRejected(p), d.Decided(p))
 		}
 		if strings.Contains(Decisions(d, 0), "Personal Trainer") {
 			t.Error("the model's own rejection is one of Tim's examples")

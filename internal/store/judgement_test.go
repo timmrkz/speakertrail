@@ -104,8 +104,8 @@ func TestANoRejectsOnlyWhomIsOpen(t *testing.T) {
 	if d.Judge(maybe, Judgement{Verdict: Maybe, Why: "Too little to tell.", At: t0}, t0) || maybe.Rejected() {
 		t.Error("a maybe rejected them")
 	}
-	if !ModelRejected(open) || ModelRejected(byTim) || !d.Decided(byTim) || d.Decided(open) {
-		t.Errorf("model rejected: %v and %v, decided by Tim: %v and %v", ModelRejected(open), ModelRejected(byTim), d.Decided(open), d.Decided(byTim))
+	if !JudgingRejected(open) || JudgingRejected(byTim) || !d.Decided(byTim) || d.Decided(open) {
+		t.Errorf("model rejected: %v and %v, decided by Tim: %v and %v", JudgingRejected(open), JudgingRejected(byTim), d.Decided(open), d.Decided(byTim))
 	}
 	// The model's no lives on the judgement alone, never in the review.
 	if open.LinkedIn.Review != "confirmed" || !open.Rejected() {
@@ -120,7 +120,7 @@ func TestANoRejectsOnlyWhomIsOpen(t *testing.T) {
 		t.Error("rejected again after Tim took it back")
 	}
 	d.Reviewed(open, "rejected", t0)
-	if ModelRejected(open) || !d.Decided(open) {
+	if JudgingRejected(open) || !d.Decided(open) {
 		t.Error("Tim's own rejection counts as the model's")
 	}
 	// Opened by hand on the person, a rejection of the model's is taken
@@ -161,7 +161,7 @@ func TestTakeBackIsOneStepOfUndo(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := 0
-	err = st.Bring(func(d *Data) []Thing { return d.ModelRejectedPeople() }, func(d *Data) ([]int64, error) {
+	err = st.Bring(func(d *Data) []Thing { return d.JudgingRejectedPeople() }, func(d *Data) ([]int64, error) {
 		n = d.TakeBackJudged(t0)
 		return nil, nil
 	})
@@ -173,7 +173,7 @@ func TestTakeBackIsOneStepOfUndo(t *testing.T) {
 	}
 	st.Read(func(d *Data) {
 		for _, id := range ids {
-			if p := d.Person(id); !ModelRejected(p) {
+			if p := d.Person(id); !JudgingRejected(p) {
 				t.Errorf("person %d after Undo: %+v", id, p.Judgement)
 			}
 		}
@@ -182,7 +182,7 @@ func TestTakeBackIsOneStepOfUndo(t *testing.T) {
 
 // A report says whom the model rejected, so a later look at it can tell
 // the model's no from Tim's.
-func TestAReportSaysWhomTheModelRejected(t *testing.T) {
+func TestAReportSaysWhomTheJudgingRejected(t *testing.T) {
 	st, err := Open(t.TempDir(), func() time.Time { return t0 })
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +198,7 @@ func TestAReportSaysWhomTheModelRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	shared := st.Share()
-	if len(shared) != 2 || !shared[0].ModelRejected || shared[1].ModelRejected {
+	if len(shared) != 2 || !shared[0].JudgingRejected || shared[1].JudgingRejected {
 		t.Errorf("shared %+v", shared)
 	}
 }
@@ -215,8 +215,8 @@ func TestAFileWithTheModelsRejectionInTheReviewOpensIt(t *testing.T) {
 		Judgement: &Judgement{Verdict: No, Why: "Coaching.", Rejected: true}}
 	d := &Data{People: []*Person{model, byTim, round}, Rounds: []*Round{{N: 1, At: t0, Rejected: []int64{3}}}}
 	d.fill()
-	if model.LinkedIn.Review != "confirmed" || !ModelRejected(model) || !model.Rejected() || d.Decided(model) {
-		t.Errorf("the model's: review %q, its own %v, Tim's %v", model.LinkedIn.Review, ModelRejected(model), d.Decided(model))
+	if model.LinkedIn.Review != "confirmed" || !JudgingRejected(model) || !model.Rejected() || d.Decided(model) {
+		t.Errorf("the model's: review %q, its own %v, Tim's %v", model.LinkedIn.Review, JudgingRejected(model), d.Decided(model))
 	}
 	if byTim.LinkedIn.Review != "rejected" || !d.Decided(byTim) || round.LinkedIn.Review != "rejected" || !d.RoundRejected(3) {
 		t.Errorf("Tim's review %q, the round's %q", byTim.LinkedIn.Review, round.LinkedIn.Review)
@@ -638,7 +638,7 @@ func TestJudgingRejectsTheLongTail(t *testing.T) {
 		p := add(len(d.People)+1, tc.born, tc.posted)
 		c := tc.c
 		rejected := d.Judge(p, Judgement{Verdict: c.Verdict(), Why: "Töpfert.", Of: "of", Checks: &c}, now)
-		if rejected != (tc.because != "") || p.Judgement.Because != tc.because || ModelRejected(p) != rejected {
+		if rejected != (tc.because != "") || p.Judgement.Because != tc.because || JudgingRejected(p) != rejected {
 			t.Errorf("%s: rejected %v, because %q, want %q", tc.name, rejected, p.Judgement.Because, tc.because)
 		}
 		// A report says why, so a round can read it.
@@ -652,5 +652,39 @@ func TestJudgingRejectsTheLongTail(t *testing.T) {
 				t.Errorf("%s: rejected again after Tim took it back", tc.name)
 			}
 		}
+	}
+}
+
+// Whom judging rejected is judged again too, so a stray no of the model's
+// is outvoted, and a reason that no longer holds goes with the next
+// judgement.
+func TestARejectionIsJudgedAgain(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", BornAbout: 1981, AgeReason: "Diplom from 2001", LastActive: t0.Add(-48 * time.Hour), Text: "# Probe Ton\n\nKeramik."}, s, 0, t0)
+	p.LinkedIn.LastWrote, p.LinkedIn.Wrote = t0.Add(-48*time.Hour), true
+	of := JudgedOf(d.Brief(), p.LinkedIn.Text)
+	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	stray := all
+	stray.Excluded = true
+	judge := func(c Checks) bool {
+		return d.Judge(p, Judgement{Verdict: c.Verdict(), Why: "Töpfert.", Of: of, Checks: &c}, t0)
+	}
+	if !judge(stray) || p.Judgement.Because != "" {
+		t.Fatalf("a stray no: %+v", p.Judgement)
+	}
+	if !slices.Contains(d.ToJudgeAgain(t0), p.ID) {
+		t.Fatal("whom judging rejected is not judged again")
+	}
+	// Excluded by one of two is no majority, but the age still rejects.
+	if !judge(all) || p.Judgement.Because != "Likely 45, over 40" {
+		t.Errorf("judged twice: %+v", p.Judgement)
+	}
+	// A newer rubric reads them younger, and the next judgement opens
+	// them again.
+	p.LinkedIn.BornAbout, p.LinkedIn.AgeReason = 1996, "Bachelor from 2015"
+	if judge(all) || p.Rejected() || p.Judgement.Because != "" {
+		t.Errorf("judged three times, younger: %+v", p.Judgement)
 	}
 }

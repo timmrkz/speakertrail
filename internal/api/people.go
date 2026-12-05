@@ -99,7 +99,7 @@ func judgementOf(p *store.Person, verdict string) *judgementJSON {
 	if j == nil {
 		return nil
 	}
-	out := &judgementJSON{Verdict: verdict, Label: verdicts[verdict], Why: j.Why, Rejected: store.ModelRejected(p), Times: max(len(j.Each), 1)}
+	out := &judgementJSON{Verdict: verdict, Label: verdicts[verdict], Why: j.Why, Rejected: store.JudgingRejected(p), Times: max(len(j.Each), 1)}
 	if out.Rejected {
 		out.Because = j.Because
 	}
@@ -264,7 +264,7 @@ func listPerson(p *store.Person, fit int, verdict string) personJSON {
 		// Whom the language model rejected shows rejected, and opening
 		// the profile takes that back, see store.Data.Reviewed.
 		review := l.Review
-		if store.ModelRejected(p) {
+		if store.JudgingRejected(p) {
 			review = "rejected"
 		}
 		out.Profiles = append(out.Profiles, profileJSON{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: review})

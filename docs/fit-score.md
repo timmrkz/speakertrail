@@ -275,9 +275,11 @@ first job or 20 as the years of work, `rubric.OwnFirst`: in Germany
 founders were 34 on average in 2025, says the KfW-Gründungsmonitor, and
 whoever began one at 20 shows a school or a student job beside it. Tim's
 report of 5 December 2026 had people guessed at 33 to 39 from their own
-studio of 13 to 19 years whom he found too old. Of the guesses in that
-report, 88 of 557 changed, all older, and 3 more of whom Tim rejected
-came to over 40.
+studio of 13 to 19 years whom he found too old. Where the years of jobs
+say more than the own business shows, the text leaves out jobs before
+it, and they count from 20. Of the guesses in that report, 75 of 557
+changed, all older. Two more of whom Tim rejected as too old came to
+over 40, and one he connected with.
 
 The guess takes the oldest age any step on the profile points to: a
 degree, a school, a student job, or a first job when there are two or

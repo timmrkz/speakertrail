@@ -831,7 +831,9 @@ not for Tim's decisions since, which would ask for everyone each time.
 
 Judge on People works whenever someone is open. After whoever is not
 judged yet, `store.Data.ToJudge`, it judges everyone open judged
-already once more, `store.Data.ToJudgeAgain`, from the top. The model
+already once more, and whom judging rejected and Tim did not take back,
+`store.Data.ToJudgeAgain`, from the top. So a stray no is outvoted, and
+a rejection for an age or a fit that changed since goes. The model
 answers with some chance in it, so one profile can get yes once and
 unclear the next time. Tim, 5 December 2026: "it just judges from
 different angles, and my hope would be that it just improves the
@@ -899,8 +901,8 @@ judgement says why as `because`, like "Likely 45, over 40" or "A fit of
 12, under 15", the row's verdict says it in its title, with how many
 judgements it comes from, `times`, and the person under the buttons,
 "Rejected when judged: …". Of the 45 people Tim connected with whose fit
-the app kept, 2 stood under 15 then. Of the 43 he connected with since
-1 December 2026, 8 were guessed over 40. Whom it never judges, with no
+the app kept, 2 stood under 15 then. Of the 48 he connected with since
+1 December 2026, 9 are guessed over 40. Whom it never judges, with no
 profile text, it never rejects. Everything below holds for these
 rejections as for a no.
 

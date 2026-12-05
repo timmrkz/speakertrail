@@ -73,6 +73,16 @@ export CGO_CFLAGS := -O2 -g -mmacosx-version-min=$(MACOS_MIN)
 # FrameFairy found.
 export CGO_LDFLAGS := -O2 -g -mmacosx-version-min=$(MACOS_MIN) -Wl,-headerpad_max_install_names
 APP_LDFLAGS += -extldflags=-mmacosx-version-min=$(MACOS_MIN)
+# The app is for Apple silicon, wherever it is built. The build workflow
+# makes it on GitHub's Intel Mac, which comes in seconds, while its Apple
+# silicon Macs kept a build waiting 5 to 15 minutes from 30 November 2026.
+# Go builds for it with cgo on, which a build for a processor other than
+# the Mac's own would turn off by itself, and CMake reads the processor
+# for llama-server from the environment. On an Apple silicon Mac, Tim's,
+# both are what they would be anyway. See docs/BUILD.md.
+MAC_ARCH := arm64
+APP_GOENV := GOARCH=$(MAC_ARCH) CGO_ENABLED=1
+export CMAKE_OSX_ARCHITECTURES := $(MAC_ARCH)
 endif
 # The app's version, in its Info.plist. The build's own, with its channel
 # and commit, is BUILD_VERSION.
@@ -121,7 +131,7 @@ $(UI_BUILT): $(UI_SOURCES) web/node_modules/.package-lock.json
 # it. See carry.go in cmd/speakertrail-release and docs/BUILD.md.
 $(EXE): $(GO_SOURCES) $(UI_BUILT)
 	@echo "Building the app"
-	@$(GO) build $(SHIP_FLAGS) -ldflags "$(APP_LDFLAGS)" -o $@ ./cmd/speakertrail-app
+	@$(APP_GOENV) $(GO) build $(SHIP_FLAGS) -ldflags "$(APP_LDFLAGS)" -o $@ ./cmd/speakertrail-app
 ifeq ($(UNAME),Darwin)
 	@$(GO) run ./cmd/speakertrail-release carry-libs $@ $(BIN)/lib
 endif

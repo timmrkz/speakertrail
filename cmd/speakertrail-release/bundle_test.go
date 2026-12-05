@@ -22,9 +22,9 @@ func aBin(t *testing.T, lib string) (root, bin string) {
 	}
 	for name, body := range map[string]string{
 		filepath.Join(bin, "speakertrail-app"):                  string(exe.bytes()),
-		filepath.Join(bin, "llama-server"):                      "llama",
+		filepath.Join(bin, "llama-server"):                      string(program{}.bytes()) + "llama",
 		filepath.Join(bin, "LICENSE-llama.cpp"):                 "MIT",
-		filepath.Join(bin, "lib", "libsherpa-onnx-c-api.dylib"): lib,
+		filepath.Join(bin, "lib", "libsherpa-onnx-c-api.dylib"): string(dylib(program{}).bytes()) + lib,
 		filepath.Join(root, "build", "icon.png"):                "png",
 	} {
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
@@ -69,7 +69,8 @@ func TestTheAppIsBundled(t *testing.T) {
 		"Resources/icon.icns":                   "icns",
 		"PkgInfo":                               "APPL????",
 	} {
-		if b, err := os.ReadFile(filepath.Join(c, name)); err != nil || string(b) != want {
+		// The programs are Mach-O headers with their words after them.
+		if b, err := os.ReadFile(filepath.Join(c, name)); err != nil || !strings.HasSuffix(string(b), want) {
 			t.Errorf("%s holds %q, %v, want %q", name, b, err, want)
 		}
 	}
@@ -140,6 +141,15 @@ func TestABundleThatWouldNotWorkIsRefused(t *testing.T) {
 		{"no speech library", "speech", func(_, bin string) error { return os.RemoveAll(filepath.Join(bin, "lib")) }, nil, "needs libsherpa-onnx-c-api.dylib and cannot find it"},
 		{"a signature that does not hold", "speech", nil, []string{"codesign --verify"}, "codesign --verify"},
 		{"llama-server not signed", "speech", nil, []string{"codesign -s - -f " + "LLAMA"}, "llama-server"},
+		{"llama-server built for Intel", "speech", func(_, bin string) error {
+			return os.WriteFile(filepath.Join(bin, "llama-server"), program{cpu: 0x01000007}.bytes(), 0o755)
+		}, nil, "llama-server is built for amd64, and the app is for Apple silicon"},
+		{"the speech library built for Intel", "speech", func(_, bin string) error {
+			return os.WriteFile(filepath.Join(bin, "lib", "libsherpa-onnx-c-api.dylib"), dylib(program{cpu: 0x01000007}).bytes(), 0o755)
+		}, nil, "libsherpa-onnx-c-api.dylib is built for amd64"},
+		{"llama-server that is no program", "speech", func(_, bin string) error {
+			return os.WriteFile(filepath.Join(bin, "llama-server"), []byte("llama"), 0o755)
+		}, nil, "is no program for a Mac"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

@@ -21,7 +21,9 @@ import (
 // written down by the speech model on the Mac, into the report, where he
 // corrects it. Ported from FrameFairy's listen.go. Unlike FrameFairy's, a
 // recording lets go of what was written down for good, so it no longer
-// stops after ten minutes while somebody talks, issue #58. Its bound calls,
+// stops after ten minutes while somebody talks, issue #58. And unlike
+// FrameFairy's, it records through Apple's AudioToolbox, see
+// microphone_darwin.go, not malgo, issue #177. Its bound calls,
 // Listen, StopListening, SettleListening, BreakListening and
 // CancelListening, are routes here, see listen_api.go, and what is heard
 // goes to the window as the events dictation and loudness.

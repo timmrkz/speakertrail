@@ -33,10 +33,6 @@ import (
 // It replaced malgo, a Go wrapper of miniaudio, 96,000 lines of C for
 // every system and every sound feature, of which Dictate used this one
 // job, issue #177. What is here is small enough to read in full.
-//
-// Unlike malgo, the queue stays on the device that was the default when
-// the recording started, if another becomes the default while it records.
-// The next recording takes the new one.
 type systemMicrophone struct {
 	queue  C.AudioQueueRef
 	handle cgo.Handle

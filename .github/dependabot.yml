@@ -109,6 +109,12 @@ updates:
       # svelte-check release accepts 7.
       - dependency-name: typescript
         versions: [">=7"]
+      # Playwright drives the walks in Chromium, and each release wants a
+      # Chromium of its own. Cloud sessions carry the one for 1.63 in
+      # /opt/pw-browsers and cannot download another, so a newer
+      # Playwright stops the walks there. It moves by hand, with
+      # scripts/cloud-setup.sh, once the sessions carry its Chromium.
+      - dependency-name: playwright
     groups:
       interface:
         patterns: ["*"]

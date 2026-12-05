@@ -810,7 +810,7 @@ See `internal/judge`.
 | Request | What it does |
 | --- | --- |
 | `GET /api/judge` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
-| `POST /api/judge` | `{"from": "open", "sort": "fit"}` judges everyone under All with a profile text once, from the top as sort orders it, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
+| `POST /api/judge` | `{"from": "open", "sort": "fit", "filter": "new"}` judges everyone with a profile text once on the list People shows, New, or else All, from the top as sort orders it, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
 | `POST /api/judge/cancel` | `{}` stops the judging, 204. Whom it judged keeps the verdict. 409 when none is under way |
 | `POST /api/judge/take-back` | `{}` opens again everyone the model rejected, Take back in Settings, one step of Undo, and answers `{"taken_back": 12}`. The model never rejects them again |
 
@@ -833,14 +833,16 @@ again once the brief or their profile text changed, or how the model is
 asked, `store.JudgeVersion`, all three in `Judgement.Of`, but
 not for Tim's decisions since, which would ask for everyone each time.
 
-Judge on People works whenever someone is open. It goes once down All
-as it is sorted, from the top, each person with a profile text once,
+Judge on People works whenever someone is open. It goes once down the
+list Tim is on, New, or else All, as it is sorted, from the top, each
+person with a profile text once,
 whether judged already, `store.Data.ToJudgeAgain`, or not,
 `store.Data.ToJudge`, see `store.Data.JudgeOnPeople`. Tim, 5 December
 2026, of a Judge that first went through whom it had not judged and then
 started at the top again: "I would really prefer if that would be
 deterministic in a way, so that there's just one list and it goes
-through it and then it's done." Whom the model or the app rejected
+through it and then it's done." And of the list it goes down: "the
+list that I'm looking at". Whom the model or the app rejected
 waits under Rejected, judged again only on a new brief or profile text,
 after All, so a looser brief opens whom it no longer turns down. While
 it judges, the button says how far it is, "Judging 12 of 104", and its
@@ -898,8 +900,8 @@ title (Tim, 4 December 2026: "Why is then there no label"). A page Tim
 pastes on someone open has them judged at once, `from` `paste`. The person shows the
 judgement as Who they are, see
 [fit-score.md](fit-score.md#1-who-they-are). `GET /api/people` says how
-many people under All Judge judges for the first time on this brief and
-text, `to_judge`, how many it judges once more, `judge_again`, and how
+many people on the list asked for Judge judges for the first time on
+this brief and text, `to_judge`, how many it judges once more, `judge_again`, and how
 many under Rejected it judges after them on a new brief or text,
 `judge_rejected`. Why is the model's,
 untrusted, and shown as text. The app's log names the person by id and

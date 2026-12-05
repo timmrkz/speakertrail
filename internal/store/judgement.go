@@ -603,14 +603,51 @@ func (d *Data) ToJudge(now time.Time) []int64 {
 	return out
 }
 
-// JudgeOnPeople is whom Judge on People judges, in one pass down All as
-// sort orders it: everyone there with a profile text, judged already or
-// not, each once, see ToJudge and ToJudgeAgain. Tim, 5 December 2026, of a Judge that went through
-// whom it had not judged and then started at the top again: "I would
-// really prefer if that would be deterministic in a way, so that there's
-// just one list and it goes through it and then it's done." Whom the
-// model or the app rejected is judged only on a new brief or text, after
-// All, so a looser brief opens whom it no longer turns down.
-func (d *Data) JudgeOnPeople(sort string, now time.Time) []int64 {
-	return d.InListOrder(append(d.ToJudge(now), d.ToJudgeAgain(now)...), sort, now)
+// JudgeOnPeople is whom Judge on People judges, in one pass down the
+// list Tim is on, New or else All, as sort orders it: everyone there with
+// a profile text, judged already or not, each once, see ToJudge and
+// ToJudgeAgain. Tim, 5 December 2026, of a Judge that went through whom
+// it had not judged and then started at the top again: "I would really
+// prefer if that would be deterministic in a way, so that there's just
+// one list and it goes through it and then it's done", and that evening,
+// of judging that seemed to jump while he looked at New: "the list that
+// I'm looking at". Under All, whom the model or the app rejected is
+// judged again only on a new brief or text, after All, so a looser brief
+// opens whom it no longer turns down.
+func (d *Data) JudgeOnPeople(filter, sort string, now time.Time) []int64 {
+	ids := d.InListOrder(append(d.ToJudge(now), d.ToJudgeAgain(now)...), sort, now)
+	if filter != "new" {
+		return ids
+	}
+	list, _, err := d.ListPeople(PeopleQuery{Sort: sort, Filter: "new", Now: now})
+	if err != nil {
+		return nil
+	}
+	in := map[int64]bool{}
+	for _, p := range list {
+		in[p.ID] = true
+	}
+	return slices.DeleteFunc(ids, func(id int64) bool { return !in[id] })
+}
+
+// JudgeCounts is how many people Judge on People judges on filter, as
+// JudgeOnPeople: for the first time on this brief and text under the
+// list, once more, and under Rejected after All.
+func (d *Data) JudgeCounts(filter string, now time.Time) (first, again, rejected int) {
+	on := d.JudgeOnPeople(filter, "fit", now)
+	judged := map[int64]bool{}
+	for _, id := range d.ToJudgeAgain(now) {
+		judged[id] = true
+	}
+	for _, id := range on {
+		switch {
+		case JudgingRejected(d.Person(id)):
+			rejected++
+		case judged[id]:
+			again++
+		default:
+			first++
+		}
+	}
+	return first, again, rejected
 }

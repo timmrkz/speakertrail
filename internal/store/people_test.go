@@ -67,7 +67,35 @@ func TestEveryOrderPutsTheBestFitFirstWhereItTies(t *testing.T) {
 	for _, p := range []*Person{weak, strong, middle, later} {
 		d.SetProfileText(p, "# Probe Gleich\n\nKeramik.", now)
 	}
-	if got, want := d.JudgeOnPeople("new", now), ids("new"); !slices.Equal(got, want) {
+	if got, want := d.JudgeOnPeople("all", "new", now), ids("new"); !slices.Equal(got, want) {
 		t.Errorf("Judge goes %v, the list shows %v", got, want)
+	}
+}
+
+// On New, Judge goes down New alone, in its order, and leaves whom All
+// holds besides for a press on All. Tim, 5 December 2026: "the list that
+// I'm looking at".
+func TestJudgeGoesDownTheListTimIsOn(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	now := t0.Add(30 * 24 * time.Hour)
+	add := func(n, born int, at time.Time) *Person {
+		p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-list-%d", n), Name: fmt.Sprintf("Probe Liste%d", n),
+			Headline: fmt.Sprintf("Inhaberin, Probe Keramik %d", n), City: "Köln", BornAbout: born, AgeReason: "Bachelor",
+			Text: fmt.Sprintf("# Probe Liste%d\n\nKeramik.", n)}, s, 0, at)
+		return p
+	}
+	old := add(1, 2002, t0)
+	weak := add(2, 1992, now.Add(-time.Hour))
+	strong := add(3, 2000, now.Add(-2*time.Hour))
+	if got, want := d.JudgeOnPeople("new", "fit", now), []int64{strong.ID, weak.ID}; !slices.Equal(got, want) {
+		t.Errorf("on New: %v, want %v", got, want)
+	}
+	if got := d.JudgeOnPeople("all", "fit", now); len(got) != 3 || !slices.Contains(got, old.ID) {
+		t.Errorf("on All: %v", got)
+	}
+	if first, again, rejected := d.JudgeCounts("new", now); first != 2 || again != 0 || rejected != 0 {
+		t.Errorf("counts on New: %d, %d, %d", first, again, rejected)
 	}
 }

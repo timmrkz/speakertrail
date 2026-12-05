@@ -194,12 +194,13 @@
     // brief or text, after All, and the title says so, since the beam is
     // out of sight under Rejected then.
     const rejected = judgeRejected ? `${n ? ', then ' : ''}${plural(judgeRejected, 'person', 'people')} under Rejected, on the new brief` : ''
-    return `Have the language model judge ${n ? `${plural(n, 'person', 'people')}, from the top of All down, once each${fresh}` : ''}${rejected}: worth asking, maybe, or not for the podcast, and why. Each judgement adds to the ones before. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
+    return `Have the language model judge ${n ? `${plural(n, 'person', 'people')}, from the top of ${filter === 'new' ? 'New' : 'All'} down, once each${fresh}` : ''}${rejected}: worth asking, maybe, or not for the podcast, and why. Each judgement adds to the ones before. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
   })
   function judgeAct() {
     // From the top of the list as it is sorted now, so the row it
-    // judges is where Tim looks (Tim, 2 December 2026).
-    void (judgeJob ? judgeWatch.stop() : judgeWatch.start('open', sort))
+    // judges is where Tim looks (Tim, 2 December 2026), and only down New
+    // while he is on New (5 December 2026).
+    void (judgeJob ? judgeWatch.stop() : judgeWatch.start('open', sort, filter))
   }
 
   // What adding or a pasted profile changed, or Undo and Redo in the Edit

@@ -678,7 +678,7 @@ func TestJudgeOnPeopleGoesOnceDownAll(t *testing.T) {
 	if !judge(rejected, stray) {
 		t.Fatal("a no did not reject")
 	}
-	got := d.JudgeOnPeople("fit", t0)
+	got := d.JudgeOnPeople("all", "fit", t0)
 	want, _, _ := d.ListPeople(PeopleQuery{Sort: "fit", Filter: "all", Now: t0})
 	var order []int64
 	for _, p := range want {
@@ -697,7 +697,7 @@ func TestJudgeOnPeopleGoesOnceDownAll(t *testing.T) {
 	if err := d.SetSetting(JudgeBrief, json.RawMessage(`"Makers only."`), t0); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.JudgeOnPeople("fit", t0); len(got) != 3 || got[2] != rejected.ID {
+	if got := d.JudgeOnPeople("all", "fit", t0); len(got) != 3 || got[2] != rejected.ID {
 		t.Errorf("on a new brief: %v, want %d last", got, rejected.ID)
 	}
 }

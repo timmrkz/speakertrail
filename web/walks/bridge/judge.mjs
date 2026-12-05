@@ -70,6 +70,24 @@ const walks = [
     },
   },
   {
+    // Tim, 5 December 2026: "the list that I'm looking at".
+    name: 'On New, Judge goes down New alone, and its title says so',
+    async run(page) {
+      await model('unload')
+      await model('hold')
+      await people(page)
+      await page.locator('main .filters button', { hasText: 'New' }).click()
+      await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('New'))
+      await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('2 people, from the top of New down'))
+      await button(page).click()
+      await told(page, { state: 'loading', total: 2 })
+      await button(page).click()
+      await told(page, { state: 'cancelled' })
+      await model('release')
+      return ''
+    },
+  },
+  {
     name: 'Judge judges the open people, the row it judges holds the beam, and each verdict leads its row',
     async run(page) {
       await model('hold')

@@ -119,7 +119,7 @@ func TestJoinNamesEveryField(t *testing.T) {
 	joined := []string{"ID", "Name", "Headline", "City", "Connected", "ConnectedAt", "ConnectedFit", "ConnectedPlace", "SnoozedUntil",
 		// Read and dropped when the file opens, before the join.
 		"Decision", "DecidedAt",
-		"Notes", "Evidence", "FirstSeen", "UpdatedAt", "FirstRunID", "LinkedIn", "Draft", "DraftedAt", "Judgement",
+		"Notes", "Evidence", "FirstSeen", "UpdatedAt", "FirstRunID", "LinkedIn", "Draft", "DraftedAt", "Judgement", "AutoRejected",
 		"Signals", "Score", "Rubric", "FoundBy", "ToRead", "ReadError"}
 	for f := range reflect.TypeFor[Person]().Fields() {
 		if !slices.Contains(joined, f.Name) {

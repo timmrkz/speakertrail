@@ -255,7 +255,7 @@ half, which showed +10 beside "City not known" (#91).
 An age not known gives no points, as a city not known does. Until 27
 November 2026 it gave half, and Tim saw +5 under Younger beside "Age not
 known" (#91). An age the headline gives beats the guess, as today. The
-fit leaves nobody out for age, but judging rejects whoever is likely
+fit leaves nobody out for age, but the app rejects whoever is likely
 over 40, since 5 December 2026, see [api.md](api.md#judging). Until 4
 December 2026 it gave none at 40 and minus twice
 the part at 60. Tim rejected people of about 39 and 58 as too old, and
@@ -629,9 +629,9 @@ One pull request each, as in the issue's Progress list:
 ## Not part of this
 
 - The fit never hides anyone. It only orders. The rules for who is
-  kept stay as they are. Judging rejects whose fit stays under 15 with
-  its verdict in place, see [api.md](api.md#judging), which Not this
-  person takes back.
+  kept stay as they are. The app rejects whom the language model
+  judged and whose fit is 15 or less, see [api.md](api.md#judging),
+  which Not this person takes back.
 - Until 2 December 2026, a local language model reading each profile
   for fit, since doing it for every person found would make runs far
   longer than Tim wants to watch. Judging now runs after a run, not in

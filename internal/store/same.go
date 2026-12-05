@@ -365,6 +365,12 @@ func (p *Person) join(o *Person) {
 		j := *o.Judgement
 		p.Judgement = &j
 	}
+	// Tim opening one copy again holds for both, otherwise the app's cut
+	// of either stays, and the next CutLongTail reads it again.
+	if a := o.AutoRejected; a != nil && (p.AutoRejected == nil || a.TakenBack) {
+		c := *a
+		p.AutoRejected = &c
+	}
 	if o.FirstSeen.Before(p.FirstSeen) {
 		p.FirstSeen, p.FirstRunID, p.Evidence = o.FirstSeen, o.FirstRunID, o.Evidence
 	}

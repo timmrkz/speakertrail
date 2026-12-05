@@ -892,19 +892,31 @@ judges once more after them, `judge_again`. Why is the model's,
 untrusted, and shown as text. The app's log names the person by id and
 the verdict, never the why.
 
-Judging rejects too, whatever the verdict, someone likely older than
-40, `store.OverAge`, and someone whose fit with the judgement in place
-is under 15, `store.FitFloor`, see `store.Data.RejectedBecause`. Tim, 5
-December 2026: "chances are I don't need to talk to anyone who's over
-40", and "the drop-off is somewhere around the fit score of 15". The
-judgement says why as `because`, like "Likely 45, over 40" or "A fit of
-12, under 15", the row's verdict says it in its title, with how many
-judgements it comes from, `times`, and the person under the buttons,
-"Rejected when judged: …". Of the 45 people Tim connected with whose fit
-the app kept, 2 stood under 15 then. Of the 48 he connected with since
-1 December 2026, 9 are guessed over 40. Whom it never judges, with no
-profile text, it never rejects. Everything below holds for these
-rejections as for a no.
+The app rejects too, whatever the verdict, someone likely older than
+40, `store.OverAge`, and someone the model judged whose fit is 15 or
+less, `store.FitCut`, see `store.Data.CutLongTail`. Tim, 5 December 2026:
+"chances are I don't need to talk to anyone who's over 40", and that
+evening: "Let's be strict about the age, and then the points in
+general, and the empty profile piece, and no link [...] if the number
+checks out to be a fit score 15 or below, then it's automatically
+rejected." It cuts everyone open when the app opens, at the end of each
+run and with each judgement, so a verdict from an earlier brief, a newer
+age guess or a fit that fell since counts too. The age cuts anyone, and
+whom it cuts the model does not judge. The fit cuts only whom the model
+judged, since until then the 40 points of Who they are are missing: in
+Tim's report of 5 December, 18:11, 5 of the 9 people not connected
+whose profile Exa had no text of stood at 15 or less for that alone. Whom it cut and no longer holds for, as a fit that rose, is open
+again at the next cut. It lives on the person as `auto_rejected`,
+`store.AutoRejection`, never in the profile's review. The person says
+why as `rejected_because`, like "Likely 45, over 40" or "A fit of 12, 15
+or less", the row's verdict in its title, with how many judgements it
+comes from, `times`, and the person under the buttons, "Rejected
+automatically: …". Of the 53 people Tim connected with whose fit the
+app kept, 2 stood at 15 or less then. Of the 48 he connected with since
+1 December 2026, 9 are guessed over 40. In his report of 5 December,
+18:11, 25 of 104 open people are over 40.
+Everything below holds for these rejections as for a no, and opening
+one again stops both for good.
 
 A `no` rejects the person at once, Tim's choice of 2 December 2026,
 `store.Data.Judge`, so they move to Rejected. Only someone still open

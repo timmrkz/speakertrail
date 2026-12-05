@@ -187,6 +187,9 @@ export interface Person {
   // What the language model made of them, null until it judged them. See
   // docs/api.md, Judging.
   judgement: Judgement | null
+  // Why the app rejected them, like "Likely 45, over 40" or "A fit of
+  // 12, 15 or less", unless Tim took it back.
+  rejected_because?: string
   // Open, but the language model cannot judge them, since the app has no
   // profile text of them, so the row says Not judged.
   not_judged: boolean
@@ -210,10 +213,9 @@ export interface Judgement {
   verdict: 'ask' | 'maybe' | 'no'
   label: string
   why: string
-  // Whether judging rejected their profile, not taken back by Tim, and
-  // why when it was not the model's no, like "Likely 45, over 40".
+  // Whether the language model or the app rejected them, not taken back
+  // by Tim. Why the app did is the person's rejected_because.
   rejected: boolean
-  because?: string
   // How many judgements the verdict comes from.
   times: number
 }

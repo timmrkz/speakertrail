@@ -287,7 +287,7 @@ func (r *rig) judgement(id int64) *store.Judgement {
 // Judge on People judges every open person with a profile text, keeps
 // the verdict on each, and the fit reads it: whom it turns down sinks,
 // and its profile is rejected at once, as is a maybe whose fit stays
-// under 15. Pressed again, it judges whoever is still open once more,
+// at 15 or less. Pressed again, it judges whoever is still open once more,
 // and the answers add up.
 func TestJudgeOpenPeople(t *testing.T) {
 	r := newRig(t)
@@ -318,11 +318,11 @@ func TestJudgeOpenPeople(t *testing.T) {
 			t.Errorf("fit of the maker %d %+v, of the trainer %d", fm, parts[0], ft)
 		}
 		maybe := d.Person(ids[2])
-		if !store.JudgingRejected(trainer) || maker.Rejected() || !store.JudgingRejected(maybe) || trainer.Judgement.Because != "" {
+		if !store.JudgingRejected(trainer) || maker.Rejected() || !store.JudgingRejected(maybe) || store.AutoRejectedBecause(trainer) != "" {
 			t.Errorf("rejected: the maker %v, the trainer %v, the maybe %v", maker.Rejected(), trainer.Rejected(), maybe.Rejected())
 		}
-		if fit, _ := d.Fit(maybe, r.clock.Now()); fit >= store.FitFloor || maybe.Judgement.Because != fmt.Sprintf("A fit of %d, under 15", fit) {
-			t.Errorf("the maybe: fit %d, because %q", fit, maybe.Judgement.Because)
+		if fit, _ := d.Fit(maybe, r.clock.Now()); fit > store.FitCut || store.AutoRejectedBecause(maybe) != fmt.Sprintf("A fit of %d, 15 or less", fit) {
+			t.Errorf("the maybe: fit %d, because %q", fit, store.AutoRejectedBecause(maybe))
 		}
 	})
 	// Judged on this brief and text, everyone open and everyone judging

@@ -57,36 +57,102 @@ type Judgement struct {
 	// never rejects them again, also on a new brief.
 	Rejected  bool `json:"rejected,omitempty"`
 	TakenBack bool `json:"taken_back,omitempty"`
-	// Because says why the judging rejected someone whose verdict is not
-	// no, like "Likely 45, over 40" or "A fit of 12, under 15", see
-	// RejectedBecause. Empty when the model's no rejected them.
-	Because string `json:"because,omitempty"`
 }
 
-// OverAge is the age from which judging rejects a person, by the age
+// AutoRejection is the app rejecting a person for their age or their
+// fit, the long tail Tim no longer wants to sort by hand, see
+// Data.CutLongTail. Because says why, like "Likely 45, over 40" or "A
+// fit of 12, 15 or less", empty while nothing rejects them. TakenBack
+// says Tim opened them again, so the app never rejects them again.
+type AutoRejection struct {
+	Because   string    `json:"because,omitempty"`
+	At        time.Time `json:"at,omitzero"`
+	TakenBack bool      `json:"taken_back,omitempty"`
+}
+
+// OverAge is the age from which the app rejects a person, by the age
 // the profile points to. Tim, 5 December 2026: "chances are I don't
 // need to talk to anyone who's over 40. So those profiles don't have to
 // be thrown away, but they can be automatically rejected."
 const OverAge = 40
 
-// FitFloor is the fit below which judging rejects a person. Tim, 5
+// FitCut is the fit at or below which the app rejects a person. Tim, 5
 // December 2026: "I think the drop-off is somewhere around the fit
 // score of 15 based on the current algorithm, where those people can
-// just be automatically rejected." Of the 45 people he connected with
-// whose fit the app kept at the time, 2 stood below it.
-const FitFloor = 15
+// just be automatically rejected", and that evening: "if all of this is
+// considered in the algorithm, and the number checks out to be a fit
+// score 15 or below, then it's automatically rejected." Of the 45
+// people he connected with whose fit the app kept at the time, 2 stood
+// at 15 or less.
+const FitCut = 15
 
-// RejectedBecause says why judging rejects a person whose verdict is not
-// no, once j is on them: they are likely older than OverAge, or their
-// fit is below FitFloor. Empty when neither holds.
+// RejectedBecause says why the app rejects a person: they are likely
+// older than OverAge, or the language model judged them and their fit is
+// FitCut or less. Empty when neither holds. Until the model judges a
+// person, the 40 points of Who they are are missing from their fit, so
+// a fit of 15 then says little: in Tim's report of 5 December 2026, 5
+// of the 9 people not connected whose profile Exa had no text of stood
+// at 15 or less for that alone.
 func (d *Data) RejectedBecause(p *Person, now time.Time) string {
-	if b := p.LinkedIn.BornAbout; b > 0 && now.Year()-b > OverAge {
-		return fmt.Sprintf("Likely %d, over %d", now.Year()-b, OverAge)
+	if age := overAge(p, now); age > 0 {
+		return fmt.Sprintf("Likely %d, over %d", age, OverAge)
 	}
-	if fit, _ := d.Fit(p, now); fit < FitFloor {
-		return fmt.Sprintf("A fit of %d, under %d", fit, FitFloor)
+	if p.Judgement == nil {
+		return ""
+	}
+	if fit, _ := d.Fit(p, now); fit <= FitCut {
+		return fmt.Sprintf("A fit of %d, %d or less", fit, FitCut)
 	}
 	return ""
+}
+
+// overAge is the age the person likely has when it is over OverAge, and
+// 0 when it is not or nobody knows.
+func overAge(p *Person, now time.Time) int {
+	if b := p.LinkedIn.BornAbout; b > 0 && now.Year()-b > OverAge {
+		return now.Year() - b
+	}
+	return 0
+}
+
+// CutLongTail rejects every open person RejectedBecause holds for, and
+// opens again whom it rejected once it no longer holds, unless Tim took
+// it back. Tim, 5 December 2026: "Let's be strict about the age, and
+// then the points in general, and the empty profile piece, and no link".
+// The empty profile and the missing link reach the fit through the
+// model's answers, see rubric.Verdict. It runs when the app opens, after
+// a run and after each judgement, and says how many it rejected.
+func (d *Data) CutLongTail(now time.Time) int {
+	hidden := d.Hidden()
+	n := 0
+	for _, p := range d.People {
+		if !openToAll(p, now, hidden) {
+			continue
+		}
+		if d.cut(p, now) {
+			n++
+		}
+	}
+	return n
+}
+
+// cut rejects p when RejectedBecause holds, or opens them again when it
+// no longer does, and says whether it rejected them now.
+func (d *Data) cut(p *Person, now time.Time) bool {
+	a := p.AutoRejected
+	if a != nil && a.TakenBack || p.Judgement != nil && p.Judgement.TakenBack {
+		return false
+	}
+	why := d.RejectedBecause(p, now)
+	switch {
+	case why != "" && (a == nil || a.Because != why):
+		was := a != nil && a.Because != ""
+		p.AutoRejected, p.UpdatedAt = &AutoRejection{Because: why, At: now}, now
+		return !was
+	case why == "" && a != nil:
+		p.AutoRejected, p.UpdatedAt = nil, now
+	}
+	return false
 }
 
 // JudgeBrief is the setting that holds the brief: whom Tim looks for,
@@ -224,14 +290,30 @@ func (d *Data) Decided(p *Person) bool {
 	return p.Connected || p.LinkedIn.Review == "rejected" && !d.RoundRejected(p.ID)
 }
 
-// JudgingRejected says whether the person is rejected because judging
-// turned them down, the language model's no or RejectedBecause, and Tim
-// has not taken it back. It lives on the judgement alone, never in the
-// profile's review, so a build that drops judgements when it saves
-// leaves them open rather than rejected by Tim.
+// JudgingRejected says whether the person is rejected because the
+// language model turned them down or the app cut them, see CutLongTail,
+// and Tim has not taken it back. It lives on the judgement and on
+// AutoRejected, never in the profile's review, so a build that drops
+// them when it saves leaves them open rather than rejected by Tim.
 func JudgingRejected(p *Person) bool {
-	j := p.Judgement
-	return !p.Connected && p.LinkedIn.Review != "rejected" && j != nil && j.Rejected && !j.TakenBack
+	if p.Connected || p.LinkedIn.Review == "rejected" {
+		return false
+	}
+	j, a := p.Judgement, p.AutoRejected
+	return j != nil && j.Rejected && !j.TakenBack || a != nil && a.Because != "" && !a.TakenBack
+}
+
+// AutoRejectedBecause is why the app rejected the person, empty unless it
+// holds now, see CutLongTail.
+// The language model's no goes first: it says its own why.
+func AutoRejectedBecause(p *Person) string {
+	if j := p.Judgement; j != nil && j.Rejected && !j.TakenBack {
+		return ""
+	}
+	if a := p.AutoRejected; a != nil && !a.TakenBack && JudgingRejected(p) {
+		return a.Because
+	}
+	return ""
 }
 
 // KeptJudgements is how many judgements on the same brief and text
@@ -301,10 +383,10 @@ func Together(each []Checks) Checks {
 }
 
 // Judge keeps the language model's judgement on the person. A no
-// rejects someone open at once, and so does an age over OverAge or a fit
-// under FitFloor with the judgement in place, RejectedBecause, unless Tim
-// took back an earlier rejection of the judging. Whom he connected with,
-// rejected or snoozed meanwhile keeps that. Judged again, whom it
+// rejects someone open at once, unless Tim took back an earlier
+// rejection of the judging, and so does an age over OverAge or a fit of
+// FitCut or less with the judgement in place, see cut. Whom he connected
+// with, rejected or snoozed meanwhile keeps that. Judged again, whom it
 // rejected before is open again unless it still rejects them. It says
 // whether it rejected them.
 //
@@ -313,7 +395,7 @@ func Together(each []Checks) Checks {
 // Why stays the one before when only it agrees with that verdict.
 func (d *Data) Judge(p *Person, j Judgement, now time.Time) bool {
 	old := p.Judgement
-	if old != nil && old.TakenBack {
+	if old != nil && old.TakenBack || p.AutoRejected != nil && p.AutoRejected.TakenBack {
 		j.TakenBack = true
 	}
 	if j.Checks != nil {
@@ -338,19 +420,17 @@ func (d *Data) Judge(p *Person, j Judgement, now time.Time) bool {
 			j.Why = old.Why
 		}
 	}
-	j.Rejected, j.Because = false, ""
+	j.Rejected = false
 	p.Judgement = &j
 	if j.TakenBack || p.Connected || p.LinkedIn.Review == "rejected" || p.Snoozed(now) {
 		return false
 	}
-	if j.Verdict != No {
-		j.Because = d.RejectedBecause(p, now)
-	}
-	j.Rejected = j.Verdict == No || j.Because != ""
+	j.Rejected = j.Verdict == No
 	if j.Rejected {
 		p.UpdatedAt = now
 	}
-	return j.Rejected
+	d.cut(p, now)
+	return JudgingRejected(p)
 }
 
 // JudgingRejectedPeople is everyone judging rejected, which Tim
@@ -365,8 +445,8 @@ func (d *Data) JudgingRejectedPeople() []Thing {
 	return out
 }
 
-// TakeBackJudged opens again everyone the language model rejected, and
-// says how many. It never rejects them again.
+// TakeBackJudged opens again everyone the language model or the app
+// rejected, and says how many. Neither rejects them again.
 func (d *Data) TakeBackJudged(now time.Time) int {
 	n := 0
 	for _, p := range d.People {
@@ -378,12 +458,20 @@ func (d *Data) TakeBackJudged(now time.Time) int {
 	return n
 }
 
-// takeBack marks the model's rejection of p taken back, so they are open
-// and it never rejects them again.
+// takeBack marks the rejection of p by the model and by the app taken
+// back, so they are open and neither rejects them again.
 func takeBack(p *Person, now time.Time) {
-	j := *p.Judgement
-	j.TakenBack = true
-	p.Judgement, p.UpdatedAt = &j, now
+	if p.Judgement != nil {
+		j := *p.Judgement
+		j.TakenBack = true
+		p.Judgement = &j
+	}
+	a := AutoRejection{}
+	if p.AutoRejected != nil {
+		a = *p.AutoRejected
+	}
+	a.TakenBack = true
+	p.AutoRejected, p.UpdatedAt = &a, now
 }
 
 // Reviewed is Tim saying by hand whether a profile is the person's own.
@@ -426,9 +514,12 @@ func (d *Data) RoundRejected(id int64) bool {
 // with a profile text, and not judged on the brief and text there are
 // now. hidden is what Hidden gives.
 // Whom the model rejected itself is judged again on a new brief, so a
-// looser brief opens them again.
+// looser brief opens them again. Whom the app rejects for their age is
+// not judged, since no verdict opens them again, unless Tim took that
+// back.
 func (d *Data) Judgeable(p *Person, now time.Time, hidden map[int64]string) bool {
-	return openToAll(p, now, hidden) && p.LinkedIn.Text != "" && !d.Judged(p)
+	tookBack := p.AutoRejected != nil && p.AutoRejected.TakenBack || p.Judgement != nil && p.Judgement.TakenBack
+	return openToAll(p, now, hidden) && p.LinkedIn.Text != "" && !d.Judged(p) && (overAge(p, now) == 0 || tookBack)
 }
 
 // NotJudged says the model cannot judge the person, though they are open:

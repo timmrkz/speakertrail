@@ -115,10 +115,9 @@ export function judging(j: JudgeJob | null): j is JudgeJob {
 }
 
 // What a verdict's title says on the row: the model's why, how many
-// judgements it comes from, and why judging rejected them when it was
-// not the model's no.
-export function verdictTitle(j: Judgement): string {
+// judgements it comes from, and why the app rejected them, when it did.
+export function verdictTitle(j: Judgement, because?: string): string {
   const times = j.times > 1 ? ` Judged ${j.times} times, and the verdict is what they come to together.` : ''
-  const because = j.rejected && j.because ? ` Rejected: ${j.because}.` : ''
-  return `The language model's verdict: ${j.why}${times}${because}`
+  const cut = because ? ` Rejected automatically: ${because}.` : ''
+  return `The language model's verdict: ${j.why}${times}${cut}`
 }

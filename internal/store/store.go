@@ -227,6 +227,9 @@ type Person struct {
 	// should ask them onto the podcast, nil until it judged them. See
 	// internal/judge.
 	Judgement *Judgement `json:"judgement,omitempty"`
+	// AutoRejected says the app rejected them for an age over OverAge or
+	// a fit of FitCut or less, see Data.CutLongTail, nil until it did.
+	AutoRejected *AutoRejection `json:"auto_rejected,omitempty"`
 	// Signals are the fit rubric's reasons for and against, and Score
 	// what they add up to.
 	Signals []Signal `json:"signals"`

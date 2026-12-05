@@ -71,6 +71,10 @@ type personJSON struct {
 	// store.NotJudged. The row says Not judged, so a row without a
 	// verdict is never left unexplained (Tim, 4 December 2026).
 	NotJudged bool `json:"not_judged"`
+	// RejectedBecause says why the app rejected them, for an age over 40
+	// or a fit of 15 or less, like "Likely 45, over 40", empty unless it
+	// holds, see store.Data.CutLongTail.
+	RejectedBecause string `json:"rejected_because,omitempty"`
 	// Match is the passage of Tim's notes or the profile where a word of
 	// the search was found, when name, work and city do not show it, see
 	// store.MatchOf. Only in the list, and only with words.
@@ -82,11 +86,9 @@ type judgementJSON struct {
 	Verdict string `json:"verdict"`
 	Label   string `json:"label"`
 	Why     string `json:"why"`
-	// Rejected says judging rejected their profile, and Tim has not
-	// taken it back. Because says why, when it was not the model's no,
-	// like "Likely 45, over 40", see store.Data.RejectedBecause.
-	Rejected bool   `json:"rejected"`
-	Because  string `json:"because,omitempty"`
+	// Rejected says the language model or the app rejected them, and Tim
+	// has not taken it back, see the person's rejected_because.
+	Rejected bool `json:"rejected"`
 	// Times is how many judgements the verdict comes from, see
 	// store.Together.
 	Times int `json:"times"`
@@ -99,11 +101,7 @@ func judgementOf(p *store.Person, verdict string) *judgementJSON {
 	if j == nil {
 		return nil
 	}
-	out := &judgementJSON{Verdict: verdict, Label: verdicts[verdict], Why: j.Why, Rejected: store.JudgingRejected(p), Times: max(len(j.Each), 1)}
-	if out.Rejected {
-		out.Because = j.Because
-	}
-	return out
+	return &judgementJSON{Verdict: verdict, Label: verdicts[verdict], Why: j.Why, Rejected: store.JudgingRejected(p), Times: max(len(j.Each), 1)}
 }
 
 // snooze says whether the person is snoozed or back from a snooze, as
@@ -259,6 +257,7 @@ func listPerson(p *store.Person, fit int, verdict string) personJSON {
 		out.Signals = []store.Signal{}
 	}
 	out.Judgement = judgementOf(p, verdict)
+	out.RejectedBecause = store.AutoRejectedBecause(p)
 	if l := p.LinkedIn; l.URL != "" {
 		// A person has one profile, so it goes by the person's id.
 		// Whom the language model rejected shows rejected, and opening

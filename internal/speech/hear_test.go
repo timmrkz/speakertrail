@@ -3,6 +3,7 @@ package speech
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -258,5 +259,82 @@ func TestOneSpeechModelIsLoadedAtATime(t *testing.T) {
 	hearOnce(t, h, "new")
 	if loads, closes := c.loads.Load(), c.closes.Load(); loads != 2 || closes != 2 {
 		t.Errorf("%d loads and %d closes, want 2 and 2", loads, closes)
+	}
+}
+
+// firstSentence stands in for the speech model at its worst: it hears a
+// word in every half second of a hum, and once a quiet half second has
+// followed a word it hears nothing more, the way Parakeet skipped a
+// German sentence after an English one and the last sentence of Tim's
+// note. Heard alone, a sentence is heard. It keeps where each pass it
+// was asked for started, in samples, from its length.
+type firstSentence struct{ lengths []int }
+
+func (f *firstSentence) Recognize(samples []float32, rate int) []Token {
+	f.lengths = append(f.lengths, len(samples))
+	step := rate / 2
+	var tokens []Token
+	for at := 0; at+step/2 <= len(samples); at += step {
+		part := samples[at:min(at+step, len(samples))]
+		power := 0.0
+		for _, s := range part {
+			power += float64(s) * float64(s)
+		}
+		if power/float64(len(part)) < 1e-3 {
+			if len(tokens) > 0 {
+				break
+			}
+			continue
+		}
+		tokens = append(tokens, Token{Text: " wort", Start: float64(at)/float64(rate) + 0.05, Duration: 0.4})
+	}
+	return tokens
+}
+
+func (*firstSentence) Close() {}
+
+// A sentence the speech model skipped is heard again on its own, and its
+// words go in where it was said, after the ones before it. A sound too
+// short to be a sentence is not, nor is one written down already, before
+// after, nor anything when nothing was skipped.
+func TestASentenceTheSpeechModelSkippedIsHeardAgain(t *testing.T) {
+	starts := func(words []Word) []float64 {
+		var at []float64
+		for _, w := range words {
+			at = append(at, math.Round(w.Start*100)/100)
+		}
+		return at
+	}
+	// Said from 0.5 s to 2.5 s and from 3.5 s to 5.5 s.
+	two := dictated(6, [2]float64{0, 0.5}, [2]float64{2.5, 3.5}, [2]float64{5.5, 6})
+	rec := &firstSentence{}
+	words, again := Heard(rec, two, 0)
+	// The second is heard from 0.15 s before it starts, 3.35 s, to 0.15 s
+	// after it ends.
+	want := []float64{0.55, 1.05, 1.55, 2.05, 3.4, 3.9, 4.4, 4.9, 5.4}
+	if !slices.Equal(starts(words), want) {
+		t.Errorf("the words start at %v, want %v", starts(words), want)
+	}
+	if want := []int{6 * SampleRate, 2.3 * SampleRate}; !slices.Equal(rec.lengths, want) || again != 1 {
+		t.Errorf("the speech model heard %v samples, want %v, and said it heard %d again, want 1", rec.lengths, want, again)
+	}
+
+	for _, c := range []struct {
+		name    string
+		samples []float32
+		after   int
+		want    []float64
+	}{
+		{"one sentence", dictated(3, [2]float64{0, 0.5}, [2]float64{2.5, 3}), 0, []float64{0.55, 1.05, 1.55, 2.05}},
+		// A cough of 0.3 s after the sentence.
+		{"a cough", dictated(5, [2]float64{0, 0.5}, [2]float64{2.5, 4}, [2]float64{4.3, 5}), 0, []float64{0.55, 1.05, 1.55, 2.05}},
+		{"written down already", two, 5.6 * SampleRate, []float64{0.55, 1.05, 1.55, 2.05}},
+		{"a quiet room", dictated(3, [2]float64{0, 3}), 0, nil},
+	} {
+		rec := &firstSentence{}
+		words, again := Heard(rec, c.samples, c.after)
+		if got := starts(words); !slices.Equal(got, c.want) || len(rec.lengths) != 1 || again != 0 {
+			t.Errorf("%s: the words start at %v, want %v, and the speech model was asked %d times and heard %d again, want once and none", c.name, got, c.want, len(rec.lengths), again)
+		}
 	}
 }

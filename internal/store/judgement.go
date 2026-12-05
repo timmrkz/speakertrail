@@ -81,7 +81,7 @@ const OverAge = 40
 // score of 15 based on the current algorithm, where those people can
 // just be automatically rejected", and that evening: "if all of this is
 // considered in the algorithm, and the number checks out to be a fit
-// score 15 or below, then it's automatically rejected." Of the 45
+// score 15 or below, then it's automatically rejected." Of the 53
 // people he connected with whose fit the app kept at the time, 2 stood
 // at 15 or less.
 const FitCut = 15
@@ -113,6 +113,14 @@ func overAge(p *Person, now time.Time) int {
 		return now.Year() - b
 	}
 	return 0
+}
+
+// cutForAge says whether the app rejects the person for their age and
+// Tim did not take that back. No verdict opens them again, so the
+// language model does not judge them.
+func cutForAge(p *Person, now time.Time) bool {
+	tookBack := p.AutoRejected != nil && p.AutoRejected.TakenBack || p.Judgement != nil && p.Judgement.TakenBack
+	return overAge(p, now) > 0 && !tookBack
 }
 
 // CutLongTail rejects every open person RejectedBecause holds for, and
@@ -518,8 +526,7 @@ func (d *Data) RoundRejected(id int64) bool {
 // not judged, since no verdict opens them again, unless Tim took that
 // back.
 func (d *Data) Judgeable(p *Person, now time.Time, hidden map[int64]string) bool {
-	tookBack := p.AutoRejected != nil && p.AutoRejected.TakenBack || p.Judgement != nil && p.Judgement.TakenBack
-	return openToAll(p, now, hidden) && p.LinkedIn.Text != "" && !d.Judged(p) && (overAge(p, now) == 0 || tookBack)
+	return openToAll(p, now, hidden) && p.LinkedIn.Text != "" && !d.Judged(p) && !cutForAge(p, now)
 }
 
 // NotJudged says the model cannot judge the person, though they are open:
@@ -574,13 +581,13 @@ func (d *Data) InListOrder(ids []int64, sort string, now time.Time) []int64 {
 // brief and text there are now, by id, whom Judge on People judges once
 // more after ToJudge, so their answers add up, see Together. Whom
 // judging rejected is among them, unless Tim took it back, so one stray
-// no of the model's is outvoted, and an age or a fit that changed since
-// is read again.
+// no of the model's is outvoted, and a fit that changed since is read
+// again. Whom the age cuts is left out, see cutForAge.
 func (d *Data) ToJudgeAgain(now time.Time) []int64 {
 	hidden := d.Hidden()
 	var out []int64
 	for _, p := range d.People {
-		if openToAll(p, now, hidden) && p.LinkedIn.Text != "" && d.Judged(p) {
+		if openToAll(p, now, hidden) && p.LinkedIn.Text != "" && d.Judged(p) && !cutForAge(p, now) {
 			out = append(out, p.ID)
 		}
 	}

@@ -1759,3 +1759,47 @@ func TestARunWithNothingDueMakesNewSearches(t *testing.T) {
 		}
 	})
 }
+
+// The long tail is cut when the app opens and when a run ends, so whom
+// an age or a fit puts there leaves New without a press of Judge, see
+// store.Data.CutLongTail.
+func TestRecoverAndTheEndOfARunCutTheLongTail(t *testing.T) {
+	older := func(st *store.Store, n int) {
+		t.Helper()
+		_ = st.Update(func(d *store.Data) error {
+			s, _ := d.AddSearch(fmt.Sprintf("Tanzschule Köln %d", n), 0, t0)
+			d.Searches[len(d.Searches)-1].Status = "paused"
+			d.AddFound(store.Found{URL: fmt.Sprintf("https://www.linkedin.com/in/rike-probe-%d", n), Name: "Rike Probe",
+				Headline: fmt.Sprintf("Inhaberin, Probe Tanzstudio %d", n), BornAbout: 1970, AgeReason: "Diplom from 1990"}, s, 0, t0)
+			return nil
+		})
+	}
+	cut := func(st *store.Store) string {
+		var why string
+		st.Read(func(d *store.Data) {
+			for _, p := range d.People {
+				if p.Name == "Rike Probe" {
+					why = store.AutoRejectedBecause(p)
+				}
+			}
+		})
+		return why
+	}
+	e, st := newEngine(t, &finder{profiles: invented})
+	older(st, 1)
+	if err := e.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	if why := cut(st); why != "Likely 56, over 40" {
+		t.Errorf("after opening: %q", why)
+	}
+	e, st = newEngine(t, &finder{profiles: invented})
+	older(st, 2)
+	if _, _, err := e.Start("manual", 0); err != nil {
+		t.Fatal(err)
+	}
+	e.Wait()
+	if why := cut(st); why != "Likely 56, over 40" {
+		t.Errorf("after a run: %q", why)
+	}
+}

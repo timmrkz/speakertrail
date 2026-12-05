@@ -703,6 +703,14 @@ func (d *Data) fill() {
 		if j := p.Judgement; j != nil && j.Rejected && !j.TakenBack && !p.Connected && p.LinkedIn.Review == "rejected" && !d.RoundRejected(p.ID) {
 			p.LinkedIn.Review = "confirmed"
 		}
+		// Builds of pull request 182 before 5 December 2026, 19:00,
+		// rejected a judgement whose verdict was not no, for an age over
+		// 40 or a low fit. The app's own rejection lives on the person
+		// now, see AutoRejection, and CutLongTail cuts again whom it
+		// still holds for, with why.
+		if j := p.Judgement; j != nil && j.Rejected && !j.TakenBack && j.Verdict != No {
+			j.Rejected = false
+		}
 	}
 }
 

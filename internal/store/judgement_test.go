@@ -656,13 +656,12 @@ func TestJudgingRejectsTheLongTail(t *testing.T) {
 }
 
 // Whom judging rejected is judged again too, so a stray no of the model's
-// is outvoted, and a reason that no longer holds goes with the next
-// judgement.
+// is outvoted. Whom the age cuts is not, since no verdict opens them.
 func TestARejectionIsJudgedAgain(t *testing.T) {
 	d := &Data{}
 	d.fill()
 	s, _ := d.AddSearch("Keramik Köln", 0, t0)
-	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", BornAbout: 1981, AgeReason: "Diplom from 2001", LastActive: t0.Add(-48 * time.Hour), Text: "# Probe Ton\n\nKeramik."}, s, 0, t0)
+	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", BornAbout: 1996, AgeReason: "Bachelor from 2015", LastActive: t0.Add(-48 * time.Hour), Text: "# Probe Ton\n\nKeramik."}, s, 0, t0)
 	p.LinkedIn.LastWrote, p.LinkedIn.Wrote = t0.Add(-48*time.Hour), true
 	of := JudgedOf(d.Brief(), p.LinkedIn.Text)
 	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
@@ -677,24 +676,24 @@ func TestARejectionIsJudgedAgain(t *testing.T) {
 	if !slices.Contains(d.ToJudgeAgain(t0), p.ID) {
 		t.Fatal("whom judging rejected is not judged again")
 	}
-	// Excluded by one of two is no majority, but the age still rejects.
-	if !judge(all) || AutoRejectedBecause(p) != "Likely 45, over 40" {
+	// Excluded by one of two is no majority, so they are open again.
+	if judge(all) || p.Rejected() {
 		t.Errorf("judged twice: %+v", p.Judgement)
 	}
-	// A newer rubric reads them younger, and the next judgement opens
-	// them again.
-	p.LinkedIn.BornAbout, p.LinkedIn.AgeReason = 1996, "Bachelor from 2015"
-	if judge(all) || p.Rejected() || AutoRejectedBecause(p) != "" {
-		t.Errorf("judged three times, younger: %+v", p.Judgement)
+	// A newer rubric reads them older, and the age cuts them for good.
+	p.LinkedIn.BornAbout, p.LinkedIn.AgeReason = 1981, "Diplom from 2001"
+	d.CutLongTail(t0)
+	if AutoRejectedBecause(p) != "Likely 45, over 40" || slices.Contains(d.ToJudgeAgain(t0), p.ID) {
+		t.Errorf("older: %q, to judge again %v", AutoRejectedBecause(p), d.ToJudgeAgain(t0))
 	}
 }
 
-// The long tail is cut for everyone open, judged or not: someone the
-// model cannot judge, with no profile text, by the fit the app has, and
-// someone judged before the rule by their verdict as it is. Whom the
-// model is still to judge waits for it. Tim, 5 December 2026: "if all of
-// this is considered in the algorithm, and the number checks out to be a
-// fit score 15 or below, then it's automatically rejected."
+// The long tail is cut for everyone open: whom the age puts there, judged
+// or not, and whom the model judged by their fit, a verdict from before
+// the rule as it is. Whom the model has not judged keeps their place
+// whatever their fit. Tim, 5 December 2026: "if all of this is
+// considered in the algorithm, and the number checks out to be a fit
+// score 15 or below, then it's automatically rejected."
 func TestCutLongTail(t *testing.T) {
 	d := &Data{}
 	d.fill()
@@ -733,6 +732,10 @@ func TestCutLongTail(t *testing.T) {
 	if !old.Rejected() || AutoRejectedBecause(old) != "Likely 56, over 40" {
 		t.Errorf("judged before the rule: %q", AutoRejectedBecause(old))
 	}
+	old.Judgement.Of = JudgedOf(d.Brief(), old.LinkedIn.Text)
+	if slices.Contains(d.ToJudgeAgain(t0), old.ID) || !slices.Contains(d.ToJudgeAgain(t0), low.ID) {
+		t.Errorf("to judge again %v, want %d and not %d", d.ToJudgeAgain(t0), low.ID, old.ID)
+	}
 	if fit, _ := d.Fit(low, t0); !low.Rejected() || AutoRejectedBecause(low) != fmt.Sprintf("A fit of %d, 15 or less", fit) {
 		t.Errorf("judged, fit %d: %q", fit, AutoRejectedBecause(low))
 	}
@@ -763,5 +766,31 @@ func TestCutLongTail(t *testing.T) {
 	d.Connect(mine, true, t0)
 	if d.CutLongTail(t0); mine.AutoRejected != nil {
 		t.Error("someone Tim connected with was cut")
+	}
+}
+
+// Builds of this change before 5 December 2026, 19:00, rejected a
+// judgement whose verdict was ask or maybe for an age or a fit. Opening
+// the file takes that back, so the app's own cut says why, and a person
+// no longer over 40 is open again.
+func TestAnEarlierCutOnTheJudgementIsTakenOff(t *testing.T) {
+	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	no := Checks{OwnBusiness: No, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	d := &Data{People: []*Person{
+		{ID: 1, LinkedIn: LinkedIn{BornAbout: 1975}, Judgement: &Judgement{Verdict: Ask, Checks: &all, Rejected: true}},
+		{ID: 2, LinkedIn: LinkedIn{BornAbout: 1998}, Judgement: &Judgement{Verdict: Maybe, Checks: &all, Rejected: true}},
+		{ID: 3, Judgement: &Judgement{Verdict: No, Checks: &no, Rejected: true}},
+		{ID: 4, Judgement: &Judgement{Verdict: Ask, Checks: &all, Rejected: true, TakenBack: true}},
+	}}
+	d.fill()
+	d.CutLongTail(t0)
+	if p := d.People[0]; p.Judgement.Rejected || AutoRejectedBecause(p) != "Likely 51, over 40" {
+		t.Errorf("over 40: rejected by the model %v, cut %q", p.Judgement.Rejected, AutoRejectedBecause(p))
+	}
+	if p := d.People[1]; p.Judgement.Rejected || p.AutoRejected != nil && p.AutoRejected.Because != "" && AutoRejectedBecause(p) == "" {
+		t.Errorf("28: %+v %+v", p.Judgement, p.AutoRejected)
+	}
+	if !d.People[2].Judgement.Rejected || !d.People[3].Judgement.Rejected {
+		t.Error("the model's no or one Tim took back changed")
 	}
 }

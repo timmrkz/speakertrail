@@ -902,18 +902,24 @@ checks out to be a fit score 15 or below, then it's automatically
 rejected." It cuts everyone open when the app opens, at the end of each
 run and with each judgement, so a verdict from an earlier brief, a newer
 age guess or a fit that fell since counts too. The age cuts anyone, and
-whom it cuts the model does not judge. The fit cuts only whom the model
-judged, since until then the 40 points of Who they are are missing: in
-Tim's report of 5 December, 18:11, 5 of the 9 people not connected
-whose profile Exa had no text of stood at 15 or less for that alone. Whom it cut and no longer holds for, as a fit that rose, is open
-again at the next cut. It lives on the person as `auto_rejected`,
-`store.AutoRejection`, never in the profile's review. The person says
-why as `rejected_because`, like "Likely 45, over 40" or "A fit of 12, 15
-or less", the row's verdict in its title, with how many judgements it
-comes from, `times`, and the person under the buttons, "Rejected
-automatically: …". Of the 53 people Tim connected with whose fit the
-app kept, 2 stood at 15 or less then. Of the 48 he connected with since
-1 December 2026, 9 are guessed over 40. In his report of 5 December,
+whom it cuts the model does not judge, not even again. The fit cuts
+only whom the model judged, since until then the 40 points of Who they
+are are missing: in Tim's report of 5 December, 18:11, 5 of the 9
+people not connected whose profile Exa had no text of stood at 15 or
+less for that alone. Whom it cut and no longer holds for, as a fit that
+rose, is open again at the next cut. It lives on the person as
+`auto_rejected`, `store.AutoRejection`, never in the profile's review.
+The person says why as `rejected_because`, like "Likely 45, over 40" or
+"A fit of 12, 15 or less", in the title of the row's verdict, with how
+many judgements it comes from, `times`, or of its Not judged, and under
+the buttons, "Rejected automatically: …". Builds of pull request 182
+before 5 December 2026, 19:00, rejected the judgement itself for an age
+or a fit, which opening the file takes off again, so the cut says why.
+Not this person on someone the model never judged is kept on the person
+alone, so a build without `auto_rejected` drops it, and the next cut
+takes them again. Of the 53 people Tim connected with whose fit the app
+kept, 2 stood at 15 or less then. Of the 48 he connected with since 1
+December 2026, 9 are guessed over 40. In his report of 5 December,
 18:11, 25 of 104 open people are over 40.
 Everything below holds for these rejections as for a no, and opening
 one again stops both for good.

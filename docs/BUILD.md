@@ -247,7 +247,9 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   group that spans Go and npm, because the build fails when the two
   differ. The speech library's Go module is left out, because it moves
   with the checksums `carry.go` pins. TypeScript stays below 7 until
-  svelte-check accepts 7. Nothing it moves but the actions lies under
+  svelte-check accepts 7. The sound library Dictate records with,
+  malgo, stays on 0.11.27 while issue #177 decides whether code of our
+  own replaces it. Nothing it moves but the actions lies under
   `.github/`, because GitHub refuses its pull request for a file there
   from any other ecosystem. `internal/workflows` fails when an ecosystem waits less
   than a week, an action is not pinned so, an action of ours is not

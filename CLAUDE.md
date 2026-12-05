@@ -32,6 +32,7 @@ Start with [README.md](README.md). In short:
 | Report a Problem, its screen recordings, Dictate, the speech models in Settings | `cmd/speakertrail-app/bugs.go`, `report.go`, `recording.go`, `listen.go`, `speechmodels.go`, `internal/speech/` | [docs/LOGGING.md](docs/LOGGING.md), [docs/api.md](docs/api.md) |
 | Draft, the first message to a person, its template, a person's first name, the language model and llama-server | `internal/draft/`, `internal/names/`, `internal/store/template.go`, `internal/language/`, `cmd/speakertrail-app/languagemodels.go`, `scripts/build-llama.sh` | [docs/api.md](docs/api.md), [docs/names.md](docs/names.md), [docs/BUILD.md](docs/BUILD.md) |
 | updates: builds per pull request, signing, the Updates page | `internal/updates/`, `cmd/speakertrail-release/`, `.github/workflows/builds.yml`, `publish.yml` | [docs/UPDATES.md](docs/UPDATES.md) |
+| Judge, the language model's verdict on a person, the brief, how often it agrees with Tim | `internal/judge/`, `internal/store/judgement.go`, `internal/api/judge.go` | [docs/api.md](docs/api.md#judging), [docs/fit-score.md](docs/fit-score.md) |
 | Exa, whether a place is in NRW, whose profile a link is | `internal/search/`, `internal/place/`, `internal/linkedin/` | [docs/api.md](docs/api.md#people) |
 | the search on People: names, profiles and notes, with a slip | `internal/find/`, `internal/store/words.go` | [docs/api.md](docs/api.md#people) |
 | opening LinkedIn in Tim's Chrome profile | `internal/browser/` | [docs/open-in-profile.md](docs/open-in-profile.md) |
@@ -148,7 +149,9 @@ messages, pull request text, code comments and chat replies.
   the app put together on the Mac for him to change: one **variation** of
   each **part** of the **template** in Settings, picked at random, and the
   **hook**, the portrait and reason the **language model**
-  wrote. A **run** is
+  wrote. A **judgement** is the language model's **verdict** on a person,
+  worth asking, maybe or not for the podcast, with why, from the
+  **brief** in Settings and Tim's own decisions. A **run** is
   one pass over the due searches and the profiles of links Tim added,
   started by hand or by adding links. A **check** is one search asked once in a
   run. A **person** is connected or not, never kept or skipped: Tim marks
@@ -231,7 +234,10 @@ messages, pull request text, code comments and chat replies.
   written whole to a new file that then replaces the old one. Only the
   profile texts live in a second, `profile-texts.json`, written only when
   one arrives, because they made every save ten times slower (Tim, 20
-  November 2026). The Exa key lives in `exa-key` beside them, mode 0600,
+  November 2026). A copy of the language model's judgements lives in a
+  third, `judgements.json`, which builds without judgements never touch,
+  so the app brings back what they dropped (Tim, 4 December 2026).
+  The Exa key lives in `exa-key` beside them, mode 0600,
   never in the keychain, whose password box came up again and again
   (Tim, 26 November 2026). Other secrets live in the keychain.
 - **One command.** `make run` goes from a fresh clone to a running app.

@@ -365,9 +365,10 @@ func (d *Data) Connect(p *Person, connected bool, at time.Time) {
 }
 
 // Rejected says whether Tim said the LinkedIn profile a search found is
-// not this person's.
+// not this person's, a round rejected them, or the language model turned
+// them down, see ModelRejected.
 func (p *Person) Rejected() bool {
-	return p.LinkedIn.Review == "rejected"
+	return p.LinkedIn.Review == "rejected" || ModelRejected(p)
 }
 
 // Filters are the ways People can be narrowed, and Sorts the orders it
@@ -387,6 +388,18 @@ func (d *Data) Fit(p *Person, now time.Time) (int, []rubric.Part) {
 	in.Km, in.Near = place.Km(home, p.City)
 	in.Points = d.Points
 	return rubric.Fit(in)
+}
+
+// VerdictOf is the language model's verdict on the person as it counts
+// now, see rubric.VerdictOf, empty while it has not judged them. The
+// window shows this one, never the verdict as the model gave it.
+func (d *Data) VerdictOf(p *Person, now time.Time) string {
+	if p.Judgement == nil {
+		return ""
+	}
+	in := fitOf(p, "", now, nil)
+	in.Points = d.Points
+	return rubric.VerdictOf(in)
 }
 
 // Fitter gives the fit alone of one person after another as of now,
@@ -422,6 +435,12 @@ func fitOf(p *Person, home string, now time.Time, sigs []rubric.Signal) rubric.F
 		BornAbout: p.LinkedIn.BornAbout, AgeReason: p.LinkedIn.AgeReason,
 		LastActive: p.LinkedIn.LastActive, LastWrote: p.LinkedIn.LastWrote, Wrote: p.LinkedIn.Wrote,
 		City: p.City, Home: home, Now: now,
+	}
+	if j := p.Judgement; j != nil {
+		in.Verdict, in.VerdictWhy = j.Verdict, j.Why
+		if j.Checks != nil {
+			in.Answers = j.Checks.Answers()
+		}
 	}
 	for _, s := range p.Signals {
 		sigs = append(sigs, rubric.Signal{Key: s.Key, For: s.For})

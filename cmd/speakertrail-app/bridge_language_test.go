@@ -7,7 +7,8 @@ package main
 // so Settings, Draft and the load ahead read it as they read Tim's. No
 // real model runs in a test, which has neither the 14.4 GB nor the
 // memory for it. What it writes is invented: a portrait and a reason
-// that fit the hook's schema.
+// that fit the hook's schema, or, asked to judge a person, the answers
+// to the five questions, see judged.
 //
 // A walk that has to see a load or a draft on its way holds the model
 // with POST /bridge/language/hold. Then every load and every ask waits,
@@ -29,6 +30,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -147,10 +149,32 @@ func (m *inventedModel) serve(w http.ResponseWriter, r *http.Request) {
 	if err := m.wait(r.Context()); err != nil {
 		return
 	}
-	answer := map[string]string{"portrait": inventedPortrait, "reason": inventedReason}
+	var ask struct {
+		Messages []struct {
+			Content string `json:"content"`
+		} `json:"messages"`
+		Format struct {
+			Schema struct {
+				Schema struct {
+					Properties map[string]any `json:"properties"`
+				} `json:"schema"`
+			} `json:"json_schema"`
+		} `json:"response_format"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&ask); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var answer map[string]any
+	if _, judging := ask.Format.Schema.Schema.Properties["own_business"]; judging && len(ask.Messages) == 2 {
+		answer = judged(ask.Messages[1].Content)
+	} else {
+		answer = map[string]any{"portrait": inventedPortrait, "reason": inventedReason}
+	}
 	m.mu.Lock()
 	if m.misfit {
 		delete(answer, "portrait")
+		delete(answer, "own_business")
 	}
 	m.mu.Unlock()
 	hook, err := json.Marshal(answer)
@@ -177,6 +201,24 @@ func (m *inventedModel) serve(w http.ResponseWriter, r *http.Request) {
 	send(map[string]any{"choices": []map[string]any{{"delta": map[string]any{}, "finish_reason": stop}},
 		"usage": map[string]any{"prompt_tokens": 900, "completion_tokens": 40}})
 	_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+}
+
+// judged is what the invented model answers when it judges the person
+// whose profile is in ask, the user's turn, as judge.Schema asks for it:
+// a maker is worth asking, a trainer or a coach is not for the podcast,
+// and of the rest the profile tells too little.
+func judged(ask string) map[string]any {
+	_, profile, _ := strings.Cut(ask, "Their LinkedIn profile:")
+	answer := func(own, real, lives, tells, shows string, excluded bool, why string) map[string]any {
+		return map[string]any{"own_business": own, "real_thing": real, "lives_from_it": lives, "tells_story": tells, "shows_it": shows, "excluded": excluded, "why": why}
+	}
+	switch {
+	case strings.Contains(profile, "Keramik"):
+		return answer("yes", "yes", "yes", "yes", "yes", false, "Töpfert in der eigenen Werkstatt und erzählt davon.")
+	case strings.Contains(profile, "Trainer"), strings.Contains(profile, "Coach"):
+		return answer("yes", "no", "unclear", "no", "yes", true, "Bietet Training an, kein eigenes Produkt.")
+	}
+	return answer("yes", "unclear", "unclear", "unclear", "no", false, "Das Profil zeigt zu wenig über das Geschäft.")
 }
 
 // inventedModelFile puts the model that drafts first, Gemma 4 26B A4B, in

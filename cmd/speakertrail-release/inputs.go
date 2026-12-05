@@ -92,6 +92,11 @@ var linked = map[string][]string{
 		"/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore",
 		"/System/Library/Frameworks/Security.framework/Versions/A/Security",
 		"/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit",
+		// Since Wails v3.1.0, #170: its global shortcuts name a key by the
+		// keyboard layout with UCKeyTranslate, which Carbon takes from
+		// CoreServices, in global_shortcut_darwin.go. That reads the
+		// layout, never a key pressed, and the app registers no shortcut.
+		"/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices",
 		// Linked weakly by Wails: ServiceManagement to open the app at
 		// login with SMAppService's mainAppService, see raising, and
 		// UniformTypeIdentifiers for the file types of its dialogs. Both

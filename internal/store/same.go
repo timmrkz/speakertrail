@@ -360,6 +360,11 @@ func (p *Person) join(o *Person) {
 	if o.Rejected() {
 		p.LinkedIn.Review = o.LinkedIn.Review
 	}
+	// The later judgement stays, since it read the newer brief or text.
+	if o.Judgement != nil && (p.Judgement == nil || o.Judgement.At.After(p.Judgement.At)) {
+		j := *o.Judgement
+		p.Judgement = &j
+	}
 	if o.FirstSeen.Before(p.FirstSeen) {
 		p.FirstSeen, p.FirstRunID, p.Evidence = o.FirstSeen, o.FirstRunID, o.Evidence
 	}

@@ -54,8 +54,9 @@
     const parts: string[] = []
     if (r.adds.length) parts.push(`${plural(r.adds.length, 'search', 'searches')} added`)
     if (r.paused) parts.push(`${r.paused} paused`)
+    if (r.rejected) parts.push(`${plural(r.rejected, 'person', 'people')} rejected`)
     if (r.points.length) parts.push('points changed')
-    return parts.join(', ') || 'Nothing to pause any more'
+    return parts.join(', ') || 'Nothing to change any more'
   }
 
   // A part's points are what it gives at most, a signal's what it gives.
@@ -96,6 +97,7 @@
         b.Removed && `${plural(b.Removed, 'search', 'searches')} removed`,
         b.Paused && `${b.Paused} paused, since they found people`,
         b.Resumed && `${b.Resumed} running again`,
+        b.Unrejected && `${plural(b.Unrejected, 'person', 'people')} open again`,
         b.Points && 'points back as before',
       ].filter(Boolean)
       toast.show(`Took back round ${r.n}${parts.length ? `: ${parts.join(', ')}` : ''}`)
@@ -139,6 +141,12 @@
       {#if r.pauses.length}
         <p><span class="label">Paused</span> {r.pauses.join(', ')}, in every city</p>
       {/if}
+      {#if r.rejected}
+        <p><span class="label">Rejected</span> {plural(r.rejected, 'person', 'people')}, under Rejected in People</p>
+        {#if r.rejected_names.length}
+          <p class="names small" data-personal>{r.rejected_names.join(', ')}</p>
+        {/if}
+      {/if}
       {#each r.points as p (p.key)}
         <p class="pts"><span>{named(p)}</span><span class="tab">{p.before ?? ''} → {p.points}</span></p>
       {/each}
@@ -148,7 +156,7 @@
       {:else if r.newest}
         <div class="end">
           <button class="btn" type="button" disabled={taking} aria-haspopup="dialog" onclick={() => (asking = r)}
-            title="Undo this round: the searches it added go, or pause once they found people, the searches it paused run again, and its points go back">
+            title="Undo this round: the searches it added go, or pause once they found people, the searches it paused run again, the people it rejected are open again, and its points go back">
             {taking ? 'Taking back' : 'Take back'}
           </button>
         </div>
@@ -231,7 +239,7 @@
   <Confirm title={`Take back round ${r.n}?`} oncancel={() => (asking = null)}>
     <p>
       The searches it added go, and so do those made from them in other cities. Those that found people stay,
-      paused. The searches it paused run again{r.points.length ? ', and its points go back' : ''}. Undo cannot
+      paused. The searches it paused run again{r.rejected ? ', the people it rejected are open again' : ''}{r.points.length ? ', and its points go back' : ''}. Undo cannot
       bring the round back, and a round whose searches stay cannot be pasted again.
     </p>
     {#snippet actions()}

@@ -175,32 +175,61 @@ func (d *Drafter) Jobs() []Job {
 	return out
 }
 
-// Start drafts a first message to a person, after the drafts already
-// asked for, and gives the job at once, so the click shows. Asked again
-// while a draft of theirs is under way, it gives that one.
-func (d *Drafter) Start(personID int64) (Job, error) {
-	found := false
-	d.Store.Read(func(data *store.Data) { found = data.Person(personID) != nil })
-	if !found {
-		return Job{}, fmt.Errorf("%w %d", ErrNoPerson, personID)
-	}
-	// Without a model there is nothing to wait for, so Draft is refused
-	// at once rather than queued to fail.
+// Due drafts the first message of a person Tim connected with, when
+// there is none, so a message waits for him without a press. Marking
+// them connected asks for it, and opening a person never does (Tim, 4
+// December 2026: "just opening a profile isn't the trigger anymore"). A
+// message he emptied is drafted again when he marks them connected
+// again. ok says one started, or was
+// under way, and gives it. None starts for someone whose profile Tim
+// rejected as not theirs, who has no LinkedIn profile to write from, or
+// whose profile Exa's index has no copy of, which Tim pastes and whose
+// paste drafts. Without a model none starts, and the person page says
+// why. The message it writes is no step of Undo in the Edit menu, see
+// Store.Fill, and Undone stops it when Undo takes back the Connect.
+func (d *Drafter) Due(personID int64) (j Job, ok bool, err error) {
 	if _, _, err := d.Model(); errors.Is(err, ErrNoModel) {
-		return Job{}, err
+		found := false
+		d.Store.Read(func(data *store.Data) { found = data.Person(personID) != nil })
+		if !found {
+			return Job{}, false, fmt.Errorf("%w %d", ErrNoPerson, personID)
+		}
+		return Job{}, false, nil
 	}
+	// The person is read under the hold, so a draft that ends meanwhile
+	// has kept its message on them already, and is not written twice.
 	d.mu.Lock()
-	if j, ok := d.jobs[personID]; ok && !j.Ended() {
-		out := *j
+	found, wanted, textless := false, false, false
+	d.Store.Read(func(data *store.Data) {
+		p := data.Person(personID)
+		if found = p != nil; !found {
+			return
+		}
+		text := p.LinkedIn.Text != ""
+		textless = !text
+		wanted = p.Connected && p.Draft == "" && !p.Rejected() && (text || p.LinkedIn.URL != "") &&
+			(text || p.ReadError != engine.NotIndexed)
+	})
+	was, there := d.jobs[personID]
+	switch {
+	case !found:
 		d.mu.Unlock()
-		return out, nil
+		return Job{}, false, fmt.Errorf("%w %d", ErrNoPerson, personID)
+	case there && !was.Ended():
+		out := *was
+		d.mu.Unlock()
+		return out, true, nil
+	// A draft that failed for want of a copy in Exa's index fails again
+	// until Tim pastes their page, so Exa is not asked again.
+	case !wanted, there && was.NoCopy && textless:
+		d.mu.Unlock()
+		return Job{}, false, nil
 	}
-	// Tim asked for this one, so no undo of a paste or a link stops it.
 	delete(d.started, personID)
 	out := d.queued(personID)
 	d.mu.Unlock()
 	d.tell()
-	return out, nil
+	return out, true, nil
 }
 
 // queued puts a new draft of a person in the queue, while d.mu is held,
@@ -221,8 +250,8 @@ func (d *Drafter) queued(personID int64) Job {
 	return d.changed(j)
 }
 
-// starter is what started a draft Tim did not ask for with Draft, a
-// pasted page or a link he added, so an undo of it stops the draft, see
+// starter is what started a draft other than Connect, a pasted page or
+// a link Tim added, so an undo of it stops the draft, see
 // Undone.
 type starter struct {
 	// kept is when the pasted page was kept as their profile.
@@ -244,8 +273,8 @@ func (s starter) still(p *store.Person) bool {
 // November 2026, #88), for anyone with no first message yet, also when
 // they were here already (Tim, 2 December 2026). ok says one started, or
 // was under way. A first message there stays as it is, since Tim may
-// have changed it, and Draft writes a new one. Without a model none
-// starts, and Draft says why.
+// have changed it. Without a model none starts, and the person page
+// says why.
 func (d *Drafter) Pasted(personID int64) (j Job, ok bool) {
 	return d.missing(personID, false)
 }
@@ -300,11 +329,25 @@ func (d *Drafter) missing(personID int64, link bool) (j Job, ok bool) {
 // any more, as the paste's Undo toast did before Undo moved into the
 // Edit menu. An undo of anything else on them, like their notes, leaves
 // it.
+//
+// An undo that took back Connect stops the draft Connect started, as
+// marking them not connected does, since only a connected person's
+// message is due, see Due.
 func (d *Drafter) Undone(personID int64) {
 	d.mu.Lock()
 	by, ok := d.started[personID]
 	d.mu.Unlock()
 	if !ok {
+		connected := true
+		d.Store.Read(func(data *store.Data) {
+			if p := data.Person(personID); p != nil {
+				connected = p.Connected
+			}
+		})
+		if !connected {
+			// A draft that already ended has nothing to stop.
+			_ = d.Cancel(personID)
+		}
 		return
 	}
 	still := false
@@ -647,9 +690,17 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 	}
 	took.WriteMS = d.now().Sub(writeStart).Milliseconds()
 	written := message.with(hook)
-	// Tim pressed Draft, so the message is his change, and Undo in the
-	// Edit menu puts back the one before. How long it took is not.
-	err = d.Store.Edit(func(data *store.Data) error {
+	// A message a link or a pasted page started is part of what Tim did,
+	// so Undo in the Edit menu puts back the one before. One that Connect
+	// started is the app's own doing, like a run's read, and no step, so
+	// one Undo takes back the Connect and stops it, see Undone, and Undo
+	// after a reject that opened the next person takes back the reject. Store.Fill keeps the
+	// step that emptied the message able to bring the old one back
+	// (review of #167). How long it took is never a step.
+	d.mu.Lock()
+	_, his := d.started[id]
+	d.mu.Unlock()
+	keep := func(data *store.Data) error {
 		p := data.Person(id)
 		if p == nil {
 			return errGone
@@ -657,7 +708,12 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 		p.Draft, p.DraftedAt, p.UpdatedAt = written, d.now(), d.now()
 		data.Drafted(took)
 		return nil
-	}, store.PersonThing(id))
+	}
+	if his {
+		err = d.Store.Edit(keep, store.PersonThing(id))
+	} else {
+		err = d.Store.Fill(keep, store.PersonThing(id))
+	}
 	if err != nil {
 		return err
 	}

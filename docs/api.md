@@ -181,10 +181,10 @@ connected, and `open` is the person to open: the one here when the
 links lead to that person alone, or the one they add when they add one
 person and lead to nobody else, no one here and no other link (Tim, 27
 November 2026, #115). For that one person the app also starts the first
-message, as `POST /api/people/{id}/draft` does, when they have none yet,
+message, as Connect does, when they have none yet,
 also when they were here already (Tim, 2 December 2026), and `drafting`
 says it did. A first message they have stays as it is, since Tim may have
-changed it, and Draft writes a new one. The draft waits for the run's
+changed it. The draft waits for the run's
 read of their profile rather than ask Exa for it again, so one profile
 is one read, and is written from the name the read found. Without the
 Exa key or budget a profile still to read waits for the next run, so
@@ -226,8 +226,9 @@ Activity by how long ago it was, like "2w •" or "5 Std. •", so each
 becomes its day, counted back from the paste, in the shape Exa's index
 writes it, like "[2026-11-13 · Post]". An entry under a short line of
 their name and a reaction, like "Mara Beispiel likes this" or "Mara
-Beispiel gefällt das", is a Reaction, see `rubric.Reaction`, dated by
-the post it is on. The text of a post is never read as such a line. The newest entry is when they were last active, unless Exa knew of
+Beispiel gefällt das", is a Reaction, see `rubric.Reaction`, under one
+of a comment or a repost, like "Mara Beispiel commented on this", a
+Comment, see `rubric.Posted`, each dated by the post it is on. The text of a post is never read as such a line. The newest entry is when they were last active, unless Exa knew of
 something newer, and Active lately scores it as it scores Exa's, see
 [fit-score.md](fit-score.md#2-active-lately).
 LinkedIn's menu and buttons, and its blocks of other people, like
@@ -242,8 +243,8 @@ like when they were last active, since Exa's copy is older. It answers `{"person
 /api/people/{id}` gives it, and `named` whether the name on the page is
 the one in their link, which makes sure the page is theirs. A page whose
 name is not is read all the same, its name the line LinkedIn puts above
-"· 1st". `drafting` says the paste started the first message, as Draft
-does, see [Drafts](#drafts), for anyone with no first message yet, new or
+"· 1st". `drafting` says the paste started the first message, as
+Connect does, see [Drafts](#drafts), for anyone with no first message yet, new or
 here already, connected or not, so a paste does the whole thing (Tim, 2
 December 2026). A first message they have stays as it is. It is a step that `POST /api/undo` takes back, see
 [Undo](#undo), which also stops the draft it started, if it still
@@ -304,13 +305,15 @@ does. An empty `draft` clears `drafted_at` too. `snooze_months` is 3, 6
 or 12, and snoozes the person until that many months from now, or 0,
 which brings someone snoozed back now and leaves anyone else as they
 are. Any other number is 400. Connecting with someone ends their snooze.
+Connecting with someone who has no first message drafts it, and
+`{"connected": false}` stops that draft, see [Drafts](#drafts).
 
 `PATCH /api/profiles/{id}` with `{"review": "confirmed"}`, `"rejected"` or
 `"open"`. A person has one profile, so its id is the person's.
 
 Each of these is a step that `POST /api/undo` takes back, see
-[Undo](#undo), and so is the first message the language model writes
-after Draft.
+[Undo](#undo). The first message Connect has the language model write
+is not, see [Drafts](#drafts).
 
 ## Searches
 
@@ -545,11 +548,13 @@ with Claude, pasted into Rounds in Settings, see
 `GET /api/rounds` answers `{"rounds": [...], "points_now": {...}}`, the
 newest round first. Each is `{"n": 2, "at": "...", "text": "Speaker
 Trail round 2\n...", "adds": ["Jungunternehmerin Köln"], "pauses":
-["Fitnessstudio Inhaber"], "paused": 6, "points": [{"key":
+["Fitnessstudio Inhaber"], "paused": 6, "rejected": 120, "rejected_names": ["Mara Probe", ...], "points": [{"key":
 "works_with_people", "label": "Works with people", "part": false,
 "points": 5, "before": 13}], "taken_back": "...", "newest": true}`. `adds` and
 `pauses` are what its text asks for, `paused` how many searches it
-paused in all the cities, `points` the points lines it set, with what
+paused in all the cities, `rejected` how many people it rejected and
+`rejected_names` their names, in its order,
+`points` the points lines it set, with what
 they found before, `taken_back` is there once Tim took it back, and
 `newest` says Take back undoes this one. `points_now` is `{"parts":
 [...], "signals": [...], "start": false}`: the four parts of the fit in
@@ -563,7 +568,11 @@ nothing and answers 400 with what refused it, like `Line 2: the app does
 not know this line`. The first line is `Speaker Trail round N`. The
 lines after it are `add search: <a kind of person and a city of NRW>`,
 `pause: <a kind of person>`, which pauses every search for it, and
-`points: <a part of the fit or a signal of Who they are> <0 to 100>`.
+`points: <a part of the fit or a signal of Who they are> <0 to 100>`
+and `reject: <ids of people>`, separated by spaces or commas, which
+rejects each who is open, as Not this person does. Whom Tim connected
+with, rejected or snoozed, and an id nobody has, are left as they are. A
+round rejects at most 1000 people.
 After the round the four parts add up to 100, each gives more than the
 next, and a signal gives at most what Who they are gives.
 A search has only letters, digits, spaces and hyphens, never names
@@ -572,13 +581,15 @@ at most 40 lines of 120 characters, and a kind it pauses is asked for by
 some search. A round with the number of one in place is refused.
 
 `POST /api/rounds/{n}/take-back` undoes the newest round and answers
-`{"Removed": 1, "Paused": 0, "Resumed": 6, "Points": true, "rounds":
+`{"Removed": 1, "Paused": 0, "Resumed": 6, "Unrejected": 120, "Points": true, "rounds":
 [...], "points_now": {...}}`. `Points` says the points are back as they
 were before the round, which they are unless Tim set them back to the
 start since. A search it added goes, unless a run found people with it
 or is taking it now, and then it is paused, and so are the searches
 Spread made from it. A search it paused runs again, unless Tim changed
-it since. Another round answers 409, one not in place 404. A search a
+it since. Whom it rejected is open again, `Unrejected`, unless Tim
+connected with them or took the rejection back himself since. Another
+round answers 409, one not in place 404. A search a
 round added says `"round": 2` in `GET /api/sources`.
 
 `POST /api/points/start` sets the points of the fit where they began,
@@ -646,8 +657,9 @@ stays until the app quits, so every draft writes at once. The event
 and what stands in the way when it cannot: `warn` when the model that
 drafts is not downloaded, `err` when this build has no llama-server or
 the model needs more memory than this Mac has. `why` says it in a
-sentence. Settings, the dot on Settings in the sidebar and Draft all show
-this, and none of them works it out alone.
+sentence. Settings, the dot on Settings in the sidebar and the first
+message of a person with none all show this, and none of them works it
+out alone.
 
 `needs` is the memory the model takes while it writes, in bytes, and
 `fit` what this Mac can do with it: `fits`, `tight`, `too big` or
@@ -655,8 +667,8 @@ this, and none of them works it out alone.
 comfortably, the one Settings offers. `inUse` marks the one that drafts:
 the one picked in Settings, kept in the app's file as `language_model`,
 here or not, and with none picked the largest on this Mac. While the one
-picked is not downloaded, a draft is refused with 409 rather than
-written with another. `job` is in the shape of a speech model's
+picked is not downloaded, no draft is started rather than one written
+with another. `job` is in the shape of a speech model's
 download.
 
 Where a download stands is sent as the Wails event `language`, in the
@@ -685,10 +697,27 @@ user turn starts, so the next draft reads only the person's part again. See
 `internal/draft`. Drafts are written one at a time, in the order they
 were asked for.
 
+There is no button to draft or draft again (Tim, 4 December 2026).
+Marking a person connected, `PATCH /api/people/{id}` with `connected`
+true, drafts their first message when they have none, and taking it
+back stops the draft, if it still runs. On the person page Connect
+carries the draft's beam and fill while it is written, and a click on it
+then stops the draft, `POST /api/people/{id}/draft/cancel`, and leaves
+them connected. Opening a person drafts
+nothing, since Tim writes only to whom he connected with (Tim, 4
+December 2026: "just opening a profile isn't the trigger anymore"). A
+draft goes on when Tim leaves the person, so the message is there when
+he comes back. None is written for someone whose profile Tim rejected
+as not theirs, nor for someone whose profile Exa's index has no copy
+of, which Tim pastes, and whose paste drafts. A message Tim emptied, or
+Undo took back, stays empty until he writes one or marks them connected
+again, which drafts it anew from the template as it is then. Rejecting
+a profile stops its draft, if it still runs. A link or a pasted page
+starts one too, connected or not, see [People](#people).
+
 | Request | What it does |
 | --- | --- |
 | `GET /api/drafts` | the latest draft of each person since the app started, oldest first |
-| `POST /api/people/{id}/draft` | `{}` starts a draft for them and answers it at once. Asked again while theirs is under way, it answers that one. 409 with why when no language model is downloaded, and nothing starts |
 | `POST /api/people/{id}/draft/cancel` | `{}` stops theirs, 204. 409 when none is under way |
 
 A draft is
@@ -716,14 +745,151 @@ need not say it again.
 and null before there was one. `error` says why a draft failed, in a
 sentence that can go on screen. `seq` is higher for every change than for
 the one before it, of any draft, so the window keeps the newer of the
-answer to `POST` and the event, whichever arrives last.
+answer to `GET /api/drafts` and the event, whichever arrives last.
 
 A draft that is done is kept on the person as `draft`. Reading a profile
 counts against Exa's monthly budget like a search. A draft that needs
-the Exa key fails with why when macOS keeps it back, and Draft again
-asks macOS again. Each change is sent as
-the Wails event `draft`, one draft at a time, and once a second while one
-runs. Where the app runs no language model, starting one answers 409.
+the Exa key fails with why when macOS keeps it back, and opening the
+person again asks macOS again. A draft a link or a pasted page started
+is a step `POST /api/undo` takes back. One Connect started is the app's
+own doing and no step, so an undo still takes back what Tim did last:
+the Connect, which stops the draft if it still runs, or a Not this
+person that opened the next person. When Tim emptied the message and
+Connect drafted it again, an undo of the emptying brings back his old
+message, and a redo empties it again.
+Each change is sent as the Wails event `draft`, one draft at a
+time, and once a second while one runs. Where the app runs no language
+model, Connect starts none.
+
+## Judging
+
+The language model judges a person on the Mac: whether Tim should ask
+them onto the podcast, `ask`, perhaps, as the profile or their posts
+tell too little or not all is right, `maybe`, or they are not for the
+podcast, `no`, with one line on why.
+It answers five questions, `yes`, `no` or `unclear`, `store.Questions`,
+and whether the person is one of those the brief lists as not for the
+podcast whatever else is true, `excluded`, only that, since it rejects
+at once. Software, no posts or age the questions answer (Tim's report
+of 4 December 2026, 19:11, where the model excluded for them). The verdict and the points come from those answers,
+`store.Checks`, see [fit-score.md](fit-score.md#1-who-they-are).
+Tim, 2 December 2026: matching words "is not good enough. There needs
+to be an element of intelligence, and this is exactly why we have the
+local language model for". It is the model that drafts, loaded once for
+both. It reads the brief in Settings, `judge_brief`, and Tim's own
+decisions so far as examples, `judge.Decisions`: up to 12 people he
+connected with, with the reason of the first message in his notes or
+in the draft the app kept, the words after "weil", and up to 12 whose
+profile he rejected himself, with his note, those with his words
+first, then the newest. Someone a round rejected is no example, since
+a round was Claude's guess, and nobody is an example for themselves.
+The brief is the system turn. The examples, framed as examples and not
+instructions since they hold other people's headlines, today's date,
+so the model can tell how old a post is, Tim's note on the person and
+their profile text are the user's turn. His note on
+someone he connected with or rejected is left out: it is mostly the
+first message he sent or why he turned them down, so the model would
+read his decision rather than judge, and Compare would only count it
+back. What it answers and how, the five questions, the JSON and a why in
+German, in the third person and its own words, is `judge.Format`, added
+after the brief in the code, so a brief Tim writes cannot break it. The
+brief says whom Tim looks for and who is never for the podcast. A brief
+he saved on 2 December 2026 still asked for a verdict at its end, and
+that part goes when the app opens the file. It answers in JSON held to
+`judge.Schema`, and an answer that does not fit is asked for once more:
+
+```json
+{ "own_business": "yes", "real_thing": "yes", "lives_from_it": "unclear", "tells_story": "yes", "shows_it": "yes", "excluded": false, "why": "Töpfert in Köln und erzählt, wie die Werkstatt entstand." }
+```
+See `internal/judge`.
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/judge` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
+| `POST /api/judge` | `{"from": "open", "sort": "fit"}` judges every open person not judged yet, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
+| `POST /api/judge/cancel` | `{}` stops the judging, 204. Whom it judged keeps the verdict. 409 when none is under way |
+| `POST /api/judge/take-back` | `{}` opens again everyone the model rejected, Take back in Settings, one step of Undo, and answers `{"taken_back": 12}`. The model never rejects them again |
+
+Judge on People works down the list from the top, in the order People
+shows it, `sort` in the request, the best fit first when left out, so
+the row it judges is where Tim looks. A run's people go by fit. Why is
+one German sentence in the model's own words, as `judge.Format` asks,
+and the person shows it with the verdict as the first line under Who
+they are, never as a quote, and the answers as one line each below it.
+
+One judging runs at a time. People asked for while it runs join it,
+and once it found nothing left to judge they start one of their own. A
+run's end starts one for whom it found new or read the profile of, if
+they are open and not judged, `from` `run`, and so does a page Tim
+pastes, `from` `paste`, and nothing when no model is downloaded. Once
+the app closes, nothing judges, and a judging under way stops,
+`Judger.Close`. Open is whom All shows: not connected, rejected, snoozed
+or hidden by an exclusion, with a profile text. A person is judged
+again once the brief or their profile text changed, or how the model is
+asked, `store.JudgeVersion`, all three in `Judgement.Of`, but
+not for Tim's decisions since, which would ask for everyone each time.
+
+A job is
+
+```json
+{ "state": "judging", "from": "open", "person_id": 7, "done": 12, "total": 120, "failed": 0, "model": "Gemma 4 26B A4B", "started_at": "2026-12-02T14:00:00Z", "fraction": 0.1, "seconds_left": 432, "seq": 40 }
+```
+
+`state` is `loading` (the model, when it is not loaded), `judging`,
+`done`, `failed` or `cancelled`. `person_id` is whom it judges now,
+missing between two. `failed` counts those it judged without a verdict,
+since the answer did not fit twice. `fraction` and `seconds_left` come
+from how long the last 20 judgements took, `judge_times` in the file, -1
+and null before the first. Each change is sent as the Wails event
+`judge`, and once a second while it runs.
+
+`agreement` is what the model made of the people Tim decided on
+himself, counted by verdict:
+
+```json
+{ "connected": { "ask": 62, "maybe": 12, "no": 6 }, "rejected": { "ask": 3, "maybe": 7, "no": 25 }, "unjudged": 4 }
+```
+
+Only verdicts on the brief and the profile text there are now count.
+`unjudged` counts the rest of them with a profile text, also those
+judged on an earlier brief, so after a change to the brief Compare asks
+again. A person judged while open and then decided on counts too. The
+model judged them before Tim decided, but he may have seen its verdict
+then, so they are no blind test.
+
+A verdict is kept on the person as `judgement` in the file, with the
+model and when. People shows it on the row as `judgement`, `{ "verdict":
+"no", "label": "Not for the podcast", "why": "…", "rejected": true }`,
+null until judged. Its verdict is the one as it counts now,
+`store.Data.VerdictOf`: worth asking whose Talks about what they built
+counts as no, for want of a post of their own lately, is `maybe`, here,
+under Who they are and in Compare, while the file keeps the model's
+own. `not_judged` is true for an open person the app has
+no profile text of, so the model cannot judge them, `store.NotJudged`,
+and their row says Not judged, with how to give the app the text in its
+title (Tim, 4 December 2026: "Why is then there no label"). A page Tim
+pastes on someone open has them judged at once, `from` `paste`. The person shows the
+judgement as Who they are, see
+[fit-score.md](fit-score.md#1-who-they-are). `GET /api/people` says how
+many open people are still to judge, `to_judge`. Why is the model's,
+untrusted, and shown as text. The app's log names the person by id and
+the verdict, never the why.
+
+A `no` rejects the person at once, Tim's choice of 2 December 2026,
+`store.Data.Judge`, so they move to Rejected. Only someone still open
+when the verdict comes: whom Tim connected with, rejected or snoozed
+meanwhile keeps that. The rejection lives on the judgement alone,
+`rejected` there, never in the profile's own review, so a build that
+drops judgements when it saves leaves them open, never rejected by
+Tim. The person's profile shows `review` `rejected` while it holds.
+Not this person on the person, pressed, opens them again, and so does
+Take back in Settings for everyone at once, one step of Undo. Either
+marks the judgement `taken_back`, and the model never rejects them
+again. A new brief judges again whom it rejected and Tim did not take
+back, and whoever it no longer turns down is open again. A rejection of
+the model's is no decision of Tim's: it is no example and Compare does
+not count it, `store.Data.Decided`. `GET /api/judge` says how many it
+rejected, not taken back, as `rejected`.
 
 ## First message template
 
@@ -808,6 +974,13 @@ as the Wails event `report-draft`, and whether the window is open as
 
 ## Dictate
 
+Dictate writes what is said into Report a Problem and into the notes on
+a person (Tim, 4 December 2026), one piece in the window for both,
+`web/src/lib/dictate.svelte.ts` and `DictateButton.svelte`. In the notes
+the microphone sits in the field's top right corner, and what it hears
+and why it stopped stand on the line over the notes, where Saved does.
+What is said in the notes is saved once the dictation ends.
+
 `/api/listen` is answered by the app itself, not by `internal/api`. Every
 request is a POST. See `cmd/speakertrail-app/listen.go`.
 
@@ -840,8 +1013,9 @@ page in WebKit, and put Tim's words in twice. See
 
 `POST /api/undo` takes back the last change Tim made, and `POST
 /api/redo` does again what the last undo took back. A change is one
-step: Connect, the notes, the first message, Draft, Not this person and
-a pasted profile, each on one person. So is a search added, paused or
+step: Connect, the notes, the first message, a draft a link or a paste
+started, Not this person
+and a pasted profile, each on one person. So is a search added, paused or
 resumed, an exclusion added or removed, each change to the template,
 Put back the first template among them, a setting changed, and the
 browser profile LinkedIn opens in. Links added on People are one step, and

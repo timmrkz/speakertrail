@@ -87,9 +87,12 @@ then on every build comes from GitHub.
    GitHub's Apple silicon Macs since 30 November 2026. So the publish
    runs on an Intel Mac, `macos-26-intel`, GitHub's newest. The first
    three publishes on an Intel Mac waited 16, 85 and 287 s for one, see
-   the record of #130. Nothing in it runs the app, and Apple's tools sign and check
-   programs for Apple silicon on either. The build and CI's `macos` job
-   stay on Apple silicon, since they run what they build. And once a
+   the record of #130, and 47 of 48 on 4 December under 2 minutes.
+   Nothing in it runs the app, and Apple's tools sign and check programs
+   for Apple silicon on either. The build runs on an Intel Mac too,
+   `macos-15-intel`, and makes the app for Apple silicon, see
+   [BUILD.md](BUILD.md#the-language-model). CI's `macos` job stays on
+   Apple silicon, since it runs the tests it builds. And once a
    build left its zip, `supersede`, on Linux,
    cancels the publish of an older build of the same branch that has not
    found a Mac yet, and the newer one waits for a Mac once instead of
@@ -223,8 +226,10 @@ A library macOS refuses ends a program before any of our code runs, so
 only the build before can see it. When it does not load, the app stays
 as it was.
 
-Then the step keeps the build before and a copy of `speakertrail.json`
-and `profile-texts.json` in `update-before` in the app's folder, and
+Then the step keeps the build before and a copy of `speakertrail.json`,
+`profile-texts.json` and `judgements.json` in `update-before` in the
+app's folder, with `kept-files.json`, the list of the files it looked
+for, and
 the new build is on trial, in `update-before/trial.json`. It says it
 started the first time the interface asks where updates stand, and the
 build before and the copies go.
@@ -239,7 +244,10 @@ build before and the copies go.
 
 The files go back with the build, because an older build drops the
 fields it does not know when it writes, and refuses a file of a newer
-`store.Version`. A build that did not start is written down in
+`store.Version`. Only the files on that list go back, and one it had
+none of is removed. A build before without the list looked for the
+first two alone, so `judgements.json` stays as the build on trial left
+it, rather than lose every judgement. A build that did not start is written down in
 `update-failed.json`, and the app never takes it again, not even when
 Tim picks its channel on Updates.
 Updates says **The newest build did not start**, with the build before

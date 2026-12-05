@@ -476,7 +476,7 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 	// December 2026). Its draft reads the profile the run reads, see
 	// draft.Drafter.Await. Without the Exa key or budget a profile still
 	// to read waits for the next run, so no draft starts, and without a
-	// model Draft says why.
+	// model the person page says why.
 	if out.Open != 0 && a.Drafts != nil && (out.Wait == "" || a.hasProfile(out.Open)) {
 		_, out.Drafting = a.Drafts.Linked(out.Open)
 	}
@@ -677,12 +677,23 @@ func (a *API) patchPerson(w http.ResponseWriter, r *http.Request) {
 	}) {
 		return
 	}
+	// Connecting with them drafts their first message, and taking it
+	// back stops the draft (Tim, 4 December 2026). A draft that already
+	// ended stays.
+	if body.Connected != nil && a.Drafts != nil {
+		if *body.Connected {
+			_, _, _ = a.Drafts.Due(id)
+		} else {
+			_ = a.Drafts.Cancel(id)
+		}
+	}
 	a.sendPerson(w, id)
 }
 
 // patchProfile says whether a LinkedIn profile is the person's own. A
 // profile search finds people by their profile, so it is confirmed unless
-// Tim says otherwise.
+// Tim says otherwise. A draft of someone whose profile Tim rejects stops,
+// since they get none, and the next person's draft need not wait for it.
 func (a *API) patchProfile(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -706,6 +717,10 @@ func (a *API) patchProfile(w http.ResponseWriter, r *http.Request) {
 		d.Reviewed(p, body.Review, a.Store.Now())
 		return nil
 	}) {
+		if body.Review == "rejected" && a.Drafts != nil {
+			// A draft that already ended has nothing to stop.
+			_ = a.Drafts.Cancel(id)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

@@ -1,11 +1,11 @@
 <script lang="ts">
-  // One person, with room to read: Connect, Draft and LinkedIn in one
-  // row, the first message to them, why they fit, which search found
-  // them, and Tim's notes. The pane beside the list in a wide window and
-  // the sheet in a narrow one both show this, so the two never drift
-  // apart. The name stands in the row of the cross above it, which the
+  // One person, with room to read: Connect and LinkedIn in one row, the
+  // first message to them, why they fit, which search found them, and
+  // Tim's notes, which he can dictate. The pane beside the list in a
+  // wide window and the sheet in a narrow one both show this, so the two
+  // never drift apart. The name stands in the row of the cross above it, which the
   // pane and the sheet draw, so onname tells them the name.
-  import { tick, untrack, type Snippet } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { api, ApiError, type PersonDetail, type Review } from '../lib/api'
   import { Load } from '../lib/load.svelte'
   import { PASTE_HINT, pasting } from '../lib/paste.svelte'
@@ -13,8 +13,12 @@
   import { pasteAsShown } from '../lib/pastedlines'
   import { errorText, Problem } from '../lib/problem.svelte'
   import { runWatch } from '../lib/run.svelte'
+  import { draftWatch, underWay } from '../lib/drafts.svelte'
   import { judgeWatch } from '../lib/judging.svelte'
   import { stepOut } from '../lib/keys'
+  import { Dictate } from '../lib/dictate.svelte'
+  import { dictated } from '../lib/fieldundo'
+  import DictateButton from '../lib/components/DictateButton.svelte'
   import Busy from '../lib/components/Busy.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
   import FirstMessage from '../lib/components/FirstMessage.svelte'
@@ -200,6 +204,44 @@
     }
   }
 
+  // The notes can be dictated, as Report a Problem is, with the
+  // microphone in the corner of their field (Tim, 4 December 2026). What
+  // was said is saved once the dictation ends, see lib/dictate.svelte.ts.
+  let notesField = $state<HTMLTextAreaElement>()
+  const heard = new Problem()
+  $effect(() => {
+    heard.text = dictate.listening ? dictate.unheard : !dictate.hearing ? dictate.note : ''
+    heard.report = false
+  })
+  const dictate = new Dictate({
+    field: () => notesField!,
+    steps: () => dictated(notesField!),
+    changed: () => {
+      notes = notesField!.value
+      noteState = 'idle'
+    },
+    ended: () => void saveNotes(),
+    problem: (text) => noteProblem.say(text),
+    pressed: () => noteProblem.clear(),
+    home: () => {
+      const at = document.activeElement
+      if (!at || at === document.body) notesField?.focus({ preventScroll: true })
+    },
+  })
+  $effect(() => dictate.follows())
+  // Dictate keeps the focus in the field when pressed with the mouse,
+  // as in Report a Problem.
+  function stay(e: MouseEvent) {
+    if (document.activeElement === notesField) e.preventDefault()
+  }
+  // A key in the notes, which a dictation in hand hears of, see
+  // Dictate.typed.
+  function notesTyped() {
+    noteState = 'idle'
+    noteProblem.clear()
+    dictate.typed(notes)
+  }
+
   // The notes save when the field lets go of the caret, and before a
   // reject. A save on its way is waited for, so the two never cross, and
   // the answer says whether what the field holds is saved.
@@ -256,9 +298,40 @@
   }
 
   // Connected on LinkedIn, or not. The same button again undoes it. It
-  // shows at once and goes back if the app says no.
+  // shows at once and goes back if the app says no. Connecting drafts
+  // the first message, see draft.Drafter.Due, and while the draft is
+  // written Connect carries its beam and fill, the way a download's
+  // button does, and a click stops the draft and leaves them connected.
+  // Once it is written, a click takes the Connect back as before (Tim, 4
+  // December 2026: no Cancel of its own under the box, which moved the
+  // page as it came and went).
+  $effect(() => draftWatch.watch())
+  const draftJob = $derived(draftWatch.of(id))
+  // Only for someone connected: a pasted page drafts for anyone, and
+  // Connect on someone not connected still connects them.
+  const drafting = $derived(!!person.data?.connected && underWay(draftJob))
+  const draftFraction = $derived(drafting && draftJob!.fraction >= 0 ? draftJob!.fraction : -1)
+  let stopping = $state(false)
+  $effect(() => {
+    if (!drafting) stopping = false
+  })
+  async function stopDraft() {
+    if (stopping) return
+    stopping = true
+    rowProblem.clear()
+    try {
+      await api.cancelDraft(id)
+    } catch (e) {
+      stopping = false
+      rowProblem.say(e)
+      // The app knows better how the draft stands.
+      draftWatch.read()
+    }
+  }
+
   let deciding = $state(false)
   async function toggleConnected() {
+    if (drafting) return stopDraft()
     if (!person.data || deciding) return
     const before = person.data.connected
     deciding = true
@@ -268,6 +341,9 @@
     onupdate?.(person.data)
     try {
       await api.patchPerson(id, { connected: !before })
+      // Connecting drafts their first message, and taking it back stops
+      // the draft, so the box shows it at once, before the event.
+      draftWatch.read()
     } catch (e) {
       person.data = { ...person.data, connected: before }
       onupdate?.(person.data)
@@ -279,6 +355,10 @@
   }
 </script>
 
+<!-- Enter and Escape keep what was said while the notes are dictated, and
+     Tab waits, see Dictate.key. -->
+<svelte:window onkeydowncapture={(e) => dictate.key(e)} />
+
 {#if person.error && !person.data}
   <EmptyState icon="alert" tone="bad" title="Could not load this person" text={person.error}>
     <button class="btn" type="button" onclick={load}>Try again</button>
@@ -287,17 +367,17 @@
   {@const p = person.data}
   <article class="person" data-personal aria-label={p.name}>
     <!-- One row of what Tim does with a person, in the order he does it:
-         connect, draft the first message, open LinkedIn to send it. Draft
-         belongs to the first message, which hands it here. -->
-    {#snippet row(draft?: Snippet)}
+         connect, then open LinkedIn to send the first message. -->
+    {#snippet row()}
       <div class="top">
         <div class="actions">
           <button class="btn connect good" class:primary={!p.connected} type="button"
-            aria-pressed={p.connected} disabled={deciding} onclick={toggleConnected}
-            title={p.connected ? 'Connected on LinkedIn. Click again to take it back' : 'Mark as connected once you connected on LinkedIn. It counts for the search that found them'}>
-            <Icon name={p.connected ? 'check' : 'connect'} />{p.connected ? 'Connected' : 'Connect'}
+            aria-pressed={p.connected} aria-busy={drafting} disabled={deciding || stopping} onclick={toggleConnected}
+            title={drafting
+              ? stopping ? 'Stopping the draft' : 'Writing their first message. Click to stop it. They stay connected'
+              : p.connected ? 'Connected on LinkedIn. Click again to take it back' : 'Mark as connected once you connected on LinkedIn. It drafts the first message and counts for the search that found them'}>
+            {#if drafting}<Busy fraction={draftFraction} />{/if}<Icon name={p.connected ? 'check' : 'connect'} />{p.connected ? 'Connected' : 'Connect'}
           </button>
-          {#if draft}{@render draft()}{/if}
           {#if link}
             <a class="btn" href={link} target="_blank" rel="noopener noreferrer" aria-busy={opening} onclick={openLinkedin}
               title="Open the LinkedIn profile in the browser profile chosen in Settings">
@@ -341,12 +421,11 @@
       </div>
     {/snippet}
 
+    {@render row()}
     {#if theirs}
       <!-- Started again after Undo or Redo in the Edit menu, which may
            have changed the message it holds. -->
-      {#key undone}<FirstMessage person={p} {row} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}
-    {:else}
-      {@render row()}
+      {#key undone}<FirstMessage person={p} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}
     {/if}
 
     {#if p.fit_parts?.length}
@@ -380,17 +459,24 @@
     {/if}
 
     <section class="section">
-      <div class="row between">
+      <div class="field-head">
         <label class="label" for="notes-{p.id}">Notes</label>
-        <span class="small note-state" aria-live="polite">
-          {noteState === 'saving' ? 'Saving' : noteState === 'saved' ? 'Saved' : noteState === 'error' ? 'Not saved' : ''}
-        </span>
+        <span class="small note-state" aria-live="polite">{noteState === 'saving' ? 'Saving' : noteState === 'saved' ? 'Saved' : noteState === 'error' ? 'Not saved' : ''}</span>
       </div>
       <div class="box">
-        <textarea id="notes-{p.id}" class="textarea" rows="4" bind:value={notes} use:pasteAsShown oninput={() => { noteState = 'idle'; noteProblem.clear() }} onblur={saveNotes}
+        <textarea id="notes-{p.id}" class="textarea notes" rows="4" bind:this={notesField} bind:value={notes} use:pasteAsShown
+          oninput={notesTyped} onbeforeinput={(e) => dictate.spacing(e)} onblur={saveNotes}
+          oncompositionstart={dictate.compose} oncompositionend={dictate.composed}
           onkeydown={(e) => stepOut(e, `person-row-${p.id}`)}
-          placeholder="Where you met, what to ask"></textarea>
-        <ProblemNote of={noteProblem} over />
+          placeholder={dictate.listening ? '' : 'Where you met, what to ask'}></textarea>
+        <span class="mic">
+          <DictateButton d={dictate} off={dictate.hearing} what="Say your notes." onpress={() => { if (!dictate.hearing) void dictate.press() }} onmousedown={stay} />
+        </span>
+        <!-- What the microphone does not hear, and why a dictation
+             stopped by itself, as in Report a Problem, said whole over
+             the top of the notes, so nothing moves as it comes and
+             goes. -->
+        <ProblemNote of={noteProblem.text ? noteProblem : heard} over />
       </div>
     </section>
   </article>
@@ -423,6 +509,15 @@
   .found { font-size: 13px; color: var(--ink-3); }
   .box { position: relative; min-width: 0; }
   .box .textarea { display: block; width: 100%; }
+  /* Dictate sits in the field's top right corner, where the message's
+     copy mark sits, on the field's ground, and the words keep clear of
+     it (Tim, 4 December 2026). What went wrong lies over the top of the
+     field beside it. */
+  .box .notes { padding-right: calc(30px + 8px); }
+  .box:has(.notes) { --problem-end: 38px; }
+  .mic { position: absolute; right: 4px; top: 4px; }
+  .mic :global(.dictate) { width: 30px; height: 30px; border-color: transparent; color: var(--ink-2); }
+  .mic :global(.dictate.listening) { color: var(--accent); }
   .rejected { color: var(--ink-3); }
   .paste-hint { color: var(--bad); }
   .note-state { color: var(--ink-3); }

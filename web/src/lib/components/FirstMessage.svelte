@@ -1,40 +1,39 @@
 <script lang="ts">
-  // The first message to a person: Draft has the language model write it
-  // on this Mac, in the background, and it grows here as it is written.
-  // Then it is Tim's to change, saved the moment he leaves it. The box is
-  // always there, empty too, so he can write a message himself, and as
-  // tall as the message, so it never scrolls. The copy mark in its
-  // corner, there while the pointer is on the box, copies it in one
-  // press. Draft stands in the person's row of buttons, between Connect
-  // and LinkedIn, which row draws. See internal/draft and docs/api.md,
-  // Drafts.
-  import type { Snippet } from 'svelte'
+  // The first message to a person: connecting with someone who has none
+  // drafts it on this Mac, from the template with the language model's
+  // hook, in the background, and it grows here as it is written. Opening
+  // a person drafts nothing. There is no button to draft or draft again:
+  // Tim needs the template filled in once and finishes the message in
+  // LinkedIn (Tim, 4 December 2026). Then it is Tim's to change, saved the
+  // moment he leaves it. The box is always there, empty too, so he can
+  // write a message himself, and as tall as the message, so it never
+  // scrolls. The copy mark in its corner, there while the pointer is on
+  // the box, copies it in one press. While a draft is written, what it
+  // does now stands on the message's line, and Connect carries its beam
+  // and fill and stops it, so nothing on the page moves as a draft
+  // starts and ends (Tim, 4 December 2026). See internal/draft and
+  // docs/api.md, Drafts.
   import { fit, fitNow } from '../fit'
   import { api, type DraftJob, type PersonDetail } from '../api'
   import { draftWatch, underWay } from '../drafts.svelte'
   import { fmtAgo, fmtElapsed, fmtLeft } from '../format'
   import { languageWatch } from '../language.svelte'
   import { pasteAsShown } from '../pastedlines'
-  import { navigate } from '../router.svelte'
   import { said } from '../said'
   import { stepOut } from '../keys'
   import { errorText, Problem } from '../problem.svelte'
-  import Busy from './Busy.svelte'
   import Icon from './Icon.svelte'
   import ProblemNote from './ProblemNote.svelte'
 
-  let { person, row, onsaved }: {
+  let { person, onsaved }: {
     person: PersonDetail
-    // The person's row of buttons, handed the Draft button to place.
-    row: Snippet<[Snippet]>
     onsaved?: (p: PersonDetail) => void
   } = $props()
 
   $effect(() => draftWatch.watch())
   $effect(() => languageWatch.watch())
-  // Without a model here, or llama-server to run it, Draft leads to the
-  // model in Settings rather than starting work that cannot end, the way
-  // a control in FrameFairy that needs its model sends there.
+  // Without a model here, or llama-server to run it, nothing is drafted,
+  // and the box says why and leads to the model in Settings.
   const noModel = $derived(languageWatch.loaded && languageWatch.state.standing.mark !== 'ok')
   const job = $derived(draftWatch.of(person.id))
   const running = $derived(underWay(job) ? job : undefined)
@@ -49,72 +48,39 @@
   let draftedAt = $state(person.drafted_at)
   let saveState = $state<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
-  // Draft pressed and not answered yet, so the click shows at once, and
-  // Cancel pressed, which takes a moment to reach the model.
-  let starting = $state(false)
-  let cancelling = $state(false)
-
-  // What went wrong with the message, a draft that could not start or
-  // stop, a save or a copy, says so over the top of the box, where the
-  // click was (Tim, testing #60 on 22 November 2026, #72).
+  // What went wrong with the message, a save or a copy, says so over the
+  // top of the box, where the click was (Tim, testing #60 on 22 November
+  // 2026, #72).
   const boxProblem = new Problem()
 
   // A draft that ends done is kept by the app: take it from there, the
   // way it was saved.
+  // Before the page is drawn, so the box takes the message in the same
+  // pass as the end and is fitted to it, see lib/fit.ts.
   let seen = ''
-  $effect(() => {
+  $effect.pre(() => {
     const now = job ? `${job.id}:${job.state}` : ''
     if (now === seen) return
     seen = now
-    if (!busy) cancelling = false
-    if (job?.state === 'done') take()
+    if (job?.state === 'done') take(job.text ?? '')
   })
 
-  async function take() {
+  // The message the draft wrote shows in the same frame it ends, so the
+  // box never stands empty in between, and what the app kept with it, when
+  // it was drafted, follows. Typed in meanwhile, the box keeps what was
+  // typed.
+  async function take(written: string) {
+    if (written) {
+      text = saved = written
+      saveState = 'idle'
+    }
     try {
       const p = await api.person(person.id)
-      text = saved = p.draft
+      if (text === written) text = saved = p.draft
       draftedAt = p.drafted_at
-      saveState = 'idle'
       onsaved?.(p)
     } catch (e) {
       boxProblem.failed(e)
-    }
-  }
-
-  async function draft() {
-    if (busy || starting) return
-    if (noModel) {
-      navigate('/app/settings#language')
-      return
-    }
-    // What is typed and not yet saved is saved first, so Undo in the Edit
-    // menu can bring it back. A save that failed says so over the box and
-    // keeps the draft from writing over what it could not save.
-    boxProblem.clear()
-    await save()
-    if (saveState === 'error') return
-    starting = true
-    try {
-      draftWatch.put(await api.startDraft(person.id))
-    } catch (e) {
-      boxProblem.failed(e)
-    } finally {
-      starting = false
-    }
-  }
-
-  async function cancel() {
-    if (!busy) return
-    cancelling = true
-    boxProblem.clear()
-    try {
-      await api.cancelDraft(person.id)
-    } catch (e) {
-      cancelling = false
-      boxProblem.say(e)
-      // The app knows better how the draft stands.
-      draftWatch.read()
     }
   }
 
@@ -198,7 +164,7 @@
         return `Writing with ${j.model ?? 'the language model'}`
     }
   }
-  const fraction = $derived(running && running.fraction >= 0 ? running.fraction : -1)
+  const elapsed = $derived(running ? fmtElapsed(now - new Date(running.started_at).getTime()) : '')
   const left = $derived(
     running?.seconds_left == null ? 'measuring the time left' : fmtLeft(running.seconds_left - (now - toldAt) / 1000),
   )
@@ -223,44 +189,40 @@
   // A draft the model's answer did not fit has … where its part goes, and
   // says why until the next draft.
   const problem = $derived(job?.state === 'done' ? (job.problem ?? '') : '')
+  // How a draft ended badly, or why none can be written, lies over the
+  // top of the box, as a save that failed does, so nothing under it moves
+  // as it comes and goes (Tim, 4 December 2026). Typing in the box puts a
+  // hook that did not fit away: the message is Tim's to finish.
+  let putAway = $state('')
+  const noDraft = $derived(noModel && person.connected && !text && !busy && !failed)
+  const says = new Problem()
+  $effect(() => {
+    says.text = failed || (problem && putAway !== job?.id ? problem : '') || (noDraft ? languageWatch.state.standing.why : '')
+    says.report = false
+  })
   const stateText = $derived(
     saveState === 'saving' ? 'Saving' : saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Not saved'
       : draftedAt && !busy ? `Drafted ${fmtAgo(draftedAt)}` : '',
   )
 </script>
 
-<!-- Draft and Cancel take one place in the row, each as wide as its words,
-     so LinkedIn after it moves a little as one turns into the other. While
-     it writes, the draft carries the beam
-     and the fill in the one control that can do something about it, as a
-     download does in Settings. Only one button in the row is filled:
-     Connect, until Tim is connected, and then Draft while there is no
-     message. -->
-{#snippet draftButton()}
-  {#if busy}
-    <button class="btn act" type="button" disabled={cancelling} onclick={cancel}
-      title="Stop writing. The message before it stays as it was">
-      <Busy {fraction} />{cancelling ? 'Cancelling' : 'Cancel'}
-    </button>
-  {:else}
-    <button class="btn act" class:primary={!text && person.connected} type="button" disabled={starting} onclick={draft}
-      title={noModel ? languageWatch.state.standing.why
-        : text ? 'Write a new message from their profile. Undo brings this one back' : 'Write a first message from their profile, on this Mac'}>
-      {#if starting}<Busy />{/if}<Icon name={text ? 'refresh' : 'draft'} />{starting ? 'Starting' : text ? 'Draft again' : 'Draft'}
-    </button>
-  {/if}
-{/snippet}
-
-{@render row(draftButton)}
-
 <section class="section first-message" aria-labelledby="message-{person.id}">
-  <div class="row between">
+  <!-- How long the draft ran, about how long is left and what it does
+       now stand on the message's own line, where Saved does, so nothing
+       moves as a draft starts and ends. The times come first, so the
+       narrow window cuts the step, whose words are in the title. The beam and the fill are on
+       Connect, which started it and stops it (Tim, 4 December 2026). -->
+  <div class="field-head">
     <label class="label" id="message-{person.id}" for="message-text-{person.id}">First message</label>
-    <span class="small state" aria-live="polite">{stateText}</span>
+    {#if running}
+      <span class="small state draft-progress" aria-live="polite" title="{elapsed} so far, {left}. {stepOf(running)}"><span class="meta num">{elapsed} so far, {left}</span> · <span class="step">{stepOf(running)}</span></span>
+    {:else}
+      <span class="small state" aria-live="polite">{stateText}</span>
+    {/if}
   </div>
   <div class="box">
     <textarea id="message-text-{person.id}" class="textarea" rows="3" value={shown} readonly={busy}
-      bind:this={field} use:fit use:pasteAsShown aria-busy={busy} oninput={(e) => { text = e.currentTarget.value; saveState = 'idle'; boxProblem.clear() }} onblur={save}
+      bind:this={field} use:fit use:pasteAsShown aria-busy={busy} oninput={(e) => { text = e.currentTarget.value; saveState = 'idle'; boxProblem.clear(); if (problem && job) putAway = job.id }} onblur={save}
       onkeydown={(e) => stepOut(e, `person-row-${person.id}`)}></textarea>
     {#if text && !busy}
       <button class="btn icon copy" class:copied type="button" onclick={copy} aria-label={copied ? 'Copied' : 'Copy'}
@@ -268,30 +230,30 @@
         <Icon name={copied ? 'check' : 'copy'} />
       </button>
     {/if}
-    <ProblemNote of={boxProblem} over />
+    {#if boxProblem.text}
+      <ProblemNote of={boxProblem} over />
+    {:else}
+      <ProblemNote of={says} over>
+        {#if failed}
+          <!-- A failure that needs the Exa key leads to the top of
+               Settings, where the key is, and any other to the language
+               model. -->
+          <span class="failed">{failed}{#if failed.includes('Settings')}{' '}<a href={failed.includes('Exa') ? '/app/settings' : '/app/settings#language'}>Open Settings</a>{/if}</span>
+        {:else if says.text === problem}
+          <span class="failed">{problem}</span>
+        {:else}
+          <!-- Nothing is drafted without the model, and this says why
+               where the message would be. -->
+          <span class="why">{languageWatch.state.standing.why}. <a href="/app/settings#language">Open Settings</a></span>
+        {/if}
+      </ProblemNote>
+    {/if}
   </div>
-  {#if running}
-    <div class="draft-progress" aria-live="polite">
-      <p class="step ellipsis">{stepOf(running)}</p>
-      <p class="meta num">{fmtElapsed(now - new Date(running.started_at).getTime())} so far, {left}</p>
-    </div>
-  {/if}
-  {#if failed}
-    <p class="failed small" role="alert">
-      <!-- A failure that needs the Exa key leads to the top of Settings,
-           where the key is, and any other to the language model. -->
-      {failed}{#if failed.includes('Settings')}{' '}<a href={failed.includes('Exa') ? '/app/settings' : '/app/settings#language'}>Open Settings</a>{/if}
-    </p>
-  {/if}
-  {#if problem}
-    <p class="failed small" role="alert">{problem}</p>
-  {/if}
 </section>
 
 <style>
   .first-message { display: grid; gap: var(--gap-group); }
   .state { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .act { position: relative; }
   /* The box is as tall as the message, see lib/fit.ts, so it never
      scrolls and needs no handle to pull it longer. */
   .box { position: relative; min-width: 0; }
@@ -309,8 +271,5 @@
   .box .copy.copied { color: var(--good); }
   /* What went wrong lies over the top of the box, beside the mark. */
   .box { --problem-end: 38px; }
-  .draft-progress { display: grid; gap: 6px; min-width: 0; }
-  .step { font-size: 14px; font-weight: 600; color: var(--ink); min-height: 1.4em; }
-  .meta { font-size: 12px; color: var(--ink-2); }
-  .failed { color: var(--bad); }
+  .step { color: var(--ink); }
 </style>

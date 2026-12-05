@@ -764,6 +764,19 @@ func TestCutLongTail(t *testing.T) {
 	if fit, _ := d.Fit(low, t0); fit <= FitCut || low.Rejected() || low.AutoRejected != nil {
 		t.Errorf("fit %d: still rejected %+v", fit, low.AutoRejected)
 	}
+	// A page Tim pastes on whom the fit cut, with no text, has them judged,
+	// and a verdict that lifts the fit opens them again.
+	if !bare.Rejected() {
+		t.Fatal("the one with no text is not cut")
+	}
+	d.SetProfileText(bare, "# Probe Person1\n\nTöpfert in der eigenen Werkstatt.", t0)
+	if !slices.Contains(d.ToJudge(t0), bare.ID) {
+		t.Fatalf("a pasted page is not judged: %v", d.ToJudge(t0))
+	}
+	if d.Judge(bare, Judgement{Verdict: Ask, Why: "Töpfert.", Of: JudgedOf(d.Brief(), bare.LinkedIn.Text), Checks: &all}, t0) || bare.Rejected() {
+		fit, _ := d.Fit(bare, t0)
+		t.Errorf("worth asking after the paste, fit %d: still %q", fit, AutoRejectedBecause(bare))
+	}
 	// Opened by Tim, the app never cuts them again, nor does the model's
 	// no once they are judged.
 	d.Reviewed(old, "confirmed", t0)

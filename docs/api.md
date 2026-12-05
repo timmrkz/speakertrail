@@ -894,8 +894,10 @@ title (Tim, 4 December 2026: "Why is then there no label"). A page Tim
 pastes on someone open has them judged at once, `from` `paste`. The person shows the
 judgement as Who they are, see
 [fit-score.md](fit-score.md#1-who-they-are). `GET /api/people` says how
-many people Judge judges for the first time on this brief and text,
-`to_judge`, and how many it judges once more, `judge_again`. Why is the model's,
+many people under All Judge judges for the first time on this brief and
+text, `to_judge`, how many it judges once more, `judge_again`, and how
+many under Rejected it judges after them on a new brief or text,
+`judge_rejected`. Why is the model's,
 untrusted, and shown as text. The app's log names the person by id and
 the verdict, never the why.
 

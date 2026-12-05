@@ -384,13 +384,16 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		// NewDays is how many days someone stays under New, the setting
 		// new_days, for the words that say so.
 		NewDays int `json:"new_days"`
-		// ToJudge is how many open people the language model has still
-		// to judge, for Judge, see store.Data.ToJudge.
+		// ToJudge is how many people under All Judge on People judges for
+		// the first time on this brief and text, see store.Data.ToJudge.
 		ToJudge int `json:"to_judge"`
-		// JudgeAgain is how many open people Judge judges once more after
-		// them, see store.Data.ToJudgeAgain, so Judge works whenever
-		// someone is open.
+		// JudgeAgain is how many under All it judges once more, see
+		// store.Data.ToJudgeAgain, so Judge works whenever someone is
+		// open.
 		JudgeAgain int `json:"judge_again"`
+		// JudgeRejected is how many under Rejected it judges after All,
+		// on a new brief or text, see store.Data.JudgeOnPeople.
+		JudgeRejected int `json:"judge_rejected"`
 		// Filter is the filter the people are of: the one asked for, or
 		// with first the first that has someone, see store.ShowPeople.
 		Filter string `json:"filter"`
@@ -406,7 +409,13 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 			words = ""
 		}
 		out.NewDays = d.Int(store.NewDays)
-		out.ToJudge = len(d.ToJudge(now))
+		for _, id := range d.ToJudge(now) {
+			if store.JudgingRejected(d.Person(id)) {
+				out.JudgeRejected++
+			} else {
+				out.ToJudge++
+			}
+		}
 		out.JudgeAgain = len(d.ToJudgeAgain(now))
 		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Sort: q.Get("sort"), Filter: q.Get("filter"), Now: now,
 			First: q.Get("first") == "true"})

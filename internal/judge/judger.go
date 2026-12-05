@@ -19,8 +19,8 @@ import (
 type Job struct {
 	// State is loading (the model), judging, done, failed or cancelled.
 	State string `json:"state"`
-	// From says what started it: open, Judge on People for every open
-	// person not judged yet, run, the people a run found, paste, a
+	// From says what started it: open, Judge on People, once down All,
+	// see store.Data.JudgeOnPeople, run, the people a run found, paste, a
 	// person whose page Tim pasted, or decided, the people Tim decided
 	// on, to see how often the model agrees.
 	From string `json:"from"`

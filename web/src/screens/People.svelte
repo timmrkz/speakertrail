@@ -79,6 +79,7 @@
   // How many open people the language model has still to judge.
   let toJudge = $state(0)
   let judgeAgain = $state(0)
+  let judgeRejected = $state(0)
 
   // New words show the first filter, left to right, that has someone,
   // when the one Tim picked has nobody, rather than leaving him on an
@@ -132,6 +133,7 @@
     newDays = r.new_days
     toJudge = r.to_judge
     judgeAgain = r.judge_again
+    judgeRejected = r.judge_rejected
     // An answer to a search since changed says nothing of this one.
     if (params.q === query) links = r.links
     return r.people
@@ -186,9 +188,13 @@
     // it judged already among the rest, and the answers add up (Tim, 5
     // December 2026).
     const n = toJudge + judgeAgain
-    if (!n) return 'Nobody open has a profile to judge. New people are judged after each run'
+    if (!n && !judgeRejected) return 'Nobody open has a profile to judge. New people are judged after each run'
     const fresh = toJudge && judgeAgain ? `, ${toJudge} of them for the first time` : ''
-    return `Have the language model judge ${plural(n, 'person', 'people')}, from the top of All down, once each${fresh}: worth asking, maybe, or not for the podcast, and why. Each judgement adds to the ones before. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
+    // Whom the model or the app rejected is judged again only on a new
+    // brief or text, after All, and the title says so, since the beam is
+    // out of sight under Rejected then.
+    const rejected = judgeRejected ? `${n ? ', then ' : ''}${plural(judgeRejected, 'person', 'people')} under Rejected, on the new brief` : ''
+    return `Have the language model judge ${n ? `${plural(n, 'person', 'people')}, from the top of All down, once each${fresh}` : ''}${rejected}: worth asking, maybe, or not for the podcast, and why. Each judgement adds to the ones before. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
   })
   function judgeAct() {
     // From the top of the list as it is sorted now, so the row it
@@ -631,7 +637,7 @@
           {#if going}<Busy fraction={runShare(going)} />{/if}
           <Icon name={mode === 'add' || mode === 'none' ? 'plus' : mode === 'open' ? 'chevron' : going ? 'stop' : 'run'} />{runLabel}
         </button>
-        <button class="btn judge" type="button" onclick={judgeAct} disabled={judgeWatch.busy || (!judgeJob && !toJudge && !judgeAgain)}
+        <button class="btn judge" type="button" onclick={judgeAct} disabled={judgeWatch.busy || (!judgeJob && !toJudge && !judgeAgain && !judgeRejected)}
           title={judgeTitle} aria-label={judgeLabel}>
           {#if judgeJob}<Busy fraction={judgeJob.fraction} />{/if}
           <Icon name="judge" />{judgeLabel}
@@ -723,6 +729,9 @@
   /* The list on the left and the person on the right, each a pane of its
      own that scrolls by itself, the way Mail is laid out. */
   .people { display: flex; height: 100%; min-width: 0; overflow: hidden; }
+  /* "Judging 12 of 104" in tabular figures, so the button keeps its
+     width while the count rises. */
+  .btn.judge { font-variant-numeric: tabular-nums; }
   .list-pane, .detail-pane { min-width: 0; height: 100%; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
   /* A pane that scrolls holds what is placed absolutely in it, like a
      row's words for a screen reader. Without a position of its own those

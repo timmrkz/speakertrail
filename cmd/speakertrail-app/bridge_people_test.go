@@ -98,9 +98,9 @@ func invent(dir string) error {
 	return st.Update(func(d *store.Data) error {
 		// The starting searches are not added, so Searches holds only these.
 		d.Started = true
-		// Tim lives in Köln, as Where you are says on his Mac, so the
-		// people near it score as his do, and none of the walks' people
-		// fall to a fit the app cuts, see store.FitCut.
+		// Where you are is Köln, so the people near it get points for it,
+		// and none of the walks' people fall to a fit the app cuts, see
+		// store.FitCut.
 		if err := d.SetSetting(store.HomeCity, json.RawMessage(`"Köln"`), now); err != nil {
 			return err
 		}

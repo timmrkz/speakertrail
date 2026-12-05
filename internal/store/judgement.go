@@ -87,18 +87,11 @@ const OverAge = 40
 const FitCut = 15
 
 // RejectedBecause says why the app rejects a person: they are likely
-// older than OverAge, or the language model judged them and their fit is
-// FitCut or less. Empty when neither holds. Until the model judges a
-// person, the 40 points of Who they are are missing from their fit, so
-// a fit of 15 then says little: in Tim's report of 5 December 2026, 5
-// of the 9 people not connected whose profile Exa had no text of stood
-// at 15 or less for that alone.
+// older than OverAge, or their fit is FitCut or less. Empty when neither
+// holds.
 func (d *Data) RejectedBecause(p *Person, now time.Time) string {
 	if age := overAge(p, now); age > 0 {
 		return fmt.Sprintf("Likely %d, over %d", age, OverAge)
-	}
-	if p.Judgement == nil {
-		return ""
 	}
 	if fit, _ := d.Fit(p, now); fit <= FitCut {
 		return fmt.Sprintf("A fit of %d, %d or less", fit, FitCut)
@@ -128,13 +121,19 @@ func cutForAge(p *Person, now time.Time) bool {
 // it back. Tim, 5 December 2026: "Let's be strict about the age, and
 // then the points in general, and the empty profile piece, and no link".
 // The empty profile and the missing link reach the fit through the
-// model's answers, see rubric.Verdict. It runs when the app opens, after
-// a run and after each judgement, and says how many it rejected.
+// model's answers, see rubric.Verdict. Whom the model cannot judge, with
+// no profile text, is cut by the fit the rubric gives them: Tim, 5
+// December 2026, of three such people at 13, 5 and 2 still open: "I'm
+// not sure if the judgment didn't happen or whether the rejection didn't
+// happen because I thought that's the requirement now." Whom the model
+// is still to judge, with a text and no judgement yet, waits for it, so
+// they do not leave and come back. It runs when the app opens, after a
+// run and after each judgement, and says how many it rejected.
 func (d *Data) CutLongTail(now time.Time) int {
 	hidden := d.Hidden()
 	n := 0
 	for _, p := range d.People {
-		if !openToAll(p, now, hidden) {
+		if !openToAll(p, now, hidden) || p.LinkedIn.Text != "" && p.Judgement == nil && !cutForAge(p, now) {
 			continue
 		}
 		if d.cut(p, now) {
@@ -577,25 +576,22 @@ func (d *Data) InListOrder(ids []int64, sort string, now time.Time) []int64 {
 	return out
 }
 
-// ToJudgeAgain is every open person with a profile text judged on the
+// ToJudgeAgain is everyone under All with a profile text judged on the
 // brief and text there are now, by id, whom Judge on People judges once
-// more after ToJudge, so their answers add up, see Together. Whom
-// judging rejected is among them, unless Tim took it back, so one stray
-// no of the model's is outvoted, and a fit that changed since is read
-// again. Whom the age cuts is left out, see cutForAge.
+// more, so their answers add up, see Together.
 func (d *Data) ToJudgeAgain(now time.Time) []int64 {
 	hidden := d.Hidden()
 	var out []int64
 	for _, p := range d.People {
-		if openToAll(p, now, hidden) && p.LinkedIn.Text != "" && d.Judged(p) && !cutForAge(p, now) {
+		if openToAll(p, now, hidden) && !JudgingRejected(p) && p.LinkedIn.Text != "" && d.Judged(p) {
 			out = append(out, p.ID)
 		}
 	}
 	return out
 }
 
-// ToJudge is every person Judgeable now, by id, the people Judge on
-// People judges first.
+// ToJudge is every person Judgeable now, by id, whom Judge on People
+// judges for the first time on this brief and text.
 func (d *Data) ToJudge(now time.Time) []int64 {
 	hidden := d.Hidden()
 	var out []int64
@@ -605,4 +601,16 @@ func (d *Data) ToJudge(now time.Time) []int64 {
 		}
 	}
 	return out
+}
+
+// JudgeOnPeople is whom Judge on People judges, in one pass down All as
+// sort orders it: everyone there with a profile text, judged already or
+// not, each once, see ToJudge and ToJudgeAgain. Tim, 5 December 2026, of a Judge that went through
+// whom it had not judged and then started at the top again: "I would
+// really prefer if that would be deterministic in a way, so that there's
+// just one list and it goes through it and then it's done." Whom the
+// model or the app rejected is judged only on a new brief or text, after
+// All, so a looser brief opens whom it no longer turns down.
+func (d *Data) JudgeOnPeople(sort string, now time.Time) []int64 {
+	return d.InListOrder(append(d.ToJudge(now), d.ToJudgeAgain(now)...), sort, now)
 }

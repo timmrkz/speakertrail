@@ -44,6 +44,10 @@ type finder struct{}
 func (finder) People(ctx context.Context, query string, results int) ([]search.Profile, error) {
 	return []search.Profile{{
 		URL: "https://www.linkedin.com/in/lea-beispiel", Name: "Lea Beispiel", Headline: "Gründerin, Studio Beispiel",
+		// With a profile text, as a search finds most, so the app waits
+		// for the language model to judge her rather than cut her by the
+		// fit the rubric gives.
+		Text:     "# Lea Beispiel\n\nGründerin, Studio Beispiel",
 		Location: "Köln, Germany", LastActive: t0.AddDate(0, -1, 0),
 		Career: []search.Step{{Title: "Gründerin", Org: "Studio Beispiel", From: 2023}, {Education: true, Title: "Bachelor", Org: "Universität zu Köln", From: 2019, To: 2022}},
 	}}, nil

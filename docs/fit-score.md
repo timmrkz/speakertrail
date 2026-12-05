@@ -629,9 +629,9 @@ One pull request each, as in the issue's Progress list:
 ## Not part of this
 
 - The fit never hides anyone. It only orders. The rules for who is
-  kept stay as they are. The app rejects whom the language model
-  judged and whose fit is 15 or less, see [api.md](api.md#judging),
-  which Not this person takes back.
+  kept stay as they are. The app rejects whose fit is 15 or less, once the
+  language model judged them or when it cannot, see
+  [api.md](api.md#judging), which Not this person takes back.
 - Until 2 December 2026, a local language model reading each profile
   for fit, since doing it for every person found would make runs far
   longer than Tim wants to watch. Judging now runs after a run, not in

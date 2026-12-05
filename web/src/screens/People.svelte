@@ -172,21 +172,23 @@
     judgedAt = judgeWatch.judged
     untrack(() => people.run(fetchPeople({ q: query, sort, filter }), { quiet: true }))
   })
-  let judgeLabel = $derived(judgeJob ? 'Judging' : 'Judge')
+  // How far it is shows on the button itself, not only in its title.
+  // Tim, 5 December 2026: "The overview for the progress is like really
+  // bad. I don't know what's happening."
+  let judgeLabel = $derived(judgeJob ? (judgeJob.state === 'loading' ? 'Judging' : `Judging ${judgeJob.done} of ${judgeJob.total}`) : 'Judge')
   let judgeTitle = $derived.by(() => {
     const j = judgeJob
     if (j) {
       const left = j.seconds_left !== null ? `, ${fmtLeft(j.seconds_left)}` : ''
       return `${j.state === 'loading' ? 'Loading the language model' : `Judging ${j.done} of ${j.total}${left}`}. Click to stop. Whom it judged keeps the verdict`
     }
-    // Judge works whenever someone is open: whom it judged already it
-    // judges once more, and the answers add up (Tim, 5 December 2026).
-    const whom = [
-      toJudge ? `${plural(toJudge, 'open person', 'open people')} not judged yet` : '',
-      judgeAgain ? `${toJudge ? 'then ' : ''}${plural(judgeAgain, 'open person', 'open people')} once more, as each judgement adds to the ones before` : '',
-    ].filter(Boolean)
-    if (!whom.length) return 'Nobody open has a profile to judge. New people are judged after each run'
-    return `Have the language model judge ${whom.join(', ')}: worth asking, maybe, or not for the podcast, and why. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
+    // Judge works whenever someone is open: one pass down the list, whom
+    // it judged already among the rest, and the answers add up (Tim, 5
+    // December 2026).
+    const n = toJudge + judgeAgain
+    if (!n) return 'Nobody open has a profile to judge. New people are judged after each run'
+    const fresh = toJudge && judgeAgain ? `, ${toJudge} of them for the first time` : ''
+    return `Have the language model judge ${plural(n, 'person', 'people')}, from the top of All down, once each${fresh}: worth asking, maybe, or not for the podcast, and why. Each judgement adds to the ones before. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
   })
   function judgeAct() {
     // From the top of the list as it is sorted now, so the row it

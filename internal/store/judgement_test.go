@@ -655,43 +655,57 @@ func TestJudgingRejectsTheLongTail(t *testing.T) {
 	}
 }
 
-// Whom judging rejected is judged again too, so a stray no of the model's
-// is outvoted. Whom the age cuts is not, since no verdict opens them.
-func TestARejectionIsJudgedAgain(t *testing.T) {
+// Judge on People goes once down All, whom it judged already among the
+// rest, and leaves whom judging rejected under Rejected until a new brief
+// or text. Whom the age cuts it does not judge at all.
+func TestJudgeOnPeopleGoesOnceDownAll(t *testing.T) {
 	d := &Data{}
 	d.fill()
 	s, _ := d.AddSearch("Keramik Köln", 0, t0)
-	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", BornAbout: 1996, AgeReason: "Bachelor from 2015", LastActive: t0.Add(-48 * time.Hour), Text: "# Probe Ton\n\nKeramik."}, s, 0, t0)
-	p.LinkedIn.LastWrote, p.LinkedIn.Wrote = t0.Add(-48*time.Hour), true
-	of := JudgedOf(d.Brief(), p.LinkedIn.Text)
 	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
 	stray := all
 	stray.Excluded = true
-	judge := func(c Checks) bool {
-		return d.Judge(p, Judgement{Verdict: c.Verdict(), Why: "Töpfert.", Of: of, Checks: &c}, t0)
+	add := func(n, born int) *Person {
+		p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-ton-%d", n), Name: fmt.Sprintf("Probe Ton%d", n), Headline: fmt.Sprintf("Inhaberin, Probe Keramik %d", n),
+			City: "Köln", BornAbout: born, AgeReason: "Bachelor", LastActive: t0.Add(-48 * time.Hour), Text: fmt.Sprintf("# Probe Ton%d\n\nKeramik.", n)}, s, 0, t0)
+		return p
 	}
-	if !judge(stray) || AutoRejectedBecause(p) != "" {
-		t.Fatalf("a stray no: %+v", p.Judgement)
+	judge := func(p *Person, c Checks) bool {
+		return d.Judge(p, Judgement{Verdict: c.Verdict(), Why: "Töpfert.", Of: JudgedOf(d.Brief(), p.LinkedIn.Text), Checks: &c}, t0)
 	}
-	if !slices.Contains(d.ToJudgeAgain(t0), p.ID) {
-		t.Fatal("whom judging rejected is not judged again")
+	judged, fresh, rejected, older := add(1, 1996), add(2, 1997), add(3, 1998), add(4, 1980)
+	judge(judged, all)
+	if !judge(rejected, stray) {
+		t.Fatal("a no did not reject")
 	}
-	// Excluded by one of two is no majority, so they are open again.
-	if judge(all) || p.Rejected() {
-		t.Errorf("judged twice: %+v", p.Judgement)
+	got := d.JudgeOnPeople("fit", t0)
+	want, _, _ := d.ListPeople(PeopleQuery{Sort: "fit", Filter: "all", Now: t0})
+	var order []int64
+	for _, p := range want {
+		if p.ID == judged.ID || p.ID == fresh.ID {
+			order = append(order, p.ID)
+		}
 	}
-	// A newer rubric reads them older, and the age cuts them for good.
-	p.LinkedIn.BornAbout, p.LinkedIn.AgeReason = 1981, "Diplom from 2001"
-	d.CutLongTail(t0)
-	if AutoRejectedBecause(p) != "Likely 45, over 40" || slices.Contains(d.ToJudgeAgain(t0), p.ID) {
-		t.Errorf("older: %q, to judge again %v", AutoRejectedBecause(p), d.ToJudgeAgain(t0))
+	if !slices.Equal(got, order) {
+		t.Errorf("judges %v, want %v, the order of All", got, order)
+	}
+	if slices.Contains(got, rejected.ID) || slices.Contains(got, older.ID) {
+		t.Errorf("judges %v, with whom the model or the age rejected", got)
+	}
+	// A new brief judges whom the model rejected again, after All, so a
+	// looser one opens them.
+	if err := d.SetSetting(JudgeBrief, json.RawMessage(`"Makers only."`), t0); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.JudgeOnPeople("fit", t0); len(got) != 3 || got[2] != rejected.ID {
+		t.Errorf("on a new brief: %v, want %d last", got, rejected.ID)
 	}
 }
 
 // The long tail is cut for everyone open: whom the age puts there, judged
-// or not, and whom the model judged by their fit, a verdict from before
-// the rule as it is. Whom the model has not judged keeps their place
-// whatever their fit. Tim, 5 December 2026: "if all of this is
+// or not, whom the model judged by their fit, a verdict from before the
+// rule as it is, and whom it cannot judge, with no text, by the fit the
+// rubric gives. Whom the model is still to judge waits for it. Tim, 5 December 2026: "if all of this is
 // considered in the algorithm, and the number checks out to be a fit
 // score 15 or below, then it's automatically rejected."
 func TestCutLongTail(t *testing.T) {
@@ -711,13 +725,13 @@ func TestCutLongTail(t *testing.T) {
 	low := add(6, 0, "# Probe\n\nKeramik.")
 	maybe := Checks{OwnBusiness: Yes, RealThing: Unclear, LivesFromIt: Unclear, TellsStory: No, ShowsIt: Unclear}
 	low.Judgement = &Judgement{Verdict: Maybe, Why: "Unklar.", Of: JudgedOf(d.Brief(), low.LinkedIn.Text), Checks: &maybe}
-	if n := d.CutLongTail(t0); n != 3 {
-		t.Errorf("cut %d, want 3", n)
+	if n := d.CutLongTail(t0); n != 4 {
+		t.Errorf("cut %d, want 4", n)
 	}
-	// Whom the model has not judged lacks the 40 points of Who they are,
-	// so a low fit alone leaves them open, with or without a text.
-	if fit, _ := d.Fit(bare, t0); fit > FitCut || bare.Rejected() || bare.AutoRejected != nil {
-		t.Errorf("no text, fit %d: cut %+v", fit, bare.AutoRejected)
+	// Whom the model cannot judge, with no text, the fit the rubric gives
+	// them cuts.
+	if fit, _ := d.Fit(bare, t0); !bare.Rejected() || AutoRejectedBecause(bare) != fmt.Sprintf("A fit of %d, 15 or less", fit) {
+		t.Errorf("no text, fit %d: %q", fit, AutoRejectedBecause(bare))
 	}
 	if waiting.Rejected() || waiting.AutoRejected != nil {
 		t.Errorf("one the model is still to judge was cut: %+v", waiting.AutoRejected)
@@ -733,8 +747,8 @@ func TestCutLongTail(t *testing.T) {
 		t.Errorf("judged before the rule: %q", AutoRejectedBecause(old))
 	}
 	old.Judgement.Of = JudgedOf(d.Brief(), old.LinkedIn.Text)
-	if slices.Contains(d.ToJudgeAgain(t0), old.ID) || !slices.Contains(d.ToJudgeAgain(t0), low.ID) {
-		t.Errorf("to judge again %v, want %d and not %d", d.ToJudgeAgain(t0), low.ID, old.ID)
+	if slices.Contains(d.ToJudgeAgain(t0), old.ID) || slices.Contains(d.ToJudgeAgain(t0), low.ID) {
+		t.Errorf("to judge again %v, with whom the app cut", d.ToJudgeAgain(t0))
 	}
 	if fit, _ := d.Fit(low, t0); !low.Rejected() || AutoRejectedBecause(low) != fmt.Sprintf("A fit of %d, 15 or less", fit) {
 		t.Errorf("judged, fit %d: %q", fit, AutoRejectedBecause(low))

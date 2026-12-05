@@ -14,8 +14,10 @@
 # week.
 #
 # Wails comes in a pull request of its own, the Go module and
-# @wailsio/runtime together, because the two must be the same version and
-# the build fails when they are not. The group wails below spans Go and
+# @wailsio/runtime together, because the two must be the same version,
+# and only the window on the Mac would show it when they are not.
+# TestWailsIsOneVersion in internal/workflows holds them together. Both
+# stay on releases: a nightly is never taken. The group wails below spans Go and
 # npm for that, and the go and interface entries leave both out, so
 # neither ever comes alone.
 #

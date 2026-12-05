@@ -37,7 +37,7 @@ jobs:
   # Makefile or a workflow is Go, and the files of web/ Go reads, goread:
   # the package that embeds the built interface, dist/.keep, which
   # keeps the folder it embeds there before the interface is built, and
-  # .npmrc, which a test reads. The
+  # .npmrc and package.json, which tests read. The
   # interface is web/, the Makefile and the workflows. See CI in
   # docs/BUILD.md.
   changes:
@@ -64,7 +64,7 @@ jobs:
               - '!**/*.md'
               - '!.claude/**'
             goread:
-              - 'web/{*.go,dist/.keep,.npmrc}'
+              - 'web/{*.go,dist/.keep,.npmrc,package.json}'
             interface:
               - '{web/**,.github/workflows/**,Makefile}'
 

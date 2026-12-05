@@ -202,6 +202,14 @@ build on `dev` had parts to patch against. See
   `~/Library/Caches/Speaker Trail/builds`, see What an update downloads,
   checks the signature against the public half built into it, and has it
   ready. The app's log says what each update kept, patched and fetched.
+- Since Wails v3.1.0, Wails unpacks the build that is ready into a
+  folder `wails-update-…` beside the app, in `/Applications`, so putting
+  it in place is a rename on one disk. FrameFairy does the same. The
+  folder stays until the build goes in on Relaunch or quit, or a newer
+  build takes its place. One the app left behind, because it ended
+  before the build went in, it removes when it next starts, once it is a
+  day old, as it does in the temporary folder, where Wails unpacked
+  before.
 - **Relaunch** waits while a run goes, so a run is never stopped half
   way. The engine refuses a new run while the app relaunches.
 - **Relaunch** and quitting with a build ready start the app's own

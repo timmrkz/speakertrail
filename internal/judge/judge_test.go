@@ -241,7 +241,7 @@ func newRig(t *testing.T) *rig {
 			case strings.Contains(profile, "Personal Trainer"):
 				return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","shows_it":"yes","excluded":true,"why":"A personal trainer, no product."}`}, nil
 			}
-			return language.Answer{Text: `{"own_business":"unclear","real_thing":"unclear","lives_from_it":"unclear","tells_story":"no","shows_it":"no","excluded":false,"why":"The profile shows too little."}`}, nil
+			return language.Answer{Text: `{"own_business":"unclear","real_thing":"unclear","lives_from_it":"unclear","tells_story":"no","shows_it":"unclear","excluded":false,"why":"The profile shows too little."}`}, nil
 		},
 		Told: func(j Job) {
 			r.mu.Lock()

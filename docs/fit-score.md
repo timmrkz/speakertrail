@@ -89,15 +89,18 @@ Tim, 4 December 2026, on a tick there beside no points for Active
 lately, for a last post 19 months old: "a little bit of a
 contradiction". The
 verdict comes from the answers, not from the model,
-`rubric.Verdict`: not for the podcast for someone excluded or without
-a business of their own, worth asking for a yes to all five, maybe for
-the rest. So worth asking whose Talks about what they built counts as
-no is a maybe, on the row and in the points, `rubric.VerdictOf`. Tim,
-4 December 2026, on people worth asking with empty profiles: "if there
-is no activity or only comments being made and the profile is
-generally empty. Then this should maybe even get demoted." Either one
-alone makes a maybe, no post of their own lately or a profile that does
-not show it, Tim's pick of the same day over only both together. The verdict
+`rubric.Verdict`: not for the podcast for someone excluded, without
+a business of their own, or whose profile does not show what they
+built, worth asking for a yes to all five, maybe for the rest. So worth
+asking whose Talks about what they built counts as no is a maybe, on
+the row and in the points, `rubric.VerdictOf`. Tim, 4 December 2026, on
+people worth asking with empty profiles: "if there is no activity or
+only comments being made and the profile is generally empty. Then this
+should maybe even get demoted." No post of their own lately makes a
+maybe. A profile that does not show what they built made a maybe too
+until 5 December 2026, when Tim said "People that have an empty profile
+don't make the cut", nor those who do not say what they do or do not
+link their website. The verdict
 sets how much the part can give, all of it for worth asking, half for
 maybe, and the answers place the person within it: each yes a fifth,
 each unclear a tenth. So worth asking gives 40, maybe 0 to 18, and not

@@ -236,7 +236,7 @@ func TestTheAnswersMakeTheVerdict(t *testing.T) {
 		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}, Ask, 1},
 		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Unclear, ShowsIt: Yes}, Maybe, 0.9},
 		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: No, ShowsIt: Yes}, Maybe, 0.8},
-		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: No}, Maybe, 0.8},
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: No}, No, 0.8},
 		{Checks{OwnBusiness: Yes, RealThing: No, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}, Maybe, 0.8},
 		{Checks{OwnBusiness: Unclear, RealThing: Unclear, LivesFromIt: Unclear, TellsStory: Unclear, ShowsIt: Unclear}, Maybe, 0.5},
 		{Checks{OwnBusiness: No, RealThing: Yes, LivesFromIt: No, TellsStory: Yes, ShowsIt: Yes}, No, 0.6},
@@ -288,20 +288,20 @@ func TestABriefSavedForVerdictsLosesItsOldAnswer(t *testing.T) {
 }
 
 // The answers set Who they are on the person's fit, not the verdict
-// alone: a maybe with no posts and an empty profile gives 12, one whose
-// profile is not clear 14.
+// alone: a maybe with no posts whose profile is not clear gives 14, and
+// an empty profile is not for the podcast, with nothing.
 func TestTheAnswersReachTheFit(t *testing.T) {
 	d := &Data{}
 	d.fill()
 	s, _ := d.AddSearch("Keramik Köln", 0, t0)
 	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", Text: "# Probe Ton\n\nKeramik."}, s, 0, t0)
 	for _, tc := range []struct {
-		shows  string
-		points int
-	}{{No, 12}, {Unclear, 14}} {
+		shows, verdict string
+		points         int
+	}{{No, No, 0}, {Unclear, Maybe, 14}} {
 		c := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: No, ShowsIt: tc.shows}
 		p.Judgement = &Judgement{Verdict: c.Verdict(), Why: "Töpfert in Köln.", Of: JudgedOf(d.Brief(), p.LinkedIn.Text), Checks: &c}
-		if _, parts := d.Fit(p, t0); parts[0].Key != "who" || parts[0].Points != tc.points || d.VerdictOf(p, t0) != Maybe {
+		if _, parts := d.Fit(p, t0); parts[0].Key != "who" || parts[0].Points != tc.points || d.VerdictOf(p, t0) != tc.verdict {
 			t.Errorf("shows it %s: Who they are %+v", tc.shows, parts[0])
 		}
 	}

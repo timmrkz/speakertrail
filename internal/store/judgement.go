@@ -62,7 +62,13 @@ const JudgeBrief = "judge_brief"
 // homes). In combat sports only the four he named count, and boxing:
 // a martial arts school that names none of them "should have been
 // ranked lower or maybe even rejected automatically" (Tim, 4 December
-// 2026, evening). The questions the
+// 2026, evening). Talkers and prizes are out: a moderator with an award
+// "for doing like video days moderation" was "complete bullshit", and
+// "Awards don't matter. Unless it's something that's provably
+// competitive, like a World Cup in some sport" (Tim, 5 December 2026).
+// So are people open to work, on a career break or abroad, and profiles
+// of a studio rather than a person, from his notes on whom he rejected
+// that week. The questions the
 // model answers about a person are Questions, and how it answers is
 // judge.Format, both in the code, so a brief Tim writes cannot break them.
 const DefaultJudgeBrief = `You help Tim find guests for his podcast "My First Memory". Each episode tells the story of one person in North Rhine-Westphalia who built something of their own.
@@ -70,7 +76,7 @@ const DefaultJudgeBrief = `You help Tim find guests for his podcast "My First Me
 Tim looks for:
 - People who build real products you can touch, wear, experience or enjoy, like a fashion label, a café, a brewery, ceramics, jewellery, a sports product, food, or hardware like lamps or a light switch thought anew. A real service, like clearing out homes, counts too. Software and apps for other businesses are not what he means.
 - People who bring people together, like a dance school, a sports club, a school for BJJ, wrestling, judo, Muay Thai or boxing, a festival, a community or events.
-- People at the very top of their sport, at the Olympic Games, world championships or the best in Germany.
+- People at the very top of their sport, at the Olympic Games, world championships or the best in Germany, won in real competition against others.
 - A business of their own that carries them, so they need no job elsewhere. It does not have to sell for millions. It has to work.
 - People who talk about what they built, how they started, what they make or what drives them.
 
@@ -79,7 +85,11 @@ Not for the podcast, whatever else is true:
 - Martial arts and combat sports schools that do not name BJJ, wrestling, judo, Muay Thai or boxing as what they teach, like a school for karate, taekwondo, kung fu or Krav Maga, or a Kampfkunstschule that does not say what it teaches, unless they themselves compete at the very top.
 - Marketing, social media, influencers and agencies.
 - Politics and activism, like gender equality or queer topics, when their work or their posts are about it.
-- Big claims and sensations without a business that works.`
+- Big claims and sensations without a business that works.
+- People whose work is talking rather than building, like moderators, presenters, hosts and speakers.
+- Awards, prizes, rankings and titles that organisations hand out count for nothing, and neither does someone known mostly for them. Only a win in real competition counts, like a world championship in a sport.
+- People who are open to work, look for a job, take a career break or no longer live in Germany.
+- A profile of a company, a studio or a brand rather than of one person.`
 
 // oldBriefAnswer is how the brief of 2 December 2026 asked for the
 // answer, a verdict, which judge.Format asks for now. A brief Tim saved
@@ -145,9 +155,11 @@ func (c Checks) Share() float64 { return rubric.Share(c.Answers()) }
 // question and the brief of that afternoon, 5 the link it asks for
 // again and the martial arts schools Tim rules out that evening, 6
 // excluded only for whom the brief lists as not for the podcast, after
-// the model rejected software and people without posts that way. A
-// change to Questions or judge.Format raises it.
-const JudgeVersion = "6"
+// the model rejected software and people without posts that way, 7 the
+// talkers, prizes, career breaks and company profiles Tim ruled out on 5
+// December. A change to Questions, judge.Format or the verdict they make
+// raises it.
+const JudgeVersion = "7"
 
 // JudgedOf is the hash a judgement keeps of the brief and the profile
 // text it read, see Judgement.Of.

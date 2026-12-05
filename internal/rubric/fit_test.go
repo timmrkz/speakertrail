@@ -203,11 +203,10 @@ func TestFitWhoTheyAreFromTheModel(t *testing.T) {
 	}
 }
 
-// Worth asking needs a yes to all five questions: an empty profile or no
-// post of their own makes a maybe, and no business of their own or an
-// exclusion a no. Tim, 4 December 2026: "if there is no activity or only
-// comments being made and the profile is generally empty. Then this
-// should maybe even get demoted."
+// Worth asking needs a yes to all five questions: no post of their own
+// makes a maybe, and no business of their own, a profile that does not
+// show what they built, or an exclusion a no. Tim, 5 December 2026:
+// "People that have an empty profile don't make the cut."
 func TestVerdictNeedsAllFive(t *testing.T) {
 	y, n, u := "yes", "no", "unclear"
 	for _, tc := range []struct {
@@ -219,10 +218,11 @@ func TestVerdictNeedsAllFive(t *testing.T) {
 		{[5]string{y, y, y, y, y}, true, "no"},
 		{[5]string{n, y, y, y, y}, false, "no"},
 		{[5]string{y, y, y, n, y}, false, "maybe"},
-		{[5]string{y, y, y, y, n}, false, "maybe"},
+		{[5]string{y, y, y, y, n}, false, "no"},
 		{[5]string{y, y, y, y, u}, false, "maybe"},
+		{[5]string{u, u, u, u, n}, false, "no"},
 		{[5]string{u, y, y, y, y}, false, "maybe"},
-		{[5]string{y, n, n, n, n}, false, "maybe"},
+		{[5]string{y, n, n, n, u}, false, "maybe"},
 	} {
 		if got := Verdict(tc.answers, tc.excluded); got != tc.want {
 			t.Errorf("%v, excluded %v: %s, want %s", tc.answers, tc.excluded, got, tc.want)

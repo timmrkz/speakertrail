@@ -17,7 +17,11 @@ types.
 
 `GET /api/people?q=lea&sort=fit&filter=all`
 
-`sort` is `fit` (the default, the best fit first), `young`, `new` or `name`. `filter` is `all`,
+`sort` is `fit` (the default, the best fit first), `young`, `new` or `name`.
+Where an order ties, the best fit comes first, and `new` counts whom
+one run found as found together, when the run started, so New by Newest
+shows each run best fit first, the way Judge goes down it (Tim, 5
+December 2026). `filter` is `all`,
 `new`, `connected`, `rejected` or `snoozed`. `counts` says how many people each filter would show.
 With `first=true` and words in `q`, a filter that has nobody with them
 gives way to the first of `all`, `new`, `connected`, `rejected` and
@@ -806,7 +810,7 @@ See `internal/judge`.
 | Request | What it does |
 | --- | --- |
 | `GET /api/judge` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
-| `POST /api/judge` | `{"from": "open", "sort": "fit"}` judges every open person not judged yet, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
+| `POST /api/judge` | `{"from": "open", "sort": "fit", "filter": "new"}` judges everyone with a profile text once on the list People shows, New, or else All, from the top as sort orders it, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
 | `POST /api/judge/cancel` | `{}` stops the judging, 204. Whom it judged keeps the verdict. 409 when none is under way |
 | `POST /api/judge/take-back` | `{}` opens again everyone the model rejected, Take back in Settings, one step of Undo, and answers `{"taken_back": 12}`. The model never rejects them again |
 
@@ -828,6 +832,32 @@ or hidden by an exclusion, with a profile text. A person is judged
 again once the brief or their profile text changed, or how the model is
 asked, `store.JudgeVersion`, all three in `Judgement.Of`, but
 not for Tim's decisions since, which would ask for everyone each time.
+
+Judge on People works whenever someone is open. It goes once down the
+list Tim is on, New, or else All, as it is sorted, from the top, each
+person with a profile text once,
+whether judged already, `store.Data.ToJudgeAgain`, or not,
+`store.Data.ToJudge`, see `store.Data.JudgeOnPeople`. Tim, 5 December
+2026, of a Judge that first went through whom it had not judged and then
+started at the top again: "I would really prefer if that would be
+deterministic in a way, so that there's just one list and it goes
+through it and then it's done." Asked that evening whether Judge on
+New should judge only whom New shows, he chose "Only the list I'm on".
+Whom the model or the app rejected
+waits under Rejected, judged again only on a new brief or profile text,
+after All, so a looser brief opens whom it no longer turns down. While
+it judges, the button says how far it is, "Judging 12 of 104", and its
+title about how long is left. The model
+answers with some chance in it, so one profile can get yes once and
+unclear the next time. Tim, 5 December 2026: "it just judges from
+different angles, and my hope would be that it just improves the
+results." So the answers of the last five judgements on the same brief
+and text count together, `Judgement.Each` and `store.Together`: for
+each question the answer most of them gave, a tie by their mean, yes
+counting 1, unclear a half and no 0, yes from three quarters, no up to
+a quarter, unclear between. Excluded counts when more than half say so.
+The verdict comes from what they come to, and Why stays the one before
+when only that one agrees with it. A new brief or text starts afresh.
 
 A job is
 
@@ -871,9 +901,46 @@ title (Tim, 4 December 2026: "Why is then there no label"). A page Tim
 pastes on someone open has them judged at once, `from` `paste`. The person shows the
 judgement as Who they are, see
 [fit-score.md](fit-score.md#1-who-they-are). `GET /api/people` says how
-many open people are still to judge, `to_judge`. Why is the model's,
+many people on the list asked for Judge judges for the first time on
+this brief and text, `to_judge`, how many it judges once more, `judge_again`, and how
+many under Rejected it judges after them on a new brief or text,
+`judge_rejected`. Why is the model's,
 untrusted, and shown as text. The app's log names the person by id and
 the verdict, never the why.
+
+The app rejects too, whatever the verdict, someone likely older than
+40, `store.OverAge`, and someone whose fit is 15 or less,
+`store.FitCut`, see `store.Data.CutLongTail`. Tim, 5 December 2026:
+"chances are I don't need to talk to anyone who's over 40", and that
+evening: "Let's be strict about the age, and then the points in
+general, and the empty profile piece, and no link [...] if the number
+checks out to be a fit score 15 or below, then it's automatically
+rejected." It cuts everyone open when the app opens, at the end of each
+run and with each judgement, so a verdict from an earlier brief, a newer
+age guess or a fit that fell since counts too. The age cuts anyone, and
+whom it cuts the model does not judge, not even again. Whom the model
+cannot judge, with no profile text, the fit cuts as the rubric gives it,
+from the words of their headline and roles. Tim, 5 December 2026, of
+three such people still open at 13, 5 and 2: "I'm not sure if the
+judgment didn't happen or whether the rejection didn't happen because
+I thought that's the requirement now." Whom the model is still to
+judge, with a text and no judgement yet, waits for it. Whom it cut and no longer holds for, as a fit that
+rose, is open again at the next cut. It lives on the person as
+`auto_rejected`, `store.AutoRejection`, never in the profile's review.
+The person says why as `rejected_because`, like "Likely 45, over 40" or
+"A fit of 12, 15 or less", in the title of the row's verdict, with how
+many judgements it comes from, `times`, or of its Not judged, and under
+the buttons, "Rejected automatically: …". Builds of pull request 182
+before 5 December 2026, 19:00, rejected the judgement itself for an age
+or a fit, which opening the file takes off again, so the cut says why.
+Not this person on someone the model never judged is kept on the person
+alone, so a build without `auto_rejected` drops it, and the next cut
+takes them again. Of the 53 people Tim connected with whose fit the app
+kept, 2 stood at 15 or less then. Of the 48 he connected with since 1
+December 2026, 9 are guessed over 40. In his report of 5 December,
+18:11, 25 of 104 open people are over 40.
+Everything below holds for these rejections as for a no, and opening
+one again stops both for good.
 
 A `no` rejects the person at once, Tim's choice of 2 December 2026,
 `store.Data.Judge`, so they move to Rejected. Only someone still open

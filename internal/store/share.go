@@ -82,8 +82,13 @@ type Shared struct {
 	// fit, whatever the model answered, since Active lately gives no
 	// points, see rubric.NoPostLately.
 	NoPostLately bool `json:"no_post_lately,omitempty"`
-	// ModelRejected says the model's no rejected them, see ModelRejected.
-	ModelRejected bool `json:"model_rejected,omitempty"`
+	// JudgingRejected says the language model or the app rejected them,
+	// see JudgingRejected, and RejectedBecause why, when it was the app,
+	// like "Likely 45, over 40". Judged says how many judgements the verdict comes
+	// from, see Together.
+	JudgingRejected bool   `json:"judging_rejected,omitempty"`
+	RejectedBecause string `json:"rejected_because,omitempty"`
+	Judged          int    `json:"judged,omitempty"`
 	// HasDraft says a first message was drafted for them.
 	HasDraft  bool          `json:"has_draft"`
 	FirstSeen time.Time     `json:"first_seen"`
@@ -148,8 +153,10 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 			FirstSeen: p.FirstSeen, FoundBy: make([]SharedFound, 0, len(p.FoundBy)),
 		}
 		if j := p.Judgement; j != nil {
-			s.Verdict, s.VerdictWhy, s.ModelRejected, s.Checks = j.Verdict, j.Why, ModelRejected(p), j.Checks
+			s.Verdict, s.VerdictWhy, s.Checks = j.Verdict, j.Why, j.Checks
+			s.Judged = max(len(j.Each), 1)
 		}
+		s.JudgingRejected, s.RejectedBecause = JudgingRejected(p), AutoRejectedBecause(p)
 		fit, parts := d.Fit(p, now)
 		s.Fit, s.FitParts, s.LastWrote, s.Wrote = fit, make([]SharedPart, 0, len(parts)), when(l.LastWrote), l.Wrote
 		for _, pt := range parts {

@@ -9,7 +9,7 @@
   import { undoHistory } from '../lib/history.svelte'
   import { navigate, router } from '../lib/router.svelte'
   import { runCount, runSays, runShare, runWatch } from '../lib/run.svelte'
-  import { judging, judgeWatch } from '../lib/judging.svelte'
+  import { judging, judgeWatch, verdictTitle } from '../lib/judging.svelte'
   import Busy from '../lib/components/Busy.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
   import Icon from '../lib/components/Icon.svelte'
@@ -78,6 +78,8 @@
 
   // How many open people the language model has still to judge.
   let toJudge = $state(0)
+  let judgeAgain = $state(0)
+  let judgeRejected = $state(0)
 
   // New words show the first filter, left to right, that has someone,
   // when the one Tim picked has nobody, rather than leaving him on an
@@ -130,6 +132,8 @@
     counts = r.counts
     newDays = r.new_days
     toJudge = r.to_judge
+    judgeAgain = r.judge_again
+    judgeRejected = r.judge_rejected
     // An answer to a search since changed says nothing of this one.
     if (params.q === query) links = r.links
     return r.people
@@ -170,20 +174,33 @@
     judgedAt = judgeWatch.judged
     untrack(() => people.run(fetchPeople({ q: query, sort, filter }), { quiet: true }))
   })
-  let judgeLabel = $derived(judgeJob ? 'Judging' : 'Judge')
+  // How far it is shows on the button itself, not only in its title.
+  // Tim, 5 December 2026: "The overview for the progress is like really
+  // bad. I don't know what's happening."
+  let judgeLabel = $derived(judgeJob ? (judgeJob.state === 'loading' ? 'Judging' : `Judging ${judgeJob.done} of ${judgeJob.total}`) : 'Judge')
   let judgeTitle = $derived.by(() => {
     const j = judgeJob
     if (j) {
       const left = j.seconds_left !== null ? `, ${fmtLeft(j.seconds_left)}` : ''
       return `${j.state === 'loading' ? 'Loading the language model' : `Judging ${j.done} of ${j.total}${left}`}. Click to stop. Whom it judged keeps the verdict`
     }
-    if (!toJudge) return 'Every open person is judged. New people are judged after each run'
-    return `Have the language model judge ${plural(toJudge, 'open person', 'open people')} not judged yet: worth asking, maybe, or not for the podcast, and why. It reads each profile on this Mac, a few seconds each`
+    // Judge works whenever someone is open: one pass down the list, whom
+    // it judged already among the rest, and the answers add up (Tim, 5
+    // December 2026).
+    const n = toJudge + judgeAgain
+    if (!n && !judgeRejected) return filter === 'new' ? 'Nobody under New has a profile to judge. Under All, Judge goes down everyone open' : 'Nobody open has a profile to judge. New people are judged after each run'
+    const fresh = toJudge && judgeAgain ? `, ${toJudge} of them for the first time` : ''
+    // Whom the model or the app rejected is judged again only on a new
+    // brief or text, after All, and the title says so, since the beam is
+    // out of sight under Rejected then.
+    const rejected = judgeRejected ? `${n ? ', then ' : ''}${plural(judgeRejected, 'person', 'people')} under Rejected, on the new brief` : ''
+    return `Have the language model judge ${n ? `${plural(n, 'person', 'people')}, from the top of ${filter === 'new' ? 'New' : 'All'} down, once each${fresh}` : ''}${rejected}: worth asking, maybe, or not for the podcast, and why. Each judgement adds to the ones before. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
   })
   function judgeAct() {
     // From the top of the list as it is sorted now, so the row it
-    // judges is where Tim looks (Tim, 2 December 2026).
-    void (judgeJob ? judgeWatch.stop() : judgeWatch.start('open', sort))
+    // judges is where Tim looks (Tim, 2 December 2026), and only down New
+    // while he is on New (5 December 2026).
+    void (judgeJob ? judgeWatch.stop() : judgeWatch.start('open', sort, filter))
   }
 
   // What adding or a pasted profile changed, or Undo and Redo in the Edit
@@ -621,7 +638,7 @@
           {#if going}<Busy fraction={runShare(going)} />{/if}
           <Icon name={mode === 'add' || mode === 'none' ? 'plus' : mode === 'open' ? 'chevron' : going ? 'stop' : 'run'} />{runLabel}
         </button>
-        <button class="btn judge" type="button" onclick={judgeAct} disabled={judgeWatch.busy || (!judgeJob && !toJudge)}
+        <button class="btn judge" type="button" onclick={judgeAct} disabled={judgeWatch.busy || (!judgeJob && !toJudge && !judgeAgain && !judgeRejected)}
           title={judgeTitle} aria-label={judgeLabel}>
           {#if judgeJob}<Busy fraction={judgeJob.fraction} />{/if}
           <Icon name="judge" />{judgeLabel}
@@ -668,7 +685,7 @@
                   {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
                   {#if !p.read}<span class="fit num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
                 </span>
-                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title="The language model's verdict: {p.judgement.why}">{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={NO_TEXT}>Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
+                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title={verdictTitle(p.judgement, p.rejected_because)}>{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={p.rejected_because ? `${NO_TEXT}. Rejected automatically: ${p.rejected_because}` : NO_TEXT}>Not judged</span>{' · '}{:else if p.rejected_because && !p.read}<span class="verdict none" title="Rejected automatically: {p.rejected_because}. The language model does not judge whom the app rejects for their age">Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
               </a>
             </li>
           {/each}
@@ -713,6 +730,9 @@
   /* The list on the left and the person on the right, each a pane of its
      own that scrolls by itself, the way Mail is laid out. */
   .people { display: flex; height: 100%; min-width: 0; overflow: hidden; }
+  /* "Judging 12 of 104" in tabular figures, so the button keeps its
+     width while the count rises. */
+  .btn.judge { font-variant-numeric: tabular-nums; }
   .list-pane, .detail-pane { min-width: 0; height: 100%; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
   /* A pane that scrolls holds what is placed absolutely in it, like a
      row's words for a screen reader. Without a position of its own those

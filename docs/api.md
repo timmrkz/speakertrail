@@ -181,10 +181,10 @@ connected, and `open` is the person to open: the one here when the
 links lead to that person alone, or the one they add when they add one
 person and lead to nobody else, no one here and no other link (Tim, 27
 November 2026, #115). For that one person the app also starts the first
-message, as `POST /api/people/{id}/draft` does, when they have none yet,
+message, as Connect does, when they have none yet,
 also when they were here already (Tim, 2 December 2026), and `drafting`
 says it did. A first message they have stays as it is, since Tim may have
-changed it, and Draft writes a new one. The draft waits for the run's
+changed it. The draft waits for the run's
 read of their profile rather than ask Exa for it again, so one profile
 is one read, and is written from the name the read found. Without the
 Exa key or budget a profile still to read waits for the next run, so
@@ -243,8 +243,8 @@ like when they were last active, since Exa's copy is older. It answers `{"person
 /api/people/{id}` gives it, and `named` whether the name on the page is
 the one in their link, which makes sure the page is theirs. A page whose
 name is not is read all the same, its name the line LinkedIn puts above
-"· 1st". `drafting` says the paste started the first message, as Draft
-does, see [Drafts](#drafts), for anyone with no first message yet, new or
+"· 1st". `drafting` says the paste started the first message, as
+Connect does, see [Drafts](#drafts), for anyone with no first message yet, new or
 here already, connected or not, so a paste does the whole thing (Tim, 2
 December 2026). A first message they have stays as it is. It is a step that `POST /api/undo` takes back, see
 [Undo](#undo), which also stops the draft it started, if it still
@@ -305,13 +305,15 @@ does. An empty `draft` clears `drafted_at` too. `snooze_months` is 3, 6
 or 12, and snoozes the person until that many months from now, or 0,
 which brings someone snoozed back now and leaves anyone else as they
 are. Any other number is 400. Connecting with someone ends their snooze.
+Connecting with someone who has no first message drafts it, and
+`{"connected": false}` stops that draft, see [Drafts](#drafts).
 
 `PATCH /api/profiles/{id}` with `{"review": "confirmed"}`, `"rejected"` or
 `"open"`. A person has one profile, so its id is the person's.
 
 Each of these is a step that `POST /api/undo` takes back, see
-[Undo](#undo), and so is the first message the language model writes
-after Draft.
+[Undo](#undo). The first message Connect has the language model write
+is not, see [Drafts](#drafts).
 
 ## Searches
 
@@ -655,8 +657,9 @@ stays until the app quits, so every draft writes at once. The event
 and what stands in the way when it cannot: `warn` when the model that
 drafts is not downloaded, `err` when this build has no llama-server or
 the model needs more memory than this Mac has. `why` says it in a
-sentence. Settings, the dot on Settings in the sidebar and Draft all show
-this, and none of them works it out alone.
+sentence. Settings, the dot on Settings in the sidebar and the first
+message of a person with none all show this, and none of them works it
+out alone.
 
 `needs` is the memory the model takes while it writes, in bytes, and
 `fit` what this Mac can do with it: `fits`, `tight`, `too big` or
@@ -664,8 +667,8 @@ this, and none of them works it out alone.
 comfortably, the one Settings offers. `inUse` marks the one that drafts:
 the one picked in Settings, kept in the app's file as `language_model`,
 here or not, and with none picked the largest on this Mac. While the one
-picked is not downloaded, a draft is refused with 409 rather than
-written with another. `job` is in the shape of a speech model's
+picked is not downloaded, no draft is started rather than one written
+with another. `job` is in the shape of a speech model's
 download.
 
 Where a download stands is sent as the Wails event `language`, in the
@@ -694,10 +697,27 @@ user turn starts, so the next draft reads only the person's part again. See
 `internal/draft`. Drafts are written one at a time, in the order they
 were asked for.
 
+There is no button to draft or draft again (Tim, 4 December 2026).
+Marking a person connected, `PATCH /api/people/{id}` with `connected`
+true, drafts their first message when they have none, and taking it
+back stops the draft, if it still runs. On the person page Connect
+carries the draft's beam and fill while it is written, and a click on it
+then stops the draft, `POST /api/people/{id}/draft/cancel`, and leaves
+them connected. Opening a person drafts
+nothing, since Tim writes only to whom he connected with (Tim, 4
+December 2026: "just opening a profile isn't the trigger anymore"). A
+draft goes on when Tim leaves the person, so the message is there when
+he comes back. None is written for someone whose profile Tim rejected
+as not theirs, nor for someone whose profile Exa's index has no copy
+of, which Tim pastes, and whose paste drafts. A message Tim emptied, or
+Undo took back, stays empty until he writes one or marks them connected
+again, which drafts it anew from the template as it is then. Rejecting
+a profile stops its draft, if it still runs. A link or a pasted page
+starts one too, connected or not, see [People](#people).
+
 | Request | What it does |
 | --- | --- |
 | `GET /api/drafts` | the latest draft of each person since the app started, oldest first |
-| `POST /api/people/{id}/draft` | `{}` starts a draft for them and answers it at once. Asked again while theirs is under way, it answers that one. 409 with why when no language model is downloaded, and nothing starts |
 | `POST /api/people/{id}/draft/cancel` | `{}` stops theirs, 204. 409 when none is under way |
 
 A draft is
@@ -725,14 +745,21 @@ need not say it again.
 and null before there was one. `error` says why a draft failed, in a
 sentence that can go on screen. `seq` is higher for every change than for
 the one before it, of any draft, so the window keeps the newer of the
-answer to `POST` and the event, whichever arrives last.
+answer to `GET /api/drafts` and the event, whichever arrives last.
 
 A draft that is done is kept on the person as `draft`. Reading a profile
 counts against Exa's monthly budget like a search. A draft that needs
-the Exa key fails with why when macOS keeps it back, and Draft again
-asks macOS again. Each change is sent as
-the Wails event `draft`, one draft at a time, and once a second while one
-runs. Where the app runs no language model, starting one answers 409.
+the Exa key fails with why when macOS keeps it back, and opening the
+person again asks macOS again. A draft a link or a pasted page started
+is a step `POST /api/undo` takes back. One Connect started is the app's
+own doing and no step, so an undo still takes back what Tim did last:
+the Connect, which stops the draft if it still runs, or a Not this
+person that opened the next person. When Tim emptied the message and
+Connect drafted it again, an undo of the emptying brings back his old
+message, and a redo empties it again.
+Each change is sent as the Wails event `draft`, one draft at a
+time, and once a second while one runs. Where the app runs no language
+model, Connect starts none.
 
 ## Judging
 
@@ -947,6 +974,13 @@ as the Wails event `report-draft`, and whether the window is open as
 
 ## Dictate
 
+Dictate writes what is said into Report a Problem and into the notes on
+a person (Tim, 4 December 2026), one piece in the window for both,
+`web/src/lib/dictate.svelte.ts` and `DictateButton.svelte`. In the notes
+the microphone sits in the field's top right corner, and what it hears
+and why it stopped stand on the line over the notes, where Saved does.
+What is said in the notes is saved once the dictation ends.
+
 `/api/listen` is answered by the app itself, not by `internal/api`. Every
 request is a POST. See `cmd/speakertrail-app/listen.go`.
 
@@ -979,8 +1013,9 @@ page in WebKit, and put Tim's words in twice. See
 
 `POST /api/undo` takes back the last change Tim made, and `POST
 /api/redo` does again what the last undo took back. A change is one
-step: Connect, the notes, the first message, Draft, Not this person and
-a pasted profile, each on one person. So is a search added, paused or
+step: Connect, the notes, the first message, a draft a link or a paste
+started, Not this person
+and a pasted profile, each on one person. So is a search added, paused or
 resumed, an exclusion added or removed, each change to the template,
 Put back the first template among them, a setting changed, and the
 browser profile LinkedIn opens in. Links added on People are one step, and

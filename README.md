@@ -39,7 +39,7 @@ The engine never requests LinkedIn itself. Profiles come from Exa's index.
 
 | Path | Contents |
 | --- | --- |
-| `cmd/speakertrail-app` | The app: the window, its updates, its log, Report a Problem with Dictate and screen recordings |
+| `cmd/speakertrail-app` | The app: the window, its updates, its log, Report a Problem with Dictate and screen recordings, Dictate in the notes on a person |
 | `cmd/speakertrail-release` | Checks what a build needs, carries the speech library and bundles the app, makes the update key, packs builds in pieces and patches, signs them, writes the channel list, and comments on a pull request that no longer merges into main |
 | `internal/store` | The file: people, searches, runs, settings, the monthly budget |
 | `internal/engine` | Runs: which searches are due, asking them side by side, stopping |

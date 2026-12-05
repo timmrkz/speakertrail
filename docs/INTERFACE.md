@@ -117,7 +117,7 @@ walk.
 - **The language model** is llama-server invented, `bridge_language_test.go`,
   which the app starts in place of the real one and asks over HTTP, the
   way it asks the real one. Gemma 4 26B A4B is in the models folder as a
-  download leaves it, checked, so Draft and Settings take it for the real
+  download leaves it, checked, so drafts and Settings take it for the real
   one. It writes an invented portrait and reason, streamed a few words a
   piece. A walk holds it, lets one load or answer go at a time, makes
   the next load fail, makes its answers leave out the portrait, or lets
@@ -220,7 +220,13 @@ FrameFairy's rules, without its styling:
   measures every control that carries one. Tim saw the beam a pixel
   inside the border testing #24, issue #29, and FrameFairy fixed the same
   in its #795.
-- **It can be stopped**, in the same place it was started.
+- **It can be stopped**, in the same place it was started. A first
+  message Connect started carries its beam and fill on Connect, and a
+  click on Connect while it is written stops it and leaves the person
+  connected. What it does now stands on the message's own line, where
+  Saved does, `.field-head` in `app.css`, a line of one height whether
+  it holds words or not, so nothing moves as the draft starts and ends
+  (Tim, 4 December 2026). `walks/bridge/draft.mjs` measures it.
 - **One component per kind of work.** Work in hand shows itself through
   `Busy.svelte`, on a control and on a row alike. A new kind of work gets
   the same beam, fill and pulse, never a new animation.

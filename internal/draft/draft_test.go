@@ -141,14 +141,15 @@ func template(t *testing.T, raw string) store.Template {
 // written is the message the rig's model makes for Mara.
 const written = "Hallo Mara, du bist mir aufgefallen, weil du in Köln töpferst.\n\nDeine Geschichte als Töpferin?"
 
-// person adds an invented person, with the profile text Exa gave or none.
+// person adds an invented person Tim connected with, with the profile
+// text Exa gave or none. Only a connected person's message is due.
 func (r *rig) person(t *testing.T, name, text string) int64 {
 	t.Helper()
 	var id int64
 	err := r.st.Update(func(d *store.Data) error {
 		s, _ := d.AddSearch("Keramik Köln "+name, 0, t0)
 		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/" + strings.ToLower(strings.ReplaceAll(name, " ", "-")), Name: name, Text: text}, s, 1, t0)
-		id = p.ID
+		p.Connected, id = true, p.ID
 		return nil
 	})
 	if err != nil {
@@ -174,7 +175,7 @@ func (r *rig) states(id int64) []string {
 func TestADraftGreetsTheFirstNameNotATitle(t *testing.T) {
 	r := newRig(t)
 	id := r.person(t, "Dr. med. Mara Beispiel", "# Dr. med. Mara Beispiel\n\n## About\n\nIch töpfere in Köln.")
-	if _, err := r.d.Start(id); err != nil {
+	if _, _, err := r.d.Due(id); err != nil {
 		t.Fatal(err)
 	}
 	r.d.Wait()
@@ -186,7 +187,7 @@ func TestADraftGreetsTheFirstNameNotATitle(t *testing.T) {
 	// A title and a family name hold no first name, so … stands for Tim
 	// to write.
 	id = r.person(t, "Dr. Beispiel", "# Dr. Beispiel\n\n## About\n\nIch töpfere in Köln.")
-	if _, err := r.d.Start(id); err != nil {
+	if _, _, err := r.d.Due(id); err != nil {
 		t.Fatal(err)
 	}
 	r.d.Wait()
@@ -200,8 +201,8 @@ func TestADraftGreetsTheFirstNameNotATitle(t *testing.T) {
 func TestADraftIsWrittenAndKept(t *testing.T) {
 	r := newRig(t)
 	id := r.person(t, "Mara Beispiel", "# Mara Beispiel\n\n## About\n\nIch töpfere in Köln.")
-	j, err := r.d.Start(id)
-	if err != nil || j.State != "queued" {
+	j, ok, err := r.d.Due(id)
+	if err != nil || !ok || j.State != "queued" {
 		t.Fatalf("start %+v %v", j, err)
 	}
 	r.d.Wait()
@@ -247,9 +248,9 @@ func TestTheNextDraftKnowsHowLongItTakes(t *testing.T) {
 	r := newRig(t)
 	a := r.person(t, "Mara Beispiel", "# Mara\n\n## About\n\nA")
 	b := r.person(t, "Jonas Probe", "# Jonas\n\n## About\n\nB")
-	r.d.Start(a)
+	r.d.Due(a)
 	r.d.Wait()
-	r.d.Start(b)
+	r.d.Due(b)
 	r.d.Wait()
 	if r.launched.Load() != 1 {
 		t.Errorf("the model was loaded %d times", r.launched.Load())
@@ -275,7 +276,7 @@ func TestTheNextDraftKnowsHowLongItTakes(t *testing.T) {
 func TestAMissingProfileIsReadFromExa(t *testing.T) {
 	r := newRig(t)
 	id := r.person(t, "Mara Beispiel", "")
-	r.d.Start(id)
+	r.d.Due(id)
 	r.d.Wait()
 	if got := strings.Join(r.states(id), " "); got != "queued reading loading writing done" {
 		t.Errorf("states %s", got)
@@ -296,7 +297,7 @@ func TestADraftOfAProfileExaLacksSaysToPasteIt(t *testing.T) {
 	r := newRig(t)
 	r.finder.none.Store(true)
 	id := r.person(t, "Mara Beispiel", "")
-	r.d.Start(id)
+	r.d.Due(id)
 	r.d.Wait()
 	j := r.d.Jobs()[0]
 	if j.State != "failed" || !strings.Contains(j.Error, "paste it here") || strings.Contains(j.Error, "mara") {
@@ -313,18 +314,18 @@ func TestADraftWithoutAKeyOrAModelFails(t *testing.T) {
 	r := newRig(t)
 	id := r.person(t, "Mara Beispiel", "")
 	r.d.Finder = func() (Finder, error) { return nil, engine.ErrNoKey }
-	r.d.Start(id)
+	r.d.Due(id)
 	r.d.Wait()
 	j := r.d.Jobs()[0]
 	if j.State != "failed" || !strings.Contains(j.Error, "Exa key") {
 		t.Errorf("without a key: %+v", j)
 	}
-	// Without a model, Draft is refused at once and nothing is queued,
-	// so the window never shows a draft that waits for nothing.
+	// Without a model nothing is queued, so the window never shows a
+	// draft that waits for nothing.
 	r.d.Model = func() (language.Model, string, error) { return language.Model{}, "", ErrNoModel }
 	other := r.person(t, "Jonas Probe", "# Jonas\n\n## About\n\nB")
-	if _, err := r.d.Start(other); !errors.Is(err, ErrNoModel) {
-		t.Errorf("without a model: %v", err)
+	if _, ok, err := r.d.Due(other); ok || err != nil {
+		t.Errorf("without a model: %v %v", ok, err)
 	}
 	for _, j := range r.d.Jobs() {
 		if j.PersonID == other {
@@ -337,9 +338,9 @@ func TestADraftWithoutAKeyOrAModelFails(t *testing.T) {
 }
 
 // The report of 21 November 2026: Draft said the Exa key was missing when
-// it could not be read. A key that could not be read says so, Draft again
-// asks for it again, and with it the draft is written.
-func TestADraftWhoseKeyCouldNotBeReadSaysSoAndDraftAgainWorks(t *testing.T) {
+// it could not be read. A key that could not be read says so, opening
+// the person again asks for it again, and with it the draft is written.
+func TestADraftWhoseKeyCouldNotBeReadSaysSoAndOpeningAgainWorks(t *testing.T) {
 	r := newRig(t)
 	id := r.person(t, "Mara Beispiel", "")
 	unread := errors.New("the Exa key's file could not be read. Save the key again in Settings")
@@ -350,19 +351,19 @@ func TestADraftWhoseKeyCouldNotBeReadSaysSoAndDraftAgainWorks(t *testing.T) {
 		}
 		return r.finder, nil
 	}
-	r.d.Start(id)
+	r.d.Due(id)
 	r.d.Wait()
 	j := r.d.Jobs()[0]
 	want := "The app reads their profile text from Exa first, and the Exa key's file could not be read. Save the key again in Settings."
 	if j.State != "failed" || j.Error != want {
 		t.Fatalf("unread: %s, %q, want %q", j.State, j.Error, want)
 	}
-	if _, err := r.d.Start(id); err != nil {
+	if _, _, err := r.d.Due(id); err != nil {
 		t.Fatal(err)
 	}
 	r.d.Wait()
 	if j := r.d.Jobs()[0]; j.State != "done" || asked.Load() != 2 || r.finder.asked.Load() != 1 {
-		t.Errorf("Draft again: %+v, key asked %d times, profile read %d times", j, asked.Load(), r.finder.asked.Load())
+		t.Errorf("opened again: %+v, key asked %d times, profile read %d times", j, asked.Load(), r.finder.asked.Load())
 	}
 }
 
@@ -378,7 +379,7 @@ func TestDraftsFromSeveralGoroutines(t *testing.T) {
 	for _, id := range ids {
 		for range 3 {
 			wg.Go(func() {
-				if _, err := r.d.Start(id); err != nil {
+				if _, _, err := r.d.Due(id); err != nil {
 					t.Error(err)
 				}
 				r.d.Jobs()
@@ -391,8 +392,9 @@ func TestDraftsFromSeveralGoroutines(t *testing.T) {
 	if r.most.Load() != 1 {
 		t.Errorf("%d questions to the model at once", r.most.Load())
 	}
-	// A Start after a person's draft is done drafts again, so a person
-	// can be drafted twice here. Each job asked the model once.
+	// Opening a person whose draft is done drafts nothing more, since
+	// they have a message, so each person is drafted once, and each job
+	// asked the model once.
 	done := map[string]bool{}
 	people := map[int64]bool{}
 	r.mu.Lock()
@@ -403,7 +405,7 @@ func TestDraftsFromSeveralGoroutines(t *testing.T) {
 	}
 	r.mu.Unlock()
 	// The last may have been under way already when it was cancelled.
-	if int(r.asks.Load()) != len(done) || len(people) < len(ids)-1 {
+	if int(r.asks.Load()) != len(done) || len(done) != len(people) || len(people) < len(ids)-1 {
 		t.Errorf("%d asked, %d done, for %d of %d people", r.asks.Load(), len(done), len(people), len(ids))
 	}
 }
@@ -464,7 +466,7 @@ func TestAStalledModelIsLetGo(t *testing.T) {
 	r.d.Ask = func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
 		return language.Answer{}, fmt.Errorf("%w: nothing came from it for 2m0s", language.ErrStalled)
 	}
-	r.d.Start(id)
+	r.d.Due(id)
 	r.d.Wait()
 	if j := r.d.Jobs()[0]; j.State != "failed" || r.d.Host.Loaded(model) {
 		t.Errorf("after a stall: %s, loaded %v", j.State, r.d.Host.Loaded(model))
@@ -472,7 +474,7 @@ func TestAStalledModelIsLetGo(t *testing.T) {
 	r.d.Ask = func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
 		return language.Answer{Text: `{"reason":"du töpferst.","portrait":"Töpferin"}`, Finish: "stop"}, nil
 	}
-	r.d.Start(id)
+	r.d.Due(id)
 	r.d.Wait()
 	if !r.d.Host.Loaded(model) || r.launched.Load() != 2 {
 		t.Errorf("after an answer: loaded %v, %d loads", r.d.Host.Loaded(model), r.launched.Load())
@@ -516,7 +518,7 @@ func TestTheWindowHearsChangesInOrder(t *testing.T) {
 		}
 		told(j)
 	}
-	r.d.Start(id)
+	r.d.Due(id)
 	r.d.Wait()
 	if got := strings.Join(r.states(id), " "); got != "queued loading writing done" {
 		t.Errorf("told %s", got)
@@ -528,7 +530,7 @@ func TestTheWindowHearsChangesInOrder(t *testing.T) {
 func TestEachChangeHasAHigherNumber(t *testing.T) {
 	r := newRig(t)
 	id := r.person(t, "Mara Beispiel", "# Mara Beispiel\n\n## About\n\nIch töpfere in Köln.")
-	started, _ := r.d.Start(id)
+	started, _, _ := r.d.Due(id)
 	r.d.Wait()
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -553,7 +555,7 @@ func TestAPastedPageDraftsWhatDraftLacked(t *testing.T) {
 	r := newRig(t)
 	r.finder.none.Store(true)
 	id := r.person(t, "Mara Beispiel", "")
-	r.d.Start(id)
+	r.d.Due(id)
 	r.d.Wait()
 	paste := func(id int64) {
 		t.Helper()
@@ -625,7 +627,7 @@ func TestADraftTakesWhatTheRunRead(t *testing.T) {
 			return nil
 		})
 	}
-	if _, err := r.d.Start(id); err != nil {
+	if _, _, err := r.d.Due(id); err != nil {
 		t.Fatal(err)
 	}
 	r.d.Wait()
@@ -648,22 +650,91 @@ func TestADraftTakesWhatTheRunRead(t *testing.T) {
 	r.clock.Add(time.Minute)
 	r.finder.none.Store(true)
 	r.d.Await = func(context.Context, int64) (bool, error) { return false, nil }
-	if _, err := r.d.Start(ida); err != nil {
+	if _, _, err := r.d.Due(ida); err != nil {
 		t.Fatal(err)
 	}
 	r.d.Wait()
 	if n := r.finder.asked.Load(); n != 1 {
 		t.Errorf("a copy missing before the draft was asked for Exa %d times, want once", n)
 	}
-	// Then the run the draft waits on finds none either.
+	// Opening her again asks Exa nothing and drafts nothing, since Exa
+	// has no copy until Tim pastes her page.
+	if _, ok, err := r.d.Due(ida); ok || err != nil {
+		t.Fatalf("opened again: %v %v", ok, err)
+	}
+	// A link Tim adds for her drafts again, and the run that draft waits
+	// on finds none either.
 	r.clock.Add(time.Minute)
 	r.d.Await = func(context.Context, int64) (bool, error) { read(102); return true, nil }
-	if _, err := r.d.Start(ida); err != nil {
-		t.Fatal(err)
+	if _, ok := r.d.Linked(ida); !ok {
+		t.Fatal("the link drafted nothing")
 	}
 	r.d.Wait()
 	jobs := r.d.Jobs()
 	if n := r.finder.asked.Load(); n != 1 || jobs[len(jobs)-1].Error != Sentence(ErrNoCopy.Error()) || !jobs[len(jobs)-1].NoCopy {
 		t.Errorf("asked Exa %d times, want no more, and the draft %+v", n, jobs[len(jobs)-1])
+	}
+}
+
+// A first message is due only for someone Tim connected with who needs
+// one: not before he connected, not when they have one, not when he
+// rejected their profile as not theirs, and not when Exa has no copy of
+// it, which Tim pastes (Tim, 4 December 2026). Asked from several
+// goroutines at once, one draft is written. A message Tim emptied is
+// drafted again when he opens them.
+func TestAMessageIsDueOnlyForWhoNeedsIt(t *testing.T) {
+	r := newRig(t)
+	text := "# Mara Beispiel\n\n## About\n\nIch töpfere in Köln."
+	id := r.person(t, "Mara Beispiel", text)
+	has := r.person(t, "Jonas Probe", text)
+	rejected := r.person(t, "Lena Muster", text)
+	unread := r.person(t, "Emil Beispiel", "")
+	stranger := r.person(t, "Ida Probe", text)
+	if err := r.st.Update(func(d *store.Data) error {
+		d.Person(stranger).Connected = false
+		d.Person(has).Draft = "Hallo Jonas, schon geschrieben."
+		d.Person(rejected).LinkedIn.Review = "rejected"
+		d.Person(unread).ReadError = engine.NotIndexed
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []int64{has, rejected, unread, stranger} {
+		if j, ok, err := r.d.Due(x); ok || err != nil {
+			t.Errorf("person %d drafted: %+v %v", x, j, err)
+		}
+	}
+	if _, _, err := r.d.Due(999); !errors.Is(err, ErrNoPerson) {
+		t.Errorf("nobody: %v", err)
+	}
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if _, _, err := r.d.Due(id); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	r.d.Wait()
+	if n := r.asks.Load(); n != 1 {
+		t.Errorf("the model was asked %d times, want once", n)
+	}
+	if jobs := r.d.Jobs(); len(jobs) != 1 || jobs[0].PersonID != id || jobs[0].State != "done" {
+		t.Errorf("jobs %+v", jobs)
+	}
+	// Emptied by Tim, the message is drafted again the next time.
+	if err := r.st.Update(func(d *store.Data) error { d.Person(id).Draft = ""; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := r.d.Due(id); !ok || err != nil {
+		t.Errorf("emptied and opened: %v %v", ok, err)
+	}
+	r.d.Wait()
+	if n := r.asks.Load(); n != 2 {
+		t.Errorf("the model was asked %d times, want twice", n)
+	}
+	if n := r.finder.asked.Load(); n != 0 {
+		t.Errorf("Exa was asked %d times", n)
 	}
 }

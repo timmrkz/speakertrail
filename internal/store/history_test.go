@@ -951,3 +951,46 @@ func TestRunsAndAddingFromSeveralGoroutines(t *testing.T) {
 		}
 	})
 }
+
+// What the app fills in by itself is no step, and the step Tim made
+// before it still comes undone and redone: he empties a message, the app
+// drafts it again, Undo brings back his own and Redo empties it.
+func TestFillIsNoStepAndKeepsTheStepBefore(t *testing.T) {
+	s, id := withPerson(t, t.TempDir())
+	draft := func(text string) func(d *Data) error {
+		return func(d *Data) error { d.Person(id).Draft = text; return nil }
+	}
+	if err := s.Fill(draft("Hallo Ada, eins"), PersonThing(id)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Edit(func(d *Data) error { d.Person(id).Notes = "Messe"; return nil }, PersonThing(id)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Edit(draft(""), PersonThing(id)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Fill(draft("Hallo Ada, zwei"), PersonThing(id)); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.Undo()
+	mustStep(t, "undo of the emptying", u, err)
+	if p := s.person(t, id); p.Draft != "Hallo Ada, eins" || p.Notes != "Messe" {
+		t.Errorf("after the undo: draft %q, notes %q", p.Draft, p.Notes)
+	}
+	u, err = s.Redo()
+	mustStep(t, "redo of the emptying", u, err)
+	if p := s.person(t, id); p.Draft != "" {
+		t.Errorf("after the redo the draft is %q", p.Draft)
+	}
+	for _, how := range []string{"undo of the emptying again", "undo of the notes"} {
+		u, err = s.Undo()
+		mustStep(t, how, u, err)
+	}
+	if p := s.person(t, id); p.Draft != "Hallo Ada, eins" || p.Notes != "" {
+		t.Errorf("after both undos: draft %q, notes %q", p.Draft, p.Notes)
+	}
+	// The first fill was no step: nothing is left to take back.
+	if u, err := s.Undo(); err != nil || u.Done {
+		t.Errorf("an undo past Tim's steps: %+v %v", u, err)
+	}
+}

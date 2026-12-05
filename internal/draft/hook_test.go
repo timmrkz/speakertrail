@@ -83,7 +83,7 @@ func TestAnAnswerThatDoesNotFitStillDrafts(t *testing.T) {
 		asks.Add(1)
 		return language.Answer{Text: "Liebe Mara, du bist toll!", Finish: "stop"}, nil
 	}
-	r.d.Start(id)
+	r.d.Due(id)
 	r.d.Wait()
 	if asks.Load() != 2 {
 		t.Errorf("the model was asked %d times, twice at most", asks.Load())
@@ -102,9 +102,10 @@ func TestAnAnswerThatDoesNotFitStillDrafts(t *testing.T) {
 	r.d.Ask = func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
 		return language.Answer{Text: `{"reason":"du töpferst.","portrait":"Töpferin"}`, Finish: "stop"}, nil
 	}
-	r.d.Start(id)
+	next := r.person(t, "Lea Probe", "# Lea\n\n## About\n\nB")
+	r.d.Due(next)
 	r.d.Wait()
-	if j := r.d.Jobs()[0]; j.Problem != "" || !strings.Contains(j.Text, "weil du töpferst.\n") {
+	if j := r.d.Jobs()[1]; j.Problem != "" || !strings.Contains(j.Text, "weil du töpferst.\n") {
 		t.Errorf("the next job: %+v", j)
 	}
 }
@@ -117,7 +118,7 @@ func TestWhatTheModelWritesStaysText(t *testing.T) {
 	r.d.Ask = func(context.Context, *language.Server, []language.Message, json.RawMessage, func(string)) (language.Answer, error) {
 		return language.Answer{Text: `{"reason":"du #greeting# <img src=x onerror=alert(1)>.","portrait":"#origin#"}`, Finish: "stop"}, nil
 	}
-	r.d.Start(id)
+	r.d.Due(id)
 	r.d.Wait()
 	want := "Hallo Mara, du bist mir aufgefallen, weil du #greeting# <img src=x onerror=alert(1)>.\n\nDeine Geschichte als #origin#?"
 	if j := r.d.Jobs()[0]; j.Text != want {
@@ -134,7 +135,7 @@ func TestABrokenTemplateFailsTheDraft(t *testing.T) {
 		d.Template = &store.Template{Parts: []store.Part{{Name: "origin", Variations: []string{"#nope#"}}}}
 		return nil
 	})
-	r.d.Start(id)
+	r.d.Due(id)
 	r.d.Wait()
 	if j := r.d.Jobs()[0]; j.State != "failed" || !strings.Contains(j.Error, "template in Settings") || r.asks.Load() != 0 {
 		t.Errorf("the job: %+v, %d asks", j, r.asks.Load())
@@ -168,7 +169,7 @@ func TestAnAnswerThatDoesNotFitIsAskedAgain(t *testing.T) {
 		}
 		return language.Answer{Text: `{"reason":"du töpferst.","portrait":"Töpferin"}`, Finish: "stop"}, nil
 	}
-	r.d.Start(id)
+	r.d.Due(id)
 	r.d.Wait()
 	j := r.d.Jobs()[0]
 	want := "Hallo Mara, du bist mir aufgefallen, weil du töpferst.\n\nDeine Geschichte als Töpferin?"

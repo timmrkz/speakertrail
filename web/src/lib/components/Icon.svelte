@@ -28,7 +28,6 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import Info from '@lucide/svelte/icons/info'
   import Copy from '@lucide/svelte/icons/copy'
-  import PenLine from '@lucide/svelte/icons/pen-line'
   import Scale from '@lucide/svelte/icons/scale'
   import FileText from '@lucide/svelte/icons/file-text'
   import Code from '@lucide/svelte/icons/code'
@@ -78,8 +77,6 @@
     alert: TriangleAlert,
     info: Info,
     copy: Copy,
-    // Draft, which writes a first message to a person.
-    draft: PenLine,
     // Judge, where the language model weighs whether to ask a person.
     judge: Scale,
     doc: FileText,

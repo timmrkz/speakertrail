@@ -248,7 +248,9 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   version, and only the window on the Mac would show it when they are
   not. `internal/workflows` fails when they differ. The speech library's Go module is left out, because it moves
   with the checksums `carry.go` pins. TypeScript stays below 7 until
-  svelte-check accepts 7. Nothing it moves but the actions lies under
+  svelte-check accepts 7. The sound library Dictate records with,
+  malgo, stays on 0.11.27 while issue #177 decides whether code of our
+  own replaces it. Nothing it moves but the actions lies under
   `.github/`, because GitHub refuses its pull request for a file there
   from any other ecosystem. `internal/workflows` fails when an ecosystem waits less
   than a week, an action is not pinned so, an action of ours is not
@@ -283,7 +285,10 @@ since the one with it carries espeak-ng, which is GPL 3, and the bundle
 refuses it. A fetch that fails stops the build, so the build workflow
 and CI's `macos` job keep `.build/speech` in their cache until the pin in
 `carry.go` or `go.sum` changes. GitHub once answered 618 to all three
-tries, and main went without a build. See `carry.go` and
+tries, and main went without a build. Which library it carries, Apple
+silicon's or Intel's, `carry-libs` reads from the program, not from the
+Mac it runs on, since the build workflow makes the app for Apple silicon
+on an Intel Mac. See `carry.go` and
 `bundle.go` in `cmd/speakertrail-release`. As in FrameFairy, where these
 are still shell scripts.
 
@@ -312,6 +317,22 @@ script changed, by the checksum the stamp `.build/llama/built` keeps. The
 build workflow and CI's `macos` job keep `.build/llama` in their cache by
 the same rule, so a build takes minutes longer only after the script
 changed.
+
+On a Mac the app is for Apple silicon wherever it is built. make builds
+it with `GOARCH=arm64` and cgo on, and exports
+`CMAKE_OSX_ARCHITECTURES=arm64`, which CMake reads for llama-server. On
+Tim's M2 Max that is what it would be anyway. The build workflow runs on
+GitHub's Intel Mac, `macos-15-intel`, since GitHub's Apple silicon Macs
+kept builds waiting 5 to 15 minutes from 30 November 2026, see
+[UPDATES.md](UPDATES.md). Nothing in the build runs what it built, except
+llama-server's `--version` for the note beside it, which says nothing
+there. `macos-15-intel` and not the publish's `macos-26-intel`, because
+its Xcode 16 links against the macOS 15 SDK, as the Apple silicon
+`macos-15` did, and an app linked against macOS 26's takes macOS 26's
+new look. `speakertrail-release bundle` refuses a program, llama-server
+or library in the bundle that is not for Apple silicon alone. The two
+caches are named by the app's processor, `ARM64`, so CI's `macos` job on
+Apple silicon and the build share them.
 
 `speakertrail-release bundle` refuses a bundle without llama-server and signs
 it ad hoc with the app. The release check, `cmd/speakertrail-release`,

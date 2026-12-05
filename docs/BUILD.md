@@ -251,9 +251,7 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   svelte-check accepts 7. Playwright moves by hand, with
   `scripts/cloud-setup.sh`, once cloud sessions carry the Chromium it
   wants, since they cannot download one and the walks stop without it.
-  The sound library Dictate records with, malgo, stays on 0.11.27 while
-  issue #177 decides whether code of our own replaces it. Nothing it
-  moves but the actions lies under
+  Nothing it moves but the actions lies under
   `.github/`, because GitHub refuses its pull request for a file there
   from any other ecosystem. `internal/workflows` fails when an ecosystem waits less
   than a week, an action is not pinned so, an action of ours is not
@@ -294,6 +292,14 @@ Mac it runs on, since the build workflow makes the app for Apple silicon
 on an Intel Mac. See `carry.go` and
 `bundle.go` in `cmd/speakertrail-release`. As in FrameFairy, where these
 are still shell scripts.
+
+Dictate records the microphone itself, with an audio queue of Apple's
+AudioToolbox, in `microphone_darwin.go` and `microphone_darwin.c` in
+`cmd/speakertrail-app`, about 200 lines with their comments, mono 32-bit
+floats at the speech model's 16 kHz. It replaced malgo and the 96,000
+lines of miniaudio under it, which nobody here had read, issue #177.
+Away from a Mac nothing records, and the tests put in a microphone of
+their own.
 
 The bundle's `Info.plist` says why the app wants the microphone, which
 macOS asks Tim the first time Dictate is pressed. A build made here is

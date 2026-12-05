@@ -9,7 +9,6 @@ ignore ./web/node_modules
 require (
 	github.com/dsnet/compress v0.0.1
 	github.com/gabstv/go-bsdiff v1.0.5
-	github.com/gen2brain/malgo v0.11.27
 	github.com/k2-fsa/sherpa-onnx-go/v2 v2.0.1
 	github.com/klauspost/compress v1.20.5
 	github.com/rs/zerolog v1.35.1

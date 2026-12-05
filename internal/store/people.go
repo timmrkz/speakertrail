@@ -561,9 +561,9 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 	// like jumping around still".
 	fitOf := d.Fitter(q.Now)
 	type sorted struct {
-		p     *Person
-		fit   int
-		found time.Time
+		p           *Person
+		fit         int
+		seen, found time.Time
 	}
 	started := map[int64]time.Time{}
 	if q.Sort == "new" {
@@ -573,11 +573,14 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 	}
 	all := make([]sorted, len(out))
 	for i, p := range out {
-		all[i] = sorted{p, fitOf(p), foundIn(p, started, q.Now)}
+		all[i] = sorted{p: p, fit: fitOf(p), seen: p.Seen(q.Now)}
+		if q.Sort == "new" {
+			all[i].found = foundIn(p, started, all[i].seen)
+		}
 	}
 	byFit := func(a, b sorted) int { return cmp.Compare(b.fit, a.fit) }
 	newest := func(a, b sorted) int {
-		return cmp.Or(b.p.Seen(q.Now).Compare(a.p.Seen(q.Now)), cmp.Compare(b.p.ID, a.p.ID))
+		return cmp.Or(b.seen.Compare(a.seen), cmp.Compare(b.p.ID, a.p.ID))
 	}
 	slices.SortStableFunc(all, func(a, b sorted) int {
 		switch q.Sort {
@@ -602,9 +605,9 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 
 // foundIn is when the person came in as Newest orders it: when the run
 // that found them started, by started, so whom one run found count as
-// found together, or when they came back from a snooze, or were added.
-func foundIn(p *Person, started map[int64]time.Time, now time.Time) time.Time {
-	seen := p.Seen(now)
+// found together, or seen, when they came back from a snooze or were
+// added.
+func foundIn(p *Person, started map[int64]time.Time, seen time.Time) time.Time {
 	if at, ok := started[p.FirstRunID]; ok && p.FirstRunID != 0 && seen.Equal(p.FirstSeen) && !at.IsZero() {
 		return at
 	}

@@ -52,6 +52,17 @@ func TestEveryOrderPutsTheBestFitFirstWhereItTies(t *testing.T) {
 	if got, want := ids("name"), []int64{strong.ID, middle.ID, weak.ID, later.ID}; !slices.Equal(got[:3], want[:3]) {
 		t.Errorf("Name: %v, want the best fit first among the same name, %v", got, want)
 	}
+	// Youngest too, between two born the same year.
+	twin := add(5, 2000, late, time.Second)
+	no := Checks{OwnBusiness: No, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	twin.Judgement = &Judgement{Verdict: No, Why: "Angestellt.", Checks: &no}
+	if fit(twin) >= fit(strong) {
+		t.Fatalf("fits %d and %d", fit(twin), fit(strong))
+	}
+	if got := ids("young"); slices.Index(got, strong.ID) > slices.Index(got, twin.ID) {
+		t.Errorf("Youngest: %v, want %d before %d", got, strong.ID, twin.ID)
+	}
+	d.People = slices.DeleteFunc(d.People, func(p *Person) bool { return p == twin })
 	// Judge goes down All in the order the list shows.
 	for _, p := range []*Person{weak, strong, middle, later} {
 		d.SetProfileText(p, "# Probe Gleich\n\nKeramik.", now)

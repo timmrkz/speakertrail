@@ -17,7 +17,11 @@ types.
 
 `GET /api/people?q=lea&sort=fit&filter=all`
 
-`sort` is `fit` (the default, the best fit first), `young`, `new` or `name`. `filter` is `all`,
+`sort` is `fit` (the default, the best fit first), `young`, `new` or `name`.
+Where an order ties, the best fit comes first, and `new` counts whom
+one run found as found together, when the run started, so New by Newest
+shows each run best fit first, the way Judge goes down it (Tim, 5
+December 2026). `filter` is `all`,
 `new`, `connected`, `rejected` or `snoozed`. `counts` says how many people each filter would show.
 With `first=true` and words in `q`, a filter that has nobody with them
 gives way to the first of `all`, `new`, `connected`, `rejected` and

@@ -678,6 +678,9 @@ func TestJudgeOnPeopleGoesOnceDownAll(t *testing.T) {
 	if !judge(rejected, stray) {
 		t.Fatal("a no did not reject")
 	}
+	if first, again, under := d.JudgeCounts("all", t0); first != 1 || again != 1 || under != 0 {
+		t.Errorf("counts: %d, %d, %d", first, again, under)
+	}
 	got := d.JudgeOnPeople("all", "fit", t0)
 	want, _, _ := d.ListPeople(PeopleQuery{Sort: "fit", Filter: "all", Now: t0})
 	var order []int64
@@ -699,6 +702,9 @@ func TestJudgeOnPeopleGoesOnceDownAll(t *testing.T) {
 	}
 	if got := d.JudgeOnPeople("all", "fit", t0); len(got) != 3 || got[2] != rejected.ID {
 		t.Errorf("on a new brief: %v, want %d last", got, rejected.ID)
+	}
+	if first, again, under := d.JudgeCounts("all", t0); first != 2 || again != 0 || under != 1 {
+		t.Errorf("counts on a new brief: %d, %d, %d", first, again, under)
 	}
 }
 

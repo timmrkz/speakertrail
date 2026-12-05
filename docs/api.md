@@ -841,8 +841,9 @@ whether judged already, `store.Data.ToJudgeAgain`, or not,
 2026, of a Judge that first went through whom it had not judged and then
 started at the top again: "I would really prefer if that would be
 deterministic in a way, so that there's just one list and it goes
-through it and then it's done." And of the list it goes down: "the
-list that I'm looking at". Whom the model or the app rejected
+through it and then it's done." Asked that evening whether Judge on
+New should judge only whom New shows, he chose "Only the list I'm on".
+Whom the model or the app rejected
 waits under Rejected, judged again only on a new brief or profile text,
 after All, so a looser brief opens whom it no longer turns down. While
 it judges, the button says how far it is, "Judging 12 of 104", and its

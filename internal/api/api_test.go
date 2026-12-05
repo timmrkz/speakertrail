@@ -458,3 +458,27 @@ func TestExclusionsAnswerTheirOrderAndCounts(t *testing.T) {
 		t.Errorf("after six at once: %s", phrases())
 	}
 }
+
+// The counts in Judge's title are of the list People shows, which words
+// can turn from New to All.
+func TestJudgeCountsFollowTheListShown(t *testing.T) {
+	a, st, _ := newAPI(t)
+	_ = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		d.AddFound(store.Found{URL: "https://www.linkedin.com/in/probe-alt", Name: "Probe Altfund", Headline: "Inhaberin, Probe Keramik",
+			City: "Köln", BornAbout: 2000, AgeReason: "Bachelor", Text: "# Probe Altfund\n\nKeramik."}, s, 0, t0.AddDate(0, -1, 0))
+		return nil
+	})
+	var people struct {
+		Filter  string `json:"filter"`
+		ToJudge int    `json:"to_judge"`
+	}
+	call(t, a, "GET", "/api/people?filter=new", "", &people)
+	if people.Filter != "new" || people.ToJudge != 0 {
+		t.Errorf("on New: %+v", people)
+	}
+	call(t, a, "GET", "/api/people?filter=new&q=Altfund&first=true", "", &people)
+	if people.Filter != "all" || people.ToJudge != 1 {
+		t.Errorf("the words turned to All: %+v", people)
+	}
+}

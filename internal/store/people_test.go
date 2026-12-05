@@ -73,8 +73,8 @@ func TestEveryOrderPutsTheBestFitFirstWhereItTies(t *testing.T) {
 }
 
 // On New, Judge goes down New alone, in its order, and leaves whom All
-// holds besides for a press on All. Tim, 5 December 2026: "the list that
-// I'm looking at".
+// holds besides for a press on All. Tim's choice of 5 December 2026:
+// "Only the list I'm on".
 func TestJudgeGoesDownTheListTimIsOn(t *testing.T) {
 	d := &Data{}
 	d.fill()
@@ -97,5 +97,8 @@ func TestJudgeGoesDownTheListTimIsOn(t *testing.T) {
 	}
 	if first, again, rejected := d.JudgeCounts("new", now); first != 2 || again != 0 || rejected != 0 {
 		t.Errorf("counts on New: %d, %d, %d", first, again, rejected)
+	}
+	if first, again, rejected := d.JudgeCounts("all", now); first != 3 || again != 0 || rejected != 0 {
+		t.Errorf("counts on All: %d, %d, %d", first, again, rejected)
 	}
 }

@@ -188,7 +188,7 @@
     // it judged already among the rest, and the answers add up (Tim, 5
     // December 2026).
     const n = toJudge + judgeAgain
-    if (!n && !judgeRejected) return 'Nobody open has a profile to judge. New people are judged after each run'
+    if (!n && !judgeRejected) return filter === 'new' ? 'Nobody under New has a profile to judge. Under All, Judge goes down everyone open' : 'Nobody open has a profile to judge. New people are judged after each run'
     const fresh = toJudge && judgeAgain ? `, ${toJudge} of them for the first time` : ''
     // Whom the model or the app rejected is judged again only on a new
     // brief or text, after All, and the title says so, since the beam is

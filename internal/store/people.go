@@ -525,10 +525,9 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 		}
 		snoozed := p.Snoozed(q.Now)
 		open := !p.Connected && !p.Rejected() && !snoozed
-		fresh := q.Now.Sub(p.FirstSeen) < newFor || p.BackFromSnooze(q.Now, newFor)
 		in := map[string]bool{
 			"all":       open,
-			"new":       open && fresh,
+			"new":       isNew(p, q.Now, newFor),
 			"connected": p.Connected,
 			"snoozed":   snoozed,
 			"rejected":  !p.Connected && p.Rejected(),
@@ -612,6 +611,13 @@ func foundIn(p *Person, started map[int64]time.Time, seen time.Time) time.Time {
 		return at
 	}
 	return seen
+}
+
+// isNew says whether New holds the person, but for an exclusion: open,
+// and found or back from a snooze within newFor.
+func isNew(p *Person, now time.Time, newFor time.Duration) bool {
+	open := !p.Connected && !p.Rejected() && !p.Snoozed(now)
+	return open && (now.Sub(p.FirstSeen) < newFor || p.BackFromSnooze(now, newFor))
 }
 
 // closestFirst puts those closest to the words first, in the order they

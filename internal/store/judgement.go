@@ -525,7 +525,25 @@ func (d *Data) RoundRejected(id int64) bool {
 // not judged, since no verdict opens them again, unless Tim took that
 // back.
 func (d *Data) Judgeable(p *Person, now time.Time, hidden map[int64]string) bool {
-	return openToAll(p, now, hidden) && p.LinkedIn.Text != "" && !d.Judged(p) && !cutForAge(p, now)
+	return judgeable(p, now, hidden, d.Brief())
+}
+
+// judgeable is Judgeable with the brief read once for many people, since
+// reading it walks every setting.
+func judgeable(p *Person, now time.Time, hidden map[int64]string, brief string) bool {
+	return openToAll(p, now, hidden) && p.LinkedIn.Text != "" && !judgedOn(p, brief) && !cutForAge(p, now)
+}
+
+// judgedOn says whether the person is judged on the brief and their
+// text as they are now, see Judged.
+func judgedOn(p *Person, brief string) bool {
+	return p.Judgement != nil && p.Judgement.Of == JudgedOf(brief, p.LinkedIn.Text)
+}
+
+// judgeAgain says whether Judge on People judges the person once more,
+// see ToJudgeAgain.
+func judgeAgain(p *Person, now time.Time, hidden map[int64]string, brief string) bool {
+	return openToAll(p, now, hidden) && !JudgingRejected(p) && p.LinkedIn.Text != "" && judgedOn(p, brief)
 }
 
 // NotJudged says the model cannot judge the person, though they are open:
@@ -580,10 +598,10 @@ func (d *Data) InListOrder(ids []int64, sort string, now time.Time) []int64 {
 // brief and text there are now, by id, whom Judge on People judges once
 // more, so their answers add up, see Together.
 func (d *Data) ToJudgeAgain(now time.Time) []int64 {
-	hidden := d.Hidden()
+	hidden, brief := d.Hidden(), d.Brief()
 	var out []int64
 	for _, p := range d.People {
-		if openToAll(p, now, hidden) && !JudgingRejected(p) && p.LinkedIn.Text != "" && d.Judged(p) {
+		if judgeAgain(p, now, hidden, brief) {
 			out = append(out, p.ID)
 		}
 	}
@@ -593,10 +611,10 @@ func (d *Data) ToJudgeAgain(now time.Time) []int64 {
 // ToJudge is every person Judgeable now, by id, whom Judge on People
 // judges for the first time on this brief and text.
 func (d *Data) ToJudge(now time.Time) []int64 {
-	hidden := d.Hidden()
+	hidden, brief := d.Hidden(), d.Brief()
 	var out []int64
 	for _, p := range d.People {
-		if d.Judgeable(p, now, hidden) {
+		if judgeable(p, now, hidden, brief) {
 			out = append(out, p.ID)
 		}
 	}
@@ -610,41 +628,49 @@ func (d *Data) ToJudge(now time.Time) []int64 {
 // it had not judged and then started at the top again: "I would really
 // prefer if that would be deterministic in a way, so that there's just
 // one list and it goes through it and then it's done", and that evening,
-// of judging that seemed to jump while he looked at New: "the list that
-// I'm looking at". Under All, whom the model or the app rejected is
+// asked whether Judge on New should judge only whom New shows, he chose
+// "Only the list I'm on". Under All, whom the model or the app rejected is
 // judged again only on a new brief or text, after All, so a looser brief
 // opens whom it no longer turns down.
 func (d *Data) JudgeOnPeople(filter, sort string, now time.Time) []int64 {
-	ids := d.InListOrder(append(d.ToJudge(now), d.ToJudgeAgain(now)...), sort, now)
+	ids := append(d.ToJudge(now), d.ToJudgeAgain(now)...)
 	if filter != "new" {
-		return ids
+		return d.InListOrder(ids, sort, now)
 	}
 	list, _, err := d.ListPeople(PeopleQuery{Sort: sort, Filter: "new", Now: now})
 	if err != nil {
-		return nil
+		list, _, _ = d.ListPeople(PeopleQuery{Filter: "new", Now: now})
 	}
-	in := map[int64]bool{}
+	want := map[int64]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	var out []int64
 	for _, p := range list {
-		in[p.ID] = true
+		if want[p.ID] {
+			out = append(out, p.ID)
+		}
 	}
-	return slices.DeleteFunc(ids, func(id int64) bool { return !in[id] })
+	return out
 }
 
 // JudgeCounts is how many people Judge on People judges on filter, as
-// JudgeOnPeople: for the first time on this brief and text under the
-// list, once more, and under Rejected after All.
+// JudgeOnPeople does, in one pass without sorting, since People asks
+// for it with every read: for the first time on this brief and text,
+// once more, and under Rejected after All.
 func (d *Data) JudgeCounts(filter string, now time.Time) (first, again, rejected int) {
-	on := d.JudgeOnPeople(filter, "fit", now)
-	judged := map[int64]bool{}
-	for _, id := range d.ToJudgeAgain(now) {
-		judged[id] = true
-	}
-	for _, id := range on {
+	hidden, brief := d.Hidden(), d.Brief()
+	newFor := d.Days(NewDays)
+	for _, p := range d.People {
+		if filter == "new" && !(hidden[p.ID] == "" && isNew(p, now, newFor)) {
+			continue
+		}
 		switch {
-		case JudgingRejected(d.Person(id)):
-			rejected++
-		case judged[id]:
+		case judgeAgain(p, now, hidden, brief):
 			again++
+		case !judgeable(p, now, hidden, brief):
+		case JudgingRejected(p):
+			rejected++
 		default:
 			first++
 		}

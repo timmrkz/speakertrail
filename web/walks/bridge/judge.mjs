@@ -70,7 +70,7 @@ const walks = [
     },
   },
   {
-    // Tim, 5 December 2026: "the list that I'm looking at".
+    // Tim's choice of 5 December 2026: "Only the list I'm on".
     name: 'On New, Judge goes down New alone, and its title says so',
     async run(page) {
       await model('unload')

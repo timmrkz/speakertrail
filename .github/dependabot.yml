@@ -82,6 +82,10 @@ updates:
       # In the group wails, with its runtime, see the head of this file.
       - dependency-name: github.com/wailsapp/wails/v3
       - dependency-name: github.com/k2-fsa/sherpa-onnx-go*
+      # The microphone behind Dictate. It goes, replaced by code of our
+      # own, and until then stays on the version already read, issue #177
+      # (Tim, 5 December 2026). Take this out with the module.
+      - dependency-name: github.com/gen2brain/malgo
     groups:
       go:
         patterns: ["*"]

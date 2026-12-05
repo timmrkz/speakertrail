@@ -8,4 +8,5 @@
 /cmd/*/speakertrail-release
 vite.log
 /.build/
+/speakertrail-app
 /speakertrail-release

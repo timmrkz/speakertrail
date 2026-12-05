@@ -537,6 +537,62 @@ func TestAPauseIsNoFullStop(t *testing.T) {
 	})
 }
 
+// firstSentence stands in for the speech model at its worst: it hears a
+// word in every half second somebody talks in, and once a quiet half
+// second has followed a word it hears nothing more. Parakeet skipped a
+// German sentence after an English one so, and the last sentence of a
+// note Tim dictated (5 December 2026).
+type firstSentence struct{}
+
+func (firstSentence) Recognize(samples []float32, rate int) []speech.Token {
+	step := rate / 2
+	var tokens []speech.Token
+	for at := 0; at+step/2 <= len(samples); at += step {
+		part := samples[at:min(at+step, len(samples))]
+		power := 0.0
+		for _, s := range part {
+			power += float64(s) * float64(s)
+		}
+		if power/float64(len(part)) < 1e-4 {
+			if len(tokens) > 0 {
+				break
+			}
+			continue
+		}
+		tokens = append(tokens, speech.Token{Text: " wort", Start: float64(at)/float64(rate) + 0.05, Duration: 0.4})
+	}
+	return tokens
+}
+
+func (firstSentence) Close() {}
+
+// The last sentence stays when the speech model skips it. Every pass
+// after the first sentence hears it with the one before, which the
+// speech model then hears alone. Tim watched the last sentence appear as
+// he said it, and vanish once he stopped.
+func TestTheLastSentenceStaysWhenTheSpeechModelSkipsIt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f, mic, told := dictating(t)
+		f.host = &speech.Host{Open: func(string) (speech.Recognizer, error) { return firstSentence{}, nil }}
+		f.CancelListening()
+		f.running.Wait()
+		if _, err := f.Listen(); err != nil {
+			t.Fatal(err)
+		}
+		mic.say(tone(2), hush(1))
+		awaitTold(t, told, func(d Dictation) bool { return len(d.Said) == 1 })
+		mic.say(tone(2), hush(0.3))
+		stopped, err := f.StopListening()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(stopped.Said) != 2 || stopped.Said[0] != "wort wort wort wort" || stopped.Said[1] != "wort wort wort wort wort" {
+			t.Errorf("stopping gave %q, want both sentences", stopped.Said)
+		}
+	})
+}
+
 // voices stands in for a speech model that hears a word in every 0.6 s
 // somebody talks in and nothing in a quiet room. Held, each pass waits
 // until it is let go, and says when it has started.

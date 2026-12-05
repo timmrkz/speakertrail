@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -107,8 +108,8 @@ func TestDependabotMovesEveryGoModule(t *testing.T) {
 }
 
 // Dependabot moves Wails, the Go module and @wailsio/runtime together, in
-// one pull request, and never one without the other. The build fails when
-// the two differ.
+// one pull request, and never one without the other. They must be the
+// same version, see TestWailsIsOneVersion.
 //
 // On the real disk: what is read is the repository's own Dependabot settings.
 func TestDependabotMovesWailsInOnePullRequest(t *testing.T) {
@@ -142,6 +143,47 @@ func TestDependabotMovesWailsInOnePullRequest(t *testing.T) {
 	}
 	if _, ok := config.Groups[group["gomod"]]; !ok && group["gomod"] != "" {
 		t.Errorf("dependabot.yml names the group %q, which multi-ecosystem-groups does not define", group["gomod"])
+	}
+}
+
+// The Wails Go module and @wailsio/runtime are the same version. Nothing
+// else holds them together: Dependabot's first pull request for Wails,
+// #170, took a nightly for Go and 3.1.0 for the runtime, and the
+// interface, the walks and the build all passed. Only the window on the
+// Mac would have shown it. So this test reads web/package.json, which is
+// why ci.yml's filter goread names it.
+//
+// On the real disk: what is read is the repository's own go.mod and the
+// interface's package.json.
+func TestWailsIsOneVersion(t *testing.T) {
+	t.Parallel()
+	mod, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^\s*github\.com/wailsapp/wails/v3 v(\S+)`).FindSubmatch(mod)
+	if m == nil {
+		t.Fatal("go.mod requires no github.com/wailsapp/wails/v3, so this test reads it wrong")
+	}
+	pkg, err := os.ReadFile(filepath.Join("..", "..", "web", "package.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var web struct {
+		Dependencies map[string]string `json:"dependencies"`
+	}
+	if err := json.Unmarshal(pkg, &web); err != nil {
+		t.Fatal(err)
+	}
+	runtime := web.Dependencies["@wailsio/runtime"]
+	if runtime == "" {
+		t.Fatal("the interface's package.json has no @wailsio/runtime, so this test reads it wrong")
+	}
+	if string(m[1]) != runtime {
+		t.Errorf("go.mod takes Wails %s and web/package.json takes @wailsio/runtime %s, want the same exact version", m[1], runtime)
+	}
+	if strings.Contains(runtime, "nightly") {
+		t.Errorf("Wails is on %s, a nightly, want a release", runtime)
 	}
 }
 

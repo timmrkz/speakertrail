@@ -849,7 +849,8 @@ func (c *updating) drop(round int) {
 }
 
 // unstage removes what an updater unpacked and nobody will install. Only a
-// folder of Wails' own in the temporary folder, the one it unpacked into.
+// folder of Wails' own beside the app, the one it unpacked into, see
+// stagingFolder.
 func unstage(w *updater.Updater) {
 	if w == nil {
 		return
@@ -859,7 +860,7 @@ func unstage(w *updater.Updater) {
 		return
 	}
 	dir := filepath.Dir(p)
-	if !strings.HasPrefix(filepath.Base(dir), "wails-update-") || filepath.Dir(dir) != filepath.Clean(os.TempDir()) {
+	if !strings.HasPrefix(filepath.Base(dir), "wails-update-") || filepath.Dir(dir) != stagingFolder() {
 		return
 	}
 	_ = os.RemoveAll(dir)

@@ -531,3 +531,122 @@ func TestTheCopyOfTheJudgementsNeverKeepsTheFileShut(t *testing.T) {
 		t.Errorf("set aside: %q, %v", b, err)
 	}
 }
+
+// Judged a few times, each question counts the answer most judgements
+// gave, a tie by the mean of them, and excluded only for more than half.
+// So one stray answer of the model no longer decides a verdict.
+func TestJudgementsAddUp(t *testing.T) {
+	c := func(a [5]string, excluded bool) Checks {
+		return Checks{OwnBusiness: a[0], RealThing: a[1], LivesFromIt: a[2], TellsStory: a[3], ShowsIt: a[4], Excluded: excluded}
+	}
+	y, u, n := Yes, Unclear, No
+	for _, tc := range []struct {
+		name string
+		each []Checks
+		want Checks
+	}{
+		{"one alone", []Checks{c([5]string{y, u, n, y, y}, true)}, c([5]string{y, u, n, y, y}, true)},
+		{"two of three", []Checks{c([5]string{y, y, y, y, n}, false), c([5]string{y, y, y, y, y}, false), c([5]string{y, y, y, y, y}, true)}, c([5]string{y, y, y, y, y}, false)},
+		{"a tie of yes and unclear is yes", []Checks{c([5]string{y, y, y, y, y}, false), c([5]string{u, u, u, u, u}, false)}, c([5]string{y, y, y, y, y}, false)},
+		{"a tie of yes and no is unclear", []Checks{c([5]string{y, y, y, y, y}, false), c([5]string{n, n, n, n, n}, true)}, c([5]string{u, u, u, u, u}, false)},
+		{"a tie of unclear and no is no", []Checks{c([5]string{u, u, u, u, u}, true), c([5]string{n, n, n, n, n}, true)}, c([5]string{n, n, n, n, n}, true)},
+		{"all three once is unclear", []Checks{c([5]string{y, y, y, y, y}, false), c([5]string{u, u, u, u, u}, false), c([5]string{n, n, n, n, n}, false)}, c([5]string{u, u, u, u, u}, false)},
+		{"a question asked since counts what it has", []Checks{c([5]string{y, y, y, y, ""}, false), c([5]string{y, y, y, y, n}, false)}, c([5]string{y, y, y, y, n}, false)},
+	} {
+		if got := Together(tc.each); got != tc.want {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Judged again on the same brief and text, the answers add to those
+// before, up to KeptJudgements, and the verdict is what they come to.
+// A new brief or text starts afresh.
+func TestJudgedAgainAddsUp(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", BornAbout: 1998, AgeReason: "Bachelor from 2017", LastActive: t0.Add(-48 * time.Hour), Text: "# Probe Ton\n\nKeramik."}, s, 0, t0)
+	p.LinkedIn.LastWrote, p.LinkedIn.Wrote = t0.Add(-48*time.Hour), true
+	of := JudgedOf(d.Brief(), p.LinkedIn.Text)
+	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	shy := all
+	shy.ShowsIt = No
+	judge := func(c Checks, why, of string) {
+		cc := c
+		d.Judge(p, Judgement{Verdict: c.Verdict(), Why: why, Of: of, Checks: &cc}, t0)
+	}
+	judge(all, "Töpfert in Köln.", of)
+	if j := p.Judgement; j.Verdict != Ask || j.Each != nil || j.Rejected {
+		t.Fatalf("judged once: %+v", j)
+	}
+	// One stray no on the profile does not turn the verdict, and the why
+	// that agrees with it stays.
+	judge(all, "Töpfert in Köln, zum zweiten.", of)
+	judge(shy, "Das Profil zeigt nichts.", of)
+	if j := p.Judgement; j.Verdict != Ask || len(j.Each) != 3 || j.Why != "Töpfert in Köln, zum zweiten." || j.Rejected {
+		t.Errorf("judged three times: %s, %d, %q, rejected %v", j.Verdict, len(j.Each), j.Why, j.Rejected)
+	}
+	// Most of five say no.
+	judge(shy, "Das Profil zeigt nichts.", of)
+	judge(shy, "Das Profil zeigt nichts.", of)
+	if j := p.Judgement; j.Verdict != No || len(j.Each) != KeptJudgements || !j.Rejected || j.Because != "" || j.Why != "Das Profil zeigt nichts." {
+		t.Errorf("judged five times: %s, %d, rejected %v", j.Verdict, len(j.Each), j.Rejected)
+	}
+	// Only the last five count.
+	judge(all, "Töpfert in Köln.", of)
+	if j := p.Judgement; len(j.Each) != KeptJudgements || j.Each[0] != all || j.Verdict != No {
+		t.Errorf("judged six times: %s, %+v", j.Verdict, j.Each)
+	}
+	// A new text starts afresh.
+	p.Judgement.Rejected = false
+	judge(all, "Töpfert in Köln.", "other")
+	if j := p.Judgement; j.Verdict != Ask || j.Each != nil {
+		t.Errorf("on a new text: %+v", j)
+	}
+}
+
+// Judging rejects someone likely over 40 and someone whose fit stays
+// under 15, whatever the verdict, and says why. Taken back, it never
+// rejects them again. Tim, 5 December 2026.
+func TestJudgingRejectsTheLongTail(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	now := t0
+	add := func(n int, born int, posted bool) *Person {
+		p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-%d", n), Name: fmt.Sprintf("Probe Person%d", n), City: "Köln", BornAbout: born, AgeReason: "Bachelor", LastActive: now.Add(-48 * time.Hour), Text: fmt.Sprintf("# Probe Person%d\n\nKeramik.", n)}, s, 0, t0)
+		if posted {
+			p.LinkedIn.LastWrote, p.LinkedIn.Wrote = now.Add(-48*time.Hour), true
+		}
+		return p
+	}
+	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	thin := Checks{OwnBusiness: Unclear, RealThing: Unclear, LivesFromIt: Unclear, TellsStory: No, ShowsIt: Unclear}
+	for _, tc := range []struct {
+		name    string
+		born    int
+		posted  bool
+		c       Checks
+		because string
+	}{
+		{"worth asking at 40", now.Year() - 40, true, all, ""},
+		{"worth asking at 41", now.Year() - 41, true, all, "Likely 41, over 40"},
+		{"age not known", 0, true, all, ""},
+		{"a thin maybe", 0, false, thin, "A fit of 8, under 15"},
+	} {
+		p := add(len(d.People)+1, tc.born, tc.posted)
+		c := tc.c
+		rejected := d.Judge(p, Judgement{Verdict: c.Verdict(), Why: "Töpfert.", Of: "of", Checks: &c}, now)
+		if rejected != (tc.because != "") || p.Judgement.Because != tc.because || ModelRejected(p) != rejected {
+			t.Errorf("%s: rejected %v, because %q, want %q", tc.name, rejected, p.Judgement.Because, tc.because)
+		}
+		if rejected {
+			// Not this person, pressed, opens them again for good.
+			d.Reviewed(p, "confirmed", now)
+			if d.Judge(p, Judgement{Verdict: c.Verdict(), Why: "Töpfert.", Of: "of", Checks: &c}, now) || p.Rejected() {
+				t.Errorf("%s: rejected again after Tim took it back", tc.name)
+			}
+		}
+	}
+}

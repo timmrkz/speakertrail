@@ -210,8 +210,12 @@ export interface Judgement {
   verdict: 'ask' | 'maybe' | 'no'
   label: string
   why: string
-  // Whether its no rejected their profile, not taken back by Tim.
+  // Whether judging rejected their profile, not taken back by Tim, and
+  // why when it was not the model's no, like "Likely 45, over 40".
   rejected: boolean
+  because?: string
+  // How many judgements the verdict comes from.
+  times: number
 }
 
 // The judging under way, or the last, see docs/api.md, Judging. It comes
@@ -967,7 +971,7 @@ export const api = {
   // Every file of the log goes, after Settings asked. It gives the log as
   // it is then: the one line that says so.
   removeAppLog: () => request<LogStatus>('DELETE', '/api/log'),
-  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number; to_judge: number; filter: PeopleFilter }>('GET', `/api/people${qs(q)}`),
+  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number; to_judge: number; judge_again: number; filter: PeopleFilter }>('GET', `/api/people${qs(q)}`),
   addPeople: (text: string) => request<Added>('POST', '/api/people', { text }),
   person: (id: number) => request<PersonDetail>('GET', `/api/people/${id}`),
   // Keeps a LinkedIn page Tim copied in Chrome as a person's profile.

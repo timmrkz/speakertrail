@@ -9,7 +9,7 @@
   import { undoHistory } from '../lib/history.svelte'
   import { navigate, router } from '../lib/router.svelte'
   import { runCount, runSays, runShare, runWatch } from '../lib/run.svelte'
-  import { judging, judgeWatch } from '../lib/judging.svelte'
+  import { judging, judgeWatch, verdictTitle } from '../lib/judging.svelte'
   import Busy from '../lib/components/Busy.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
   import Icon from '../lib/components/Icon.svelte'
@@ -78,6 +78,7 @@
 
   // How many open people the language model has still to judge.
   let toJudge = $state(0)
+  let judgeAgain = $state(0)
 
   // New words show the first filter, left to right, that has someone,
   // when the one Tim picked has nobody, rather than leaving him on an
@@ -130,6 +131,7 @@
     counts = r.counts
     newDays = r.new_days
     toJudge = r.to_judge
+    judgeAgain = r.judge_again
     // An answer to a search since changed says nothing of this one.
     if (params.q === query) links = r.links
     return r.people
@@ -177,8 +179,14 @@
       const left = j.seconds_left !== null ? `, ${fmtLeft(j.seconds_left)}` : ''
       return `${j.state === 'loading' ? 'Loading the language model' : `Judging ${j.done} of ${j.total}${left}`}. Click to stop. Whom it judged keeps the verdict`
     }
-    if (!toJudge) return 'Every open person is judged. New people are judged after each run'
-    return `Have the language model judge ${plural(toJudge, 'open person', 'open people')} not judged yet: worth asking, maybe, or not for the podcast, and why. It reads each profile on this Mac, a few seconds each`
+    // Judge works whenever someone is open: whom it judged already it
+    // judges once more, and the answers add up (Tim, 5 December 2026).
+    const whom = [
+      toJudge ? `${plural(toJudge, 'open person', 'open people')} not judged yet` : '',
+      judgeAgain ? `${toJudge ? 'then ' : ''}${plural(judgeAgain, 'open person', 'open people')} once more, as each judgement adds to the ones before` : '',
+    ].filter(Boolean)
+    if (!whom.length) return 'Nobody open has a profile to judge. New people are judged after each run'
+    return `Have the language model judge ${whom.join(', ')}: worth asking, maybe, or not for the podcast, and why. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
   })
   function judgeAct() {
     // From the top of the list as it is sorted now, so the row it
@@ -621,7 +629,7 @@
           {#if going}<Busy fraction={runShare(going)} />{/if}
           <Icon name={mode === 'add' || mode === 'none' ? 'plus' : mode === 'open' ? 'chevron' : going ? 'stop' : 'run'} />{runLabel}
         </button>
-        <button class="btn judge" type="button" onclick={judgeAct} disabled={judgeWatch.busy || (!judgeJob && !toJudge)}
+        <button class="btn judge" type="button" onclick={judgeAct} disabled={judgeWatch.busy || (!judgeJob && !toJudge && !judgeAgain)}
           title={judgeTitle} aria-label={judgeLabel}>
           {#if judgeJob}<Busy fraction={judgeJob.fraction} />{/if}
           <Icon name="judge" />{judgeLabel}
@@ -668,7 +676,7 @@
                   {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
                   {#if !p.read}<span class="fit num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
                 </span>
-                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title="The language model's verdict: {p.judgement.why}">{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={NO_TEXT}>Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
+                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title={verdictTitle(p.judgement)}>{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={NO_TEXT}>Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
               </a>
             </li>
           {/each}

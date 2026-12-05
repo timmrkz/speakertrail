@@ -1,7 +1,7 @@
 // The judging under way, as the app says it stands: the language model
 // judges one person after another, and the app sends the event judge each
 // time it moves on. See internal/judge and docs/api.md, Judging.
-import { api, onJudge, type JudgeJob, type Judging, type PeopleSort } from './api'
+import { api, onJudge, type JudgeJob, type Judgement, type Judging, type PeopleSort } from './api'
 import { Problem } from './problem.svelte'
 
 class JudgeWatch {
@@ -112,4 +112,13 @@ export const judgeWatch = new JudgeWatch()
 // Whether judging is under way.
 export function judging(j: JudgeJob | null): j is JudgeJob {
   return !!j && !ended_(j)
+}
+
+// What a verdict's title says on the row: the model's why, how many
+// judgements it comes from, and why judging rejected them when it was
+// not the model's no.
+export function verdictTitle(j: Judgement): string {
+  const times = j.times > 1 ? ` Judged ${j.times} times, and the verdict is what they come to together.` : ''
+  const because = j.rejected && j.because ? ` Rejected: ${j.because}.` : ''
+  return `The language model's verdict: ${j.why}${times}${because}`
 }

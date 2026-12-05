@@ -286,7 +286,9 @@ func (r *rig) judgement(id int64) *store.Judgement {
 
 // Judge on People judges every open person with a profile text, keeps
 // the verdict on each, and the fit reads it: whom it turns down sinks,
-// and its profile is rejected at once.
+// and its profile is rejected at once, as is a maybe whose fit stays
+// under 15. Pressed again, it judges whoever is still open once more,
+// and the answers add up.
 func TestJudgeOpenPeople(t *testing.T) {
 	r := newRig(t)
 	ids := r.people(t)
@@ -315,13 +317,22 @@ func TestJudgeOpenPeople(t *testing.T) {
 		if parts[0].Why != "Makes ceramics by hand in Köln." || parts[0].Points <= 0 || ft >= fm || ft > 20 {
 			t.Errorf("fit of the maker %d %+v, of the trainer %d", fm, parts[0], ft)
 		}
-		if !store.ModelRejected(trainer) || maker.Rejected() || d.Person(ids[2]).Rejected() {
-			t.Errorf("rejected: the maker %v, the trainer %v, the maybe %v", maker.Rejected(), trainer.Rejected(), d.Person(ids[2]).Rejected())
+		maybe := d.Person(ids[2])
+		if !store.ModelRejected(trainer) || maker.Rejected() || !store.ModelRejected(maybe) || trainer.Judgement.Because != "" {
+			t.Errorf("rejected: the maker %v, the trainer %v, the maybe %v", maker.Rejected(), trainer.Rejected(), maybe.Rejected())
+		}
+		if fit, _ := d.Fit(maybe, r.clock.Now()); fit >= store.FitFloor || maybe.Judgement.Because != fmt.Sprintf("A fit of %d, under 15", fit) {
+			t.Errorf("the maybe: fit %d, because %q", fit, maybe.Judgement.Because)
 		}
 	})
-	// Judged on this brief and text, nobody is judged again.
-	if job, _ := r.j.Open("fit"); job.Total != 0 || job.State != "done" {
+	// Judged on this brief and text, whoever is still open is judged
+	// once more, and the answers add up.
+	if job, _ := r.j.Open("fit"); job.Total != 1 {
 		t.Errorf("judged again: %+v", job)
+	}
+	r.j.Wait()
+	if j := r.judgement(ids[0]); j == nil || len(j.Each) != 2 || j.Verdict != store.Ask || j.Rejected {
+		t.Errorf("the maker judged again: %+v", j)
 	}
 	// A new brief asks for everyone open again, and whom it rejected
 	// itself, so a looser brief can open them.

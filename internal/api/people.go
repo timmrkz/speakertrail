@@ -82,9 +82,28 @@ type judgementJSON struct {
 	Verdict string `json:"verdict"`
 	Label   string `json:"label"`
 	Why     string `json:"why"`
-	// Rejected says its no rejected their profile, and Tim has not taken
-	// it back.
-	Rejected bool `json:"rejected"`
+	// Rejected says judging rejected their profile, and Tim has not
+	// taken it back. Because says why, when it was not the model's no,
+	// like "Likely 45, over 40", see store.Data.RejectedBecause.
+	Rejected bool   `json:"rejected"`
+	Because  string `json:"because,omitempty"`
+	// Times is how many judgements the verdict comes from, see
+	// store.Together.
+	Times int `json:"times"`
+}
+
+// judgementOf is the judgement on p as the window shows it, with the
+// verdict as it counts now.
+func judgementOf(p *store.Person, verdict string) *judgementJSON {
+	j := p.Judgement
+	if j == nil {
+		return nil
+	}
+	out := &judgementJSON{Verdict: verdict, Label: verdicts[verdict], Why: j.Why, Rejected: store.ModelRejected(p), Times: max(len(j.Each), 1)}
+	if out.Rejected {
+		out.Because = j.Because
+	}
+	return out
 }
 
 // snooze says whether the person is snoozed or back from a snooze, as
@@ -239,9 +258,7 @@ func listPerson(p *store.Person, fit int, verdict string) personJSON {
 	if out.Signals == nil {
 		out.Signals = []store.Signal{}
 	}
-	if j := p.Judgement; j != nil {
-		out.Judgement = &judgementJSON{Verdict: verdict, Label: verdicts[verdict], Why: j.Why, Rejected: store.ModelRejected(p)}
-	}
+	out.Judgement = judgementOf(p, verdict)
 	if l := p.LinkedIn; l.URL != "" {
 		// A person has one profile, so it goes by the person's id.
 		// Whom the language model rejected shows rejected, and opening
@@ -371,6 +388,10 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		// ToJudge is how many open people the language model has still
 		// to judge, for Judge, see store.Data.ToJudge.
 		ToJudge int `json:"to_judge"`
+		// JudgeAgain is how many open people Judge judges once more after
+		// them, see store.Data.ToJudgeAgain, so Judge works whenever
+		// someone is open.
+		JudgeAgain int `json:"judge_again"`
 		// Filter is the filter the people are of: the one asked for, or
 		// with first the first that has someone, see store.ShowPeople.
 		Filter string `json:"filter"`
@@ -387,6 +408,7 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		}
 		out.NewDays = d.Int(store.NewDays)
 		out.ToJudge = len(d.ToJudge(now))
+		out.JudgeAgain = len(d.ToJudgeAgain(now))
 		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Sort: q.Get("sort"), Filter: q.Get("filter"), Now: now,
 			First: q.Get("first") == "true"})
 		if len(profiles) > 0 || other > 0 {

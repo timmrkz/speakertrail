@@ -218,7 +218,7 @@ func judged(ask string) map[string]any {
 	case strings.Contains(profile, "Trainer"), strings.Contains(profile, "Coach"):
 		return answer("yes", "no", "unclear", "no", "yes", true, "Bietet Training an, kein eigenes Produkt.")
 	}
-	return answer("yes", "unclear", "unclear", "unclear", "no", false, "Das Profil zeigt zu wenig über das Geschäft.")
+	return answer("yes", "unclear", "unclear", "unclear", "unclear", false, "Das Profil zeigt zu wenig über das Geschäft.")
 }
 
 // inventedModelFile puts the model that drafts first, Gemma 4 26B A4B, in

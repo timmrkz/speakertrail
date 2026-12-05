@@ -107,6 +107,12 @@ const walks = [
       await page.locator(`#person-row-${LEA}`).waitFor({ state: 'detached' })
       await page.locator(`#person-row-${PAUL}`).waitFor({ state: 'detached' })
       if (await page.locator('.prow.reading').count()) return 'a row still holds the beam'
+      // Everyone open is judged, and Judge still works: it judges them
+      // once more, and the answers add up (Tim, 5 December 2026).
+      await page.waitForFunction(() => {
+        const b = document.querySelector('.list-pane .controls button.judge')
+        return b && !b.disabled && b.title.includes('once more')
+      })
       return ''
     },
   },

@@ -123,14 +123,17 @@ func (j *Judger) Now() *Job {
 	return &out
 }
 
-// Open judges every open person not judged on the brief and the text
-// they have now, Judge on People, see store.Data.ToJudge, from the top
-// of People as sort orders it.
+// Open is Judge on People: it judges every open person not judged on
+// the brief and the text they have now, see store.Data.ToJudge, then
+// everyone open judged already, once more, see store.Data.ToJudgeAgain,
+// each from the top of People as sort orders it. So Judge works whenever
+// someone is open, and each judgement adds to the ones before (Tim, 5
+// December 2026).
 func (j *Judger) Open(sort string) (Job, error) {
 	var ids []int64
 	j.Store.Read(func(d *store.Data) {
 		now := j.now()
-		ids = d.InListOrder(d.ToJudge(now), sort, now)
+		ids = append(d.InListOrder(d.ToJudge(now), sort, now), d.InListOrder(d.ToJudgeAgain(now), sort, now)...)
 	})
 	return j.Start("open", ids)
 }
@@ -527,6 +530,8 @@ func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model
 	err = j.Store.Update(func(d *store.Data) error {
 		if p := d.Person(id); p != nil {
 			rejected = d.Judge(p, store.Judgement{Verdict: verdict, Why: why, Model: m.Name, At: j.now(), Of: of, Checks: &checks}, j.now())
+			// What the answers of every judgement come to together.
+			verdict = p.Judgement.Verdict
 		}
 		return nil
 	})

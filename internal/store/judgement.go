@@ -3,6 +3,7 @@ package store
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"slices"
 	"time"
 
@@ -40,14 +41,52 @@ type Judgement struct {
 	// for everyone again.
 	Of string `json:"of"`
 	// Checks are the answers the verdict comes from, nil on a judgement
-	// from before 3 December 2026, which gave the verdict alone.
+	// from before 3 December 2026, which gave the verdict alone. Judged
+	// more than once on the same brief and text, they are what the
+	// answers of each come to together, see Together.
 	Checks *Checks `json:"checks,omitempty"`
-	// Rejected says the model rejected their profile with this verdict,
-	// as Tim chose on 2 December 2026: whom it turns down goes to
-	// Rejected at once, undone with a click. TakenBack says Tim took that
-	// back, so the model never rejects them again, also on a new brief.
+	// Each holds the answers of every judgement on the same brief and
+	// text, oldest first, the last KeptJudgements, once there are two or
+	// more. Tim, 5 December 2026, on judging again: "it just judges from
+	// different angles, and my hope would be that it just improves the
+	// results."
+	Each []Checks `json:"each,omitempty"`
+	// Rejected says the judging rejected their profile, as Tim chose on
+	// 2 December 2026: whom it turns down goes to Rejected at once,
+	// undone with a click. TakenBack says Tim took that back, so judging
+	// never rejects them again, also on a new brief.
 	Rejected  bool `json:"rejected,omitempty"`
 	TakenBack bool `json:"taken_back,omitempty"`
+	// Because says why the judging rejected someone whose verdict is not
+	// no, like "Likely 45, over 40" or "A fit of 12, under 15", see
+	// RejectedBecause. Empty when the model's no rejected them.
+	Because string `json:"because,omitempty"`
+}
+
+// OverAge is the age from which judging rejects a person, by the age
+// the profile points to. Tim, 5 December 2026: "chances are I don't
+// need to talk to anyone who's over 40. So those profiles don't have to
+// be thrown away, but they can be automatically rejected."
+const OverAge = 40
+
+// FitFloor is the fit below which judging rejects a person. Tim, 5
+// December 2026: "I think the drop-off is somewhere around the fit
+// score of 15 based on the current algorithm, where those people can
+// just be automatically rejected." Of the 45 people he connected with
+// whose fit the app kept at the time, 2 stood below it.
+const FitFloor = 15
+
+// RejectedBecause says why judging rejects a person whose verdict is not
+// no, once j is on them: they are likely older than OverAge, or their
+// fit is below FitFloor. Empty when neither holds.
+func (d *Data) RejectedBecause(p *Person, now time.Time) string {
+	if b := p.LinkedIn.BornAbout; b > 0 && now.Year()-b > OverAge {
+		return fmt.Sprintf("Likely %d, over %d", now.Year()-b, OverAge)
+	}
+	if fit, _ := d.Fit(p, now); fit < FitFloor {
+		return fmt.Sprintf("A fit of %d, under %d", fit, FitFloor)
+	}
+	return ""
 }
 
 // JudgeBrief is the setting that holds the brief: whom Tim looks for,
@@ -185,29 +224,132 @@ func (d *Data) Decided(p *Person) bool {
 	return p.Connected || p.LinkedIn.Review == "rejected" && !d.RoundRejected(p.ID)
 }
 
-// ModelRejected says whether the person is rejected because the language
-// model turned them down, and Tim has not taken it back. It lives on the
-// judgement alone, never in the profile's review, so a build that drops
-// judgements when it saves leaves them open rather than rejected by Tim.
+// ModelRejected says whether the person is rejected because judging
+// turned them down, the language model's no or RejectedBecause, and Tim
+// has not taken it back. It lives on the judgement alone, never in the
+// profile's review, so a build that drops judgements when it saves
+// leaves them open rather than rejected by Tim.
 func ModelRejected(p *Person) bool {
 	j := p.Judgement
-	return !p.Connected && p.LinkedIn.Review != "rejected" && j != nil && j.Verdict == No && j.Rejected && !j.TakenBack
+	return !p.Connected && p.LinkedIn.Review != "rejected" && j != nil && j.Rejected && !j.TakenBack
 }
 
-// Judge keeps the language model's judgement on the person. A no rejects
-// someone open at once, unless Tim took back an earlier rejection of the
-// model's. Whom he connected with, rejected or snoozed meanwhile keeps
-// that. Judged again on a new brief, whom it rejected before is open
-// again unless it still says no. It says whether it rejected them.
+// KeptJudgements is how many judgements on the same brief and text
+// count together, see Judgement.Each.
+const KeptJudgements = 5
+
+// Together is what the answers of several judgements come to: for each
+// question the answer most of them gave, and where two answers are given
+// as often, yes for a mean of three quarters or more, counting yes as 1,
+// unclear as a half and no as 0, no for a quarter or less, and unclear
+// between. Excluded when more than half of them say so. So a single
+// stray answer of the model no longer decides a verdict, once a person
+// is judged a few times.
+func Together(each []Checks) Checks {
+	if len(each) == 0 {
+		return Checks{}
+	}
+	var out [5]string
+	for q := range out {
+		count := map[string]int{}
+		sum, n := 0.0, 0
+		for _, c := range each {
+			a := c.Answers()[q]
+			if a == "" {
+				continue
+			}
+			count[a]++
+			n++
+			switch a {
+			case Yes:
+				sum++
+			case Unclear:
+				sum += 0.5
+			}
+		}
+		if n == 0 {
+			continue
+		}
+		best, tie := "", false
+		for _, a := range []string{Yes, Unclear, No} {
+			switch {
+			case best == "" || count[a] > count[best]:
+				best, tie = a, false
+			case count[a] == count[best]:
+				tie = true
+			}
+		}
+		if tie {
+			switch mean := sum / float64(n); {
+			case mean >= 0.75:
+				best = Yes
+			case mean <= 0.25:
+				best = No
+			default:
+				best = Unclear
+			}
+		}
+		out[q] = best
+	}
+	excluded := 0
+	for _, c := range each {
+		if c.Excluded {
+			excluded++
+		}
+	}
+	return Checks{OwnBusiness: out[0], RealThing: out[1], LivesFromIt: out[2], TellsStory: out[3], ShowsIt: out[4], Excluded: 2*excluded > len(each)}
+}
+
+// Judge keeps the language model's judgement on the person. A no
+// rejects someone open at once, and so does an age over OverAge or a fit
+// under FitFloor with the judgement in place, RejectedBecause, unless Tim
+// took back an earlier rejection of the judging. Whom he connected with,
+// rejected or snoozed meanwhile keeps that. Judged again, whom it
+// rejected before is open again unless it still rejects them. It says
+// whether it rejected them.
+//
+// Judged again on the same brief and text, the answers add to those
+// before, and the verdict is what they come to together, see Together.
+// Why stays the one before when only it agrees with that verdict.
 func (d *Data) Judge(p *Person, j Judgement, now time.Time) bool {
-	if old := p.Judgement; old != nil && old.TakenBack {
+	old := p.Judgement
+	if old != nil && old.TakenBack {
 		j.TakenBack = true
 	}
-	j.Rejected = j.Verdict == No && !j.TakenBack && !p.Connected && p.LinkedIn.Review != "rejected" && !p.Snoozed(now)
+	if j.Checks != nil {
+		own := j.Checks.Verdict()
+		each := []Checks{*j.Checks}
+		if old != nil && old.Of == j.Of && old.Checks != nil {
+			before := old.Each
+			if len(before) == 0 {
+				before = []Checks{*old.Checks}
+			}
+			each = append(slices.Clone(before), each...)
+		}
+		if len(each) > KeptJudgements {
+			each = each[len(each)-KeptJudgements:]
+		}
+		c := Together(each)
+		j.Checks, j.Verdict, j.Each = &c, c.Verdict(), nil
+		if len(each) > 1 {
+			j.Each = each
+		}
+		if own != j.Verdict && old != nil && old.Of == j.Of && old.Verdict == j.Verdict {
+			j.Why = old.Why
+		}
+	}
+	j.Rejected, j.Because = false, ""
+	p.Judgement = &j
+	if j.TakenBack || p.Connected || p.LinkedIn.Review == "rejected" || p.Snoozed(now) {
+		return false
+	}
+	if j.Verdict != No {
+		j.Because = d.RejectedBecause(p, now)
+	}
+	j.Rejected = j.Verdict == No || j.Because != ""
 	if j.Rejected {
 		p.UpdatedAt = now
 	}
-	p.Judgement = &j
 	return j.Rejected
 }
 
@@ -337,8 +479,23 @@ func (d *Data) InListOrder(ids []int64, sort string, now time.Time) []int64 {
 	return out
 }
 
+// ToJudgeAgain is every open person with a profile text judged on the
+// brief and text there are now, by id, whom Judge on People judges once
+// more after ToJudge, so their answers add up, see Together. Whom the
+// judging rejected is not among them: Not this person opens them again.
+func (d *Data) ToJudgeAgain(now time.Time) []int64 {
+	hidden := d.Hidden()
+	var out []int64
+	for _, p := range d.People {
+		if openToAll(p, now, hidden) && !ModelRejected(p) && p.LinkedIn.Text != "" && d.Judged(p) {
+			out = append(out, p.ID)
+		}
+	}
+	return out
+}
+
 // ToJudge is every person Judgeable now, by id, the people Judge on
-// People judges.
+// People judges first.
 func (d *Data) ToJudge(now time.Time) []int64 {
 	hidden := d.Hidden()
 	var out []int64

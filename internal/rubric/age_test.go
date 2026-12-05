@@ -82,7 +82,7 @@ func TestCurrentRoles(t *testing.T) {
 	}{
 		{"an owner", "Inhaberin, Studio Beispiel", "+owner_operator: Inhaberin, Studio Beispiel"},
 		{"a founder", "Gründerin, Probe Labs", "+owner_operator: Gründerin, Probe Labs"},
-		{"a company named after her", "Systemischer Coach, Erika Beispiel Coaching", "+works_with_people: Systemischer Coach, Erika Beispiel Coaching | +owner_operator: Systemischer Coach, Erika Beispiel Coaching"},
+		{"a company named after her", "Systemischer Coach, Erika Beispiel Coaching", "+works_with_people: Systemischer Coach, Erika Beispiel Coaching | +owner_operator: Systemischer Coach, Erika Beispiel Coaching | -coaching: Systemischer Coach, Erika Beispiel Coaching"},
 		{"a freelancer", "Freelance Designerin", "+owner_operator: Freelance Designerin"},
 		{"a corporate title, at a company that shares her name", "Head of Marketing, Beispiel AG", "-corporate: Head of Marketing, Beispiel AG"},
 		{"a product owner", "Product Owner, Muster GmbH", ""},

@@ -66,13 +66,87 @@ learns from Tim and grows as he connects with people.
 
 ### 1. Who they are
 
+Once the language model judged them, its verdict is the whole part. It
+answers five questions, yes, no or unclear, `store.Questions`, the same
+whatever the brief says: do they run
+a business of their own, does it make something real, do a real
+service or bring people together, where software and apps for
+other businesses do not count, do they live from it, do they talk about
+what they built, in posts of their own from the last months, their
+About alone not enough, and does their profile show what they built,
+both an About in their own words or the business described under
+Experience, and a link to the business, to its website or its company
+page on LinkedIn.
+Tim, rejecting a martial arts school on 4 December 2026: "No link to
+his Gym or Academy." And whether they are one of those
+never for the podcast, like a coach, a consultant or an agency. The
+model reads dates poorly,
+so Talks about what they built is no, whether it said yes or unclear,
+while Active lately gives no points, `rubric.NoPostLately`: with no
+post of their own known, or none recent enough, nearly six months with
+the points the fit starts with. The person says so, and why.
+Tim, 4 December 2026, on a tick there beside no points for Active
+lately, for a last post 19 months old: "a little bit of a
+contradiction". The
+verdict comes from the answers, not from the model,
+`rubric.Verdict`: not for the podcast for someone excluded or without
+a business of their own, worth asking for a yes to all five, maybe for
+the rest. So worth asking whose Talks about what they built counts as
+no is a maybe, on the row and in the points, `rubric.VerdictOf`. Tim,
+4 December 2026, on people worth asking with empty profiles: "if there
+is no activity or only comments being made and the profile is
+generally empty. Then this should maybe even get demoted." Either one
+alone makes a maybe, no post of their own lately or a profile that does
+not show it, Tim's pick of the same day over only both together. The verdict
+sets how much the part can give, all of it for worth asking, half for
+maybe, and the answers place the person within it: each yes a fifth,
+each unclear a tenth. So worth asking gives 40, maybe 0 to 18, and not
+for the podcast takes all of it away. A judgement from before the
+fifth question counts the four it has until it is judged again.
+So whom it turns down sinks far, to 20 points or fewer with the rest of
+the fit, and below everyone worth asking. Its
+profile is rejected at once too, so they move to Rejected until Tim
+opens them again, see [api.md](api.md#judging). The person shows the
+verdict with the model's line on why, then one line for each answer,
+marked with a tick, a dash or a cross, with the signals, which then
+count nothing, left out. A judgement from before the questions, of 2
+December 2026, gave all of the part for worth asking and half for maybe,
+and is judged again with the questions on the next Judge.
+
+Tim, 3 December 2026, with three verdicts alone: "all of the top twenty,
+thirty people here just have plus forty for who they are", and most
+were worth asking, a frontend engineer and a student among them. "I
+need somebody who talks about their business." Tim, 2 December 2026: "it's
+great that we can find 1,000 profiles, but if we're just like matching
+strings and put a number on something because something in the
+description says the profile or the person works with people, like,
+this is not good enough." How it judges, and how often it agrees with
+Tim, is in [api.md](api.md#judging). Until it judged them:
+
 The rubric's signals, as today, without age and activity, which have
-parts of their own. Works with people, Built it from own means, Runs
-their own events, Author, Athlete and Switched careers towards people
-are for. Raised money, Sells to companies, Backed by a startup
+parts of their own. Works with people, Makes things, Brings people
+together, Built it from own means, Runs their own events, Author,
+Athlete and Switched careers towards people are for. Coaching or
+treatment, Raised money, Sells to companies, Backed by a startup
 programme, Studies or in training, Employed elsewhere, Social media
 work and Builds on AI are against. Why names them all, those against
 with a minus in front of the points and no word more.
+
+Tim, 1 December 2026, with almost 400 people: "I'm looking for people
+who bring people together. And I'm looking for people who actually
+build real products that you can touch, that you can wear, that you can
+experience, that you can enjoy." The personal trainers, coaches and
+consultants were "meaningless". So **Makes things**, like a fashion
+label, a café, ceramics or sports equipment, and **Brings people
+together**, like a dance school, a club, a festival or a coworking
+space, count for, and **Coaching or treatment**, like personal
+training, life coaching, nutrition advice or physiotherapy, counts
+against. Of the top 50 of his open people by fit, 30 had coached,
+trained or treated one person at a time, carried by Works with people,
+and 6 made things or brought people together. Worked out again with the
+new signals, 7 and 21. All three are read from the headline and the
+roles held now, so a brand whose name says nothing, like "Probe GmbH",
+shows none of them.
 
 Each signal for is a third of the part, each against takes a third
 away, from minus all of it to all of it, unless a round set the
@@ -102,32 +176,38 @@ worth talking to, so neither leaves anyone out.
 
 ### 2. Active lately
 
-From the newest post, comment or reaction the profile shows. The part
-halves every 30 days:
+From the newest post of their own the profile shows. The part halves
+every 30 days:
 
-| Last active | Part |
+| Last post | Part |
 | --- | --- |
 | 5 days ago | 89 % |
 | 30 days ago | 50 % |
 | 60 days ago | 25 % |
 | 5 months ago | 3 % |
 
-Writing says more than a like. A reaction counts half as much as a post
-or a comment of the same day, so a comment a week ago can count for
-more than a like yesterday. The kind is read from the profile's
+Only a post of their own counts. A comment, a repost or a reaction
+counts nothing, and so does activity whose kind the app cannot read,
+since it has no profile text with dated entries. Tim, 2 December 2026:
+"comments don't count", and 3 December: "I don't need somebody who's
+writing comments. I need somebody who talks about their business."
+The kind is read from the profile's
 activity lines, `rubric.Writing`. Exa's index writes the name first,
 like "Erika Beispiel liked this": "liked this", "reacted on this",
 "loves this", "finds this insightful" and "gefällt das" are a reaction,
 so is an entry that starts with "Gefällt mir" or "Likes". One rule,
-`rubric.Reaction`, reads Exa's text and a page Tim pasted. Anything else, like "posted this", "shared this", "reposted
-this", "commented on a post" or "replied to a comment", is writing. So
-a word for a reaction the app does not know counts as writing. A page
+`rubric.Reaction`, reads Exa's text and a page Tim pasted. "commented
+on a post", "replied to a comment", "reposted this", "Reshared" and an
+entry that starts with "Kommentar" are a comment or a repost,
+`rubric.Posted`. Anything else, like "Posted", "posted this" or "shared
+this", is a post of their own. So an entry in the text whose words the app
+does not know counts as a post. A page
 Tim pasted has its ages written as days the same way, a Reaction under
 a line of their name and a reaction, like "Mara Beispiel likes this", a
-Post otherwise, see [api.md](api.md). Whom the
+Comment under one of a comment or a repost, like "Mara Beispiel
+commented on this", a Post otherwise, see [api.md](api.md). Whom the
 app has no profile text of, mostly people found before 20 November
-2026, counts as reacting, since most people on LinkedIn do not post:
-only 11 of 60 had in six months, in a test on 30 September 2026. A
+2026, gets nothing here, since the app cannot tell a post from a like. A
 search that finds them again brings the text. The words Exa's index
 uses were read from Tim's own people in his report of 27 November 2026,
 where about 1000 of 2400 entries were likes that had counted as
@@ -163,16 +243,18 @@ half, which showed +10 beside "City not known" (#91).
 | Likely age | Part |
 | --- | --- |
 | 30 or younger | all of it |
-| 31 to 39 | a tenth less for every year past 30, so 35 has half |
-| 40 | none |
-| 41 to 59 | below none, a tenth more for every year past 40, so 50 takes the part away |
-| 60 or older | minus twice the part |
+| 31 to 34 | a fifth less for every year past 30, so 33 has 4 of 10 |
+| 35 | none |
+| 36 to 44 | below none, a fifth more for every year past 35, so 40 takes the part away |
+| 45 or older | minus twice the part |
 | not known | none |
 
 An age not known gives no points, as a city not known does. Until 27
 November 2026 it gave half, and Tim saw +5 under Younger beside "Age not
 known" (#91). An age the headline gives beats the guess, as today. Nobody is left
-out for age.
+out for age. Until 4 December 2026 it gave none at 40 and minus twice
+the part at 60. Tim rejected people of about 39 and 58 as too old, and
+picked none from 35.
 
 The guess takes the oldest age any step on the profile points to: a
 degree, a school, a student job, or a first job when there are two or
@@ -251,11 +333,11 @@ person shows it as one list under Fit, each part with its points, and
 under each part a tick, a cross or a dash for what it read, for example:
 
 - +21 Who they are
-  - ✓ Works with people, "Personal Trainerin, Probe Gym"
-  - ✓ Athlete, "BJJ Schwarzgurt"
-  - ✓ Runs their own business, "Inhaberin, Probe Gym"
+  - ✓ Works with people, "BJJ-Lehrerin, Probe Kampfsportschule"
+  - ✓ Brings people together, "BJJ-Lehrerin, Probe Kampfsportschule"
+  - ✓ Runs their own business, "Inhaberin, Probe Kampfsportschule"
 - +22 Active lately
-  - ✓ Wrote on 18 November 2026
+  - ✓ Posted on 18 November 2026
 - +10 Near you
   - ✓ Bonn, about 24 km
 - +8 Younger
@@ -274,13 +356,13 @@ and put it together").
 ### Worked example
 
 Tim has decided on 20 people, so Like your picks has 20 points and the
-fixed parts 80. A BJJ coach in Bonn, about 26, who commented 4 days ago,
+fixed parts 80. A BJJ teacher in Bonn, about 26, who posted 4 days ago,
 with the signals Works with people and Athlete:
 
 | Part | Value | Points |
 | --- | --- | --- |
 | Who they are | 2 of 3, of 32 | 21 |
-| Active lately | 91 %, a comment, of 24 | 22 |
+| Active lately | 91 %, a post, of 24 | 22 |
 | Near you | 65 %, of 16 | 10 |
 | Younger | all, of 8 | 8 |
 | Like your picks | 70 %, of 20 | 14 |
@@ -391,6 +473,7 @@ added by link, who mostly have no activity known.
    Speaker Trail round 2
    add search: Jungunternehmerin Köln
    pause: Fitnessstudio Inhaber
+   reject: 285 286 302
    ```
 
 3. Tim pastes it into **Rounds** in Settings and presses Apply, which
@@ -449,6 +532,18 @@ Rounds shows what each points line changed, like Works with people
 a round set. Once they moved, **Back to the start** puts them where they began, the numbers in the
 table above, and Undo in the Edit menu takes that back.
 
+**Rejecting many at once.** Tim, 1 December 2026, with almost 400
+people: "How can we automate this, or how can we just remove the rather
+weak profiles". Claude sorts the people of the report into groups by
+what they do, Tim says which groups go, and the round names them by
+their id in the report, `reject: 285 286 302`, over as many lines as it
+takes. Each who is open is rejected, as Not this person would, so they
+move to Rejected in People and teach the fit like any other no. Whom
+Tim connected with, rejected or snoozed stays as it is. The round lists
+whom it rejected by name, so Tim sees what the ids were. Take back opens
+them again, unless Tim connected with one since or took a rejection
+back himself.
+
 **The place at connecting.** When Tim marks someone open as connected,
 the app keeps their fit and their place in People, All by fit, at that
 moment, `Data.Connect`, and the report takes both along, so a round can
@@ -486,10 +581,11 @@ revisited with the counts per part.
   of the fit, `points`, the rounds, `rounds`, and each connected
   person's fit and place at connecting, `connected_fit` and
   `connected_place`. What the profile text says, the newest
-  post or comment so far, is read from the text whenever it is set or
+  post of their own so far, is read from the text whenever it is set or
   the file is read, never kept beside it.
-- No language model, no paid service, no request to LinkedIn. Only
-  counting what the file holds.
+- No paid service, no request to LinkedIn. The one reading is the
+  language model's verdict, made on the Mac, see
+  [api.md](api.md#judging), kept on the person as `judgement`.
 - The app's log never names a person or a word from their headline.
 
 ## Order of work
@@ -507,6 +603,8 @@ One pull request each, as in the issue's Progress list:
 
 - The fit never hides anyone. It only orders. The rules for who is
   kept stay as they are.
-- A local language model reading each profile for fit. A draft already
-  takes a while on the Mac, doing it for every person found would make
-  runs far longer than Tim wants to watch.
+- Until 2 December 2026, a local language model reading each profile
+  for fit, since doing it for every person found would make runs far
+  longer than Tim wants to watch. Judging now runs after a run, not in
+  it, about 4 seconds a person, as a draft reads a profile in Tim's log
+  of 29 November 2026, and can be stopped.

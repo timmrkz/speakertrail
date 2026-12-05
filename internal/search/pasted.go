@@ -65,29 +65,31 @@ func Pasted(text, link string, at time.Time) (p Profile, linked bool) {
 // the text says when long after the paste, and rubric.Writing reads it
 // as it reads Exa's. An entry under a short line of their name and a
 // reaction, like "Mara Beispiel likes this", is a Reaction, see
-// rubric.Reaction, any other a Post, as the rubric counts a comment or a
-// share as writing. The text of a post that says "gefällt das" is no
+// rubric.Reaction, under one of a comment or a repost, like "Mara
+// Beispiel commented on this", a Comment, see rubric.Posted, any other a
+// Post. The text of a post that says "gefällt das" is no
 // such line. A reaction is dated by the post it is on, since LinkedIn
 // shows no other day, so it was that day or later. newest is the day of
 // the newest entry, of either kind. Without their name every entry is a
 // Post.
 func dated(lines []string, name string, at time.Time) (out []string, newest time.Time) {
-	reacted := false
+	kind := "Post"
 	for _, l := range lines {
-		if what, ok := strings.CutPrefix(l, name+" "); ok && name != "" && len(strings.Fields(what)) <= 4 && rubric.Reaction(what) {
-			reacted = true
+		if what, ok := strings.CutPrefix(l, name+" "); ok && name != "" && len(strings.Fields(what)) <= 4 {
+			switch {
+			case rubric.Reaction(what):
+				kind = "Reaction"
+			case !rubric.Posted(what):
+				kind = "Comment"
+			}
 		}
 		day, ok := ago(l, at)
 		if !ok {
 			out = append(out, l)
 			continue
 		}
-		kind := "Post"
-		if reacted {
-			kind = "Reaction"
-		}
 		out = append(out, fmt.Sprintf("[%s · %s]", day.Format("2006-01-02"), kind))
-		reacted = false
+		kind = "Post"
 		if day.After(newest) {
 			newest = day
 		}

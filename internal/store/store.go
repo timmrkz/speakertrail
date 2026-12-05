@@ -16,12 +16,14 @@ package store
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -41,6 +43,35 @@ const FileName = "speakertrail.json"
 // Tim chose it on 20 November 2026 over the texts in the one file, which
 // made every save about ten times slower.
 const TextsName = "profile-texts.json"
+
+// JudgementsName is the file beside it that keeps a copy of every
+// judgement of the language model, by profile link, and how long the
+// last judgements took. A build that knows no judgements, main or
+// another pull request Tim tries, saves the one file without them, and
+// whom the model rejected or Tim took back from it would be judged again.
+// Such a build never touches this file, so opening the app's file brings
+// back what it dropped, see readJudgements. Tim chose it on 4 December
+// 2026, after one evening of trying builds lost 34 rejections and 10
+// verdicts.
+const JudgementsName = "judgements.json"
+
+// judgementsFile is what JudgementsName holds.
+type judgementsFile struct {
+	Version    int                   `json:"version"`
+	Judgements map[string]*Judgement `json:"judgements"`
+	JudgeTimes []int64               `json:"judge_times,omitempty"`
+}
+
+// Restored is what opening the file brought back from JudgementsName,
+// which a build without judgements had dropped: the people by id, and
+// whether the times of the last judgements came back too. Unreadable is
+// where a copy that could not be read was set aside, so the app opens
+// without it.
+type Restored struct {
+	People     []int64
+	Times      bool
+	Unreadable string
+}
 
 // textsFile is what TextsName holds.
 type textsFile struct {
@@ -87,6 +118,10 @@ type Data struct {
 	// next one says about how long is left from earlier work rather than
 	// from a guess. See internal/draft.
 	DraftTimes []DraftTime `json:"draft_times,omitempty"`
+	// JudgeTimes are how long the last judgements took, in
+	// milliseconds, newest last, so judging says how long is left,
+	// measured rather than guessed. See KeptDraftTimes.
+	JudgeTimes []int64 `json:"judge_times,omitempty"`
 	// LanguageModel is the file name of the language model picked in
 	// Settings to draft with, downloaded or not. Empty until Tim picks one,
 	// and then the largest on the Mac drafts.
@@ -106,6 +141,9 @@ type Data struct {
 	// rubric.StartPoints.
 	Points *rubric.Points `json:"points,omitempty"`
 
+	// rebuilt are the people fill gave back to the round that rejected
+	// them, see Store.Rebuilt.
+	rebuilt []int64
 	// textsChanged says a profile text arrived since the texts were
 	// written, see SetProfileText.
 	textsChanged bool
@@ -185,6 +223,10 @@ type Person struct {
 	// LinkedIn and sends it himself. See internal/draft.
 	Draft     string    `json:"draft,omitempty"`
 	DraftedAt time.Time `json:"drafted_at,omitzero"`
+	// Judgement is what the language model made of them, whether Tim
+	// should ask them onto the podcast, nil until it judged them. See
+	// internal/judge.
+	Judgement *Judgement `json:"judgement,omitempty"`
 	// Signals are the fit rubric's reasons for and against, and Score
 	// what they add up to.
 	Signals []Signal `json:"signals"`
@@ -232,7 +274,8 @@ type LinkedIn struct {
 	// with Data.SetProfileText.
 	Text   string    `json:"-"`
 	TextAt time.Time `json:"-"`
-	// LastWrote is the newest post or comment Text lists, and Wrote says
+	// LastWrote is the newest post of their own Text lists, see
+	// rubric.Posted, and Wrote says
 	// whether Text lists any activity at all, so its kinds are known. Both
 	// are read from Text whenever it is set, never kept, see readText.
 	LastWrote time.Time `json:"-"`
@@ -333,10 +376,19 @@ type Check struct {
 
 // Store is the open file.
 type Store struct {
-	path, texts string
-	mu          sync.Mutex
-	data        *Data
-	now         func() time.Time
+	path, texts, judgements string
+	// judged is what JudgementsName holds as last written or read, so a
+	// save writes it only when a judgement changed.
+	judged []byte
+	// kept is how many judgements JudgementsName held when the file was
+	// opened, and restored what it brought back, see Kept and Restored.
+	kept     int
+	restored Restored
+	// rebuilt is what Rebuilt says.
+	rebuilt []int64
+	mu      sync.Mutex
+	data    *Data
+	now     func() time.Time
 	// hist is the undo and redo of Tim's changes, see history.go.
 	hist history
 	// joined is what Joined says.
@@ -352,7 +404,7 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{path: filepath.Join(dir, FileName), texts: filepath.Join(dir, TextsName), now: now}
+	s := &Store{path: filepath.Join(dir, FileName), texts: filepath.Join(dir, TextsName), judgements: filepath.Join(dir, JudgementsName), now: now}
 	raw, err := os.ReadFile(s.path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -370,8 +422,20 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 		s.data = d
 	}
 	s.data.fill()
+	s.rebuilt, s.data.rebuilt = s.data.rebuilt, nil
+	// The copy of the judgements first, since reading the texts may save,
+	// and a save writes the copy as memory has it.
+	restored, err := s.readJudgements()
+	if err != nil {
+		return nil, err
+	}
 	if err := s.readTexts(raw); err != nil {
 		return nil, err
+	}
+	if restored || len(s.rebuilt) > 0 {
+		if err := s.save(); err != nil {
+			return nil, err
+		}
 	}
 	if s.joined = s.data.joinCopies(); s.joined > 0 {
 		if err := s.save(); err != nil {
@@ -380,6 +444,68 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	}
 	s.data.readCutAgain()
 	return s, nil
+}
+
+// Rebuilt are the people opening the file gave back to the round that
+// rejected them, after a build without Round.Rejected dropped it.
+func (s *Store) Rebuilt() []int64 { return s.rebuilt }
+
+// Kept is how many judgements JudgementsName held when the file was
+// opened.
+func (s *Store) Kept() int { return s.kept }
+
+// Restored is what opening the file brought back from JudgementsName.
+func (s *Store) Restored() Restored { return s.restored }
+
+// readJudgements gives back each person the judgement a build without
+// judgements dropped, and the times of the last judgements, from
+// JudgementsName. A judgement the one file holds wins, since only a build
+// that knows judgements wrote it. Restored says what came back, and
+// whether anything did, so Open saves. A copy that cannot be read is set
+// aside rather than keep Tim from his file.
+func (s *Store) readJudgements() (bool, error) {
+	got, err := os.ReadFile(s.judgements)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	var f judgementsFile
+	if err := json.Unmarshal(got, &f); err != nil {
+		aside := s.judgements + ".unreadable"
+		if err := os.Rename(s.judgements, aside); err != nil {
+			return false, err
+		}
+		s.restored.Unreadable = aside
+		return false, nil
+	}
+	s.kept = len(f.Judgements)
+	for _, p := range s.data.People {
+		if j := f.Judgements[p.LinkedIn.URL]; j != nil && p.Judgement == nil && p.LinkedIn.URL != "" {
+			p.Judgement = j
+			s.restored.People = append(s.restored.People, p.ID)
+		}
+	}
+	if len(s.data.JudgeTimes) == 0 && len(f.JudgeTimes) > 0 {
+		s.data.JudgeTimes, s.restored.Times = f.JudgeTimes, true
+	}
+	if len(s.restored.People) == 0 && !s.restored.Times {
+		s.judged = bytes.TrimSpace(got)
+		return false, nil
+	}
+	return true, nil
+}
+
+// judgementsOf is what JudgementsName holds of the data now.
+func (d *Data) judgementsOf() judgementsFile {
+	f := judgementsFile{Version: Version, Judgements: map[string]*Judgement{}, JudgeTimes: d.JudgeTimes}
+	for _, p := range d.People {
+		if p.Judgement != nil && p.LinkedIn.URL != "" {
+			f.Judgements[p.LinkedIn.URL] = p.Judgement
+		}
+	}
+	return f
 }
 
 // Joined is how many people opening the file took out, since they were
@@ -483,6 +609,47 @@ func (d *Data) fill() {
 	if d.Settings == nil {
 		d.Settings = map[string]SettingValue{}
 	}
+	// A brief Tim saved on 2 December 2026 still asks for a verdict,
+	// which judge.Format now asks for as answers to questions, so that part goes
+	// and what he wrote about whom he looks for stays.
+	if v, ok := d.Settings[JudgeBrief]; ok {
+		var brief string
+		if json.Unmarshal(v.Value, &brief) == nil {
+			if i := strings.Index(brief, oldBriefAnswer); i > 0 {
+				v.Value = json.RawMessage(mustJSON(strings.TrimSpace(brief[:i])))
+				d.Settings[JudgeBrief] = v
+			}
+		}
+	}
+	// A build without Round.Rejected saves the file without it, as
+	// pull request 150 did with the round of 2 December 2026 five
+	// minutes after Tim pasted it. Then whom the round rejected would
+	// count as rejected by Tim himself, in Compare and as the model's
+	// examples, and Take back would no longer open them. Its reject
+	// lines still name them: whom they name that is rejected now, not
+	// connected and not rejected by another round, the round rejected.
+	// Once, for a round without Recorded, which such a build drops too,
+	// so a round that rejected nobody never claims whom Tim rejects
+	// later. Rebuilt says whom, for the log.
+	for _, r := range d.Rounds {
+		if r.Recorded {
+			continue
+		}
+		r.Recorded = true
+		if len(r.Rejected) > 0 || !r.TakenBack.IsZero() {
+			continue
+		}
+		rt, err := ReadRound(r.Text)
+		if err != nil {
+			continue
+		}
+		for _, id := range rt.Reject {
+			if p := d.Person(id); p != nil && !p.Connected && p.LinkedIn.Review == "rejected" && !d.RoundRejected(id) {
+				r.Rejected = append(r.Rejected, id)
+				d.rebuilt = append(d.rebuilt, id)
+			}
+		}
+	}
 	// Builds of pull request 12 before 14 November 2026 kept where
 	// LinkedIn opens as two settings. Their choice moves over once.
 	if v, ok := d.Settings["linkedin_profile"]; ok {
@@ -526,6 +693,13 @@ func (d *Data) fill() {
 			p.Connected, p.ConnectedAt = true, p.DecidedAt
 		}
 		p.Decision, p.DecidedAt = "", time.Time{}
+		// Builds of pull request 151 before 2 December 2026, 15:10, kept
+		// the language model's rejection in the profile's review too. It
+		// lives on the judgement alone, so the review opens again, or the
+		// model's no would count as Tim's own.
+		if j := p.Judgement; j != nil && j.Rejected && !j.TakenBack && !p.Connected && p.LinkedIn.Review == "rejected" && !d.RoundRejected(p.ID) {
+			p.LinkedIn.Review = "confirmed"
+		}
 	}
 }
 
@@ -595,6 +769,18 @@ func (s *Store) save() error {
 		if err := write(s.texts, textsFile{Version: Version, Texts: s.data.profileTexts()}, ""); err != nil {
 			return err
 		}
+	}
+	// The copy of the judgements, written before the one file like the
+	// texts, and only when it changed.
+	judged, err := json.Marshal(s.data.judgementsOf())
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(judged, s.judged) {
+		if err := write(s.judgements, json.RawMessage(judged), ""); err != nil {
+			return err
+		}
+		s.judged = judged
 	}
 	if err := write(s.path, s.data, "\t"); err != nil {
 		return err

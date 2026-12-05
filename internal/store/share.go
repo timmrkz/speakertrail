@@ -41,7 +41,7 @@ type Shared struct {
 	Signals []Signal `json:"signals"`
 	// Fit and FitParts are the fit People orders by, as the person shows
 	// it on the day of the report, see Data.Fit. LastWrote is the newest
-	// post or comment the profile text shows, and Wrote whether its
+	// post of their own the profile text shows, and Wrote whether its
 	// activity says what kind it is.
 	Fit       int          `json:"fit"`
 	FitParts  []SharedPart `json:"fit_parts"`
@@ -70,6 +70,20 @@ type Shared struct {
 	// Draft is the first message as the app drafted it and Tim changed it
 	// since, names and links taken out, empty when there is none.
 	Draft string `json:"draft,omitempty"`
+	// Verdict and VerdictWhy are the language model's judgement of
+	// them, see Judgement, names and links taken out of why.
+	Verdict    string `json:"verdict,omitempty"`
+	VerdictWhy string `json:"verdict_why,omitempty"`
+	// Checks are the model's answers to the five questions, as the model
+	// gave them, so a report shows what its verdict came from. Nil before
+	// it answered them.
+	Checks *Checks `json:"checks,omitempty"`
+	// NoPostLately says Talks about what they built counts as no in the
+	// fit, whatever the model answered, since Active lately gives no
+	// points, see rubric.NoPostLately.
+	NoPostLately bool `json:"no_post_lately,omitempty"`
+	// ModelRejected says the model's no rejected them, see ModelRejected.
+	ModelRejected bool `json:"model_rejected,omitempty"`
 	// HasDraft says a first message was drafted for them.
 	HasDraft  bool          `json:"has_draft"`
 	FirstSeen time.Time     `json:"first_seen"`
@@ -104,7 +118,7 @@ func (s *Store) Share() []Shared {
 		clean := unnamed(names[i][0], names[i][1])
 		sh := &out[i]
 		sh.Headline, sh.Roles, sh.AgeReason, sh.Text, sh.Notes = clean(sh.Headline), clean(sh.Roles), clean(sh.AgeReason), clean(sh.Text), clean(sh.Notes)
-		sh.Draft = clean(sh.Draft)
+		sh.Draft, sh.VerdictWhy = clean(sh.Draft), clean(sh.VerdictWhy)
 		for j := range sh.Signals {
 			sh.Signals[j].Label, sh.Signals[j].Passage = clean(sh.Signals[j].Label), clean(sh.Signals[j].Passage)
 		}
@@ -133,10 +147,16 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 			Text: l.Text, TextAt: when(l.TextAt), Notes: p.Notes, Draft: p.Draft, HasDraft: p.Draft != "",
 			FirstSeen: p.FirstSeen, FoundBy: make([]SharedFound, 0, len(p.FoundBy)),
 		}
+		if j := p.Judgement; j != nil {
+			s.Verdict, s.VerdictWhy, s.ModelRejected, s.Checks = j.Verdict, j.Why, ModelRejected(p), j.Checks
+		}
 		fit, parts := d.Fit(p, now)
 		s.Fit, s.FitParts, s.LastWrote, s.Wrote = fit, make([]SharedPart, 0, len(parts)), when(l.LastWrote), l.Wrote
 		for _, pt := range parts {
 			s.FitParts = append(s.FitParts, SharedPart{Key: pt.Key, Points: pt.Points, Why: pt.Why})
+			if pt.Key == "active" && s.Checks != nil {
+				s.NoPostLately = rubric.NoPostLately(s.Checks.TellsStory, pt.Points)
+			}
 		}
 		for _, f := range p.FoundBy {
 			if search := d.Search(f.SearchID); search != nil {

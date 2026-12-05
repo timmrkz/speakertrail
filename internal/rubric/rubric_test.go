@@ -27,6 +27,7 @@ func TestSignals(t *testing.T) {
 			"+works_with_people: Life Coach und Autorin, Praxis Musterfrau",
 			"+runs_events: Durch den Abend führt Lena Musterfrau, die den Workshop seit 2019 anbietet.",
 			"+author: Life Coach und Autorin, Praxis Musterfrau",
+			"-coaching: Life Coach und Autorin, Praxis Musterfrau",
 		},
 	}, {
 		name: "the owner of a jiu-jitsu gym, by its imprint, whose site changed lately",
@@ -38,6 +39,7 @@ func TestSignals(t *testing.T) {
 		want: []string{
 			"+works_with_people: Owner, Beispiel BJJ Academy",
 			"+owner_operator: Owner, Beispiel BJJ Academy",
+			"+brings_together: Owner, Beispiel BJJ Academy",
 			"+still_active: Beispiel BJJ Academy: the website changed August 2026, by its sitemap",
 		},
 	}, {
@@ -79,6 +81,7 @@ func TestSignals(t *testing.T) {
 		want: []string{
 			"+works_with_people: Physiotherapeut und Triathlet",
 			"+athlete: Physiotherapeut und Triathlet",
+			"-coaching: Physiotherapeut und Triathlet",
 		},
 	}, {
 		name: "pitching to investors is not raising money, a head coach is no corporate title",
@@ -88,6 +91,7 @@ func TestSignals(t *testing.T) {
 		},
 		want: []string{
 			"+works_with_people: Head Coach, TV Beispielstadt",
+			"-coaching: Head Coach, TV Beispielstadt",
 		},
 	}, {
 		name: "a career switch and a bootstrapped company",
@@ -112,6 +116,43 @@ func TestSignals(t *testing.T) {
 		want: []string{
 			"+works_with_people: Coach",
 			"+author: ihr erstes Buch erschien 2024",
+			"-coaching: Coach",
+		},
+	}, {
+		name: "a founder of a fashion label and a café",
+		person: rubric.Person{
+			Headline:     "Gründerin von Probe Sleepwear-Label",
+			CurrentRoles: "Inhaberin, Café Beispiel",
+		},
+		want: []string{
+			"+owner_operator: Gründerin von Probe Sleepwear-Label",
+			"+makes_things: Gründerin von Probe Sleepwear-Label",
+		},
+	}, {
+		name:   "a ceramics club that brings people together",
+		person: rubric.Person{CurrentRoles: "Co-Founder, Klub Keramik Beispielstadt"},
+		want:   []string{"+owner_operator: Co-Founder, Klub Keramik Beispielstadt", "+makes_things: Co-Founder, Klub Keramik Beispielstadt", "+brings_together: Co-Founder, Klub Keramik Beispielstadt"},
+	}, {
+		name:   "the owner of a dance school",
+		person: rubric.Person{Headline: "Inhaberin der Tanzschule Beispiel"},
+		want: []string{
+			"+works_with_people: Inhaberin der Tanzschule Beispiel",
+			"+owner_operator: Inhaberin der Tanzschule Beispiel",
+			"+brings_together: Inhaberin der Tanzschule Beispiel",
+		},
+	}, {
+		name: "a community manager, a club member and a product owner make and gather nothing",
+		person: rubric.Person{
+			Headline:     "Community Manager bei Probe GmbH",
+			CurrentRoles: "Mitglied, Beispiel Business Club · Product Owner, Probe Software",
+		},
+		want: []string{"-social_media: Community Manager bei Probe GmbH"},
+	}, {
+		name:   "a personal trainer",
+		person: rubric.Person{Headline: "Personal Trainer für Unternehmer in Beispielstadt"},
+		want: []string{
+			"+works_with_people: Personal Trainer für Unternehmer in Beispielstadt",
+			"-coaching: Personal Trainer für Unternehmer in Beispielstadt",
 		},
 	}, {
 		name:   "nobody known yet",

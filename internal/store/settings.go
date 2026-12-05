@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -30,6 +31,7 @@ var Defaults = []Default{
 	{HomeCity, `""`, "Where you are, a city in NRW like Köln. People nearer to it come first"},
 	{NewDays, "7", "Days someone a search found stays under New, until you connect with them or reject the profile"},
 	{FirstMessagePrompt, mustJSON(DefaultFirstMessagePrompt), "What the language model is asked, to write the portrait and the reason of a first message. The rest comes from the template. {{profile}} is where the profile goes, {{notes}} your notes on them"},
+	{JudgeBrief, mustJSON(DefaultJudgeBrief), "What the language model is told about whom you look for, when it judges a person. Your own decisions so far are added to it as examples"},
 }
 
 // HomeCity is the setting that says where Tim is, the city distances
@@ -218,6 +220,15 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 		}
 		if err := Invisible(prompt, "\n\t"); err != nil {
 			return fmt.Errorf("the prompt holds %w", err)
+		}
+	}
+	if key == JudgeBrief {
+		var brief string
+		if err := json.Unmarshal(value, &brief); err != nil || strings.TrimSpace(brief) == "" {
+			return errors.New("the brief needs some words on whom you look for")
+		}
+		if err := Invisible(brief, "\n\t"); err != nil {
+			return fmt.Errorf("the brief holds %w", err)
 		}
 	}
 	if key == HomeCity {

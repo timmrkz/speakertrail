@@ -806,7 +806,7 @@ See `internal/judge`.
 | Request | What it does |
 | --- | --- |
 | `GET /api/judge` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
-| `POST /api/judge` | `{"from": "open", "sort": "fit"}` judges every open person not judged yet, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
+| `POST /api/judge` | `{"from": "open", "sort": "fit"}` judges every open person not judged yet, then everyone open judged already once more, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
 | `POST /api/judge/cancel` | `{}` stops the judging, 204. Whom it judged keeps the verdict. 409 when none is under way |
 | `POST /api/judge/take-back` | `{}` opens again everyone the model rejected, Take back in Settings, one step of Undo, and answers `{"taken_back": 12}`. The model never rejects them again |
 
@@ -828,6 +828,20 @@ or hidden by an exclusion, with a profile text. A person is judged
 again once the brief or their profile text changed, or how the model is
 asked, `store.JudgeVersion`, all three in `Judgement.Of`, but
 not for Tim's decisions since, which would ask for everyone each time.
+
+Judge on People works whenever someone is open. After whoever is not
+judged yet, `store.Data.ToJudge`, it judges everyone open judged
+already once more, `store.Data.ToJudgeAgain`, from the top. The model
+answers with some chance in it, so one profile can get yes once and
+unclear the next time. Tim, 5 December 2026: "it just judges from
+different angles, and my hope would be that it just improves the
+results." So the answers of the last five judgements on the same brief
+and text count together, `Judgement.Each` and `store.Together`: for
+each question the answer most of them gave, a tie by their mean, yes
+counting 1, unclear a half and no 0, yes from three quarters, no up to
+a quarter, unclear between. Excluded counts when more than half say so.
+The verdict comes from what they come to, and Why stays the one before
+when only that one agrees with it. A new brief or text starts afresh.
 
 A job is
 
@@ -871,9 +885,24 @@ title (Tim, 4 December 2026: "Why is then there no label"). A page Tim
 pastes on someone open has them judged at once, `from` `paste`. The person shows the
 judgement as Who they are, see
 [fit-score.md](fit-score.md#1-who-they-are). `GET /api/people` says how
-many open people are still to judge, `to_judge`. Why is the model's,
+many open people are still to judge, `to_judge`, and how many Judge
+judges once more after them, `judge_again`. Why is the model's,
 untrusted, and shown as text. The app's log names the person by id and
 the verdict, never the why.
+
+Judging rejects too, whatever the verdict, someone likely older than
+40, `store.OverAge`, and someone whose fit with the judgement in place
+is under 15, `store.FitFloor`, see `store.Data.RejectedBecause`. Tim, 5
+December 2026: "chances are I don't need to talk to anyone who's over
+40", and "the drop-off is somewhere around the fit score of 15". The
+judgement says why as `because`, like "Likely 45, over 40" or "A fit of
+12, under 15", the row's verdict says it in its title, with how many
+judgements it comes from, `times`, and the person under the buttons,
+"Rejected when judged: …". Of the 45 people Tim connected with whose fit
+the app kept, 2 stood under 15 then. Of the 43 he connected with since
+1 December 2026, 8 were guessed over 40. Whom it never judges, with no
+profile text, it never rejects. Everything below holds for these
+rejections as for a no.
 
 A `no` rejects the person at once, Tim's choice of 2 December 2026,
 `store.Data.Judge`, so they move to Rejected. Only someone still open

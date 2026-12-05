@@ -254,18 +254,40 @@ half, which showed +10 beside "City not known" (#91).
 
 An age not known gives no points, as a city not known does. Until 27
 November 2026 it gave half, and Tim saw +5 under Younger beside "Age not
-known" (#91). An age the headline gives beats the guess, as today. Nobody is left
-out for age. Until 4 December 2026 it gave none at 40 and minus twice
+known" (#91). An age the headline gives beats the guess, as today. The
+fit leaves nobody out for age, but judging rejects whoever is likely
+over 40, since 5 December 2026, see [api.md](api.md#judging). Until 4
+December 2026 it gave none at 40 and minus twice
 the part at 60. Tim rejected people of about 39 and 58 as too old, and
 picked none from 35.
+
+The steps are what the search answered when the person was found, and
+the jobs and the education of their profile text, `rubric.StepsOf`, read
+again whenever the rubric changes, so a degree the answer lacked counts
+too. A Diplom, a Magister or a Staatsexamen is a first degree, begun at
+about 20 and ended at about 25, so a Diplom from 2001 is a person born
+about 1981, not 1978 as a master's would make them. A Fachwirt,
+Betriebswirt or Kommunikationswirt counts like a bachelor's, a Meister
+from 22, and a "Professional Merchant" like an apprenticeship. Whose
+profile begins with a business of their own, with no school or degree
+with years before it, is taken to have begun it at 25, not at 22 as a
+first job or 20 as the years of work, `rubric.OwnFirst`: in Germany
+founders were 34 on average in 2025, says the KfW-Gründungsmonitor, and
+whoever began one at 20 shows a school or a student job beside it. Tim's
+report of 5 December 2026 had people guessed at 33 to 39 from their own
+studio of 13 to 19 years whom he found too old. Of the guesses in that
+report, 88 of 557 changed, all older, and 3 more of whom Tim rejected
+came to over 40.
 
 The guess takes the oldest age any step on the profile points to: a
 degree, a school, a student job, or a first job when there are two or
 more. A profile often lists only its latest jobs, so the years of work
 it states count too, from a start at 20: "Total Experience: 18 years"
 as Exa's index sums the jobs, or what the About says, like "23 Jahre
-war ich bei …", "mit 20 Jahren Erfahrung" or "über 15 Jahre
-Führungserfahrung". Not "mit 20 Jahren" alone, which is an age, not "vor
+war ich bei …", "mit 20 Jahren Erfahrung", "über 15 Jahre
+Führungserfahrung", "Seit über 30 Jahren stehe ich …" or "seit 15
+Jahren selbstständig". Not "mit 20 Jahren" alone, which is an age, not
+"in 15 Jahren möchte ich", which is to come, not "vor
 12 Jahren", which is when, not "ab 10 Jahren", which is the age of
 others, and nothing under 10 years. A sentence about a team, a firm,
 clients or children counts for nothing, like "Gemeinsam bringen wir über
@@ -605,7 +627,9 @@ One pull request each, as in the issue's Progress list:
 ## Not part of this
 
 - The fit never hides anyone. It only orders. The rules for who is
-  kept stay as they are.
+  kept stay as they are. Judging rejects whose fit stays under 15 with
+  its verdict in place, see [api.md](api.md#judging), which Not this
+  person takes back.
 - Until 2 December 2026, a local language model reading each profile
   for fit, since doing it for every person found would make runs far
   longer than Tim wants to watch. Judging now runs after a run, not in

@@ -641,6 +641,10 @@ func TestJudgingRejectsTheLongTail(t *testing.T) {
 		if rejected != (tc.because != "") || p.Judgement.Because != tc.because || ModelRejected(p) != rejected {
 			t.Errorf("%s: rejected %v, because %q, want %q", tc.name, rejected, p.Judgement.Because, tc.because)
 		}
+		// A report says why, so a round can read it.
+		if shared, _ := d.share(now); shared[len(shared)-1].RejectedBecause != tc.because || shared[len(shared)-1].Judged != 1 {
+			t.Errorf("%s: the report says %+v", tc.name, shared[len(shared)-1])
+		}
 		if rejected {
 			// Not this person, pressed, opens them again for good.
 			d.Reviewed(p, "confirmed", now)

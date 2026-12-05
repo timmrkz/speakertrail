@@ -4,6 +4,7 @@
 // and cgo then copies what is above the import into two files, where a
 // definition would be made twice.
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <AudioToolbox/AudioToolbox.h>
 

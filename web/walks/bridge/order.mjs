@@ -2,7 +2,8 @@
 // in Chromium: New follows the order picked, Best fit first like every
 // list, rather than always the newest first, adding links shows them
 // newest first for a while without losing Tim's order, and a search a run
-// made from another says so on Searches. `make bridge-walks` runs it.
+// made from another says so on Searches, and so does one that paused
+// itself. `make bridge-walks` runs it.
 import { chromium } from 'playwright'
 import { url, bridge } from '../lib/bridge.mjs'
 
@@ -69,6 +70,18 @@ await walk('Adding links shows them newest first, without losing Best fit', asyn
   await page.reload()
   await page.locator('main .prow').first().waitFor()
   expect(`after a reload the order was ${await order()}`, (await order()).includes('Best fit'))
+})
+
+await walk('A search that paused itself says why on its row', async (browser) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
+  await page.goto(`${url}/app/searches`)
+  const row = page.locator('li.search').filter({ has: page.locator('b:text-is("Tanzschule Inhaberin Essen")') })
+  await row.waitFor()
+  const sub = await row.locator('.sub').textContent()
+  expect(`its line said "${sub}"`, sub.includes('Paused itself: 1 of 12 connected, under half of your 31 %'))
+  // It fits the narrow window, without scrolling sideways.
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+  expect('the page scrolled sideways', !wide)
 })
 
 await walk('A search a run made says which search it was made from', async (browser) => {

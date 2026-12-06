@@ -231,6 +231,7 @@ func (e *Engine) Start(kind string, only int64) (int64, bool, error) {
 	}
 	now := e.Store.Now()
 	var run *store.Run
+	var paused []int64
 	err := e.Store.Update(func(d *store.Data) error {
 		var ids, links []int64
 		if only != 0 {
@@ -239,6 +240,11 @@ func (e *Engine) Start(kind string, only int64) (int64, bool, error) {
 			}
 			ids = []int64{only}
 		} else {
+			// Searches whose people Tim seldom connects with go first, so
+			// the run takes better ones in their place.
+			for _, s := range d.PauseWeak(now) {
+				paused = append(paused, s.ID)
+			}
 			per := d.Int("profile_searches_per_run")
 			for _, s := range d.Due(now, per) {
 				ids = append(ids, s.ID)
@@ -271,6 +277,9 @@ func (e *Engine) Start(kind string, only int64) (int64, bool, error) {
 	})
 	if err != nil {
 		return 0, false, err
+	}
+	if len(paused) > 0 {
+		e.log().Info("searches paused themselves", "run", run.ID, "searches", paused)
 	}
 	e.launch(run)
 	return run.ID, true, nil

@@ -49,6 +49,9 @@ type searchJSON struct {
 	People int `json:"people"`
 	// PeopleConnected is how many of them Tim connected with.
 	PeopleConnected int `json:"people_connected"`
+	// PausedWhy says why the app paused the search itself, see
+	// store.Data.PauseWeak.
+	PausedWhy string `json:"paused_why,omitempty"`
 }
 
 func searchOf(s *store.Search, y store.SearchYield) searchJSON {
@@ -57,7 +60,7 @@ func searchOf(s *store.Search, y store.SearchYield) searchJSON {
 		City: place.CityOf(s.Query), Status: s.Status, FetchMode: "auto", Notes: s.Notes,
 		LastCheckedAt: ptrTime(s.LastRun), NextCheckAt: ptrTime(s.NextRun), Checks: s.Runs,
 		EmptyInRow: s.EmptyInRow, Points: s.Points, Health: "never", MadeFrom: s.From, Round: s.Round,
-		People: y.People, PeopleConnected: y.Connected,
+		People: y.People, PeopleConnected: y.Connected, PausedWhy: s.PausedWhy,
 	}
 	if c := s.Last; c != nil {
 		out.LastCheck = &lastCheckJSON{PeopleFound: c.PeopleFound, Mode: "search", Error: c.Error, HTTPStatus: 200}

@@ -66,13 +66,53 @@ func (s *Search) Pause(at time.Time) {
 	}
 }
 
-// Resume lets runs take a search again, in the next run.
+// Resume lets runs take a search again, in the next run. One the app
+// paused itself is Tim's from then on, so PauseWeak never pauses it
+// again.
 func (s *Search) Resume(at time.Time) {
 	if s.Status == "retired" {
 		s.Status, s.StatusChanged = "candidate", at
 		s.NextRun = time.Time{}
 		s.EmptyInRow = 0
+		if s.PausedWhy != "" {
+			s.PausedWhy, s.Kept = "", true
+		}
 	}
+}
+
+// PauseAfterDecided is how many people a search found Tim must have
+// decided on, connected or rejected, before PauseWeak weighs it.
+const PauseAfterDecided = 10
+
+// PauseWeak pauses every search that runs whose people Tim connected
+// with at under half the rate of all searches, once he decided on
+// PauseAfterDecided of them, and says why on the search. Before, only
+// runs that found nobody new paused a search, so in Tim's report of 6
+// December 2026 Physiotherapie eigene Praxis had 40 people rejected and
+// 4 connected before a round paused it by hand, and Fitnessstudio
+// Inhaber 32 and none. A search Tim resumed after is left to him.
+func (d *Data) PauseWeak(at time.Time) []*Search {
+	overall, _ := d.ConnectRate()
+	if overall == 0 {
+		return nil
+	}
+	yields := d.Yields()
+	var out []*Search
+	for _, s := range d.Searches {
+		y := yields[s.ID]
+		decided := y.Connected + y.Rejected
+		if s.Status == "retired" || s.Kept || decided < PauseAfterDecided {
+			continue
+		}
+		rate := float64(y.Connected) / float64(decided)
+		if rate >= overall/2 {
+			continue
+		}
+		s.Pause(at)
+		s.PausedWhy = fmt.Sprintf("Paused itself: %d of %d connected, under half of your %.0f %%", y.Connected, decided, overall*100)
+		out = append(out, s)
+	}
+	return out
 }
 
 // Due lists the searches a run takes now: those not paused whose time has

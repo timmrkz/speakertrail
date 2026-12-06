@@ -125,6 +125,7 @@
       parts.push('Not run yet')
     }
     if (s.status !== 'retired' && s.next_check_at && new Date(s.next_check_at) > new Date()) parts.push(`next ${fmtDay(s.next_check_at)}`)
+    if (s.status === 'retired' && s.paused_why) parts.push(s.paused_why)
     return parts.join(' · ')
   }
 

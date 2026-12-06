@@ -1827,3 +1827,47 @@ func TestRecoverAndTheEndOfARunCutTheLongTail(t *testing.T) {
 		t.Errorf("after a run: %q", why)
 	}
 }
+
+// A run pauses the searches whose people Tim seldom connects with before
+// it takes the due ones, so a weak search is not asked again, and the
+// rest run in its place. Tim's report of 6 December 2026.
+func TestARunLeavesWeakSearchesOut(t *testing.T) {
+	e, st := newEngine(t, &finder{profiles: invented})
+	var weak int64
+	_ = st.Update(func(d *store.Data) error {
+		good, _ := d.AddSearch("Manufaktur Gründerin Köln", 0, t0)
+		bad, _ := d.AddSearch("Fitnessstudio Inhaber Köln", 0, t0)
+		weak = bad.ID
+		for i := range 24 {
+			s := good
+			if i >= 12 {
+				s = bad
+			}
+			p, _ := d.AddFound(store.Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-%d", i), Name: "Rike Probe"}, s, 0, t0)
+			switch {
+			case i < 6, i == 12:
+				p.Connected = true
+			default:
+				p.LinkedIn.Review = "rejected"
+			}
+		}
+		return nil
+	})
+	if _, _, err := e.Start("manual", 0); err != nil {
+		t.Fatal(err)
+	}
+	e.Wait()
+	st.Read(func(d *store.Data) {
+		s := d.Search(weak)
+		if s.Status != "retired" || s.PausedWhy == "" || s.Runs != 0 {
+			t.Errorf("the weak search: %s, %q, ran %d times", s.Status, s.PausedWhy, s.Runs)
+		}
+		for _, r := range d.Runs {
+			for _, id := range r.Searches {
+				if id == weak {
+					t.Error("the run took the weak search")
+				}
+			}
+		}
+	})
+}

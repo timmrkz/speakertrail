@@ -339,6 +339,11 @@ type Search struct {
 	EmptyInRow int       `json:"empty_in_row"`
 	// Last is what its last run brought.
 	Last *Check `json:"last,omitempty"`
+	// PausedWhy says why the app paused the search itself, empty when
+	// it runs or Tim paused it, see PauseWeak. Kept is true once Tim
+	// resumed a search the app paused, so the app leaves it to him.
+	PausedWhy string `json:"paused_why,omitempty"`
+	Kept      bool   `json:"kept,omitempty"`
 }
 
 // Run is one pass over the due searches, started by hand.

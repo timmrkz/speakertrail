@@ -189,6 +189,27 @@ every 30 days:
 | 60 days ago | 25 % |
 | 5 months ago | 3 % |
 
+**How often they post** takes a share of that, since 6 December 2026.
+A month is 30 days counted back from today, and the app counts in how
+many of the last 6 they posted, `rubric.PostMonths`:
+
+| Posted in | Keeps | Why says |
+| --- | --- | --- |
+| 3 or more of the last 6 months | all | Posts regularly, in 4 of the last 6 months, last on … |
+| 2 of them | 0.8 | Posted in 2 of the last 6 months, last on … |
+| 1 of them | 0.6 | Posted once in the last 6 months, on … |
+| none | nothing | Stopped posting, last post on … |
+
+A last post more than 90 days ago says "Quiet since …" instead. Tim, 6
+December 2026: "sometimes there's like just one post that they made
+and then that counts full, even though they're not posting regularly."
+In his report of that day he connected with 51 % of the people 40 or
+younger who posted in 3 or more of the last 6 months, 39 % of those with
+one post, 23 % of those who stopped and 10 % of those who never posted.
+A profile lists only its newest 8 to 17 entries of activity, likes
+included, so someone who likes a lot can show fewer posts than they
+wrote. Whom the app knows only the newest post of, keeps all of it.
+
 Only a post of their own counts. A comment, a repost or a reaction
 counts nothing, and so does activity whose kind the app cannot read,
 since it has no profile text with dated entries. Tim, 2 December 2026:
@@ -422,12 +443,19 @@ good fit, so that we can learn from it".
 
 **The order of the due searches.** Searches that never ran still come
 first, so each gets one try. After them, `RankSearches` takes the
-searches by connections per person found, each with one connection's
-worth of doubt, so one lucky find does not put a search on top. Among
-searches without connections, those whose open people have the best fit
-come first, the mean of their 10 best. A search with 5 people Tim
-rejected, and none he connected with, pauses itself, with a line
-that says why. Tim resumes it with one click.
+searches that led to connections, the most first, and among the same,
+the larger share of the people found, `RankSearches`. Then those whose
+people Tim never connected with, those that found more people first.
+
+**A search pauses itself**, since 6 December 2026, `store.Data.PauseWeak`.
+Once 10 of the people a search found are decided, connected or
+rejected, by Tim or by judging, a search whose share of connections is under half the share of
+all searches pauses as a run starts, and Searches says why on its row,
+like "Paused itself: 1 of 12 connected, under half of your 31 %". Tim
+resumes it with one click, and the app leaves it to him from then on.
+Until then, only runs that found nobody new paused a search, so in his
+report of 6 December Physiotherapie eigene Praxis had 40 people rejected
+and 4 connected before a round paused it by hand.
 
 **Searches spread to more cities.** Built on 27 November 2026, before
 the rest of this section, after Tim pressed Run and got "No search is
@@ -436,8 +464,14 @@ due": he wants more people whenever he asks. A run takes
 room with new ones, `store.Spread`. Each is a kind of person from a
 search that led to a connection, like "Gründer unter 30" of "Gründer
 unter 30 Köln", in one of the 30 biggest cities of NRW it was never asked
-in, the nearest to Where you are first. The kinds go by their
-connections, the most first, and take turns. A kind with more searches paused than searches Tim
+in, the nearest to Where you are first, and none further than 50 km,
+`store.SpreadKm`. The kinds go by their rate, connected out of
+connected and rejected, each with 5 people's worth of the overall rate
+as doubt, the best first, and take turns. A kind below the overall rate
+is left alone. Until 6 December 2026 the kinds went by their
+connections, the most first, so 33 of the 45 searches Spread made asked
+the general founder kinds, at 25 %, against 47 % for the makers, and the
+searches in Dortmund, Essen and Bonn led to 10 to 11 %. A kind with more searches paused than searches Tim
 added still going, or with words of an exclusion, is left alone. Searches
 says which search each was made from. Each costs one call to Exa against
 the month's budget, like any search.

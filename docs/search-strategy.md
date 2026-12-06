@@ -49,7 +49,11 @@ budget.
 1. **A LinkedIn profile**, so Tim can reach the person in one click.
 2. **Lives in NRW**, by the profile's place.
 3. **Active on LinkedIn**: a post, comment or reaction in the last six
-   months (`profile_active_days`, 183).
+   months (`profile_active_days`, 183), and **a post of their own**
+   among the activity the profile lists. Who only likes and comments is
+   left out, since 6 December 2026: Tim connected with 9 of the 98 such
+   people he decided on. Activity whose kind the text does not show
+   keeps them, see `engine.Guest`.
 4. **Runs their own business**: owner, founder, self-employed, freelance,
    managing partner, or a small company named after them, read from the
    headline and the roles held now.
@@ -173,6 +177,10 @@ show it.
 
 **Since 27 November 2026** a run with room makes new searches itself, of
 the kinds that led to connections, in cities they were not asked in yet.
+Since 6 December 2026 the kinds with the best rate of connections go
+first, only within 50 km of Where you are, and a search whose people
+Tim seldom connects with pauses itself, see
+[fit-score.md](fit-score.md#how-the-fit-steers-the-searches).
 
 **Next**: new searches made from what the people Tim connected with have
 in common.

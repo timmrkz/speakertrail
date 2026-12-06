@@ -1362,9 +1362,12 @@ func TestAPastedPageSaysWhenTheyWereActive(t *testing.T) {
 		if !l.LastActive.Equal(t0.AddDate(0, 0, -2)) || !l.Wrote || !l.LastWrote.Equal(time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)) {
 			t.Errorf("last active %v, wrote %v on %v", l.LastActive, l.Wrote, l.LastWrote)
 		}
-		_, parts := rubric.Fit(rubric.FitPerson{LastActive: l.LastActive, LastWrote: l.LastWrote, Wrote: l.Wrote, Now: t0})
+		if len(l.Posts) != 1 || !l.Posts[0].Equal(l.LastWrote) {
+			t.Errorf("posts %v", l.Posts)
+		}
+		_, parts := rubric.Fit(rubric.FitPerson{LastActive: l.LastActive, LastWrote: l.LastWrote, Wrote: l.Wrote, Posts: l.Posts, Now: t0})
 		for _, part := range parts {
-			if part.Key == "active" && (part.Points <= 0 || part.Why != "Posted on 3 November 2026, commented or reacted since") {
+			if part.Key == "active" && (part.Points <= 0 || part.Why != "Posted once in the last 6 months, on 3 November 2026, commented or reacted since") {
 				t.Errorf("active lately: %+v", part)
 			}
 		}

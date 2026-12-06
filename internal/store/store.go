@@ -283,15 +283,27 @@ type LinkedIn struct {
 	// are read from Text whenever it is set, never kept, see readText.
 	LastWrote time.Time `json:"-"`
 	Wrote     bool      `json:"-"`
+	// Posts are the dates of every post of their own Text lists, the
+	// newest first, read with LastWrote, never kept.
+	Posts []time.Time `json:"-"`
 	// vocabulary is the words of Text, folded and each once, where the
 	// words on People look, see find.Vocabulary. Read from Text with
 	// LastWrote, never kept.
 	vocabulary string
 }
 
+// readPosts sets Posts, LastWrote and Wrote from a profile text.
+func (l *LinkedIn) readPosts(text string) {
+	l.Posts, l.Wrote = rubric.Posts(text)
+	l.LastWrote = time.Time{}
+	if len(l.Posts) > 0 {
+		l.LastWrote = l.Posts[0]
+	}
+}
+
 // readText sets what is read from Text whenever it is set.
 func (l *LinkedIn) readText() {
-	l.LastWrote, l.Wrote = rubric.Writing(l.Text)
+	l.readPosts(l.Text)
 	l.vocabulary = find.Vocabulary(l.Text)
 }
 
@@ -576,7 +588,7 @@ func (d *Data) attach(texts map[string]profileText) {
 		if t, ok := texts[p.LinkedIn.URL]; ok && p.LinkedIn.URL != "" {
 			p.LinkedIn.Text, p.LinkedIn.TextAt = t.Text, t.At
 			if t.vocabulary != "" {
-				p.LinkedIn.LastWrote, p.LinkedIn.Wrote = rubric.Writing(t.Text)
+				p.LinkedIn.readPosts(t.Text)
 				p.LinkedIn.vocabulary = t.vocabulary
 			} else {
 				p.LinkedIn.readText()

@@ -529,3 +529,61 @@ func TestPointsKeepTheOrderAndAddUpTo100(t *testing.T) {
 		}
 	}
 }
+
+// Who posts regularly keeps all of Active lately, who posted once keeps
+// less, and who stopped next to nothing. Tim, 6 December 2026:
+// "sometimes there's like just one post that they made and then that
+// counts full, even though they're not posting regularly".
+func TestActiveLatelyRewardsPostingRegularly(t *testing.T) {
+	now := day("2026-11-21")
+	for _, tc := range []struct {
+		name   string
+		posts  []string
+		points int
+		why    string
+	}{
+		{"regularly", []string{"2026-11-16", "2026-10-10", "2026-09-01", "2026-07-02"}, 27,
+			"Posts regularly, in 4 of the last 6 months, last on 16 November 2026"},
+		{"in two months", []string{"2026-11-16", "2026-11-02", "2026-09-01"}, 21,
+			"Posted in 2 of the last 6 months, last on 16 November 2026"},
+		{"once", []string{"2026-11-16", "2025-02-01"}, 16,
+			"Posted once in the last 6 months, on 16 November 2026"},
+		{"twice in one month", []string{"2026-11-16", "2026-11-10"}, 16,
+			"Posted in 1 of the last 6 months, last on 16 November 2026"},
+		{"quiet lately", []string{"2026-07-20", "2026-06-10"}, 1,
+			"Quiet since 20 July 2026, posted in 2 of the last 6 months"},
+		{"stopped", []string{"2026-03-01", "2026-02-01", "2026-01-01"}, 0,
+			"Stopped posting, last post on 1 March 2026"},
+	} {
+		var posts []time.Time
+		for _, d := range tc.posts {
+			posts = append(posts, day(d))
+		}
+		_, parts := Fit(FitPerson{LastActive: posts[0], LastWrote: posts[0], Wrote: true, Posts: posts, Now: now})
+		got := part(t, parts, "active")
+		if got.Points != tc.points || got.Why != tc.why {
+			t.Errorf("%s: %d %q, want %d %q", tc.name, got.Points, got.Why, tc.points, tc.why)
+		}
+	}
+	// A like since says so, and takes nothing away.
+	posts := []time.Time{day("2026-11-16"), day("2026-10-10"), day("2026-09-01")}
+	_, parts := Fit(FitPerson{LastActive: day("2026-11-20"), LastWrote: posts[0], Wrote: true, Posts: posts, Now: now})
+	if got := part(t, parts, "active"); got.Points != 27 || got.Why != "Posts regularly, in 3 of the last 6 months, last on 16 November 2026, commented or reacted since" {
+		t.Errorf("a like after regular posts: %d %q", got.Points, got.Why)
+	}
+}
+
+// Posts lists every post of their own, the newest first, never a like,
+// a comment or a repost.
+func TestPostsListsEveryOwnPost(t *testing.T) {
+	text := "## Social\n\n### Linkedin\n\n" +
+		"- [2026-09-01 · Posted · 3 reactions] [Ein Jahr Werkstatt](https://www.linkedin.com/posts/a)\n" +
+		"- [2026-11-20 · Erika Beispiel commented on a post] [Super!](https://www.linkedin.com/posts/b)\n" +
+		"- [2026-11-12 · Erika Beispiel liked this] [Ein Beitrag...](https://www.linkedin.com/posts/c)\n" +
+		"- [2026-11-02 · Posted · 12 reactions] [Unsere Werkstatt ist offen](https://www.linkedin.com/posts/d)\n" +
+		"- [2026-10-15 · Erika Beispiel reposted this] [Ein Beitrag...](https://www.linkedin.com/posts/e)\n"
+	posts, known := Posts(text)
+	if !known || len(posts) != 2 || !posts[0].Equal(day("2026-11-02")) || !posts[1].Equal(day("2026-09-01")) {
+		t.Errorf("Posts = %v, %v, want 2 November and 1 September", posts, known)
+	}
+}

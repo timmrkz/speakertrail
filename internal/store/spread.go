@@ -10,29 +10,40 @@ import (
 	"github.com/timmrkz/speakertrail/internal/rubric"
 )
 
+// SpreadKm is how far from Where you are Spread asks a city at most. Tim
+// connected with 31 % of the people under 20 km away and 12 % of those
+// 40 km or more, report of 6 December 2026: "Essen is a bit far from
+// me".
+const SpreadKm = 50
+
 // Spread makes up to n new profile searches for a run that has room, so
 // Run always searches, even when no search is due (Tim, 27 November 2026:
 // "I need to search for more people. Doesn't matter whether a search is
 // due"). Each asks a kind of person that led to connections, like
 // "Gründer unter 30" of "Gründer unter 30 Köln", in a city of NRW it was
-// never asked in. The kinds go by the connections they led to, the most
-// first, and take turns, each its nearest city to Where you are first.
-// Only the big cities are asked, see place.BigCities. A new search keeps
-// the search it was made from, so Searches can say so, and is paused
-// like any other. Nothing is made from a kind with no connection yet,
-// from one with more searches paused than searches Tim added still
-// going, nor with words an exclusion leaves out.
+// never asked in. The kinds go by their rate, connected out of decided
+// with rateDoubt, the best first, and take turns, each its nearest city
+// to Where you are first, and none further than SpreadKm. Only the big
+// cities are asked, see place.BigCities. A new search keeps the search
+// it was made from, so Searches can say so, and is paused like any
+// other. Nothing is made from a kind with no connection yet, from one
+// whose rate is below the overall rate, from one with more searches
+// paused than searches Tim added still going, nor with words an
+// exclusion leaves out. Tim's report of 6 December 2026: Spread had
+// taken the kinds with the most connections, so 33 of its 45 searches
+// asked the general founder kinds, at 25 %, and 12 the makers, at 47 %.
+// Searches in Dortmund and Essen led to 10 and 11 %.
 func (d *Data) Spread(n int, at time.Time) []*Search {
 	if n <= 0 {
 		return nil
 	}
 	type kind struct {
-		name              string
-		connected, people int
-		paused, going     int
-		from              *Search
-		fromConnected     int
-		asked             map[string]bool
+		name                string
+		connected, rejected int
+		paused, going       int
+		from                *Search
+		fromConnected       int
+		asked               map[string]bool
 	}
 	yields := d.Yields()
 	kinds := map[string]*kind{}
@@ -61,20 +72,20 @@ func (d *Data) Spread(n int, at time.Time) []*Search {
 		}
 		y := yields[s.ID]
 		k.connected += y.Connected
-		k.people += y.People
+		k.rejected += y.Rejected
 		if k.from == nil || y.Connected > k.fromConnected {
 			k.from, k.fromConnected = s, y.Connected
 		}
 	}
 	phrases := d.Phrases()
+	overall, _ := d.ConnectRate()
+	rate := func(k *kind) float64 { return likelyRate(k.connected, k.rejected, overall) }
 	order = slices.DeleteFunc(order, func(k *kind) bool {
 		_, excluded := rubric.Excluded(k.name, phrases)
-		return k.connected == 0 || k.paused > k.going || excluded
+		return k.connected == 0 || k.paused > k.going || excluded || rate(k) < overall
 	})
 	slices.SortStableFunc(order, func(a, b *kind) int {
-		// The most connections first, then the larger share of the people
-		// found, a.connected/a.people against b's without dividing.
-		return cmp.Or(cmp.Compare(b.connected, a.connected), cmp.Compare(b.connected*a.people, a.connected*b.people))
+		return cmp.Or(cmp.Compare(rate(b), rate(a)), cmp.Compare(b.connected, a.connected))
 	})
 	if len(order) == 0 {
 		return nil
@@ -90,6 +101,7 @@ func (d *Data) Spread(n int, at time.Time) []*Search {
 		}
 		if len(km) == len(cities) {
 			slices.SortStableFunc(cities, func(a, b string) int { return cmp.Compare(km[a], km[b]) })
+			cities = slices.DeleteFunc(cities, func(c string) bool { return km[c] > SpreadKm })
 		}
 	}
 	var out []*Search

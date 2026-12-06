@@ -348,7 +348,10 @@ their day, the soonest first, and the paused ones last, see
 people it found, `people`, and how many of those Tim connected with,
 `people_connected`. `all`, `led_to_connections` and `paused` count every
 search, whatever `q` is, for the line above the list. `made_from` is the search a run made this one from, in
-another city, and missing for a search Tim added. Beside `sources`,
+another city, and missing for a search Tim added. `paused_why` says why
+the app paused a search itself, like "Paused itself: 1 of 12 connected
+for Tanzschule Inhaberin, under half of your 31 %", and is missing for any other, see
+`store.Data.PauseWeak`. Beside `sources`,
 `top` is `{"of": 20, "last": 20, "top": 13}`, the line on Searches: of
 the last people Tim connected with from People, up to `of`, how many
 were in its top `of` by fit when he did. Someone he connected with from a link or

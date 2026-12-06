@@ -511,7 +511,7 @@ func (d *Data) Fitter(now time.Time) func(p *Person) int {
 func fitOf(p *Person, home string, now time.Time, sigs []rubric.Signal) rubric.FitPerson {
 	in := rubric.FitPerson{
 		BornAbout: p.LinkedIn.BornAbout, AgeReason: p.LinkedIn.AgeReason,
-		LastActive: p.LinkedIn.LastActive, LastWrote: p.LinkedIn.LastWrote, Wrote: p.LinkedIn.Wrote,
+		LastActive: p.LinkedIn.LastActive, LastWrote: p.LinkedIn.LastWrote, Wrote: p.LinkedIn.Wrote, Posts: p.LinkedIn.Posts, ActiveSince: p.LinkedIn.ActiveSince, ActiveUntil: p.LinkedIn.ActiveUntil,
 		City: p.City, Home: home, Now: now,
 	}
 	if j := p.Judgement; j != nil {

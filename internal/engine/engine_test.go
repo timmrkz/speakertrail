@@ -580,6 +580,30 @@ func TestCloseIfIdleAndStartFromSeveralGoroutines(t *testing.T) {
 	e.Wait()
 }
 
+// Whose activity is only likes and comments is no guest: Tim connected
+// with 9 of 98 such people he decided on, report of 6 December 2026.
+// Activity whose kind the text does not show keeps them, as before.
+func TestARunLeavesOutWhoNeverPosted(t *testing.T) {
+	ben := search.Profile{URL: "https://www.linkedin.com/in/ben-probe", Name: "Ben Probe", Headline: "Gründer, Probe Manufaktur",
+		Location: "Köln, Germany", Career: steps("Gründer", "Probe Manufaktur", 2023, "Universität zu Köln", 2019), LastActive: t0.AddDate(0, 0, -5)}
+	since := t0.AddDate(0, -6, 0)
+	cases := []struct {
+		name, text string
+		guest      bool
+	}{
+		{"no activity listed", "# Ben Probe\n\nGründer", true},
+		{"only likes and comments", "## Social\n\n- [2026-11-05 · Ben Probe liked this](x)\n- [2026-10-02 · Ben Probe commented on a post](x)", false},
+		{"a post of their own", "## Social\n\n- [2026-11-05 · Ben Probe liked this](x)\n- [2026-08-02 · Ben Probe posted this](x)", true},
+		{"an old post of their own", "## Social\n\n- [2026-11-05 · Ben Probe liked this](x)\n- [2025-03-02 · Ben Probe posted this](x)", true},
+	}
+	for _, c := range cases {
+		ben.Text = c.text
+		if got := Guest(ben, t0, since, nil); got != c.guest {
+			t.Errorf("%s: guest %v, want %v", c.name, got, c.guest)
+		}
+	}
+}
+
 // An exclusion leaves out a person who would otherwise be a guest, in
 // whatever way the phrase is written.
 func TestARunLeavesOutExclusions(t *testing.T) {
@@ -1338,9 +1362,13 @@ func TestAPastedPageSaysWhenTheyWereActive(t *testing.T) {
 		if !l.LastActive.Equal(t0.AddDate(0, 0, -2)) || !l.Wrote || !l.LastWrote.Equal(time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)) {
 			t.Errorf("last active %v, wrote %v on %v", l.LastActive, l.Wrote, l.LastWrote)
 		}
-		_, parts := rubric.Fit(rubric.FitPerson{LastActive: l.LastActive, LastWrote: l.LastWrote, Wrote: l.Wrote, Now: t0})
+		if len(l.Posts) != 1 || !l.Posts[0].Equal(l.LastWrote) {
+			t.Errorf("posts %v", l.Posts)
+		}
+		_, parts := rubric.Fit(rubric.FitPerson{LastActive: l.LastActive, LastWrote: l.LastWrote, Wrote: l.Wrote, Posts: l.Posts, ActiveSince: l.ActiveSince, ActiveUntil: l.ActiveUntil, Now: t0})
 		for _, part := range parts {
-			if part.Key == "active" && (part.Points <= 0 || part.Why != "Posted on 3 November 2026, commented or reacted since") {
+			// The page shows only the last week, a post in it is regular.
+			if part.Key == "active" && (part.Points <= 0 || part.Why != "Posts regularly as far as the profile shows, last on 3 November 2026, commented or reacted since") {
 				t.Errorf("active lately: %+v", part)
 			}
 		}
@@ -1802,4 +1830,48 @@ func TestRecoverAndTheEndOfARunCutTheLongTail(t *testing.T) {
 	if why := cut(st); why != "Likely 56, over 40" {
 		t.Errorf("after a run: %q", why)
 	}
+}
+
+// A run pauses the searches whose people Tim seldom connects with before
+// it takes the due ones, so a weak search is not asked again, and the
+// rest run in its place. Tim's report of 6 December 2026.
+func TestARunLeavesWeakSearchesOut(t *testing.T) {
+	e, st := newEngine(t, &finder{profiles: invented})
+	var weak int64
+	_ = st.Update(func(d *store.Data) error {
+		good, _ := d.AddSearch("Manufaktur Gründerin Köln", 0, t0)
+		bad, _ := d.AddSearch("Fitnessstudio Inhaber Köln", 0, t0)
+		weak = bad.ID
+		for i := range 24 {
+			s := good
+			if i >= 12 {
+				s = bad
+			}
+			p, _ := d.AddFound(store.Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-%d", i), Name: "Rike Probe"}, s, 0, t0)
+			switch {
+			case i < 6, i == 12:
+				p.Connected = true
+			default:
+				p.LinkedIn.Review = "rejected"
+			}
+		}
+		return nil
+	})
+	if _, _, err := e.Start("manual", 0); err != nil {
+		t.Fatal(err)
+	}
+	e.Wait()
+	st.Read(func(d *store.Data) {
+		s := d.Search(weak)
+		if s.Status != "retired" || s.PausedWhy == "" || s.Runs != 0 {
+			t.Errorf("the weak search: %s, %q, ran %d times", s.Status, s.PausedWhy, s.Runs)
+		}
+		for _, r := range d.Runs {
+			for _, id := range r.Searches {
+				if id == weak {
+					t.Error("the run took the weak search")
+				}
+			}
+		}
+	})
 }

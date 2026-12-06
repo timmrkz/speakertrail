@@ -225,6 +225,11 @@ await walk('A run is one step: Undo in the Edit menu takes out whom it found, fr
   const page = await people(browser)
   const found = () => page.evaluate(() => fetch('/api/people?filter=new').then((r) => r.json()).then((j) => j.people.length))
   const before = await found()
+  // A walk before ran already, and spread the one kind with a connection
+  // to every city within 50 km, so a search of its own gives this run
+  // someone to find. The invented Exa names whom it finds by the city,
+  // and no run asked Bochum yet, so they are new.
+  await page.evaluate(() => fetch('/api/sources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: 'Manufaktur Gründerin Bochum' }) }))
   await page.locator('main button.start', { hasText: 'Run' }).click()
   await done(page)
   const after = await found()

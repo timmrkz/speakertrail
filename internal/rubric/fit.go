@@ -5,6 +5,7 @@ import (
 	"maps"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -255,6 +256,14 @@ type FitPerson struct {
 	LastActive time.Time
 	LastWrote  time.Time
 	Wrote      bool
+	// Posts are the dates of every post of their own the profile lists,
+	// the newest first, see Posts. Empty with LastWrote set, only the
+	// newest post is known, and how often they post counts nothing.
+	Posts []time.Time
+	// ActiveSince and ActiveUntil are the dates of the oldest and the
+	// newest entry of activity of any kind the profile lists, how far
+	// back and up to when Posts can tell, zero when not known.
+	ActiveSince, ActiveUntil time.Time
 	// City is where they are, and Km how far that is from Where you are,
 	// when Near is true. Home is Where you are, empty until Tim sets it.
 	City, Home string
@@ -513,6 +522,72 @@ func NoPostLately(tells string, active int) bool {
 	return tells != "" && tells != "no" && active <= 0
 }
 
+// RegularMonths is in how many of the last PostMonths months someone
+// must have posted to post regularly, and PostMonths how many months
+// back Active lately looks, as long as profile_active_days. A month is
+// 30 days, counted back from the newest entry of the profile's activity,
+// see postMonths.
+const (
+	RegularMonths = 3
+	PostMonths    = 6
+)
+
+// postsShare is how much of Active lately someone keeps for posting in
+// months of the last PostMonths: posting regularly keeps all of it, one
+// month short of it 0.8, two months short 0.6. Tim, 6 December 2026:
+// "sometimes there's like just one post that they made and then that
+// counts full, even though they're not posting regularly". In his report
+// of that day he connected with 54 % of the decided people 40 or younger
+// who post regularly, read as postMonths does, 34 % of the others who
+// posted in the last 6 months, 27 % of those who stopped and 13 % of
+// those who never posted. Posting in 2 months against 1, 26 against 39
+// %, is too few people to tell apart, so 0.8 above 0.6 follows Tim's
+// words, see docs/fit-score.md.
+var postsShare = [RegularMonths + 1]float64{0, 0.6, 0.8, 1}
+
+const month = 30 * 24 * time.Hour
+
+// postMonths is in how many of the last PostMonths months someone
+// posted, how many posts they are, and how many of those months are
+// known. A profile lists only its newest 8 to 17 entries of activity,
+// so a list of someone who posts and likes a lot can end weeks back. A
+// month is known when the list reaches its end, or when it holds a post.
+// A month the list reaches only partly, with no post in it, is not
+// known, never a month without a post. Without since, the list is taken
+// to reach back all PostMonths.
+//
+// The months count back from until, the newest entry of any kind, not
+// from now or from when the text was read: Exa's copy of a profile can
+// be weeks older than the reading, and the weeks after it are not known
+// either. How long ago they posted is Active lately's fading, from now.
+func postMonths(posts []time.Time, since, until, now time.Time) (months, n, known int) {
+	end := until
+	if end.IsZero() {
+		end = now
+	}
+	var seen [PostMonths]bool
+	for _, t := range posts {
+		m := int(max(end.Sub(t), 0) / month)
+		if m >= PostMonths {
+			continue
+		}
+		n++
+		if !seen[m] {
+			seen[m] = true
+			months++
+		}
+	}
+	if since.IsZero() {
+		return months, n, PostMonths
+	}
+	full := min(PostMonths, int(max(end.Sub(since), 0)/month))
+	known = full
+	if full < PostMonths && seen[full] {
+		known++
+	}
+	return months, n, known
+}
+
 func activePart(p FitPerson, say bool) Part {
 	part := Part{Key: "active", Label: "Active lately"}
 	most := p.points().Active
@@ -530,21 +605,57 @@ func activePart(p FitPerson, say bool) Part {
 		// Tim, 3 December 2026: "I don't need somebody who's writing
 		// comments. I need somebody who talks about their business."
 		part.Why = "Last active on " + day(p.LastActive) + ", not known whether they posted"
-	case !p.LastWrote.Before(p.LastActive):
-		part.Points = points(most, fading(p.Now.Sub(p.LastWrote), ActiveHalf))
-		part.Why = "Posted on " + day(p.LastWrote)
-	default:
+	case p.LastWrote.IsZero():
 		// Only a post of their own counts. A comment, a repost or a
-		// reaction since counts nothing. Tim, 2 December 2026: "comments
+		// reaction counts nothing. Tim, 2 December 2026: "comments
 		// don't count".
-		if !p.LastWrote.IsZero() {
-			part.Points = points(most, fading(p.Now.Sub(p.LastWrote), ActiveHalf))
+		part.Why = "Commented or reacted on " + day(p.LastActive) + ", posted nothing"
+	default:
+		share := 1.0
+		months, n, known := postMonths(p.Posts, p.ActiveSince, p.ActiveUntil, p.Now)
+		// A month not known counts as one with a post, so a short list
+		// with a post in each of its months is regular.
+		regular := min(months+RegularMonths-min(known, RegularMonths), RegularMonths)
+		if len(p.Posts) > 0 {
+			share = postsShare[regular]
 		}
-		part.Why = "Commented or reacted on " + day(p.LastActive)
-		if p.LastWrote.IsZero() {
-			part.Why += ", posted nothing"
-		} else {
-			part.Why = "Posted on " + day(p.LastWrote) + ", commented or reacted since"
+		part.Points = points(most, fading(p.Now.Sub(p.LastWrote), ActiveHalf)*share)
+		if !say {
+			break
+		}
+		last := day(p.LastWrote)
+		// "1 of the 1 month" says nothing, so the months are named only
+		// when two or more are known. Below regular they always are.
+		of := fmt.Sprintf("the last %d months", PostMonths)
+		if known < PostMonths {
+			of = fmt.Sprintf("the %d months the profile shows", known)
+		}
+		switch {
+		case len(p.Posts) == 0:
+			// Only the newest post is known, not how often they post.
+			part.Why = "Posted on " + last
+		case months == 0:
+			part.Why = "Stopped posting, last post on " + last
+		case p.Now.Sub(p.LastWrote) > 3*month:
+			part.Why = "Quiet since " + last
+			if known >= 2 {
+				part.Why += fmt.Sprintf(", posted in %d of %s", months, of)
+			}
+		case regular == RegularMonths && known < RegularMonths:
+			part.Why = "Posts regularly as far as the profile shows"
+			if p.ActiveSince.Before(p.LastWrote) {
+				part.Why += ", back to " + day(p.ActiveSince)
+			}
+			part.Why += ", last on " + last
+		case regular == RegularMonths:
+			part.Why = fmt.Sprintf("Posts regularly, in %d of %s, last on %s", months, of, last)
+		case n == 1:
+			part.Why = fmt.Sprintf("Posted once in %s, on %s", of, last)
+		default:
+			part.Why = fmt.Sprintf("Posted in %d of %s, last on %s", months, of, last)
+		}
+		if p.LastActive.After(p.LastWrote) {
+			part.Why += ", commented or reacted since"
 		}
 	}
 	part.Mark = mark(part.Points, most, true)
@@ -620,15 +731,36 @@ func Posted(kind string) bool {
 // is a post of their own, see Posted. Known is false when the text lists
 // no activity, so nothing is known of what kind it is.
 func Writing(text string) (newest time.Time, known bool) {
+	posts, _, _, known := Posts(text)
+	if len(posts) > 0 {
+		newest = posts[0]
+	}
+	return newest, known
+}
+
+// Posts reads a profile's text for the dates of the entries of its
+// activity that are posts of their own, see Posted, the newest first,
+// and the dates of its oldest and its newest entry of any kind, since and
+// until, how far back and up to when the list reaches. Known is false
+// when the text lists no activity, so nothing is known of what kind it
+// is.
+func Posts(text string) (posts []time.Time, since, until time.Time, known bool) {
 	for _, m := range activityLine.FindAllStringSubmatch(text, -1) {
 		t, err := time.Parse("2006-01-02", m[1])
 		if err != nil {
 			continue
 		}
 		known = true
-		if Posted(m[2]) && t.After(newest) {
-			newest = t
+		if since.IsZero() || t.Before(since) {
+			since = t
+		}
+		if t.After(until) {
+			until = t
+		}
+		if Posted(m[2]) {
+			posts = append(posts, t)
 		}
 	}
-	return newest, known
+	slices.SortFunc(posts, func(a, b time.Time) int { return b.Compare(a) })
+	return posts, since, until, known
 }

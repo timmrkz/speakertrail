@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/place"
 )
 
 // startingSearches are the profile searches a new app begins with: a kind
@@ -40,7 +42,11 @@ func (d *Data) Start(at time.Time) error {
 // ErrSearchExists says a search with the same words is there already.
 var ErrSearchExists = fmt.Errorf("that search is there already")
 
-// AddSearch adds a profile search. A new search is due at once.
+// AddSearch adds a profile search. A new search is due at once. One of
+// a kind that paused itself is Tim's choice to ask that kind again, so
+// it is kept, as a resumed one is, and PauseWeak never pauses it before
+// it ran. Spread never adds one, since it takes only kinds above the
+// rate of all searches.
 func (d *Data) AddSearch(query string, points float64, at time.Time) (*Search, error) {
 	query = strings.Join(strings.Fields(query), " ")
 	if query == "" {
@@ -55,6 +61,10 @@ func (d *Data) AddSearch(query string, points float64, at time.Time) (*Search, e
 		}
 	}
 	s := &Search{ID: d.NewID(), Query: query, Status: "candidate", StatusChanged: at, Points: points, CreatedAt: at}
+	kind := personKind(query)
+	s.Kept = slices.ContainsFunc(d.Searches, func(o *Search) bool {
+		return o.Status == "retired" && o.PausedWhy != "" && personKind(o.Query) == kind
+	})
 	d.Searches = append(d.Searches, s)
 	return s, nil
 }
@@ -66,13 +76,89 @@ func (s *Search) Pause(at time.Time) {
 	}
 }
 
-// Resume lets runs take a search again, in the next run.
+// Resume lets runs take a search again, in the next run. One the app
+// paused itself is Tim's from then on, so PauseWeak never pauses it
+// again.
 func (s *Search) Resume(at time.Time) {
 	if s.Status == "retired" {
 		s.Status, s.StatusChanged = "candidate", at
 		s.NextRun = time.Time{}
 		s.EmptyInRow = 0
+		if s.PausedWhy != "" {
+			s.PausedWhy, s.Kept = "", true
+		}
 	}
+}
+
+// PauseAfterDecided is how many people searches of one kind found Tim
+// must have decided on, connected or rejected, before PauseWeak weighs
+// the kind.
+const PauseAfterDecided = 10
+
+// PauseWeak pauses every running search of a kind of person, like
+// "Fitnessstudio Inhaber" of "Fitnessstudio Inhaber Köln", whose people
+// Tim connected with at under half the rate of all searches, once
+// PauseAfterDecided of them are decided, and says why on each search.
+// Each person counts once for a kind, however many of its searches found
+// them. Before, only runs that found nobody new paused a search, so in
+// Tim's report of 6 December 2026 the Physiotherapie eigene Praxis
+// searches had 40 people rejected and 4 connected before a round paused
+// them by hand, and the Fitnessstudio Inhaber searches 32 and none. A
+// kind goes by its searches together, since in one city a search
+// seldom reaches 10 decided. A kind with a search Tim resumed after it
+// paused itself is left to him.
+func (d *Data) PauseWeak(at time.Time) []*Search {
+	overall, _ := d.ConnectRate()
+	if overall == 0 {
+		return nil
+	}
+	kindOf := make(map[int64]string, len(d.Searches))
+	kept := map[string]bool{}
+	for _, s := range d.Searches {
+		k := personKind(s.Query)
+		kindOf[s.ID] = k
+		kept[k] = kept[k] || s.Kept
+	}
+	type count struct{ connected, decided int }
+	counts := map[string]*count{}
+	for _, p := range d.People {
+		if !p.Connected && !p.Rejected() {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, f := range p.FoundBy {
+			k, ok := kindOf[f.SearchID]
+			if !ok || seen[k] {
+				continue
+			}
+			seen[k] = true
+			c := counts[k]
+			if c == nil {
+				c = &count{}
+				counts[k] = c
+			}
+			c.decided++
+			if p.Connected {
+				c.connected++
+			}
+		}
+	}
+	var out []*Search
+	for _, s := range d.Searches {
+		k := kindOf[s.ID]
+		c := counts[k]
+		if s.Status == "retired" || kept[k] || c == nil || c.decided < PauseAfterDecided {
+			continue
+		}
+		if float64(c.connected)/float64(c.decided) >= overall/2 {
+			continue
+		}
+		name, _ := place.Split(s.Query)
+		s.Pause(at)
+		s.PausedWhy = fmt.Sprintf("Paused itself: %d of %d connected for %s, under half of your %.0f %%", c.connected, c.decided, name, overall*100)
+		out = append(out, s)
+	}
+	return out
 }
 
 // Due lists the searches a run takes now: those not paused whose time has

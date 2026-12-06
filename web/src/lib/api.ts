@@ -429,6 +429,9 @@ export interface Source {
   // with.
   people: number
   people_connected: number
+  // Why the app paused the search itself, when it did, like "Paused
+  // itself: 2 of 12 connected, under half of your 43 %".
+  paused_why?: string
 }
 
 // An exclusion is a word or phrase, like "Online Marketing". Profile

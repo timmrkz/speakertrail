@@ -6,17 +6,19 @@ import (
 )
 
 // SearchYield is what a profile search has brought so far: whether it ran,
-// everyone it found, and how many of them Tim connected with.
+// everyone it found, how many of them Tim connected with, and how many
+// are rejected, see Person.Rejected.
 type SearchYield struct {
 	ID        int64
 	Points    float64
 	Ran       bool
 	People    int
 	Connected int
+	Rejected  int
 }
 
-// Yields counts, for every search, the people it found and how many of
-// them Tim connected with.
+// Yields counts, for every search, the people it found, how many of
+// them Tim connected with and how many are rejected.
 func (d *Data) Yields() map[int64]SearchYield {
 	out := make(map[int64]SearchYield, len(d.Searches))
 	for _, s := range d.Searches {
@@ -29,13 +31,51 @@ func (d *Data) Yields() map[int64]SearchYield {
 				continue
 			}
 			y.People++
-			if p.Connected {
+			switch {
+			case p.Connected:
 				y.Connected++
+			case p.Rejected():
+				y.Rejected++
 			}
 			out[f.SearchID] = y
 		}
 	}
 	return out
+}
+
+// rateDoubt is how many decided people's worth of the overall rate a
+// kind's rate starts with, so one or two lucky finds do not put a kind
+// on top, as Like your picks starts every trait with 5 people's doubt.
+const rateDoubt = 5
+
+// ConnectRate is the share of the people searches found and Tim decided
+// on, connected or rejected, whom he connected with, each person once,
+// and how many he decided on. Whom someone added by link, no search
+// found, so they do not count.
+func (d *Data) ConnectRate() (rate float64, decided int) {
+	connected := 0
+	for _, p := range d.People {
+		if len(p.FoundBy) == 0 {
+			continue
+		}
+		switch {
+		case p.Connected:
+			connected++
+			decided++
+		case p.Rejected():
+			decided++
+		}
+	}
+	if decided == 0 {
+		return 0, 0
+	}
+	return float64(connected) / float64(decided), decided
+}
+
+// likelyRate is a rate of connected out of decided, connected plus
+// rejected, that starts with rateDoubt people at the overall rate.
+func likelyRate(connected, rejected int, overall float64) float64 {
+	return (float64(connected) + rateDoubt*overall) / float64(connected+rejected+rateDoubt)
 }
 
 // RankSearches orders due profile searches the way a run takes them, best

@@ -3,18 +3,15 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/gen2brain/malgo"
 	"github.com/rs/zerolog"
 
 	"github.com/timmrkz/speakertrail/internal/speech"
@@ -24,7 +21,9 @@ import (
 // written down by the speech model on the Mac, into the report, where he
 // corrects it. Ported from FrameFairy's listen.go. Unlike FrameFairy's, a
 // recording lets go of what was written down for good, so it no longer
-// stops after ten minutes while somebody talks, issue #58. Its bound calls,
+// stops after ten minutes while somebody talks, issue #58. And unlike
+// FrameFairy's, it records through Apple's AudioToolbox, see
+// microphone_darwin.go, not malgo, issue #177. Its bound calls,
 // Listen, StopListening, SettleListening, BreakListening and
 // CancelListening, are routes here, see listen_api.go, and what is heard
 // goes to the window as the events dictation and loudness.
@@ -946,57 +945,8 @@ func silent(samples []float32) bool {
 	return true
 }
 
+// heardNothing is what a recording of nothing but zeros says. Only a
+// Mac records, see microphone_darwin.go.
 func heardNothing() string {
-	if runtime.GOOS == "darwin" {
-		return "the microphone heard nothing. If Speaker Trail may not use it, allow it in System Settings, Privacy & Security, Microphone."
-	}
-	return "the microphone heard nothing. Check that one is connected and that Speaker Trail may use it."
-}
-
-// systemMicrophone is the machine's own microphone, the one the system
-// has chosen, through miniaudio: Core Audio on a Mac, WASAPI on Windows,
-// PulseAudio or ALSA on Linux. It asks for the speech model's own format,
-// so miniaudio does the converting.
-type systemMicrophone struct {
-	ctx *malgo.AllocatedContext
-	dev *malgo.Device
-}
-
-func (m *systemMicrophone) start(heard func([]float32)) error {
-	ctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
-	if err != nil {
-		return err
-	}
-	config := malgo.DefaultDeviceConfig(malgo.Capture)
-	config.Capture.Format = malgo.FormatF32
-	config.Capture.Channels = 1
-	config.SampleRate = speech.SampleRate
-	dev, err := malgo.InitDevice(ctx.Context, config, malgo.DeviceCallbacks{
-		Data: func(_, in []byte, frames uint32) {
-			samples := make([]float32, min(int(frames), len(in)/4))
-			for i := range samples {
-				samples[i] = math.Float32frombits(binary.LittleEndian.Uint32(in[i*4:]))
-			}
-			heard(samples)
-		},
-	})
-	if err != nil {
-		_ = ctx.Uninit()
-		ctx.Free()
-		return err
-	}
-	if err := dev.Start(); err != nil {
-		dev.Uninit()
-		_ = ctx.Uninit()
-		ctx.Free()
-		return err
-	}
-	m.ctx, m.dev = ctx, dev
-	return nil
-}
-
-func (m *systemMicrophone) stop() {
-	m.dev.Uninit()
-	_ = m.ctx.Uninit()
-	m.ctx.Free()
+	return "the microphone heard nothing. If Speaker Trail may not use it, allow it in System Settings, Privacy & Security, Microphone."
 }

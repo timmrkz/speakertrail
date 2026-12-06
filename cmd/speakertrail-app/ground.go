@@ -18,11 +18,13 @@ import (
 // shake that frame gives, nor did the window jump for want of it, see
 // macWindow.
 //
-// The web view fills the window and draws a colour of its own there too,
-// its under-page colour, the Mac's grey unless it is given one. With the
-// window coloured Tim still saw dark grey edges as he resized fast, the
-// same evening. So both get the ground, the window through Wails and the
-// web view through groundWebView, since Wails colours only the window.
+// The web view fills the window and paints its own layer there too, in
+// the Mac's controlBackgroundColor unless it is given one, a dark grey in
+// dark. With the window coloured Tim still saw dark grey edges as he
+// resized fast, the same evening. So both get the ground, the window
+// through Wails and the web view through groundWebView, since Wails
+// colours only the window. Until the page first says its theme, the web
+// view keeps the Mac's colour.
 //
 // Ported from FrameFairy's main.go, where the window has had a
 // BackgroundColour from the start. FrameFairy has one theme and so one

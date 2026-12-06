@@ -462,7 +462,7 @@ colour of the window and of the web view in it, which are both the
 page's ground, `--bg`, in the light or dark the page shows, so it blends
 in. With neither coloured it showed what was behind the window, brown in
 Tim's recording of 6 December 2026, and with only the window coloured
-the web view's own grey. See `cmd/speakertrail-app/ground.go`.
+the web view's own dark grey, the Mac's controlBackgroundColor. See `cmd/speakertrail-app/ground.go`.
 
 A window that jumps as a whole while its top edge is dragged is another
 thing, Wails moving it beside the resize, see `macWindow` in

@@ -15,16 +15,24 @@ types.
 
 ## People
 
-`GET /api/people?q=lea&sort=fit&filter=all`
+`GET /api/people?q=lea&filter=new`
 
-`sort` is `fit` (the default, the best fit first), `young`, `new` or `name`.
-Where an order ties, the best fit comes first, and `new` counts whom
-one run found as found together, when the run started, so New by Newest
-shows each run best fit first, the way Judge goes down it (Tim, 5
-December 2026). `filter` is `all`,
-`new`, `connected`, `rejected` or `snoozed`. `counts` says how many people each filter would show.
+`filter` is `new`, the default, `connected`, `rejected` or `snoozed`.
+`counts` says how many people each filter would show. There is no list
+of everyone open and no order to pick (Tim, 6 December 2026). Each list
+has its own order, the newest first and the best fit where it ties:
+
+| Filter | First | Then |
+| --- | --- | --- |
+| `new` | the day they came in, the last 24 hours first, see `day` | the best fit |
+| `connected` | when Tim connected with them, the last first | the best fit |
+| `rejected` | when they were rejected, by Tim, a round, the language model or the app, the last first | the best fit |
+| `snoozed` | when Tim snoozed them, the last first | the best fit |
+
+So New reads, day by day, the way Judge goes down it.
+
 With `first=true` and words in `q`, a filter that has nobody with them
-gives way to the first of `all`, `new`, `connected`, `rejected` and
+gives way to the first of `new`, `connected`, `rejected` and
 `snoozed` that has someone, and `filter` in the answer says which filter
 the people are of. People asks so for new words, with the filter Tim
 picked, so a search never leaves him on an empty filter, and new words
@@ -43,7 +51,7 @@ found with one slip at the start of a word, a letter wrong, missing,
 added or two swapped, one of eight letters or more with two. How a word
 is found is `internal/find`.
 
-With words, the closest come first, in the order `sort` asks for within
+With words, the closest come first, in the list's own order within
 each: every word in the name, then every word in name, headline, city
 and roles, then in the profile text or notes, then found only with a
 slip. A person whose name, headline and city do not show a word has
@@ -59,18 +67,20 @@ around it, cut with an ellipsis, each line break a space:
 
 Someone Tim connected with is only under `connected`, someone whose
 profile he rejected only under `rejected`, and someone he snoozed only
-under `snoozed` until the snooze ends. `all` holds the
-people he has neither connected with, rejected nor snoozed, so it shrinks as he
-goes through them. Someone connected stays under `connected` even when
-their profile is rejected or they were snoozed. `new` holds whoever of
-`all` came in during the last `new_days` days, or came back from a
-snooze in those days, so it shrinks too as Tim connects with people,
-rejects profiles and snoozes them. Someone added from a link is marked
-connected, so they are under `connected`, and under `new` only once Tim
-takes that back. `new` is in the order
-`sort` asks for like every filter. `new_days` is the setting of that name, 7 until
-Tim changes it in Settings, at least 1, and comes with the answer so the
-interface can say it.
+under `snoozed` until the snooze ends. Someone connected stays under
+`connected` even when their profile is rejected or they were snoozed.
+`new` holds everyone he has neither connected with, rejected nor
+snoozed, however long ago they came in, so it shrinks as Tim connects
+with people, rejects profiles and snoozes them. It has no cutoff in
+days, since every profile has to be found there (Tim, 6 December 2026).
+Someone added from a link is marked connected, so they are under
+`connected`, and under `new` only once Tim takes that back.
+
+Under `new` without words, each person has `day`, how many whole days of
+24 hours ago they came in: 0 for the last 24 hours, 1 for the 24 before,
+and so on. People draws a line between one day and the next, which says
+the day of the list under it, like "1 day" (Tim, 6 December 2026). Under
+the other filters and with words `day` is left out.
 
 A person is one LinkedIn profile, whatever the spelling of its link.
 LinkedIn reads the name after `/in/` in either case, and Exa's index
@@ -121,7 +131,7 @@ the links add nobody. `people` are those here, under any filter. Without
 links, `links` is null.
 
 ```json
-{ "people": [], "counts": { "all": 4, "new": 2, "connected": 1, "snoozed": 0, "rejected": 0 }, "links": { "new": 2, "here": [], "other": 1, "act": "add" }, "new_days": 7, "filter": "all" }
+{ "people": [], "counts": { "new": 2, "connected": 1, "snoozed": 0, "rejected": 0 }, "links": { "new": 2, "here": [], "other": 1, "act": "add" }, "filter": "new" }
 ```
 
 People whom one of Tim's exclusions leaves out are not in the list or the
@@ -142,13 +152,13 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
       "profiles": [{ "id": 7, "platform": "linkedin", "url": "https://www.linkedin.com/in/lea-beispiel", "review": "" }],
       "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age_reason": "Bachelor finished 2022", "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
       "snoozed_until": null,
-      "back": false
+      "back": false,
+      "day": 0
     }
   ],
-  "counts": { "all": 1, "new": 1, "connected": 0, "snoozed": 0, "rejected": 0 },
+  "counts": { "new": 1, "connected": 0, "snoozed": 0, "rejected": 0 },
   "links": null,
-  "new_days": 7,
-  "filter": "all"
+  "filter": "new"
 }
 ```
 
@@ -157,12 +167,12 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
 kept, see [fit-score.md](fit-score.md).
 `linkedin` is null once the profile is rejected. Its link stays in
 `profiles`, and the LinkedIn button still opens it.
-`snoozed_until` is when someone Tim snoozed comes back to `all` and
-`new`, null unless they are snoozed now. `back` says their snooze ended,
-by its date or by Tim's hand, during the last `new_days` days, and they
+`snoozed_until` is when someone Tim snoozed comes back to `new`, null
+unless they are snoozed now. `back` says their snooze ended,
+by its date or by Tim's hand, during the last week, and they
 are neither connected nor rejected. Someone back is treated as if just
-found that day: `sort=new` puts them on top, and `first_seen` stays when
-a search first found them.
+found that day: their `day` counts from then, and `first_seen` stays
+when a search first found them.
 
 `read` says where the profile of someone added from a link, or whose
 text Exa cut, stands:
@@ -393,8 +403,8 @@ Exa's index yet is no failure, its person says so.
 ## Settings and the key
 
 `GET /api/settings` lists every setting with its value and what it
-does, and a number setting with `min`, the least it takes, 0, and 1 for
-`new_days`, which its field's arrow keys step no lower than. `hook_prompt` is the prompt the language model writes the hook of a
+does, and a number setting with `min`, the least it takes, 0, which its field's
+arrow keys step no lower than. `hook_prompt` is the prompt the language model writes the hook of a
 first message from, see Drafts, and must keep `{{profile}}`. It was
 `first_message_prompt` while the model wrote the whole message, and a
 prompt kept under that name is dropped when the file is read. `home_city`
@@ -821,13 +831,13 @@ See `internal/judge`.
 | Request | What it does |
 | --- | --- |
 | `GET /api/judge` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
-| `POST /api/judge` | `{"from": "open", "sort": "fit", "filter": "new"}` judges everyone with a profile text once on the list People shows, New, or else All, from the top as sort orders it, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
+| `POST /api/judge` | `{"from": "open"}` judges everyone with a profile text once under New, from the top as People shows it, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
 | `POST /api/judge/cancel` | `{}` stops the judging, 204. Whom it judged keeps the verdict. 409 when none is under way |
 | `POST /api/judge/take-back` | `{}` opens again everyone the model rejected, Take back in Settings, one step of Undo, and answers `{"taken_back": 12}`. The model never rejects them again |
 
-Judge on People works down the list from the top, in the order People
-shows it, `sort` in the request, the best fit first when left out, so
-the row it judges is where Tim looks. A run's people go by fit. Why is
+Judge on People works down New from the top, in the order People shows
+it, the newest day first and the best fit within it, so the row it
+judges is where Tim looks. A run's people go in the same order. Why is
 one German sentence in the model's own words, as `judge.Format` asks,
 and the person shows it with the verdict as the first line under Who
 they are, never as a quote, and the answers as one line each below it.
@@ -838,15 +848,15 @@ run's end starts one for whom it found new or read the profile of, if
 they are open and not judged, `from` `run`, and so does a page Tim
 pastes, `from` `paste`, and nothing when no model is downloaded. Once
 the app closes, nothing judges, and a judging under way stops,
-`Judger.Close`. Open is whom All shows: not connected, rejected, snoozed
-or hidden by an exclusion, with a profile text. A person is judged
+`Judger.Close`. Open is someone New can show: not connected, rejected,
+snoozed or hidden by an exclusion, with a profile text. A person is judged
 again once the brief or their profile text changed, or how the model is
 asked, `store.JudgeVersion`, all three in `Judgement.Of`, but
 not for Tim's decisions since, which would ask for everyone each time.
 
-Judge on People works whenever someone is open. It goes once down the
-list Tim is on, New, or else All, as it is sorted, from the top, each
-person with a profile text once,
+Judge on People works whenever someone is new. It goes once down New as
+People shows it, from the top, whichever list Tim is on, each person
+with a profile text once,
 whether judged already, `store.Data.ToJudgeAgain`, or not,
 `store.Data.ToJudge`, see `store.Data.JudgeOnPeople`. Tim, 5 December
 2026, of a Judge that first went through whom it had not judged and then
@@ -854,9 +864,10 @@ started at the top again: "I would really prefer if that would be
 deterministic in a way, so that there's just one list and it goes
 through it and then it's done." Asked that evening whether Judge on
 New should judge only whom New shows, he chose "Only the list I'm on".
-Whom the model or the app rejected
-waits under Rejected, judged again only on a new brief or profile text,
-after All, so a looser brief opens whom it no longer turns down. While
+Since 6 December 2026 New is the only list of the open. Whom the model
+or the app rejected waits under Rejected, judged again only on a new
+brief or profile text, after New, so a looser brief opens whom it no
+longer turns down. While
 it judges, the button says how far it is, "Judging 12 of 104", and its
 title about how long is left. The model
 answers with some chance in it, so one profile can get yes once and

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
   import { tick, untrack } from 'svelte'
-  import { api, type LinksFound, type PeopleFilter, type PeopleSort, type Person, type PersonDetail as Detail } from '../lib/api'
+  import { api, type LinksFound, type PeopleFilter, type Person, type PersonDetail as Detail } from '../lib/api'
   import { fmtLeft, fmtUntil, plural } from '../lib/format'
   import { pageKey, typing } from '../lib/keys'
   import { sheet } from '../lib/sheet'
@@ -14,7 +14,6 @@
   import Busy from '../lib/components/Busy.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
   import Icon from '../lib/components/Icon.svelte'
-  import Pick from '../lib/components/Pick.svelte'
   import ProblemNote from '../lib/components/ProblemNote.svelte'
   import SearchInput from '../lib/components/SearchInput.svelte'
   import Skeleton from '../lib/components/Skeleton.svelte'
@@ -22,50 +21,15 @@
 
   let q = $state('')
   let query = $state('')
-  // The best fit first, unless Tim chose another order on this device.
-  const SORTS: PeopleSort[] = ['fit', 'young', 'new', 'name']
-  let sort = $state<PeopleSort>(savedSort())
-  // The orders the list can be in, in the app's own list, see Pick.
-  const sorts = [
-    { value: 'fit', label: 'Best fit' },
-    { value: 'young', label: 'Youngest' },
-    { value: 'new', label: 'Newest' },
-    { value: 'name', label: 'Name' },
-  ]
-  let filter = $state<PeopleFilter>('all')
-
-  // A new name, so the order kept before the fit, Youngest by default,
-  // gives way to Best fit once.
-  const SORT_KEY = 'people-sort-fit'
-  function savedSort(): PeopleSort {
-    try {
-      const v = localStorage.getItem(SORT_KEY) as PeopleSort | null
-      return v && SORTS.includes(v) ? v : 'fit'
-    } catch {
-      return 'fit'
-    }
-  }
-  // The order Tim picked, while adding links turned it to Newest for a
-  // while, see below. Only an order he picked is kept.
-  let picked = $state<PeopleSort | null>(null)
-  $effect(() => {
-    if (picked) return
-    try {
-      localStorage.setItem(SORT_KEY, sort)
-    } catch {
-      // Private mode. The order is forgotten, which is fine.
-    }
-  })
+  // Each list has its own order, the newest first and then the best
+  // fit, which the app keeps, so there is no order to pick (Tim, 6
+  // December 2026). People opens on New.
+  let filter = $state<PeopleFilter>('new')
   let reload = $state(0)
 
   const people = new Load<Person[]>()
   // How many each filter shows, so an empty filter never hides the rest.
   let counts = $state<Record<PeopleFilter, number> | null>(null)
-  // How many days someone stays under New, the setting new_days, as the
-  // app said with the list. A week until it answers.
-  let newDays = $state(7)
-  let lastDays = $derived(newDays === 1 ? 'the last day' : `the last ${plural(newDays, 'day')}`)
-  let nobodyNew = $derived(newDays === 7 ? 'Nobody new this week' : `Nobody new in ${lastDays}`)
 
   $effect(() => {
     document.title = 'People · Speaker Trail'
@@ -75,6 +39,9 @@
   // the app reads them: then the list shows whom they lead to who is here
   // already, and Run turns into Add.
   let links = $state<LinksFound | null>(null)
+  // The words links is the answer to, so Enter waits for the answer to
+  // its own words.
+  let linksFor = $state<string | null>(null)
 
   // How many open people the language model has still to judge.
   let toJudge = $state(0)
@@ -108,19 +75,30 @@
       if (picks) filter = picks
       picks = null
     }
+    // An Enter waits only for the answer to its own words, never for
+    // those typed after.
+    if (entered !== null && v !== entered) entered = null
     query = v
   }
 
   // The list as last asked for, so moving to the filter an answer is of
   // does not ask for it again.
   let asked = ''
-  const key = (p: { q: string; sort: PeopleSort; filter: PeopleFilter }) => JSON.stringify([p.q, p.sort, p.filter, reload])
+  const key = (p: { q: string; filter: PeopleFilter }) => JSON.stringify([p.q, p.filter, reload])
 
-  const fetchPeople = (params: { q: string; sort: PeopleSort; filter: PeopleFilter }) => async () => {
+  const fetchPeople = (params: { q: string; filter: PeopleFilter }) => async () => {
     const fresh = params.q.trim() !== '' && params.q !== movedFor
     const own = picks ?? params.filter
     const before = pickedFilters
-    const r = await api.people(fresh ? { ...params, filter: own, first: true } : params)
+    let r: Awaited<ReturnType<typeof api.people>>
+    try {
+      r = await api.people(fresh ? { ...params, filter: own, first: true } : params)
+    } catch (e) {
+      // An Enter whose words the app could not read adds nobody later
+      // by itself.
+      if (params.q === entered) entered = null
+      throw e
+    }
     if (fresh && params.q === query && before === pickedFilters && !r.links) {
       movedFor = params.q
       picks = r.filter === own ? null : own
@@ -130,17 +108,19 @@
       }
     }
     counts = r.counts
-    newDays = r.new_days
     toJudge = r.to_judge
     judgeAgain = r.judge_again
     judgeRejected = r.judge_rejected
     // An answer to a search since changed says nothing of this one.
-    if (params.q === query) links = r.links
+    if (params.q === query) {
+      links = r.links
+      linksFor = params.q
+    }
     return r.people
   }
 
   $effect(() => {
-    const params = { q: query, sort, filter }
+    const params = { q: query, filter }
     const k = key(params)
     if (k === untrack(() => asked)) return
     asked = k
@@ -160,7 +140,7 @@
     const t = Date.now()
     if (runWatch.run && t - lastLive < (untrack(() => reading) ? 1500 : 4000)) return
     lastLive = t
-    untrack(() => people.run(fetchPeople({ q: query, sort, filter }), { quiet: true }))
+    untrack(() => people.run(fetchPeople({ q: query, filter }), { quiet: true }))
   })
 
   // The language model judges people one after another, Judge here or
@@ -172,7 +152,7 @@
   $effect(() => {
     if (judgeWatch.judged === judgedAt) return
     judgedAt = judgeWatch.judged
-    untrack(() => people.run(fetchPeople({ q: query, sort, filter }), { quiet: true }))
+    untrack(() => people.run(fetchPeople({ q: query, filter }), { quiet: true }))
   })
   // How far it is shows on the button itself, not only in its title.
   // Tim, 5 December 2026: "The overview for the progress is like really
@@ -188,19 +168,18 @@
     // it judged already among the rest, and the answers add up (Tim, 5
     // December 2026).
     const n = toJudge + judgeAgain
-    if (!n && !judgeRejected) return filter === 'new' ? 'Nobody under New has a profile to judge. Under All, Judge goes down everyone open' : 'Nobody open has a profile to judge. New people are judged after each run'
+    if (!n && !judgeRejected) return `Nobody under New has a profile to judge. New people are judged after each run`
     const fresh = toJudge && judgeAgain ? `, ${toJudge} of them for the first time` : ''
     // Whom the model or the app rejected is judged again only on a new
-    // brief or text, after All, and the title says so, since the beam is
+    // brief or text, after New, and the title says so, since the beam is
     // out of sight under Rejected then.
     const rejected = judgeRejected ? `${n ? ', then ' : ''}${plural(judgeRejected, 'person', 'people')} under Rejected, on the new brief` : ''
-    return `Have the language model judge ${n ? `${plural(n, 'person', 'people')}, from the top of ${filter === 'new' ? 'New' : 'All'} down, once each${fresh}` : ''}${rejected}: worth asking, maybe, or not for the podcast, and why. Each judgement adds to the ones before. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
+    return `Have the language model judge ${n ? `${plural(n, 'person', 'people')}, from the top of New down, once each${fresh}` : ''}${rejected}: worth asking, maybe, or not for the podcast, and why. Each judgement adds to the ones before. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
   })
   function judgeAct() {
-    // From the top of the list as it is sorted now, so the row it
-    // judges is where Tim looks (Tim, 2 December 2026), and only down New
-    // while he is on New (5 December 2026).
-    void (judgeJob ? judgeWatch.stop() : judgeWatch.start('open', sort, filter))
+    // From the top of New as it shows, so the row it judges is where Tim
+    // looks (Tim, 2 December 2026), and only down New (5 December 2026).
+    void (judgeJob ? judgeWatch.stop() : judgeWatch.start('open'))
   }
 
   // What adding or a pasted profile changed, or Undo and Redo in the Edit
@@ -210,16 +189,13 @@
   const changedAt = runWatch.changed + pasting.changed + undoHistory.changed
   $effect(() => {
     if (runWatch.changed + pasting.changed + undoHistory.changed === changedAt) return
-    untrack(() => people.run(fetchPeople({ q: query, sort, filter }), { quiet: true }))
+    untrack(() => people.run(fetchPeople({ q: query, filter }), { quiet: true }))
   })
 
   // People just added from links are marked connected, so they show
-  // under Connected, newest on top, the search emptied for them (Tim, 29
-  // November 2026). They may have been dropped on another page.
-  // Connected follows the order like every list, so the order turns to
-  // Newest, where the picker shows it, until Tim picks one or leaves
-  // Connected, and then his own comes back. It is never kept, so Best fit
-  // is not lost.
+  // under Connected, on top as the last connected, the search emptied
+  // for them (Tim, 29 November 2026). They may have been dropped on
+  // another page.
   $effect(() => {
     if (!runWatch.added) return
     untrack(() => {
@@ -227,21 +203,7 @@
       q = ''
       setQuery('')
       pickFilter('connected')
-      if (sort !== 'new') {
-        picked ??= sort
-        sort = 'new'
-      }
       reload++
-    })
-  })
-
-  // Leaving Connected brings back the order Tim picked.
-  $effect(() => {
-    if (filter === 'connected') return
-    untrack(() => {
-      if (!picked) return
-      sort = picked
-      picked = null
     })
   })
 
@@ -266,6 +228,28 @@
   })
   let isNew = (p: Person) => since !== null && new Date(p.first_seen).getTime() >= since
 
+  // The list in the days New divides it into, the people of one day
+  // together, in the order the app gave. Other lists and a search are
+  // one list, since the app gives no day there. Each keeps its key
+  // when a run adds someone to a day above it, so the rows below are not
+  // drawn anew and the row in hand keeps the keyboard. The app gives
+  // each day once, and a day given again gets a key of its own.
+  let groups = $derived.by(() => {
+    const out: { key: string; day: number | undefined; people: Person[] }[] = []
+    const seen = new Map<number | undefined, number>()
+    for (const p of people.data ?? []) {
+      const last = out.at(-1)
+      if (last && last.day === p.day) {
+        last.people.push(p)
+        continue
+      }
+      const n = seen.get(p.day) ?? 0
+      seen.set(p.day, n + 1)
+      out.push({ key: `${p.day ?? 'all'}-${n}`, day: p.day, people: [p] })
+    }
+    return out
+  })
+
   let openId = $derived.by(() => {
     const m = router.match('/app/people/:id')
     return m ? Number(m.id) : null
@@ -281,7 +265,6 @@
   let counted = $derived<PeopleFilter>(runWatch.run?.kind === 'add' || runWatch.run?.progress?.reads_expected ? 'connected' : 'new')
   let filters = $derived(
     ([
-      { value: 'all', label: 'All' },
       { value: 'new', label: 'New' },
       { value: 'connected', label: 'Connected' },
       { value: 'rejected', label: 'Rejected' },
@@ -290,8 +273,10 @@
       ...f,
       count: f.value === counted && count ? `${count.done} of ${count.of}` : counts?.[f.value],
       title: f.value === counted && count ? `${count.done} of ${count.of} searches and profiles of this run are done`
-        : f.value === 'new' ? `Found in ${lastDays} or back from a snooze, not yet connected or rejected`
-        : f.value === 'snoozed' ? 'People you snoozed until you are ready for them. Each comes back to All and New on its day' : undefined,
+        : f.value === 'new' ? `Everyone not yet connected, rejected or snoozed, the newest first`
+        : f.value === 'connected' ? 'Whom you connected with, the last first'
+        : f.value === 'rejected' ? 'Whose profile you, the language model or the app rejected, the last first'
+        : f.value === 'snoozed' ? 'People you snoozed until you are ready for them, the last snoozed first. Each comes back to New on its day' : undefined,
     })),
   )
 
@@ -324,7 +309,10 @@
     entered = v
   }
   $effect(() => {
-    if (entered === null || people.loading || query !== entered) return
+    // Loading alone does not say the answer is in: a list read again
+    // quietly meanwhile, after a run or a verdict, is not loading (CI on
+    // #189, 6 December 2026).
+    if (entered === null || people.loading || query !== entered || linksFor !== entered) return
     const v = entered
     untrack(() => {
       entered = null
@@ -547,20 +535,20 @@
   }
 
   // What an empty list says: why nobody is here, and whom the other
-  // filters hold. Under All and New that may be someone connected or
-  // rejected, whom a search by name finds only under Connected or
-  // Rejected. show is the filter its button leads to.
+  // filters hold. Under New that may be someone connected or rejected,
+  // whom a search by name finds only under Connected or Rejected. show
+  // is the filter its button leads to.
   const PRESS_RUN = 'Press Run. Each search asks for LinkedIn profiles and keeps the people in NRW who run their own business.'
   let empty = $derived.by((): { title: string; text: string; show?: PeopleFilter } => {
     if (linked) {
       if (linked.new) return { title: 'Not in the app yet', text: `${linked.new > 1 ? `${linked.new} people` : 'This person'} ${linked.new > 1 ? 'are' : 'is'} new to the app. Press Add or Enter to add them, marked connected.` }
       return { title: "Not a person's profile", text: 'Only a link to a LinkedIn profile, like linkedin.com/in/name, adds someone.' }
     }
-    const open = counts?.all ?? 0
+    const open = counts?.new ?? 0
     const connected = counts?.connected ?? 0
     const rejected = counts?.rejected ?? 0
     const snoozed = counts?.snoozed ?? 0
-    const found = query ? 'match this search' : 'found so far'
+    const found = query ? 'match this search' : 'found'
     if (filter === 'connected') {
       return { title: 'Nobody connected yet', text: open ? `${plural(open, 'person', 'people')} ${found}, none of them connected yet.` : query ? 'Nobody matches this search.' : PRESS_RUN }
     }
@@ -571,18 +559,13 @@
       return { title: 'Nobody rejected', text: query ? 'Nobody whose profile you rejected matches this search.' : 'People whose LinkedIn profile you said is not them show here.' }
     }
     const matches = (n: number) => (n === 1 ? 'matches' : 'match')
-    // New holds whoever of All came in lately, so who is left under All
-    // came in earlier.
-    if (filter === 'new' && open) return { title: nobodyNew, text: `${plural(open, 'person', 'people')} under All ${query ? `${matches(open)} this search` : 'still to go through'}, none of them found in ${lastDays}.`, show: 'all' }
     if (snoozed && query && !connected && !rejected) return { title: 'Only under Snoozed', text: `${plural(snoozed, 'person', 'people')} you snoozed ${matches(snoozed)} this search.`, show: 'snoozed' }
     if (snoozed && !query && !open) return { title: 'Nobody left to go through', text: `${plural(snoozed, 'person', 'people')} snoozed until later. Press Run to find more.`, show: 'snoozed' }
     if (connected && rejected && query) return { title: 'Only under Connected and Rejected', text: `${plural(connected, 'person', 'people')} you connected with and ${rejected} whose profile you rejected match this search.`, show: 'connected' }
     if (connected && query) return { title: 'Only under Connected', text: `${plural(connected, 'person', 'people')} you connected with ${matches(connected)} this search.`, show: 'connected' }
     if (rejected && query) return { title: 'Only under Rejected', text: `${plural(rejected, 'person', 'people')} whose profile you rejected ${matches(rejected)} this search.`, show: 'rejected' }
-    if (connected && !rejected) return { title: 'Everyone is connected', text: `${plural(connected, 'person', 'people')} found so far, all of them connected. Press Run to find more.`, show: 'connected' }
-    if (rejected && !connected) return { title: 'Nobody left to go through', text: `${plural(rejected, 'person', 'people')} found so far, all of them rejected. Press Run to find more.`, show: 'rejected' }
-    if (connected) return { title: 'Nobody left to go through', text: `${plural(connected + rejected, 'person', 'people')} found so far, ${connected} connected and ${rejected} rejected. Press Run to find more.`, show: 'connected' }
-    return { title: filter === 'new' ? nobodyNew : 'Nobody here yet', text: query ? 'Nobody matches this search.' : PRESS_RUN }
+    if (connected || rejected) return { title: 'Nobody left to go through', text: 'Everyone found is connected or rejected. Press Run to find more.', show: connected ? 'connected' : 'rejected' }
+    return { title: query ? 'No match' : 'Nobody found yet', text: query ? 'Nobody matches this search.' : PRESS_RUN }
   })
 
   // Keep the list in step with changes made in the sheet.
@@ -593,14 +576,14 @@
 
   // Someone connected is only under Connected, and someone whose profile
   // was rejected only under Rejected, so once the app took it the list
-  // reads again: they leave All and New, or come back when taken
+  // reads again: they leave New, or come back when taken
   // back, and the counts follow. Where they stood is kept, so the arrow
   // keys go on from there.
   let gone = $state<{ id: number; at: number; name: string } | null>(null)
   // After a reject the list opens whom it shows next, once it read
   // again, see below, and tells the person whether they left.
   let after = $state<{ id: number; at: number; answers: number; list: string; done: (left: boolean) => void } | null>(null)
-  const listKey = () => JSON.stringify([query, sort, filter])
+  const listKey = () => JSON.stringify([query, filter])
   function moved(next = false): Promise<boolean> {
     const at = people.data?.findIndex((x) => x.id === openId) ?? -1
     if (openId !== null && at >= 0) gone = { id: openId, at, name: people.data![at].name }
@@ -609,7 +592,7 @@
     const left = new Promise<boolean>((d) => (done = d))
     after = next && openId !== null && at >= 0 ? { id: openId, at, answers: people.answers, list: listKey(), done } : null
     if (!after) done(false)
-    people.run(fetchPeople({ q: query, sort, filter }), { quiet: true })
+    people.run(fetchPeople({ q: query, filter }), { quiet: true })
     return left
   }
 
@@ -673,9 +656,6 @@
     <div class="controls">
       <div class="toolbar tight">
         <SearchInput bind:value={q} placeholder="Search or paste LinkedIn links" label="Search people" title="Search names, work, profiles and your notes, or paste LinkedIn links" onsearch={setQuery} onenter={enter} />
-        <span class="sort">
-          <Pick label="Sort by" title="Order" value={sort} options={sorts} onpick={(v) => ((picked = null), (sort = v as PeopleSort))} />
-        </span>
         <button class="btn start" class:primary={!going || mode !== 'run'} type="button" onclick={act}
           disabled={runWatch.busy !== '' || mode === 'none' || (mode === 'run' && going !== null && going.id <= 0)}
           title={runTitle} aria-label={runLabel}>
@@ -714,26 +694,34 @@
           {#if empty.show}
             {@const show = empty.show}
             <button class="btn" type="button" onclick={() => pickFilter(show)}>Show under {filters.find((f) => f.value === show)?.label}</button>
-          {:else if query || filter !== 'all'}
-            <button class="btn" type="button" onclick={() => ((q = ''), setQuery(''), pickFilter('all'))}>Show everyone</button>
+          {:else if query || filter !== 'new'}
+            <button class="btn" type="button" onclick={() => ((q = ''), setQuery(''), pickFilter('new'))}>Show New</button>
           {/if}
         </EmptyState>
       {:else}
-        <ul class="list rows" data-personal class:stale={people.loading} aria-label="{plural(people.data.length, 'person', 'people')}">
-          {#each people.data as p (p.id)}
-            <li>
-              <a class="prow" class:reading={p.read === 'reading' || judgeJob?.person_id === p.id} id="person-row-{p.id}" href="/app/people/{p.id}" aria-current={openId === p.id ? 'true' : undefined}>
-                {#if p.read === 'reading'}<Busy fraction={readFill(p)} />{:else if judgeJob?.person_id === p.id}<Busy />{/if}
-                <span class="who">
-                  <b class="ellipsis">{p.name}</b>
-                  {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
-                  {#if !p.read}<span class="fit num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
-                </span>
-                <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title={verdictTitle(p.judgement, p.rejected_because)}>{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={p.rejected_because ? `${NO_TEXT}. Rejected automatically: ${p.rejected_because}` : NO_TEXT}>Not judged</span>{' · '}{:else if p.rejected_because && !p.read}<span class="verdict none" title="Rejected automatically: {p.rejected_because}. The language model does not judge whom the app rejects for their age">Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
-              </a>
-            </li>
-          {/each}
-        </ul>
+        <!-- Under New the days come one under another, the last 24 hours
+             on top, each a list of its own under a line that says how
+             many days ago they came in (Tim, 6 December 2026). -->
+        {#each groups as g (g.key)}
+          {#if g.day}
+            <div class="day" role="separator" aria-label="{plural(g.day, 'day')} ago" title="Found {g.day === 1 ? '24 to 48 hours' : `${g.day} to ${g.day + 1} days`} ago">{plural(g.day, 'day')}</div>
+          {/if}
+          <ul class="list rows" data-personal class:stale={people.loading} aria-label="{plural(g.people.length, 'person', 'people')}">
+            {#each g.people as p (p.id)}
+              <li>
+                <a class="prow" class:reading={p.read === 'reading' || judgeJob?.person_id === p.id} id="person-row-{p.id}" href="/app/people/{p.id}" aria-current={openId === p.id ? 'true' : undefined}>
+                  {#if p.read === 'reading'}<Busy fraction={readFill(p)} />{:else if judgeJob?.person_id === p.id}<Busy />{/if}
+                  <span class="who">
+                    <b class="ellipsis">{p.name}</b>
+                    {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
+                    {#if !p.read}<span class="fit num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
+                  </span>
+                  <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title={verdictTitle(p.judgement, p.rejected_because)}>{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={p.rejected_because ? `${NO_TEXT}. Rejected automatically: ${p.rejected_because}` : NO_TEXT}>Not judged</span>{' · '}{:else if p.rejected_because && !p.read}<span class="verdict none" title="Rejected automatically: {p.rejected_because}. The language model does not judge whom the app rejects for their age">Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
+                </a>
+              </li>
+            {/each}
+          </ul>
+        {/each}
       {/if}
     </div>
   </section>
@@ -840,7 +828,6 @@
   }
   .filters::-webkit-scrollbar { display: none; }
   .filters .n { margin-left: 6px; color: var(--ink-3); font-weight: 500; font-variant-numeric: tabular-nums; }
-  .sort { flex: none; }
   .controls .toolbar { flex-wrap: nowrap; }
   .controls .toolbar > :global(.search) { flex: 1 1 0; }
   /* A phone-wide window gives the search field a line of its own, and
@@ -853,6 +840,14 @@
      issue #77. */
   .rows-wrap { padding: 0 var(--x) var(--gap-page); display: grid; }
   .stale { opacity: .6; transition: opacity .2s; }
+  /* The line between one day and the next under New: the list ends, the
+     days stand in the middle of a hairline, and the next list starts. */
+  .day {
+    display: flex; align-items: center; gap: var(--gap-control); margin: var(--gap-page) 0 var(--gap-control);
+    color: var(--ink-3); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .day:first-child { margin-top: 0; }
+  .day::before, .day::after { content: ""; flex: 1; border-top: var(--line-w) solid var(--line); }
   /* A row as Searches has one: 12 by 16 in, the name over its line. */
   .prow { display: grid; gap: 1px; padding: 12px 16px; color: inherit; text-decoration: none; min-width: 0; }
   /* A profile being read fills its row the way a clip being worked on

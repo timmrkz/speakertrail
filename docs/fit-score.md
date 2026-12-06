@@ -639,8 +639,8 @@ them again, unless Tim connected with one since or took a rejection
 back himself.
 
 **The place at connecting.** When Tim marks someone open as connected,
-the app keeps their fit and their place in People, All by fit, at that
-moment, `Data.Connect`, and the report takes both along, so a round can
+the app keeps their fit and their place among everyone open by fit
+alone, at that moment, `Data.Connect`, whatever order New shows, and the report takes both along, so a round can
 see whether the people he picks come from the top. Searches shows the
 line of [How we know it works](#how-we-know-it-works).
 

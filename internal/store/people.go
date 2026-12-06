@@ -247,7 +247,7 @@ func (p *Person) Connect(connected bool, at time.Time) {
 	p.ConnectedAt, p.ConnectedFit, p.ConnectedPlace = time.Time{}, 0, 0
 	if connected {
 		// Someone Tim connected with is no longer waiting for later.
-		p.ConnectedAt, p.SnoozedUntil = at, time.Time{}
+		p.ConnectedAt, p.SnoozedUntil, p.SnoozedAt = at, time.Time{}, time.Time{}
 	}
 }
 
@@ -259,7 +259,7 @@ var SnoozeMonths = []int{3, 6, 12}
 var ErrSnoozeMonths = errors.New("snooze for 3, 6 or 12 months, or 0 to bring them back")
 
 // Snooze sets aside someone too far out of Tim's reach for now, for the
-// months given, after which they come back to All and New by themselves.
+// months given, after which they come back to New by themselves.
 // Zero months brings them back at once, so the same button takes a
 // snooze back. Someone not snoozed stays as they are then.
 func (p *Person) Snooze(months int, at time.Time) error {
@@ -272,8 +272,80 @@ func (p *Person) Snooze(months int, at time.Time) error {
 	if !slices.Contains(SnoozeMonths, months) {
 		return ErrSnoozeMonths
 	}
-	p.SnoozedUntil, p.UpdatedAt = at.AddDate(0, months, 0), at
+	p.SnoozedUntil, p.SnoozedAt, p.UpdatedAt = at.AddDate(0, months, 0), at, at
 	return nil
+}
+
+// stampRejected keeps when each person went under Rejected, after every
+// change, so whichever way they got there, Tim's hand, a round, the
+// language model or the app, Rejected shows the last first. Whoever is
+// not rejected has no time, so being rejected again counts from then.
+func (d *Data) stampRejected(now time.Time) {
+	for _, p := range d.People {
+		switch {
+		case !p.Rejected():
+			p.RejectedAt = time.Time{}
+		case p.RejectedAt.IsZero():
+			p.RejectedAt = now
+		}
+	}
+}
+
+// dateOld gives whom a build before 6 December 2026 rejected or snoozed
+// the time it did, as near as the file tells, when it is read. A build
+// without these times, like the one of another pull request, drops
+// them, and they are told again here.
+func (d *Data) dateOld(now time.Time) {
+	for _, p := range d.People {
+		if p.Snoozed(now) && p.SnoozedAt.IsZero() {
+			p.SnoozedAt = snoozedAbout(p, now)
+		}
+		if p.Rejected() && p.RejectedAt.IsZero() {
+			p.RejectedAt = rejectedAbout(p)
+		}
+	}
+}
+
+// snoozedAbout is when Tim likely snoozed the person: the latest of the
+// times a snooze of 3, 6 or 12 months could have started that is not
+// after now, since snoozes began in November 2026. Without one, when the
+// person last changed.
+func snoozedAbout(p *Person, now time.Time) time.Time {
+	var at time.Time
+	for _, m := range SnoozeMonths {
+		if t := p.SnoozedUntil.AddDate(0, -m, 0); !t.After(now) && t.After(at) {
+			at = t
+		}
+	}
+	if at.IsZero() {
+		return p.UpdatedAt
+	}
+	return at
+}
+
+// rejectedAbout is when the person was likely rejected: the earliest
+// time a rejection that holds was made, by the language model or the app,
+// or for a profile Tim rejected by hand, when the person last changed.
+func rejectedAbout(p *Person) time.Time {
+	var at time.Time
+	earlier := func(t time.Time) {
+		if !t.IsZero() && (at.IsZero() || t.Before(at)) {
+			at = t
+		}
+	}
+	if p.LinkedIn.Review == "rejected" {
+		earlier(p.UpdatedAt)
+	}
+	if j := p.Judgement; j != nil && j.Rejected && !j.TakenBack {
+		earlier(j.At)
+	}
+	if a := p.AutoRejected; a != nil && a.Because != "" && !a.TakenBack {
+		earlier(a.At)
+	}
+	if at.IsZero() {
+		return p.FirstSeen
+	}
+	return at
 }
 
 // Snoozed says whether the person waits under Snoozed now. Someone Tim
@@ -293,12 +365,17 @@ func (p *Person) Seen(now time.Time) time.Time {
 	return p.FirstSeen
 }
 
-// BackFromSnooze says whether the person's snooze ended within the
-// duration before now, by its date or by Tim's hand, so People can mark
-// them as back. Someone connected or rejected is under Connected or
-// Rejected, not back.
-func (p *Person) BackFromSnooze(now time.Time, within time.Duration) bool {
-	return !p.Connected && !p.Rejected() && !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) && now.Sub(p.SnoozedUntil) < within
+// BackFor is how long People marks someone as back from a snooze, a
+// week, as long as New showed someone by default while it had a cutoff
+// in days.
+const BackFor = 7 * 24 * time.Hour
+
+// BackFromSnooze says whether the person's snooze ended within BackFor
+// before now, by its date or by Tim's hand, so People can mark them as
+// back. Someone connected or rejected is under Connected or Rejected,
+// not back.
+func (p *Person) BackFromSnooze(now time.Time) bool {
+	return !p.Connected && !p.Rejected() && !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) && now.Sub(p.SnoozedUntil) < BackFor
 }
 
 // TopOf is how many of the last connections the line on Searches reads,
@@ -343,8 +420,9 @@ func (d *Data) Connect(p *Person, connected bool, at time.Time) {
 		p.Connect(connected, at)
 		return
 	}
-	// The place as ListPeople sorts All by fit: the people before them
-	// have a better fit, or the same and came later.
+	// The place among everyone open by fit alone, whatever New shows
+	// first, so the place tells how well the fit orders: the people
+	// before them have a better fit, or the same and came later.
 	fit := d.Fitter(at)
 	mine := fit(p)
 	place := 1
@@ -371,13 +449,18 @@ func (p *Person) Rejected() bool {
 	return p.LinkedIn.Review == "rejected" || JudgingRejected(p)
 }
 
-// Filters are the ways People can be narrowed, and Sorts the orders it
-// can be in, the best fit first by default, which Tim asked for on 21
-// November 2026, so he picks the best from the top.
-var (
-	Filters = []string{"all", "new", "connected", "rejected", "snoozed"}
-	Sorts   = []string{"fit", "young", "new", "name"}
-)
+// Filters are the lists People shows, New first. Each has its own order,
+// see ShowPeople. There is no list of everyone open and no order to
+// pick: Tim, 6 December 2026, dropped All and the order, and New holds
+// whom All did, with no cutoff in days.
+var Filters = []string{"new", "connected", "rejected", "snoozed"}
+
+// Day is how many whole days of 24 hours ago the person came in, as New
+// divides its list: 0 for the last 24 hours, 1 for the 24 before, and so
+// on. Someone back from a snooze came in when it ended, see Seen.
+func Day(p *Person, now time.Time) int {
+	return max(0, int(now.Sub(p.Seen(now))/(24*time.Hour)))
+}
 
 // Fit is a person's fit from 0 to 100 as of now, with its parts, see
 // rubric.Fit. It is worked out whenever it is asked for and never kept,
@@ -451,8 +534,8 @@ func fitOf(p *Person, home string, now time.Time, sigs []rubric.Signal) rubric.F
 
 // PeopleQuery is what People asks for.
 type PeopleQuery struct {
-	Q, Sort, Filter string
-	Now             time.Time
+	Q, Filter string
+	Now       time.Time
 	// First asks, when there are words and Filter has nobody with them,
 	// for the first filter of Filters that has someone, see ShowPeople.
 	First bool
@@ -468,17 +551,20 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 // would show for the same words, so a filter that shows nobody never hides
 // that others were found. Someone Tim connected with is only under
 // Connected, someone whose profile he rejected only under Rejected, and
-// someone he snoozed only under Snoozed until the snooze ends, so All
-// shrinks to whom he can still reach out to now.
+// someone he snoozed only under Snoozed until the snooze ends.
 // Connected comes first, since a person he connected with is real
-// whatever the profile. New is whoever of All came in, or came back from
-// a snooze, during the days the setting new_days gives, a week until Tim
-// changes it, so New shrinks as he connects with people, rejects their
-// profiles or snoozes them too (Tim, 29 November 2026: when I connect
-// with somebody, they are not new anymore). It is in the order Tim chose
-// like every list, the best fit first unless he picks another (Tim, 27
-// November 2026: Best fit did nothing under New), and with words, those
-// closest to them first, see closeness.
+// whatever the profile. New is everyone open, however long ago they came
+// in, so New shrinks as he connects with people, rejects their profiles
+// or snoozes them (Tim, 29 November 2026: when I connect with somebody,
+// they are not new anymore). It holds no cutoff in days, since every
+// profile has to be found there (Tim, 6 December 2026: New is the new
+// All, only sorted differently).
+// Each list has its own order, the newest first and then the best fit
+// (Tim, 6 December 2026): New by the day each came in, see Day, Connected
+// by when Tim connected, Rejected by when they were rejected and Snoozed
+// by when he snoozed them. The best fit goes first where they tie, so New
+// reads, day by day, as the language model judges it, see JudgeOnPeople.
+// With words, those closest to them go first, see closeness.
 // With First, new words that find nobody under the filter Tim picked show
 // the first filter, left to right, that has someone, rather than leaving
 // him on an empty one, and filter is the one shown (Tim, 4 December 2026).
@@ -486,14 +572,8 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 // them. They stay in the file, so removing the exclusion brings them
 // back.
 func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]int, filter string, err error) {
-	if q.Sort == "" {
-		q.Sort = "fit"
-	}
 	if q.Filter == "" {
-		q.Filter = "all"
-	}
-	if !slices.Contains(Sorts, q.Sort) {
-		return nil, nil, "", fmt.Errorf("sort must be %s", strings.Join(Sorts, ", "))
+		q.Filter = "new"
 	}
 	if !slices.Contains(Filters, q.Filter) {
 		return nil, nil, "", fmt.Errorf("filter must be %s", strings.Join(Filters, ", "))
@@ -507,7 +587,6 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 	}
 	counts = map[string]int{}
 	hidden := d.Hidden()
-	newFor := d.Days(NewDays)
 	// first says the list may turn to another filter, so the people of
 	// each are kept until it is known which.
 	first := q.First && len(words) > 0
@@ -526,8 +605,7 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 		snoozed := p.Snoozed(q.Now)
 		open := !p.Connected && !p.Rejected() && !snoozed
 		in := map[string]bool{
-			"all":       open,
-			"new":       isNew(p, q.Now, newFor),
+			"new":       open,
 			"connected": p.Connected,
 			"snoozed":   snoozed,
 			"rejected":  !p.Connected && p.Rejected(),
@@ -551,73 +629,41 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 		}
 	}
 	out := lists[filter]
-	// Each fit once, then sorted by it, rather than worked out again on
-	// every comparison. Every order puts the best fit first where it
-	// ties, so the list reads as the language model judges it, see
-	// JudgeOnPeople. Tim, 5 December 2026, of New by Newest: "the
-	// profiles in new appear based on when they were found, but then the
-	// fit score is all over the place. So it looks like the judging is
-	// like jumping around still".
+	// Each fit and time once, then sorted by them, rather than worked out
+	// again on every comparison.
 	fitOf := d.Fitter(q.Now)
 	type sorted struct {
-		p           *Person
-		fit         int
-		seen, found time.Time
-	}
-	started := map[int64]time.Time{}
-	if q.Sort == "new" {
-		for _, r := range d.Runs {
-			started[r.ID] = r.StartedAt
-		}
+		p    *Person
+		fit  int
+		seen time.Time
+		// first is what orders the list before the fit: the day under
+		// New, a time under the rest.
+		day   int
+		first time.Time
 	}
 	all := make([]sorted, len(out))
 	for i, p := range out {
-		all[i] = sorted{p: p, fit: fitOf(p), seen: p.Seen(q.Now)}
-		if q.Sort == "new" {
-			all[i].found = foundIn(p, started, all[i].seen)
+		x := sorted{p: p, fit: fitOf(p), seen: p.Seen(q.Now)}
+		switch filter {
+		case "new":
+			x.day = Day(p, q.Now)
+		case "connected":
+			x.first = p.ConnectedAt
+		case "rejected":
+			x.first = p.RejectedAt
+		case "snoozed":
+			x.first = p.SnoozedAt
 		}
-	}
-	byFit := func(a, b sorted) int { return cmp.Compare(b.fit, a.fit) }
-	newest := func(a, b sorted) int {
-		return cmp.Or(b.seen.Compare(a.seen), cmp.Compare(b.p.ID, a.p.ID))
+		all[i] = x
 	}
 	slices.SortStableFunc(all, func(a, b sorted) int {
-		switch q.Sort {
-		case "fit":
-			return cmp.Or(byFit(a, b), newest(a, b))
-		case "new":
-			// Whom one run found count as found together, the best fit
-			// first among them.
-			return cmp.Or(b.found.Compare(a.found), byFit(a, b), newest(a, b))
-		case "name":
-			return cmp.Or(strings.Compare(strings.ToLower(a.p.Name), strings.ToLower(b.p.Name)), byFit(a, b), cmp.Compare(a.p.ID, b.p.ID))
-		}
-		// The likely youngest first, those without a guess after them.
-		return cmp.Or(cmpBool(a.p.LinkedIn.BornAbout == 0, b.p.LinkedIn.BornAbout == 0),
-			cmp.Compare(b.p.LinkedIn.BornAbout, a.p.LinkedIn.BornAbout), byFit(a, b), newest(a, b))
+		return cmp.Or(cmp.Compare(a.day, b.day), b.first.Compare(a.first), cmp.Compare(b.fit, a.fit),
+			b.seen.Compare(a.seen), cmp.Compare(b.p.ID, a.p.ID))
 	})
 	for i := range all {
 		out[i] = all[i].p
 	}
 	return closestFirst(out, close), counts, filter, nil
-}
-
-// foundIn is when the person came in as Newest orders it: when the run
-// that found them started, by started, so whom one run found count as
-// found together, or seen, when they came back from a snooze or were
-// added.
-func foundIn(p *Person, started map[int64]time.Time, seen time.Time) time.Time {
-	if at, ok := started[p.FirstRunID]; ok && p.FirstRunID != 0 && seen.Equal(p.FirstSeen) && !at.IsZero() {
-		return at
-	}
-	return seen
-}
-
-// isNew says whether New holds the person, but for an exclusion: open,
-// and found or back from a snooze within newFor.
-func isNew(p *Person, now time.Time, newFor time.Duration) bool {
-	open := !p.Connected && !p.Rejected() && !p.Snoozed(now)
-	return open && (now.Sub(p.FirstSeen) < newFor || p.BackFromSnooze(now, newFor))
 }
 
 // closestFirst puts those closest to the words first, in the order they
@@ -627,15 +673,4 @@ func closestFirst(people []*Person, close map[*Person]int) []*Person {
 		slices.SortStableFunc(people, func(a, b *Person) int { return cmp.Compare(close[a], close[b]) })
 	}
 	return people
-}
-
-// cmpBool puts false before true.
-func cmpBool(a, b bool) int {
-	switch {
-	case a == b:
-		return 0
-	case a:
-		return 1
-	}
-	return -1
 }

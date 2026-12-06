@@ -66,7 +66,8 @@ await walk('A name finds the person, and the row says what they do, as without a
 // Tim, 4 December 2026: on All, a search found nobody there, while people
 // he connected with had the word in their profile. New words show the
 // first filter with someone, a filter he picks stays, and an emptied
-// search goes back to the one he had.
+// search goes back to the one he had. Since 6 December 2026 New stands
+// where All stood.
 await walk('A search shows the first filter with someone, and goes back once emptied', async (page) => {
   const pressed = (label) => page.locator('main .filters button[aria-pressed="true"]', { hasText: label })
   const all = await page.request.get(`${url}/api/people?q=paul`)
@@ -79,21 +80,21 @@ await walk('A search shows the first filter with someone, and goes back once emp
     await field.fill('wandren')
     await pressed('Connected').waitFor()
     await page.locator('main .prow', { hasText: 'Paul Muster' }).waitFor()
-    // Emptied, the search goes back to All, with everyone there.
+    // Emptied, the search goes back to New, with everyone there.
     await field.fill('')
-    await pressed('All').waitFor()
+    await pressed('New').waitFor()
     await page.waitForFunction(() => document.querySelectorAll('main .prow').length > 1)
-    // Words that All has someone for go back to All.
+    // Words that New has someone for go back to New.
     await field.fill('wandren')
     await pressed('Connected').waitFor()
     await field.fill('bonn')
-    await pressed('All').waitFor()
-    // All, picked while searching, stays, though nobody there has it.
+    await pressed('New').waitFor()
+    // New, picked while searching, stays, though nobody there has it.
     await field.fill('wandren')
     await pressed('Connected').waitFor()
-    await page.locator('main .filters button', { hasText: 'All' }).click()
+    await page.locator('main .filters button', { hasText: 'New' }).click()
     await page.locator('main .rows-wrap', { hasText: 'Only under Connected' }).waitFor()
-    if (!(await pressed('All').count())) return 'All, picked while searching, did not stay'
+    if (!(await pressed('New').count())) return 'New, picked while searching, did not stay'
     // A filter picked while searching is his, so an emptied search stays
     // on it.
     await field.fill('wandern')

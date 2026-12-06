@@ -199,10 +199,17 @@ type Person struct {
 	// orders, see How we know it works in docs/fit-score.md.
 	ConnectedFit   int `json:"connected_fit,omitempty"`
 	ConnectedPlace int `json:"connected_place,omitempty"`
-	// SnoozedUntil is when someone Tim snoozed comes back to All and New,
-	// zero when he never did. He snoozes a person who is out of his reach
-	// for now, to reach out once he has come further himself, see Snooze.
+	// SnoozedUntil is when someone Tim snoozed comes back to New, zero
+	// when he never did. He snoozes a person who is out of his reach for
+	// now, to reach out once he has come further himself, see Snooze.
+	// SnoozedAt is when he did, so Snoozed shows the last snoozed first.
 	SnoozedUntil time.Time `json:"snoozed_until,omitzero"`
+	SnoozedAt    time.Time `json:"snoozed_at,omitzero"`
+	// RejectedAt is when the person went under Rejected, by Tim's hand,
+	// a round, the language model or the app, so Rejected shows the last
+	// rejected first. It is kept by every Store.Update, see
+	// Data.stampRejected, and zero while they are not rejected.
+	RejectedAt time.Time `json:"rejected_at,omitzero"`
 	// Decision and DecidedAt are what a file from before connections
 	// says: kept became connected, skipped open again. They are read
 	// once, then dropped.
@@ -468,6 +475,7 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 		}
 	}
 	s.data.readCutAgain()
+	s.data.dateOld(s.now())
 	return s, nil
 }
 
@@ -694,6 +702,9 @@ func (d *Data) fill() {
 	// first_message_prompt. Since 21 November 2026 it writes the hook
 	// only, from hook_prompt, so a prompt kept under the old name goes.
 	delete(d.Settings, "first_message_prompt")
+	// new_days was how many days New showed someone. Since 6 December
+	// 2026 New shows everyone open, so a value kept for it goes.
+	delete(d.Settings, "new_days")
 	d.dropReaction()
 	if d.Calls == nil {
 		d.Calls = map[string]map[string]int{}
@@ -780,6 +791,7 @@ func (s *Store) update(fn func(d *Data) error) error {
 		undo()
 		return err
 	}
+	s.data.stampRejected(s.now())
 	if err := s.save(); err != nil {
 		wrote := s.data.textsChanged
 		undo()

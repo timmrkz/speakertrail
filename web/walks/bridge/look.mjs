@@ -225,7 +225,7 @@ for (const theme of ['light', 'dark']) {
       const controls = [
         ['Run', page.locator('main button.start')],
         ['LinkedIn', page.locator('.detail-pane a.btn', { hasText: 'LinkedIn' })],
-        ['the order', page.locator('main .pick').first()],
+        ['Snooze', page.locator('.detail-pane button.pick[aria-label="Snooze"]')],
         ['People in the sidebar', page.locator('aside .nav[aria-current="page"]')],
         ['Searches in the sidebar', page.locator('aside .nav', { hasText: 'Searches' })],
         ['the filter shown', page.locator('main .filters button[aria-pressed="true"]')],
@@ -246,14 +246,8 @@ for (const theme of ['light', 'dark']) {
         ['Connect', page.locator('.detail-pane button.connect')],
         ['the one who is not a fit', page.locator('.detail-pane button.btn:not(.primary)').last()],
       ])))
-      // A toggle that is on, the one connected, in the colour it says.
-      // Someone connected is only under Connected.
-      await page.locator('main .filters button', { hasText: 'Connected' }).click()
-      await page.locator('.prow', { hasText: 'Connected' }).first().click()
-      await page.locator('.detail-pane button.connect[aria-pressed="true"]').waitFor()
-      wrong.push(...(await states(page, 'Connected', page.locator('.detail-pane button.connect'))))
       // A row of a list to pick from, under the pointer and pressed.
-      await page.locator('main .pick').first().click()
+      await page.locator('.detail-pane button.pick[aria-label="Snooze"]').click()
       const row = page.locator('.pick-row:not([data-chosen])').first()
       await row.hover()
       const lit = await row.evaluate((e) => window.look.reads(e))
@@ -263,8 +257,14 @@ for (const theme of ['light', 'dark']) {
       const pressed = await row.evaluate((e) => window.look.reads(e))
       await page.keyboard.press('Escape')
       await page.mouse.up()
-      if (pressed.bg === lit.bg) wrong.push('a row of the order does not change when pressed')
-      for (const r of [lit, pressed]) if (r.ink < 4.5) wrong.push(`a row of the order reads at ${r.ink.toFixed(2)} to 1`)
+      if (pressed.bg === lit.bg) wrong.push('a row of Snooze does not change when pressed')
+      for (const r of [lit, pressed]) if (r.ink < 4.5) wrong.push(`a row of Snooze reads at ${r.ink.toFixed(2)} to 1`)
+      // A toggle that is on, the one connected, in the colour it says.
+      // Someone connected is only under Connected.
+      await page.locator('main .filters button', { hasText: 'Connected' }).click()
+      await page.locator('.prow', { hasText: 'Connected' }).first().click()
+      await page.locator('.detail-pane button.connect[aria-pressed="true"]').waitFor()
+      wrong.push(...(await states(page, 'Connected', page.locator('.detail-pane button.connect'))))
       return wrong.join('\n\t')
     },
   })

@@ -715,7 +715,7 @@ const walks = [
     // A search can find someone else's LinkedIn profile. Not this person
     // rejects it, and Undo in the Edit menu brings it back as it was. A
     // person who is not in the list shown, like this one, connected and so
-    // not under All, stays open after it, and the button stays, pressed,
+    // not under New, stays open after it, and the button stays, pressed,
     // and the same button again takes it back. Tim found it gone once
     // pressed, testing #67 on 22 November 2026, and could not get anyone
     // out of Rejected. Whom the list shows, the next person follows, see
@@ -845,17 +845,17 @@ const walks = [
   },
   {
     // Someone connected is only under Connected, so a search for their
-    // name under All finds nobody there. The search shows Connected, the
+    // name under New finds nobody there. The search shows Connected, the
     // first filter with someone, with the search kept (Tim, 4 December
     // 2026, where the empty list said where they are and led there).
-    name: 'Searching All for someone connected shows them under Connected',
+    name: 'Searching New for someone connected shows them under Connected',
     async run(page) {
       await page.goto(`${url}/app/people`)
       await page.locator('main .filters button', { hasText: 'Connected' }).click()
-      // The list under Connected, not the one under All still shown
+      // The list under Connected, not the one under New still shown
       // until it is in.
       const name = await page.locator('.prow', { has: page.locator('.connected') }).first().locator('b').innerText()
-      await page.locator('main .filters button', { hasText: 'All' }).click()
+      await page.locator('main .filters button', { hasText: 'New' }).click()
       await page.getByRole('searchbox', { name: 'Search people' }).or(page.getByLabel('Search people')).first().fill(name)
       await page.locator('main .filters button[aria-pressed="true"]', { hasText: 'Connected' }).waitFor()
       await page.locator('.prow', { hasText: name }).waitFor()
@@ -867,9 +867,9 @@ const walks = [
   {
     // Tim, 21 November 2026: people he connected with stayed in All and
     // Under 30, now New, so he scrolled past them to find someone open. Connected,
-    // a person leaves both for Connected, the counts follow, the person
+    // a person leaves New for Connected, the counts follow, the person
     // stays open, and Down goes to whom took their place.
-    name: 'Connecting a person moves them from All to Connected, and taking it back brings them back',
+    name: 'Connecting a person moves them from New to Connected, and taking it back brings them back',
     async run(page) {
       const count = (label) => page.locator('main .filters button', { hasText: label }).locator('.n').innerText().then(Number)
       const rows = () => page.locator('.prow').evaluateAll((rs) => rs.map((r) => r.id))
@@ -877,25 +877,28 @@ const walks = [
       await page.locator('.prow').first().waitFor()
       await page.locator('main .filters button', { hasText: 'Connected' }).locator('.n').waitFor()
       const before = await rows()
-      if (await page.locator('.prow', { hasText: 'Connected' }).count()) return 'someone connected is listed under All'
-      const all = await count('All')
+      if (await page.locator('.prow', { hasText: 'Connected' }).count()) return 'someone connected is listed under New'
+      const all = await count('New')
       const connected = await count('Connected')
       // Connecting drafts their message, which reads their profile from
       // Exa and so may change their fit. Exa waits, and Connect pressed
       // again stops the draft before it read anything.
       await bridge.holdExa()
-      const row = page.locator('.prow').nth(1)
+      // The second row whose first message no walk before drafted, as
+      // they did Mia's, so Connect drafts it now.
+      const row = page.locator('.prow:not(#person-row-1003)').nth(1)
       const id = await row.getAttribute('id')
+      const next = before[before.indexOf(id) + 1]
       await row.click()
       await page.locator('.detail-pane button.connect[aria-pressed="false"]').click()
       await page.locator('.detail-pane button.connect[aria-pressed="true"]').waitFor()
       await page.locator(`#${id}`).waitFor({ state: 'detached' })
       const wrong = []
-      if ((await count('All')) !== all - 1) wrong.push(`All counts ${await count('All')}, want ${all - 1}`)
+      if ((await count('New')) !== all - 1) wrong.push(`New counts ${await count('New')}, want ${all - 1}`)
       if ((await count('Connected')) !== connected + 1) wrong.push(`Connected counts ${await count('Connected')}, want ${connected + 1}`)
       if (!(await page.locator('.detail-pane').isVisible())) wrong.push('the person closed')
       await page.keyboard.press('ArrowDown')
-      await page.waitForURL(`**/app/people/${before[2].replace('person-row-', '')}`)
+      await page.waitForURL(`**/app/people/${next.replace('person-row-', '')}`)
       await page.goBack()
       await page.locator('main .filters button', { hasText: 'Connected' }).click()
       await page.locator(`#${id}`).waitFor()
@@ -906,14 +909,14 @@ const walks = [
       await page.locator('.detail-pane button.connect[aria-busy="false"]:not([disabled])').waitFor()
       await page.locator('.detail-pane button.connect[aria-pressed="true"]').click()
       await page.locator(`#${id}`).waitFor({ state: 'detached' })
-      await page.locator('main .filters button', { hasText: 'All' }).click()
+      await page.locator('main .filters button', { hasText: 'New' }).click()
       await page.locator(`#${id}`).waitFor()
       // The emptied search is asked a moment after the last key, so the
       // list of the search can show first. The whole list is back once
       // it has as many rows as before.
       await page.locator('.prow').nth(before.length - 1).waitFor()
       if (JSON.stringify(await rows()) !== JSON.stringify(before)) wrong.push(`taken back, the list is ${await rows()}, was ${before}`)
-      if ((await count('All')) !== all) wrong.push(`taken back, All counts ${await count('All')}, want ${all}`)
+      if ((await count('New')) !== all) wrong.push(`taken back, New counts ${await count('New')}, want ${all}`)
       await bridge.releaseExa()
       return wrong.join('\n\t')
     },
@@ -1060,8 +1063,9 @@ const walks = [
   },
   {
     // Tim, 21 November 2026: he picks the best fit from the top, and every
-    // point of the fit has a reason he can read, docs/fit-score.md.
-    name: 'People puts the best fit first, and a person says what their fit adds up to',
+    // point of the fit has a reason he can read, docs/fit-score.md. Since
+    // 6 December 2026 the best fit comes first within each day of New.
+    name: 'New puts the best fit first in each day, and a person says what their fit adds up to',
     async run(page) {
       await page.goto(`${url}/app/people`)
       const set = (v) => page.evaluate((v) => fetch('/api/settings/home_city', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: v }) }).then((r) => r.status), v)
@@ -1069,11 +1073,10 @@ const walks = [
       try {
         await page.reload()
         await page.locator('.prow').first().waitFor()
-        const order = (await page.locator('.list-pane').innerText()).includes('Best fit')
-        if (!order) return 'the list is not in the order Best fit'
-        const fits = await page.$$eval('.prow .fit', (els) => els.map((e) => Number(e.textContent.replace(/\D/g, ''))))
+        const days = await page.$$eval('ul.rows', (uls) => uls.map((ul) => [...ul.querySelectorAll('.prow .fit')].map((e) => Number(e.textContent.replace(/\D/g, '')))))
+        const fits = days.flat()
         if (fits.length < 3) return `only ${fits.length} rows show a fit`
-        if (fits.some((f, i) => i && f > fits[i - 1])) return `the fits are not best first: ${fits.join(' ')}`
+        if (days.some((d) => d.some((f, i) => i && f > d[i - 1]))) return `the fits are not best first in each day: ${JSON.stringify(days)}`
         await page.locator('.prow').first().click()
         await page.locator('.fit .part').first().waitFor()
         const parts = await page.$$eval('.fit li .pts', (els) => els.map((e) => Number(e.textContent.replace(/\D/g, ''))))
@@ -1114,17 +1117,17 @@ const walks = [
   {
     // Tim, 21 November 2026, issue #66: people whose profile he rejected
     // stayed among those he still has to go through. Rejected, a person
-    // leaves All for Rejected, the counts follow and the next person
-    // opens, #155. A search by name under All leads there, and the same
+    // leaves New for Rejected, the counts follow and the next person
+    // opens, #155. A search by name under New leads there, and the same
     // button, where they stay open, brings them back where they stood.
-    name: 'Not this person moves a person from All to Rejected, and pressed again brings them back',
+    name: 'Not this person moves a person from New to Rejected, and pressed again brings them back',
     async run(page) {
       const count = (label) => page.locator('main .filters button', { hasText: label }).locator('.n').innerText().then(Number)
       const rows = () => page.locator('.prow').evaluateAll((rs) => rs.map((r) => r.id))
       await page.goto(`${url}/app/people`)
       await page.locator('.prow').first().waitFor()
       const before = await rows()
-      const all = await count('All')
+      const all = await count('New')
       const rejected = await count('Rejected')
       const row = page.locator('.prow').nth(1)
       const id = await row.getAttribute('id')
@@ -1133,7 +1136,7 @@ const walks = [
       await page.locator('.detail-pane').getByRole('button', { name: 'Not this person' }).click()
       await page.locator(`#${id}`).waitFor({ state: 'detached' })
       const wrong = []
-      if ((await count('All')) !== all - 1) wrong.push(`All counts ${await count('All')}, want ${all - 1}`)
+      if ((await count('New')) !== all - 1) wrong.push(`New counts ${await count('New')}, want ${all - 1}`)
       if ((await count('Rejected')) !== rejected + 1) wrong.push(`Rejected counts ${await count('Rejected')}, want ${rejected + 1}`)
       const next = before[2].replace('person-row-', '')
       await page.waitForURL(`**/app/people/${next}`)
@@ -1146,7 +1149,7 @@ const walks = [
       await page.locator(`#${id}`).waitFor({ state: 'detached' })
       await page.keyboard.press('Escape')
       await page.getByLabel('Search people').first().fill('')
-      await page.locator('main .filters button', { hasText: 'All' }).click()
+      await page.locator('main .filters button', { hasText: 'New' }).click()
       await page.locator(`#${id}`).waitFor()
       // The emptied search is asked a moment after the last key, so the
       // list of the search can show first. The whole list is back once

@@ -617,10 +617,11 @@ Tim reviews on People while runs go. What that needs:
 
 - **People updates by itself while a run goes.** New people appear
   without a refresh and without coming back later.
-- **Best fit on top** is the default order of People, one order for
-  every list, kept on the Mac once Tim picks another. Newest shows whom
-  each run found together, the best fit first, and New holds the people
-  of the last days.
+- **The newest on top, then the best fit.** People has no order to
+  pick. New shows a day at a time, the last 24 hours first and the best
+  fit first within each day, down to whom it found longest ago, with no
+  cutoff in days. Connected, Rejected and Snoozed show whom Tim acted on last
+  first (Tim, 6 December 2026).
 - **Events step back.** They stay, as a source of people and for the
   public calendar, but they are no longer prominent in the workspace.
 - **Runs need care.** Starting, watching and stopping a run feels

@@ -346,9 +346,11 @@ func (p *Person) join(o *Person) {
 	// The later snooze stays, so a copy a run made does not bring back
 	// someone Tim set aside. Someone he connected with waits for
 	// nothing, as in Connect.
-	p.SnoozedUntil = later(p.SnoozedUntil, o.SnoozedUntil)
+	if o.SnoozedUntil.After(p.SnoozedUntil) {
+		p.SnoozedUntil, p.SnoozedAt = o.SnoozedUntil, o.SnoozedAt
+	}
 	if p.Connected {
-		p.SnoozedUntil = time.Time{}
+		p.SnoozedUntil, p.SnoozedAt = time.Time{}, time.Time{}
 	}
 	p.Notes = joinText(p.Notes, o.Notes)
 	switch {
@@ -359,6 +361,10 @@ func (p *Person) join(o *Person) {
 	}
 	if o.Rejected() {
 		p.LinkedIn.Review = o.LinkedIn.Review
+	}
+	// The earlier rejection stays, as Rejected showed it.
+	if !o.RejectedAt.IsZero() && (p.RejectedAt.IsZero() || o.RejectedAt.Before(p.RejectedAt)) {
+		p.RejectedAt = o.RejectedAt
 	}
 	// The later judgement stays, since it read the newer brief or text.
 	if o.Judgement != nil && (p.Judgement == nil || o.Judgement.At.After(p.Judgement.At)) {

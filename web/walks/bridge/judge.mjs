@@ -70,17 +70,19 @@ const walks = [
     },
   },
   {
-    // Tim's choice of 5 December 2026: "Only the list I'm on".
-    name: 'On New, Judge goes down New alone, and its title says so',
+    // Tim's choice of 5 December 2026: "Only the list I'm on". Since 6
+    // December 2026 New is the only list of the open, all of them, so
+    // Judge goes down New from any list, to whom it found longest ago.
+    name: 'Judge goes down New alone, from any list, and its title says so',
     async run(page) {
       await model('unload')
       await model('hold')
       await people(page)
-      await page.locator('main .filters button', { hasText: 'New' }).click()
-      await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('New'))
-      await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('2 people, from the top of New down'))
+      await page.locator('main .filters button', { hasText: 'Connected' }).click()
+      await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('Connected'))
+      await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('4 people, from the top of New down'))
       await button(page).click()
-      await told(page, { state: 'loading', total: 2 })
+      await told(page, { state: 'loading', total: 4 })
       await button(page).click()
       await told(page, { state: 'cancelled' })
       await model('release')
@@ -94,7 +96,7 @@ const walks = [
       await people(page)
       const b = button(page)
       if ((await b.innerText()).trim() !== 'Judge') return `the button reads ${JSON.stringify(await b.innerText())}`
-      if (!(await b.getAttribute('title')).includes('from the top of All down, once each')) return `its title says ${await b.getAttribute('title')}`
+      if (!(await b.getAttribute('title')).includes('from the top of New down, once each')) return `its title says ${await b.getAttribute('title')}`
       const line = (await page.locator(`#person-row-${IDA} .sub`).innerText()).trim()
 
       // A click shows at once: the button says what it does and holds the

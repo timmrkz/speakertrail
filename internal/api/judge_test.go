@@ -188,7 +188,7 @@ func TestJudgePeople(t *testing.T) {
 	}
 	// Their row on People says so too, never the model's own ask.
 	var list struct{ People []personJSON }
-	call(t, a, "GET", "/api/people?filter=all", "", &list)
+	call(t, a, "GET", "/api/people?filter=new", "", &list)
 	i := slices.IndexFunc(list.People, func(r personJSON) bool { return r.ID == bare })
 	if i < 0 || list.People[i].Judgement == nil || list.People[i].Judgement.Verdict != "maybe" || list.People[i].Judgement.Label != "Maybe" {
 		t.Errorf("their row: %d of %d", i, len(list.People))

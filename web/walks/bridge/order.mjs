@@ -1,9 +1,9 @@
-// Walks what Tim's report of 27 November 2026 found, against the real Go side,
-// in Chromium: New follows the order picked, Best fit first like every
-// list, rather than always the newest first, adding links shows them
-// newest first for a while without losing Tim's order, and a search a run
-// made from another says so on Searches, and so does one that paused
-// itself. `make bridge-walks` runs it.
+// Walks the order of People and of Searches against the real Go side, in
+// Chromium: New is the newest day first and the best fit within it, with
+// a line between the days, and no order to pick (Tim, 6 December 2026),
+// adding links shows them on top of Connected, and a search a run made
+// from another says so on Searches, and so does one that paused itself.
+// `make bridge-walks` runs it.
 import { chromium } from 'playwright'
 import { url, bridge } from '../lib/bridge.mjs'
 
@@ -25,51 +25,74 @@ function expect(what, ok) {
   if (!ok) throw new Error(what)
 }
 
-// The rows' fits and names, top to bottom, once the list shows what
-// was asked for.
-const fits = (page) => page.locator('main .prow .fit').evaluateAll((f) => f.map((x) => Number(x.textContent.replace(/\D/g, ''))))
-const names = (page) => page.locator('main .prow b').evaluateAll((b) => b.map((x) => x.textContent.trim()))
-
-await walk('New is the best fit first, and the order picked changes it', async (browser) => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-  await page.goto(`${url}/app/people`)
-  await page.locator('main .prow').first().waitFor()
-  await page.locator('main .filters button', { hasText: 'New' }).click()
-  await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('New'))
-  await page.waitForFunction(() => document.querySelectorAll('main .prow .fit').length > 2)
-  const byFit = await fits(page)
-  expect(`New under Best fit was ${byFit}`, byFit.every((f, i) => i === 0 || byFit[i - 1] >= f))
-  await page.locator('main .sort button.pick').click()
-  await page.locator('.pick-row', { hasText: 'Name' }).click()
-  await page.waitForFunction(() => {
-    const n = [...document.querySelectorAll('main .prow b')].map((b) => b.textContent.trim())
-    return n.length > 2 && n.every((x, i) => i === 0 || n[i - 1].localeCompare(x, 'de') <= 0)
-  })
-  const byName = await names(page)
-  expect(`New by name was ${byName}`, byName.length === byFit.length)
+// What People shows under New: each day's separator, if any, and the
+// fits of its rows, top to bottom.
+const days = (page) => page.locator('main .rows-wrap').evaluate((wrap) => {
+  const out = []
+  for (const el of wrap.children) {
+    if (el.matches('.day')) out.push({ day: el.textContent.trim(), fits: [] })
+    else if (el.matches('ul.rows')) {
+      if (!out.length || out.at(-1).fits.length) out.push({ day: '', fits: [] })
+      out.at(-1).fits = [...el.querySelectorAll('.prow .fit')].map((x) => Number(x.textContent.replace(/\D/g, '')))
+    }
+  }
+  return out
 })
 
-await walk('Adding links shows them newest first, without losing Best fit', async (browser) => {
+// Tim, 6 December 2026: no order to pick and no All. New is the newest
+// day first, the best fit first within a day, and a line between the
+// days says how many days ago the list below it came in.
+for (const width of [1280, 390]) {
+  await walk(`At ${width} px, New comes first, with no order to pick, a day at a time, the best fit first in each`, async (browser) => {
+    const page = await browser.newPage({ viewport: { width, height: 800 } })
+    const answer = page.waitForResponse((r) => r.url().includes('/api/people?'))
+    await page.goto(`${url}/app/people`)
+    const body = await (await answer).json()
+    await page.locator('main .prow').first().waitFor()
+    const filters = await page.locator('main .filters button').evaluateAll((b) => b.map((x) => x.firstChild.textContent.trim()))
+    expect(`the filters read ${filters}`, filters.join(',') === 'New,Connected,Rejected,Snoozed')
+    const pressed = await page.locator('main .filters button[aria-pressed="true"]').textContent()
+    expect(`People opened on ${pressed}`, pressed.startsWith('New'))
+    expect('People still has a choice of order', !(await page.locator('main .pick, main .sort').count()))
+    // The app gives each person's day, and the page draws a line where
+    // the day changes, saying the day of the list under it.
+    const want = []
+    for (const p of body.people) {
+      if (!want.length || want.at(-1).n !== p.day) want.push({ n: p.day, day: p.day ? `${p.day} day${p.day === 1 ? '' : 's'}` : '', fits: [] })
+      want.at(-1).fits.push(p.fit_score)
+    }
+    const shown = await days(page)
+    expect(`New showed ${JSON.stringify(shown)}, the app sent ${JSON.stringify(want)}`,
+      JSON.stringify(shown) === JSON.stringify(want.map(({ day, fits }) => ({ day, fits }))))
+    expect(`only ${want.length} days, too few to walk`, want.length > 2 && want[0].n === 0)
+    const ordered = want.every((g, i) => (i === 0 || want[i - 1].n < g.n) && g.fits.every((f, j) => j === 0 || g.fits[j - 1] >= f))
+    expect(`the days or the fits in them are out of order: ${JSON.stringify(want)}`, ordered)
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(`People scrolls sideways by ${sideways} px`, sideways <= 0)
+    // The arrow keys go on across a line, from the last of one day to
+    // the first of the next, where the person opens beside the list.
+    if (width < 1000) return
+    const firstOfSecond = body.people.findIndex((p) => p.day === want[1].n)
+    await page.locator(`#person-row-${body.people[firstOfSecond - 1].id}`).click()
+    await page.waitForURL(`**/app/people/${body.people[firstOfSecond - 1].id}`)
+    await page.locator('main .prow[aria-current="true"]').focus()
+    await page.keyboard.press('ArrowDown')
+    await page.waitForURL(`**/app/people/${body.people[firstOfSecond].id}`)
+  })
+}
+
+await walk('Adding links shows them on top of Connected, the last connected first', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
-  const order = () => page.locator('main .sort button.pick').textContent()
-  expect(`the order was ${await order()}`, (await order()).includes('Best fit'))
   await page.locator('main .search input').fill('https://www.linkedin.com/in/ordnung-probe-71')
   await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Add')
   await page.locator('main .search input').press('Enter')
   await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('Connected'))
-  await page.waitForFunction(() => document.querySelector('main .sort button.pick')?.textContent.includes('Newest'))
-  // Newest is shown, never kept.
-  const kept = await page.evaluate(() => localStorage.getItem('people-sort-fit'))
-  expect(`the order kept was ${kept}`, kept !== 'new')
-  // Leaving Connected brings Best fit back.
-  await page.locator('main .filters button', { hasText: 'All' }).click()
-  await page.waitForFunction(() => document.querySelector('main .sort button.pick')?.textContent.includes('Best fit'))
-  // And after a reload it is Best fit too.
-  await page.reload()
-  await page.locator('main .prow').first().waitFor()
-  expect(`after a reload the order was ${await order()}`, (await order()).includes('Best fit'))
+  // Named by the link until the run read the profile, then by the name
+  // in it.
+  await page.waitForFunction(() => /ordnung/i.test(document.querySelector('main .prow b')?.textContent ?? ''))
+  expect('Connected draws lines between days', !(await page.locator('main .day').count()))
 })
 
 await walk('A search that paused itself says why on its row', async (browser) => {

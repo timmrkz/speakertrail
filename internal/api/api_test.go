@@ -142,35 +142,30 @@ func TestARunFromStartToPeople(t *testing.T) {
 	}
 
 	var people struct {
-		People  []personJSON
-		Counts  map[string]int
-		NewDays int `json:"new_days"`
+		People []personJSON
+		Counts map[string]int
 	}
-	call(t, a, "GET", "/api/people?sort=young&filter=all", "", &people)
-	if len(people.People) != 1 || people.Counts["connected"] != 0 || people.Counts["all"] != 1 || people.NewDays != 7 {
+	// People opens on New, which says how many days ago each came in.
+	call(t, a, "GET", "/api/people", "", &people)
+	if len(people.People) != 1 || people.Counts["connected"] != 0 || people.Counts["new"] != 1 || len(people.Counts) != 4 {
 		t.Fatalf("people = %+v", people)
+	}
+	if day := people.People[0].Day; day == nil || *day != 0 {
+		t.Errorf("found today, on day %v", day)
 	}
 	p := people.People[0]
 	if p.Name != "Lea Beispiel" || p.LinkedIn == nil || p.LinkedIn.BornAbout == nil || len(p.Profiles) != 1 {
 		t.Errorf("person = %+v", p)
 	}
 
-	// Not yet connected, New holds her for as many days as the setting
-	// new_days says, at least one.
-	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":0}`, nil); code != http.StatusBadRequest {
-		t.Errorf("new for no day: %d", code)
+	// New has no cutoff in days, so there is no setting for one (Tim, 6
+	// December 2026).
+	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":3}`, nil); code == http.StatusOK {
+		t.Errorf("new_days is a setting still: %d", code)
 	}
-	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":3}`, nil); code != http.StatusOK {
-		t.Fatalf("new for 3 days: %d", code)
-	}
-	call(t, a, "GET", "/api/people?filter=new", "", &people)
-	if len(people.People) != 1 || people.Counts["new"] != 1 || people.NewDays != 3 {
-		t.Errorf("new for 3 days = %+v", people)
-	}
-	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":2.5}`, nil); code != http.StatusBadRequest {
+	if code := call(t, a, "PATCH", "/api/settings/profile_search_check_days", `{"value":2.5}`, nil); code != http.StatusBadRequest {
 		t.Errorf("a part of a day: %d", code)
 	}
-	call(t, a, "PATCH", "/api/settings/new_days", `{"value":7}`, nil)
 
 	var detail personDetail
 	if code := call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"connected":true,"notes":"Ask about the studio"}`, &detail); code != http.StatusOK {
@@ -198,13 +193,13 @@ func TestARunFromStartToPeople(t *testing.T) {
 	if call(t, a, "GET", "/api/sources?kind=profile_search", "", &line); line.Top.Of != 20 || line.Top.Last != 1 || line.Top.Top != 1 {
 		t.Errorf("the line on Searches reads %+v", line.Top)
 	}
-	// Connected, she leaves All and New for Connected.
-	call(t, a, "GET", "/api/people?filter=all", "", &people)
-	if len(people.People) != 0 || people.Counts["all"] != 0 || people.Counts["new"] != 0 || people.Counts["connected"] != 1 {
+	// Connected, she leaves New for Connected.
+	call(t, a, "GET", "/api/people?filter=new", "", &people)
+	if len(people.People) != 0 || people.Counts["new"] != 0 || people.Counts["connected"] != 1 {
 		t.Errorf("people once connected = %+v", people)
 	}
 	call(t, a, "GET", "/api/people?filter=connected", "", &people)
-	if len(people.People) != 1 || people.People[0].ID != p.ID {
+	if len(people.People) != 1 || people.People[0].ID != p.ID || people.People[0].Day != nil {
 		t.Errorf("connected = %+v", people)
 	}
 	if code := call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"connected":"maybe"}`, nil); code != http.StatusBadRequest {
@@ -219,12 +214,12 @@ func TestARunFromStartToPeople(t *testing.T) {
 		t.Fatalf("reject: %d", code)
 	}
 	call(t, a, "GET", "/api/people?filter=rejected", "", &people)
-	if len(people.People) != 1 || people.People[0].ID != p.ID || people.Counts["all"] != 0 || people.Counts["connected"] != 0 || people.Counts["rejected"] != 1 {
+	if len(people.People) != 1 || people.People[0].ID != p.ID || people.Counts["new"] != 0 || people.Counts["connected"] != 0 || people.Counts["rejected"] != 1 {
 		t.Errorf("people once rejected = %+v", people)
 	}
 	call(t, a, "PATCH", "/api/profiles/"+itoa(p.ID), `{"review":"confirmed"}`, nil)
 	// Snoozed for six months, she is only under Snoozed, with the day she
-	// comes back. Brought back, she is under All and marked back.
+	// comes back. Brought back, she is under New and marked back.
 	if code := call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"snooze_months":5}`, nil); code != http.StatusBadRequest {
 		t.Errorf("snoozed for 5 months: %d", code)
 	}
@@ -235,12 +230,12 @@ func TestARunFromStartToPeople(t *testing.T) {
 		t.Errorf("snoozed until %v, back %v", detail.SnoozedUntil, detail.Back)
 	}
 	call(t, a, "GET", "/api/people?filter=snoozed", "", &people)
-	if len(people.People) != 1 || people.People[0].SnoozedUntil == nil || people.Counts["all"] != 0 || people.Counts["new"] != 0 || people.Counts["snoozed"] != 1 {
+	if len(people.People) != 1 || people.People[0].SnoozedUntil == nil || people.Counts["new"] != 0 || people.Counts["snoozed"] != 1 {
 		t.Errorf("people once snoozed = %+v", people)
 	}
 	call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"snooze_months":0}`, &detail)
 	call(t, a, "GET", "/api/people?filter=new", "", &people)
-	if detail.SnoozedUntil != nil || len(people.People) != 1 || !people.People[0].Back || people.Counts["snoozed"] != 0 || people.Counts["all"] != 1 {
+	if detail.SnoozedUntil != nil || len(people.People) != 1 || !people.People[0].Back || people.Counts["snoozed"] != 0 || people.Counts["new"] != 1 {
 		t.Errorf("people brought back = %+v", people)
 	}
 	call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"connected":true}`, nil)
@@ -459,26 +454,34 @@ func TestExclusionsAnswerTheirOrderAndCounts(t *testing.T) {
 	}
 }
 
-// The counts in Judge's title are of the list People shows, which words
-// can turn from New to All.
-func TestJudgeCountsFollowTheListShown(t *testing.T) {
+// The counts in Judge's title are of New as it shows without words,
+// which Judge goes down, whatever a search shows. New holds whom a search
+// found a month ago too, with their day, and words find them under New,
+// without a day.
+func TestJudgeCountsAreNewsWithoutWords(t *testing.T) {
 	a, st, _ := newAPI(t)
 	_ = st.Update(func(d *store.Data) error {
 		s, _ := d.AddSearch("Keramik Köln", 0, t0)
 		d.AddFound(store.Found{URL: "https://www.linkedin.com/in/probe-alt", Name: "Probe Altfund", Headline: "Inhaberin, Probe Keramik",
 			City: "Köln", BornAbout: 2000, AgeReason: "Bachelor", Text: "# Probe Altfund\n\nKeramik."}, s, 0, t0.AddDate(0, -1, 0))
+		d.AddFound(store.Found{URL: "https://www.linkedin.com/in/probe-other", Name: "Probe Anders", Headline: "Inhaberin, Probe Atelier",
+			City: "Köln", BornAbout: 2000, AgeReason: "Bachelor", Text: "# Probe Anders\n\nAtelier."}, s, 0, t0)
 		return nil
 	})
-	var people struct {
+	type peopleJSON struct {
+		People  []personJSON
 		Filter  string `json:"filter"`
 		ToJudge int    `json:"to_judge"`
 	}
+	var people peopleJSON
 	call(t, a, "GET", "/api/people?filter=new", "", &people)
-	if people.Filter != "new" || people.ToJudge != 0 {
+	if people.Filter != "new" || people.ToJudge != 2 || len(people.People) != 2 || people.People[1].Name != "Probe Altfund" ||
+		people.People[1].Day == nil || *people.People[1].Day < 28 {
 		t.Errorf("on New: %+v", people)
 	}
+	people = peopleJSON{}
 	call(t, a, "GET", "/api/people?filter=new&q=Altfund&first=true", "", &people)
-	if people.Filter != "all" || people.ToJudge != 1 {
-		t.Errorf("the words turned to All: %+v", people)
+	if people.Filter != "new" || people.ToJudge != 2 || len(people.People) != 1 || people.People[0].Day != nil {
+		t.Errorf("with words: %+v", people)
 	}
 }

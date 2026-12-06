@@ -23,14 +23,15 @@ func connectData(t *testing.T) (*Data, []*Person) {
 }
 
 // Tim connects with someone open, and the app keeps the fit and the place
-// People showed them at: the order of All by fit.
+// among everyone open, by fit alone.
 func TestConnectKeepsTheFitAndPlace(t *testing.T) {
 	d, ps := connectData(t)
 	at := t0.Add(time.Hour)
 	// By fit: 2 and 0 work with people, 2 came later. The rest have a fit
 	// of 0, since the fit is never below 0, in the order they came, the
 	// latest first: 4, 3, 1.
-	// The place is where People shows them, All by fit.
+	// The place is among everyone open by fit, here all found today, so
+	// as New shows them.
 	list, _, err := d.ListPeople(PeopleQuery{Now: at})
 	if err != nil || len(list) != 5 || list[1] != ps[0] {
 		t.Fatalf("People lists %d, %v", len(list), err)

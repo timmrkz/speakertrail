@@ -423,6 +423,76 @@ const walks = [
     },
   },
   {
+    // Over the list the person is a sheet that holds the keyboard, as
+    // Sheet.svelte is, lib/sheet.ts: it has it from the start, Tab stays
+    // in it, the page under it does not scroll, and Escape gives the
+    // keyboard back to the person's row. The same once the window
+    // narrowed under a person open beside the list, and a person that
+    // was a sheet hands the keyboard to its row as the window widens.
+    // Review of #168: the keyboard ended on nothing after a resize.
+    name: 'Over the list the person holds the keyboard and gives it back to its row, also after the window crossed 1000 px',
+    async run(page) {
+      const wrong = []
+      const state = () => page.evaluate(() => {
+        const on = document.activeElement
+        return {
+          path: location.pathname,
+          on: on === document.body ? 'nothing' : on?.closest('.sheet') ? 'the sheet' : on?.id || on?.tagName.toLowerCase(),
+          locked: document.documentElement.style.overflow === 'hidden',
+        }
+      })
+      const open = async (w) => {
+        await page.setViewportSize({ width: w, height: 800 })
+        await page.goto(`${url}/app/people`)
+        const row = page.locator('.prow').nth(1)
+        await row.waitFor()
+        const id = await row.getAttribute('id')
+        await row.click()
+        await page.locator('article.person .actions a.btn').waitFor()
+        await drawn(page)
+        return id
+      }
+      const want = async (at, on, locked) => {
+        const s = await state()
+        if (s.on !== on) wrong.push(`${at}: the keyboard is on ${s.on}, not ${on}`)
+        if (s.locked !== locked) wrong.push(`${at}: the page under it ${s.locked ? 'cannot' : 'can'} scroll`)
+        return s
+      }
+      // Opened over the list.
+      let row = await open(390)
+      await want('opened at 390 px', 'the sheet', true)
+      for (let i = 0; i < 30; i++) {
+        await page.keyboard.press(i % 7 === 6 ? 'Shift+Tab' : 'Tab')
+        if ((await state()).on !== 'the sheet') {
+          wrong.push(`at 390 px Tab ${i + 1} took the keyboard out of the sheet`)
+          break
+        }
+      }
+      await page.locator('.sheet').focus()
+      await page.keyboard.press('Escape')
+      await drawn(page)
+      if ((await want('closed at 390 px', row, false)).path !== '/app/people') wrong.push('at 390 px Escape did not close the person')
+      // Opened beside the list, then the window narrows.
+      row = await open(1280)
+      await want('opened at 1280 px', row, false)
+      await page.setViewportSize({ width: 600, height: 800 })
+      await drawn(page)
+      await want('narrowed to 600 px', 'the sheet', true)
+      await page.keyboard.press('Escape')
+      await drawn(page)
+      await want('narrowed and closed', row, false)
+      // Opened over the list, then the window widens.
+      row = await open(600)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await drawn(page)
+      await want('widened to 1280 px', row, false)
+      await page.keyboard.press('ArrowDown')
+      await drawn(page)
+      if ((await state()).path === `/app/people/${row.replace('person-row-', '')}`) wrong.push('widened, ArrowDown did not open the next person')
+      return wrong.join('\n\t')
+    },
+  },
+  {
     // Tim, 23 November 2026, issue #85: with the caret in the notes,
     // Escape did nothing beside the list, so he had to click to put the
     // person away, and in the narrow sheet it closed the person at once.

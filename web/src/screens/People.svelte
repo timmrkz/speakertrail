@@ -4,7 +4,8 @@
   import { tick, untrack } from 'svelte'
   import { api, type LinksFound, type PeopleFilter, type PeopleSort, type Person, type PersonDetail as Detail } from '../lib/api'
   import { fmtLeft, fmtUntil, plural } from '../lib/format'
-  import { moveTab, pageKey, typing } from '../lib/keys'
+  import { pageKey, typing } from '../lib/keys'
+  import { sheet } from '../lib/sheet'
   import { Load } from '../lib/load.svelte'
   import { PASTE_HINT, PASTE_LINE, pasting } from '../lib/paste.svelte'
   import { undoHistory } from '../lib/history.svelte'
@@ -397,16 +398,6 @@
   // The arrow keys go up and down the list and Escape puts the person away,
   // the way Mail and Finder do, unless a field has the keyboard.
   function keydown(e: KeyboardEvent) {
-    // Over the list, Escape closes the person from anywhere, as any
-    // sheet does, but not while text is being composed: on a Mac Escape
-    // also ends Dictation, and closing then would lose what was said. A
-    // question asked over it is a dialog of its own and takes Escape.
-    if (!wide && openId !== null && e.key === 'Escape' && !e.defaultPrevented && !e.isComposing
-      && !(e.target instanceof Element && e.target.closest('dialog'))) {
-      e.preventDefault()
-      navigate('/app/people')
-      return
-    }
     if (!pageKey(e)) return
     const t = e.target as HTMLElement | null
     if (e.key === 'Escape' && wide && openId !== null) {
@@ -494,36 +485,12 @@
     return wide ? grow(node) : { duration: 0 }
   }
 
-  // Over the list the person is a sheet that holds the keyboard: it has
-  // it as it opens and as the window narrows under it, Tab stays inside
-  // it, and the page under it neither scrolls nor takes keys. Closed, the
-  // keyboard goes back where it was before the sheet opened.
+  // Over the list the person is a sheet, lib/sheet.ts, which Sheet.svelte
+  // shares: it has the keyboard as it opens and as the window narrows
+  // under it, Tab stays inside it, Escape closes it, and the page under
+  // it neither scrolls nor takes keys. Closed or widened, the keyboard
+  // goes back where it was, or else to the person's row.
   let pane = $state<HTMLElement>()
-  let isOpen = $derived(openId !== null)
-  let before: HTMLElement | null = null
-  $effect(() => {
-    if (!isOpen || !pane) return
-    before = untrack(() => (wide ? null : (document.activeElement as HTMLElement | null)))
-    return () => {
-      const to = before
-      before = null
-      if (to && document.contains(to) && !untrack(() => wide)) to.focus({ preventScroll: true })
-    }
-  })
-  $effect(() => {
-    if (wide || !pane) return
-    if (!pane.contains(document.activeElement)) pane.focus({ preventScroll: true })
-    const html = document.documentElement
-    const prev = html.style.overflow
-    html.style.overflow = 'hidden'
-    return () => {
-      html.style.overflow = prev
-    }
-  })
-  function paneKey(e: KeyboardEvent) {
-    if (wide || e.key !== 'Tab' || !pane || e.defaultPrevented) return
-    moveTab(pane, e)
-  }
 
   // The next person starts at the top, as one who just opened does, and
   // over the list with the keyboard in the sheet.
@@ -766,9 +733,9 @@
        again. -->
   {#if openId !== null}
     <div class="scrim" onclick={() => navigate('/app/people')} aria-hidden="true" in:fade={{ duration: wide || reduced ? 0 : 180 }}></div>
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <section class="detail-pane" class:sheet={!wide} in:grow out:shrink bind:this={pane} onkeydown={paneKey}
-      role={wide ? undefined : 'dialog'} aria-modal={wide ? undefined : 'true'} tabindex={wide ? undefined : -1}
+    <section class="detail-pane" class:sheet={!wide} in:grow out:shrink bind:this={pane}
+      use:sheet={{ on: !wide, close: () => navigate('/app/people'), home: openId !== null ? `person-row-${openId}` : undefined }}
+      role={wide ? undefined : 'dialog'} aria-modal={wide ? undefined : 'true'}
       aria-label={wide ? 'Person' : openName || 'Person'} data-personal={wide ? undefined : ''}>
       {#if wide}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->

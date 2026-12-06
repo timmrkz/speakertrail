@@ -286,6 +286,9 @@ type LinkedIn struct {
 	// Posts are the dates of every post of their own Text lists, the
 	// newest first, read with LastWrote, never kept.
 	Posts []time.Time `json:"-"`
+	// ActiveSince is the oldest entry of activity Text lists, how far
+	// back Posts can tell, read with Posts, never kept.
+	ActiveSince time.Time `json:"-"`
 	// vocabulary is the words of Text, folded and each once, where the
 	// words on People look, see find.Vocabulary. Read from Text with
 	// LastWrote, never kept.
@@ -294,7 +297,7 @@ type LinkedIn struct {
 
 // readPosts sets Posts, LastWrote and Wrote from a profile text.
 func (l *LinkedIn) readPosts(text string) {
-	l.Posts, l.Wrote = rubric.Posts(text)
+	l.Posts, l.ActiveSince, l.Wrote = rubric.Posts(text)
 	l.LastWrote = time.Time{}
 	if len(l.Posts) > 0 {
 		l.LastWrote = l.Posts[0]

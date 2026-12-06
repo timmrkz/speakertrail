@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/place"
 )
 
 // startingSearches are the profile searches a new app begins with: a kind
@@ -80,36 +82,72 @@ func (s *Search) Resume(at time.Time) {
 	}
 }
 
-// PauseAfterDecided is how many people a search found Tim must have
-// decided on, connected or rejected, before PauseWeak weighs it.
+// PauseAfterDecided is how many people searches of one kind found Tim
+// must have decided on, connected or rejected, before PauseWeak weighs
+// the kind.
 const PauseAfterDecided = 10
 
-// PauseWeak pauses every search that runs whose people Tim connected
-// with at under half the rate of all searches, once he decided on
-// PauseAfterDecided of them, and says why on the search. Before, only
-// runs that found nobody new paused a search, so in Tim's report of 6
-// December 2026 Physiotherapie eigene Praxis had 40 people rejected and
-// 4 connected before a round paused it by hand, and Fitnessstudio
-// Inhaber 32 and none. A search Tim resumed after is left to him.
+// PauseWeak pauses every running search of a kind of person, like
+// "Fitnessstudio Inhaber" of "Fitnessstudio Inhaber Köln", whose people
+// Tim connected with at under half the rate of all searches, once
+// PauseAfterDecided of them are decided, and says why on each search.
+// Each person counts once for a kind, however many of its searches found
+// them. Before, only runs that found nobody new paused a search, so in
+// Tim's report of 6 December 2026 the Physiotherapie eigene Praxis
+// searches had 40 people rejected and 4 connected before a round paused
+// them by hand, and the Fitnessstudio Inhaber searches 32 and none. A
+// kind goes by its searches together, since in one city a search
+// seldom reaches 10 decided. A kind with a search Tim resumed after it
+// paused itself is left to him.
 func (d *Data) PauseWeak(at time.Time) []*Search {
 	overall, _ := d.ConnectRate()
 	if overall == 0 {
 		return nil
 	}
-	yields := d.Yields()
+	kindOf := make(map[int64]string, len(d.Searches))
+	kept := map[string]bool{}
+	for _, s := range d.Searches {
+		k := personKind(s.Query)
+		kindOf[s.ID] = k
+		kept[k] = kept[k] || s.Kept
+	}
+	type count struct{ connected, decided int }
+	counts := map[string]*count{}
+	for _, p := range d.People {
+		if !p.Connected && !p.Rejected() {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, f := range p.FoundBy {
+			k, ok := kindOf[f.SearchID]
+			if !ok || seen[k] {
+				continue
+			}
+			seen[k] = true
+			c := counts[k]
+			if c == nil {
+				c = &count{}
+				counts[k] = c
+			}
+			c.decided++
+			if p.Connected {
+				c.connected++
+			}
+		}
+	}
 	var out []*Search
 	for _, s := range d.Searches {
-		y := yields[s.ID]
-		decided := y.Connected + y.Rejected
-		if s.Status == "retired" || s.Kept || decided < PauseAfterDecided {
+		k := kindOf[s.ID]
+		c := counts[k]
+		if s.Status == "retired" || kept[k] || c == nil || c.decided < PauseAfterDecided {
 			continue
 		}
-		rate := float64(y.Connected) / float64(decided)
-		if rate >= overall/2 {
+		if float64(c.connected)/float64(c.decided) >= overall/2 {
 			continue
 		}
+		name, _ := place.Split(s.Query)
 		s.Pause(at)
-		s.PausedWhy = fmt.Sprintf("Paused itself: %d of %d connected, under half of your %.0f %%", y.Connected, decided, overall*100)
+		s.PausedWhy = fmt.Sprintf("Paused itself: %d of %d connected for %s, under half of your %.0f %%", c.connected, c.decided, name, overall*100)
 		out = append(out, s)
 	}
 	return out

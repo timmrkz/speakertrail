@@ -178,8 +178,8 @@ show it.
 **Since 27 November 2026** a run with room makes new searches itself, of
 the kinds that led to connections, in cities they were not asked in yet.
 Since 6 December 2026 the kinds with the best rate of connections go
-first, only within 50 km of Where you are, and a search whose people
-Tim seldom connects with pauses itself, see
+first, only within 50 km of Where you are, and the searches of a kind
+whose people Tim seldom connects with pause themselves, see
 [fit-score.md](fit-score.md#how-the-fit-steers-the-searches).
 
 **Next**: new searches made from what the people Tim connected with have

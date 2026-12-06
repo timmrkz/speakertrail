@@ -124,7 +124,7 @@ func invent(dir string) error {
 			}
 			// The paused one paused itself, see store.Data.PauseWeak.
 			if s.status == "retired" {
-				search.PausedWhy = "Paused itself: 1 of 12 connected, under half of your 31 %"
+				search.PausedWhy = "Paused itself: 1 of 12 connected for Tanzschule Inhaberin, under half of your 31 %"
 			}
 			d.Searches = append(d.Searches, search)
 			d.LastID = max(d.LastID, s.id)

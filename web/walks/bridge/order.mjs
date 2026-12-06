@@ -78,7 +78,7 @@ await walk('A search that paused itself says why on its row', async (browser) =>
   const row = page.locator('li.search').filter({ has: page.locator('b:text-is("Tanzschule Inhaberin Essen")') })
   await row.waitFor()
   const sub = await row.locator('.sub').textContent()
-  expect(`its line said "${sub}"`, sub.includes('Paused itself: 1 of 12 connected, under half of your 31 %'))
+  expect(`its line said "${sub}"`, sub.includes('Paused itself: 1 of 12 connected for Tanzschule Inhaberin, under half of your 31 %'))
   // It fits the narrow window, without scrolling sideways.
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
   expect('the page scrolled sideways', !wide)

@@ -32,7 +32,7 @@ const SpreadKm = 50
 // exclusion leaves out. Tim's report of 6 December 2026: Spread had
 // taken the kinds with the most connections, so 33 of its 45 searches
 // asked the general founder kinds, at 25 %, and 12 the makers, at 47 %.
-// Searches in Dortmund, Essen and Bonn led to 10 to 11 %.
+// Searches in Dortmund and Essen led to 10 and 11 %.
 func (d *Data) Spread(n int, at time.Time) []*Search {
 	if n <= 0 {
 		return nil

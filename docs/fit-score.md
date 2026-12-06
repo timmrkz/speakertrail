@@ -193,22 +193,27 @@ every 30 days:
 A month is 30 days counted back from today, and the app counts in how
 many of the last 6 they posted, `rubric.PostMonths`:
 
-| Posted in | Keeps | Why says |
+| Posted | Keeps | Why says, for example |
 | --- | --- | --- |
-| 3 or more of the last 6 months | all | Posts regularly, in 4 of the last 6 months, last on … |
-| 2 of them | 0.8 | Posted in 2 of the last 6 months, last on … |
-| 1 of them | 0.6 | Posted once in the last 6 months, on … |
-| none | nothing | Stopped posting, last post on … |
+| in 3 or more of the last 6 months | all | Posts regularly, in 4 of the last 6 months, last on … |
+| in 2 of them | 0.8 | Posted in 2 of the last 6 months, last on … |
+| in 1 of them | 0.6 | Posted once in the last 6 months, on …, or Posted in 1 of the last 6 months, last on …, for several posts in one month |
+| in none | nothing | Stopped posting, last post on … |
 
-A last post more than 90 days ago says "Quiet since …" instead. Tim, 6
-December 2026: "sometimes there's like just one post that they made
-and then that counts full, even though they're not posting regularly."
-In his report of that day he connected with 51 % of the people 40 or
-younger who posted in 3 or more of the last 6 months, 39 % of those with
-one post, 23 % of those who stopped and 10 % of those who never posted.
 A profile lists only its newest 8 to 17 entries of activity, likes
-included, so someone who likes a lot can show fewer posts than they
-wrote. Whom the app knows only the newest post of, keeps all of it.
+included, so for someone who posts and likes a lot the list can end
+weeks back. A month the list does not reach is not known, and counts as
+a month with a post: a list of 1 month with a post in it is regular,
+and Why says "in 1 of the 1 month the profile shows". A last post more
+than 90 days ago says "Quiet since …" instead. Whom the app knows only
+the newest post of, keeps all of it.
+
+Tim, 6 December 2026: "sometimes there's like just one post that they
+made and then that counts full, even though they're not posting
+regularly." In his report of that day, read this way, he connected with
+52 % of the people 40 or younger who post regularly, 34 % of the others
+who posted in the last 6 months, 24 % of those who stopped and 10 % of
+those who never posted.
 
 Only a post of their own counts. A comment, a repost or a reaction
 counts nothing, and so does activity whose kind the app cannot read,
@@ -448,14 +453,24 @@ the larger share of the people found, `RankSearches`. Then those whose
 people Tim never connected with, those that found more people first.
 
 **A search pauses itself**, since 6 December 2026, `store.Data.PauseWeak`.
-Once 10 of the people a search found are decided, connected or
-rejected, by Tim or by judging, a search whose share of connections is under half the share of
-all searches pauses as a run starts, and Searches says why on its row,
-like "Paused itself: 1 of 12 connected, under half of your 31 %". Tim
-resumes it with one click, and the app leaves it to him from then on.
-Until then, only runs that found nobody new paused a search, so in his
-report of 6 December Physiotherapie eigene Praxis had 40 people rejected
-and 4 connected before a round paused it by hand.
+It goes by the kind of person, like "Fitnessstudio Inhaber" of
+"Fitnessstudio Inhaber Köln", over all its searches, each person once.
+Once 10 of the people a kind's searches found are decided, connected or
+rejected, by Tim or by judging, a kind whose share of connections is
+under half the share of all searches pauses every search of it as a run
+starts, and Searches says why on each row, like "Paused itself: 1 of 12
+connected for Tanzschule Inhaberin, under half of your 31 %". Tim
+resumes one with one click, and the app leaves that kind to him from
+then on. Until then, only runs that found nobody new paused a search, so
+in his report of 6 December the Physiotherapie eigene Praxis searches
+had 40 people rejected and 4 connected before a round paused them by
+hand. One search seldom reaches 10 decided, so the kind decides: no
+single Fitnessstudio Inhaber search did, the kind had 32 and none
+connected. On that report it would pause Fitnessstudio Inhaber, Life
+Coach, Ernährungsberaterin, Physiotherapie eigene Praxis,
+Kampfsportschule and Tanzschule Inhaberin. A version made before 6
+December 2026 drops `paused_why` and `kept` when it saves, so a kind Tim
+resumed there may pause itself again.
 
 **Searches spread to more cities.** Built on 27 November 2026, before
 the rest of this section, after Tim pressed Run and got "No search is
@@ -471,7 +486,10 @@ as doubt, the best first, and take turns. A kind below the overall rate
 is left alone. Until 6 December 2026 the kinds went by their
 connections, the most first, so 33 of the 45 searches Spread made asked
 the general founder kinds, at 25 %, against 47 % for the makers, and the
-searches in Dortmund, Essen and Bonn led to 10 to 11 %. A kind with more searches paused than searches Tim
+searches in Dortmund and Essen led to 10 and 11 %. A search that paused
+itself counts as paused against its kind here too, so a weak kind stops
+spreading. Once every good kind is asked in every city within 50 km, Run
+says no search is due, until a round or Tim adds a kind. A kind with more searches paused than searches Tim
 added still going, or with words of an exclusion, is left alone. Searches
 says which search each was made from. Each costs one call to Exa against
 the month's budget, like any search.

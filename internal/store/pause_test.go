@@ -88,3 +88,45 @@ func TestNothingPausesBeforeAnyDecision(t *testing.T) {
 		t.Errorf("paused %v", queries(paused))
 	}
 }
+
+// A kind goes by its searches together: two cities with 6 decided each
+// are 12 for the kind, and both pause. Whom two of them found counts
+// once. In Tim's report of 6 December 2026 no single Fitnessstudio
+// Inhaber search reached 10 decided, the kind had 32.
+func TestAWeakKindPausesInEveryCity(t *testing.T) {
+	d, good, weak := pauseData(t)
+	// Split the weak kind over two cities.
+	other, err := d.AddSearch("Fitnessstudio Inhaber Bonn", 0, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Runs, other.LastRun, other.Status = 1, t0, "active"
+	moved := 0
+	for _, p := range d.People {
+		if p.FoundBy[0].SearchID == weak.ID && moved < 6 {
+			p.FoundBy[0].SearchID = other.ID
+			moved++
+		}
+	}
+	// One person found in both cities counts once for the kind.
+	for _, p := range d.People {
+		if p.FoundBy[0].SearchID == weak.ID && p.Rejected() {
+			p.FoundBy = append(p.FoundBy, Sighting{SearchID: other.ID, At: t0})
+			break
+		}
+	}
+	paused := d.PauseWeak(t0)
+	if len(paused) != 2 || weak.Status != "retired" || other.Status != "retired" || good.Status != "active" {
+		t.Fatalf("paused %v", queries(paused))
+	}
+	if !strings.Contains(other.PausedWhy, "2 of 12 connected for Fitnessstudio Inhaber") {
+		t.Errorf("why %q", other.PausedWhy)
+	}
+	// Tim resumes one, and the kind is his from then on.
+	other.Resume(t0)
+	weak.Resume(t0)
+	weak.Kept = false
+	if again := d.PauseWeak(t0); len(again) != 0 {
+		t.Errorf("paused %v after Tim resumed one of the kind", queries(again))
+	}
+}

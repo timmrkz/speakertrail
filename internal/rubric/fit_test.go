@@ -565,6 +565,33 @@ func TestActiveLatelyRewardsPostingRegularly(t *testing.T) {
 			t.Errorf("%s: %d %q, want %d %q", tc.name, got.Points, got.Why, tc.points, tc.why)
 		}
 	}
+	// A profile lists only its newest entries. Whose list reaches back
+	// only weeks is judged on the months it shows: a post in each of them
+	// is regular, and the months it does not reach count for nothing
+	// against them.
+	for _, tc := range []struct {
+		name   string
+		posts  []string
+		since  string
+		points int
+		why    string
+	}{
+		{"a month of many posts", []string{"2026-11-16", "2026-11-09", "2026-11-01"}, "2026-10-30", 27,
+			"Posts regularly, in 1 of the 1 month the profile shows, last on 16 November 2026"},
+		{"two months, one with posts", []string{"2026-11-16", "2026-11-09"}, "2026-10-01", 21,
+			"Posted in 1 of the 2 months the profile shows, last on 16 November 2026"},
+		{"three months, one post", []string{"2026-11-16"}, "2026-09-01", 16,
+			"Posted once in the 3 months the profile shows, on 16 November 2026"},
+	} {
+		var posts []time.Time
+		for _, d := range tc.posts {
+			posts = append(posts, day(d))
+		}
+		_, parts := Fit(FitPerson{LastActive: posts[0], LastWrote: posts[0], Wrote: true, Posts: posts, ActiveSince: day(tc.since), Now: now})
+		if got := part(t, parts, "active"); got.Points != tc.points || got.Why != tc.why {
+			t.Errorf("%s: %d %q, want %d %q", tc.name, got.Points, got.Why, tc.points, tc.why)
+		}
+	}
 	// A like since says so, and takes nothing away.
 	posts := []time.Time{day("2026-11-16"), day("2026-10-10"), day("2026-09-01")}
 	_, parts := Fit(FitPerson{LastActive: day("2026-11-20"), LastWrote: posts[0], Wrote: true, Posts: posts, Now: now})
@@ -582,8 +609,11 @@ func TestPostsListsEveryOwnPost(t *testing.T) {
 		"- [2026-11-12 · Erika Beispiel liked this] [Ein Beitrag...](https://www.linkedin.com/posts/c)\n" +
 		"- [2026-11-02 · Posted · 12 reactions] [Unsere Werkstatt ist offen](https://www.linkedin.com/posts/d)\n" +
 		"- [2026-10-15 · Erika Beispiel reposted this] [Ein Beitrag...](https://www.linkedin.com/posts/e)\n"
-	posts, known := Posts(text)
+	posts, since, known := Posts(text)
 	if !known || len(posts) != 2 || !posts[0].Equal(day("2026-11-02")) || !posts[1].Equal(day("2026-09-01")) {
 		t.Errorf("Posts = %v, %v, want 2 November and 1 September", posts, known)
+	}
+	if !since.Equal(day("2026-09-01")) {
+		t.Errorf("the list reaches back to %v, want 1 September", since)
 	}
 }

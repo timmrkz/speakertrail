@@ -1085,13 +1085,22 @@ func (e *Engine) read(ctx context.Context, g *going, id int64) {
 const NotIndexed = "Not in Exa's index yet"
 
 // Guest tells whether a profile shows a possible guest: in NRW, active on
-// LinkedIn since a time, running their own business, and neither ruled out
-// nor left out by one of Tim's exclusions.
+// LinkedIn since a time, with a post of their own among what the
+// profile lists, running their own business, and neither ruled out nor
+// left out by one of Tim's exclusions.
 func Guest(prof search.Profile, now, activeSince time.Time, exclusions []string) bool {
 	if _, inNRW := place.PlaceInNRW(prof.Location); !inNRW {
 		return false
 	}
 	if prof.LastActive.Before(activeSince) {
+		return false
+	}
+	// Who only likes and comments never talks about their business. Tim,
+	// 3 December 2026: "I need somebody who talks about their business",
+	// and he connected with 9 of the 98 such people he decided on in his
+	// report of 6 December. Activity whose kind the text does not show
+	// keeps them, since nothing is known against them.
+	if wrote, known := rubric.Writing(prof.Text); known && wrote.IsZero() {
 		return false
 	}
 	_, _, roles := career(prof.Career)

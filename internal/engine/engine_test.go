@@ -580,6 +580,30 @@ func TestCloseIfIdleAndStartFromSeveralGoroutines(t *testing.T) {
 	e.Wait()
 }
 
+// Whose activity is only likes and comments is no guest: Tim connected
+// with 9 of 98 such people he decided on, report of 6 December 2026.
+// Activity whose kind the text does not show keeps them, as before.
+func TestARunLeavesOutWhoNeverPosted(t *testing.T) {
+	ben := search.Profile{URL: "https://www.linkedin.com/in/ben-probe", Name: "Ben Probe", Headline: "Gründer, Probe Manufaktur",
+		Location: "Köln, Germany", Career: steps("Gründer", "Probe Manufaktur", 2023, "Universität zu Köln", 2019), LastActive: t0.AddDate(0, 0, -5)}
+	since := t0.AddDate(0, -6, 0)
+	cases := []struct {
+		name, text string
+		guest      bool
+	}{
+		{"no activity listed", "# Ben Probe\n\nGründer", true},
+		{"only likes and comments", "## Social\n\n- [2026-11-05 · Ben Probe liked this](x)\n- [2026-10-02 · Ben Probe commented on a post](x)", false},
+		{"a post of their own", "## Social\n\n- [2026-11-05 · Ben Probe liked this](x)\n- [2026-08-02 · Ben Probe posted this](x)", true},
+		{"an old post of their own", "## Social\n\n- [2026-11-05 · Ben Probe liked this](x)\n- [2025-03-02 · Ben Probe posted this](x)", true},
+	}
+	for _, c := range cases {
+		ben.Text = c.text
+		if got := Guest(ben, t0, since, nil); got != c.guest {
+			t.Errorf("%s: guest %v, want %v", c.name, got, c.guest)
+		}
+	}
+}
+
 // An exclusion leaves out a person who would otherwise be a guest, in
 // whatever way the phrase is written.
 func TestARunLeavesOutExclusions(t *testing.T) {

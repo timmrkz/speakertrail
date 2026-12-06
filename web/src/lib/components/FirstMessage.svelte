@@ -210,12 +210,15 @@
   <!-- How long the draft ran, about how long is left and what it does
        now stand on the message's own line, where Saved does, so nothing
        moves as a draft starts and ends. The times come first, so the
-       narrow window cuts the step, whose words are in the title. The beam and the fill are on
-       Connect, which started it and stops it (Tim, 4 December 2026). -->
+       narrow window cuts the step, whose words are in the title. They
+       say "12 s in" rather than "so far", so they fit beside the label in
+       the narrowest window, 346 px of person beside the rail. The beam
+       and the fill are on Connect, which started it and stops it (Tim, 4
+       December 2026). -->
   <div class="field-head">
     <label class="label" id="message-{person.id}" for="message-text-{person.id}">First message</label>
     {#if running}
-      <span class="small state draft-progress" aria-live="polite" title="{elapsed} so far, {left}. {stepOf(running)}"><span class="meta num">{elapsed} so far, {left}</span> · <span class="step">{stepOf(running)}</span></span>
+      <span class="small state draft-progress" aria-live="polite" title="{elapsed} so far, {left}. {stepOf(running)}"><span class="meta num">{elapsed} in, {left}</span> · <span class="step">{stepOf(running)}</span></span>
     {:else}
       <span class="small state" aria-live="polite">{stateText}</span>
     {/if}

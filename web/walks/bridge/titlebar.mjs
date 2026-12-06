@@ -46,10 +46,50 @@ const walks = [
   },
 ]
 
+// The colour the window was last given, as the bridge saw the app give
+// it, once the page's request for it was answered, and the page's own
+// ground, --bg in app.css, which it has to be. So the colours in
+// ground.go cannot drift from the page's.
+async function ground(page, told) {
+  await told
+  const { grounds } = await bridge.made()
+  const given = grounds.filter((g) => g.startsWith('app ')).at(-1)?.slice(4) ?? '(none)'
+  const shown = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())
+  return given === shown ? '' : `the window was given ${given}, the page's ground is ${shown}`
+}
+const toldGround = (page) => page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === '/api/ground')
+
+walks.push({
+  // Tim, 6 December 2026: as he dragged an edge, the strip WebKit had
+  // not painted yet showed brown, what was behind the clear window. The
+  // window's own colour is the page's ground, in the light or dark the
+  // page shows, whether the Mac's or one picked in Settings.
+  name: "The window's own colour is the page's ground, in light and in dark",
+  dark: true,
+  async run(page) {
+    let told = toldGround(page)
+    await page.goto(`${url}/app/settings`)
+    let wrong = await ground(page, told)
+    if (wrong) return `on a dark Mac ${wrong}`
+    const steps = [
+      ['with Light picked', () => page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' }).click()],
+      ['back on System, on a dark Mac,', () => page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System' }).click()],
+      ['once the Mac turned light', () => page.emulateMedia({ colorScheme: 'light' })],
+    ]
+    for (const [when, step] of steps) {
+      told = toldGround(page)
+      await step()
+      wrong = await ground(page, told)
+      if (wrong) return `${when} ${wrong}`
+    }
+    return ''
+  },
+})
+
 const browser = await chromium.launch()
 let failed = 0
 for (const w of walks) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 860 }, colorScheme: w.dark ? 'dark' : 'light' })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   let wrong

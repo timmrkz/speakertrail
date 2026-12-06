@@ -128,7 +128,7 @@ const walks = [
       await page.waitForFunction((want) => document.querySelector('.first-message textarea')?.value === want, want)
       if (!(await box(page).evaluate((t) => t.readOnly))) return 'the box can be typed in while the model writes'
       // Earlier drafts say how long one takes, so the time left is known.
-      await page.waitForFunction(() => /^\d+ s so far, about \d+ s left$/.test(document.querySelector('.first-message .meta')?.textContent.trim() ?? ''))
+      await page.waitForFunction(() => /^\d+ s in, about \d+ s left$/.test(document.querySelector('.first-message .meta')?.textContent.trim() ?? ''))
       // One progress, the fill in Connect, and no second bar.
       if (await page.locator('.first-message .progress').count()) return 'a bar of its own shows'
       const fill = await act(page).locator('.fill i').evaluate((i) => i.style.transform)

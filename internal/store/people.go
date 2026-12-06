@@ -452,7 +452,7 @@ func (p *Person) Rejected() bool {
 // Filters are the lists People shows, New first. Each has its own order,
 // see ShowPeople. There is no list of everyone open and no order to
 // pick: Tim, 6 December 2026, dropped All and the order, and New holds
-// whom All did, for the days Settings gives.
+// whom All did, with no cutoff in days.
 var Filters = []string{"new", "connected", "rejected", "snoozed"}
 
 // Day is how many whole days of 24 hours ago the person came in, as New

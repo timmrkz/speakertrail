@@ -520,7 +520,7 @@
     if (connected && query) return { title: 'Only under Connected', text: `${plural(connected, 'person', 'people')} you connected with ${matches(connected)} this search.`, show: 'connected' }
     if (rejected && query) return { title: 'Only under Rejected', text: `${plural(rejected, 'person', 'people')} whose profile you rejected ${matches(rejected)} this search.`, show: 'rejected' }
     if (connected || rejected) return { title: 'Nobody left to go through', text: 'Everyone found is connected or rejected. Press Run to find more.', show: connected ? 'connected' : 'rejected' }
-    return { title: query ? 'Nobody new' : 'Nobody found yet', text: query ? 'Nobody matches this search.' : PRESS_RUN }
+    return { title: query ? 'No match' : 'Nobody found yet', text: query ? 'Nobody matches this search.' : PRESS_RUN }
   })
 
   // Keep the list in step with changes made in the sheet.

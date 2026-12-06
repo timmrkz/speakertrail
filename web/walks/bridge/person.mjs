@@ -488,7 +488,8 @@ const walks = [
         await page.keyboard.press('Tab')
         if (!(await page.evaluate(() => document.activeElement?.matches('.person .mic button.dictate'))) || !(await shown())) wrong.push(`at ${w} px Tab from the notes does not show the microphone`)
         await notes.click()
-        if (!(await shown())) wrong.push(`at ${w} px the microphone does not show with the pointer on the notes`)
+        // A hidden microphone cannot be pressed, so the walk stops here.
+        if (!(await shown())) return [...wrong, `at ${w} px the microphone does not show with the pointer on the notes`].join('\n\t')
         await page.keyboard.press('ControlOrMeta+End')
         await page.keyboard.type(' Met at the fair.')
         const typed = await notes.inputValue()

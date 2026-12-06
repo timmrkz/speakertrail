@@ -437,6 +437,24 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   its track by 3 to 1, and that the band travelling over it, `--sheen`,
   shows on the fill by 1.5 to 1 and stays on it.
 
+## Resizing the window
+
+WebKit on the Mac draws the page a frame behind the window while an
+edge is dragged, and pins that late frame to the window's top left. So
+whatever the stylesheet holds to the far edge from the one being
+dragged moves by however far the edge went in that frame, then lands
+back. Dragging the top edge, the foot of the sidebar, Settings, Bugs and
+Updates, shook by up to 18 px, and always by one frame of the edge's
+movement, in Tim's recording of 6 December 2026, and never at rest. That
+is every WKWebView, FrameFairy's and Tauri's apps too, WebKit bug
+323132, with a fix not merged in WebKit's pull request 72971. Nothing in
+the page can make the frame come sooner. Measure a shake against one
+frame of the edge's movement before looking for its cause in the page.
+
+A window that jumps as a whole while its top edge is dragged is another
+thing, Wails moving it beside the resize, see `macWindow` in
+`cmd/speakertrail-app/window.go` (#168).
+
 ## What to report
 
 What changed, the screenshots before and after, the measurement that proves

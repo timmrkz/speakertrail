@@ -171,6 +171,45 @@ func TestOldRejectionsAndSnoozesGetATime(t *testing.T) {
 	}
 }
 
+// The times are given when the file is read, so a file a build without
+// them wrote, like one of another pull request, gets them back.
+func TestOpeningTheFileDatesOldSnoozes(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	until := t0.Add(-24*time.Hour).AddDate(0, 3, 0)
+	if err := s.Update(func(d *Data) error {
+		d.People = append(d.People, &Person{ID: d.NewID(), Name: "Probe Schlaf", FirstSeen: t0.Add(-48 * time.Hour), SnoozedUntil: until})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.Read(func(d *Data) {
+		if !d.People[0].SnoozedAt.IsZero() {
+			t.Fatal("the snooze has a time before the file was read again")
+		}
+	})
+	again := open(t, dir)
+	again.Read(func(d *Data) {
+		if at := d.People[0].SnoozedAt; !at.Equal(t0.Add(-24 * time.Hour)) {
+			t.Errorf("read again, snoozed at %v, want %v", at, t0.Add(-24*time.Hour))
+		}
+	})
+}
+
+// Two copies of one person joined keep when one was snoozed, with the
+// later snooze, and the earlier rejection.
+func TestJoinKeepsWhenSnoozedAndRejected(t *testing.T) {
+	p := &Person{ID: 1, FirstSeen: t0, SnoozedUntil: t0.AddDate(0, 3, 0), SnoozedAt: t0, RejectedAt: t0.Add(2 * time.Hour)}
+	o := &Person{ID: 2, FirstSeen: t0, SnoozedUntil: t0.AddDate(0, 6, 0), SnoozedAt: t0.Add(time.Hour), RejectedAt: t0.Add(time.Hour)}
+	p.join(o)
+	if !p.SnoozedUntil.Equal(o.SnoozedUntil) || !p.SnoozedAt.Equal(t0.Add(time.Hour)) {
+		t.Errorf("snoozed until %v at %v, want the later snooze of the copy", p.SnoozedUntil, p.SnoozedAt)
+	}
+	if !p.RejectedAt.Equal(t0.Add(time.Hour)) {
+		t.Errorf("rejected at %v, want the earlier %v", p.RejectedAt, t0.Add(time.Hour))
+	}
+}
+
 // Judge goes down New alone, whichever list Tim is on, and leaves whom
 // New no longer shows. Tim's choice of 5 December 2026: "Only the list
 // I'm on", and since 6 December 2026 New is the only list of the open.

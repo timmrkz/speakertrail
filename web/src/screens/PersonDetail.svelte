@@ -390,7 +390,7 @@
                  takes it, a value the list holds no row for. -->
             <Pick label="Snooze" value={snoozing || (p.snoozed_until ? 'until' : 'Snooze')} options={snoozeOptions}
               refuse={() => !!snoozing} onpick={(v) => { if (/^\d+$/.test(v)) void snooze(Number(v)) }}
-              title={p.snoozed_until ? `Snoozed until ${fmtUntil(p.snoozed_until, true)}, then back under All and New. Bring them back sooner here` : 'Out of reach for now? Snooze them until later. They wait under Snoozed and come back to All and New on their day'} />
+              title={p.snoozed_until ? `Snoozed until ${fmtUntil(p.snoozed_until, true)}, then back under New. Bring them back sooner here` : 'Out of reach for now? Snooze them until later. They wait under Snoozed and come back to New on their day'} />
           {/if}
           {#if profile}
             {@const rejected = (pressing ?? profile.review) === 'rejected'}

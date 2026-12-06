@@ -325,7 +325,7 @@ func TestJudgeOpenPeople(t *testing.T) {
 			t.Errorf("the maybe: fit %d, because %q", fit, store.AutoRejectedBecause(maybe))
 		}
 	})
-	// Judged on this brief and text, everyone under All is judged once
+	// Judged on this brief and text, everyone under New is judged once
 	// more, and the answers add up. Whom judging rejected waits under
 	// Rejected.
 	if job, _ := r.j.Open(); job.Total != 1 {

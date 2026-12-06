@@ -219,13 +219,22 @@
 
   // The list in the days New divides it into, the people of one day
   // together, in the order the app gave. Other lists and a search are
-  // one list, since the app gives no day there.
+  // one list, since the app gives no day there. Each keeps its key
+  // when a run adds someone to a day above it, so the rows below are not
+  // drawn anew and the row in hand keeps the keyboard. The app gives
+  // each day once, and a day given again gets a key of its own.
   let groups = $derived.by(() => {
-    const out: { day: number | undefined; people: Person[] }[] = []
+    const out: { key: string; day: number | undefined; people: Person[] }[] = []
+    const seen = new Map<number | undefined, number>()
     for (const p of people.data ?? []) {
       const last = out.at(-1)
-      if (last && last.day === p.day) last.people.push(p)
-      else out.push({ day: p.day, people: [p] })
+      if (last && last.day === p.day) {
+        last.people.push(p)
+        continue
+      }
+      const n = seen.get(p.day) ?? 0
+      seen.set(p.day, n + 1)
+      out.push({ key: `${p.day ?? 'all'}-${n}`, day: p.day, people: [p] })
     }
     return out
   })
@@ -637,7 +646,7 @@
         <!-- Under New the days come one under another, the last 24 hours
              on top, each a list of its own under a line that says how
              many days ago they came in (Tim, 6 December 2026). -->
-        {#each groups as g}
+        {#each groups as g (g.key)}
           {#if g.day}
             <div class="day" role="separator" aria-label="{plural(g.day, 'day')} ago" title="Found {g.day === 1 ? '24 to 48 hours' : `${g.day} to ${g.day + 1} days`} ago">{plural(g.day, 'day')}</div>
           {/if}

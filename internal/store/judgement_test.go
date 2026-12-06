@@ -338,8 +338,8 @@ func TestTalksAboutItNeedsAPostThatCounts(t *testing.T) {
 }
 
 // Not judged is said of exactly the open people the model cannot judge,
-// for want of a profile text, and of nobody it could judge or nobody All
-// does not show. Tim, 4 December 2026: "Why is then there no label".
+// for want of a profile text, and of nobody it could judge or nobody who
+// is not open. Tim, 4 December 2026: "Why is then there no label".
 func TestNotJudgedIsWhomTheModelCannotJudge(t *testing.T) {
 	d := &Data{}
 	d.fill()
@@ -705,6 +705,11 @@ func TestJudgeOnPeopleGoesOnceDownNew(t *testing.T) {
 	}
 	if first, again, under := d.JudgeCounts(t0); first != 2 || again != 0 || under != 1 {
 		t.Errorf("counts on a new brief: %d, %d, %d", first, again, under)
+	}
+	// Once New no longer shows the days they came in, Judge leaves them,
+	// the rejected too.
+	if got := d.JudgeOnPeople(t0.Add(8 * 24 * time.Hour)); len(got) != 0 {
+		t.Errorf("a week later on a new brief: %v, want nobody", got)
 	}
 }
 

@@ -444,6 +444,31 @@ func TestRecoverReadsTheAgeAgain(t *testing.T) {
 	})
 }
 
+// Everyone found before reads their age again from the jobs and the
+// education in their profile text too, so a degree the search's answer
+// lacked, or a better reading of one, makes them older. Tim's report of 5
+// December 2026 had people guessed in their thirties whom he found too
+// old.
+func TestRecoverReadsTheAgeFromTheSteps(t *testing.T) {
+	e, st := newEngine(t, &finder{})
+	text := "# Rike Probe\n\n## About\n\nTänzerin.\n\n## Experience\n\n### Inhaberin - Probe Tanzstudio (Current)\n\nJan 2015 - Present\n\n### Tänzerin - Muster Theater\n\nMar 2010 - Dec 2014\n\n## Education\n\n### Diplom Tanz at Muster Hochschule\n\n2003 - 2008 (5 years)"
+	_ = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Tanzschule Köln", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/rike-probe", Name: "Rike Probe", Headline: "Inhaberin Tanzstudio",
+			BornAbout: 1988, AgeReason: "First job from 2010", Text: text}, s, 0, t0)
+		p.Rubric = rubric.Version - 1
+		return nil
+	})
+	if err := e.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		if l := d.People[0].LinkedIn; l.BornAbout != 1983 || l.AgeReason != "Diplom from 2003" {
+			t.Errorf("born %d, %q", l.BornAbout, l.AgeReason)
+		}
+	})
+}
+
 // An age the years of work gave is read again by a newer rubric, so one
 // a rubric read wrongly, from a team's years, becomes not known again
 // rather than stay as old as it was (the review of 29 November 2026).
@@ -1733,4 +1758,48 @@ func TestARunWithNothingDueMakesNewSearches(t *testing.T) {
 			t.Errorf("the run took %d searches, want 3", len(r.Searches))
 		}
 	})
+}
+
+// The long tail is cut when the app opens and when a run ends, so whom
+// an age or a fit puts there leaves New without a press of Judge, see
+// store.Data.CutLongTail.
+func TestRecoverAndTheEndOfARunCutTheLongTail(t *testing.T) {
+	older := func(st *store.Store, n int) {
+		t.Helper()
+		_ = st.Update(func(d *store.Data) error {
+			s, _ := d.AddSearch(fmt.Sprintf("Tanzschule Köln %d", n), 0, t0)
+			d.Searches[len(d.Searches)-1].Status = "paused"
+			d.AddFound(store.Found{URL: fmt.Sprintf("https://www.linkedin.com/in/rike-probe-%d", n), Name: "Rike Probe",
+				Headline: fmt.Sprintf("Inhaberin, Probe Tanzstudio %d", n), BornAbout: 1970, AgeReason: "Diplom from 1990"}, s, 0, t0)
+			return nil
+		})
+	}
+	cut := func(st *store.Store) string {
+		var why string
+		st.Read(func(d *store.Data) {
+			for _, p := range d.People {
+				if p.Name == "Rike Probe" {
+					why = store.AutoRejectedBecause(p)
+				}
+			}
+		})
+		return why
+	}
+	e, st := newEngine(t, &finder{profiles: invented})
+	older(st, 1)
+	if err := e.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	if why := cut(st); why != "Likely 56, over 40" {
+		t.Errorf("after opening: %q", why)
+	}
+	e, st = newEngine(t, &finder{profiles: invented})
+	older(st, 2)
+	if _, _, err := e.Start("manual", 0); err != nil {
+		t.Fatal(err)
+	}
+	e.Wait()
+	if why := cut(st); why != "Likely 56, over 40" {
+		t.Errorf("after a run: %q", why)
+	}
 }

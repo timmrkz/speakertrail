@@ -19,8 +19,8 @@ import (
 type Job struct {
 	// State is loading (the model), judging, done, failed or cancelled.
 	State string `json:"state"`
-	// From says what started it: open, Judge on People for every open
-	// person not judged yet, run, the people a run found, paste, a
+	// From says what started it: open, Judge on People, once down All,
+	// see store.Data.JudgeOnPeople, run, the people a run found, paste, a
 	// person whose page Tim pasted, or decided, the people Tim decided
 	// on, to see how often the model agrees.
 	From string `json:"from"`
@@ -123,14 +123,15 @@ func (j *Judger) Now() *Job {
 	return &out
 }
 
-// Open judges every open person not judged on the brief and the text
-// they have now, Judge on People, see store.Data.ToJudge, from the top
-// of People as sort orders it.
-func (j *Judger) Open(sort string) (Job, error) {
+// Open is Judge on People: one pass down the list Tim is on, New or
+// else All, as sort orders it, each person with a profile text once,
+// judged already or not, see store.Data.JudgeOnPeople. So Judge works
+// whenever someone is open, and each judgement adds to the ones before
+// (Tim, 5 December 2026).
+func (j *Judger) Open(filter, sort string) (Job, error) {
 	var ids []int64
 	j.Store.Read(func(d *store.Data) {
-		now := j.now()
-		ids = d.InListOrder(d.ToJudge(now), sort, now)
+		ids = d.JudgeOnPeople(filter, sort, j.now())
 	})
 	return j.Start("open", ids)
 }
@@ -527,6 +528,8 @@ func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model
 	err = j.Store.Update(func(d *store.Data) error {
 		if p := d.Person(id); p != nil {
 			rejected = d.Judge(p, store.Judgement{Verdict: verdict, Why: why, Model: m.Name, At: j.now(), Of: of, Checks: &checks}, j.now())
+			// What the answers of every judgement come to together.
+			verdict = p.Judgement.Verdict
 		}
 		return nil
 	})

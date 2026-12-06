@@ -202,10 +202,12 @@ type recording struct {
 	// What the window asked to be settled, see SettleListening, behind
 	// mu, taken by the goroutine that writes it down.
 	settles []settle
-	// How many passes the speech model made and the slowest, kept by the
-	// goroutine that writes it down, for the log.
+	// How many passes the speech model made, the slowest, and how many
+	// stretches of voice it skipped and heard again, see speech.Heard,
+	// kept by the goroutine that writes it down, for the log.
 	passes  int
 	slowest time.Duration
+	again   int
 	// The loudest the microphone was since it was last asked, in dB, and
 	// whether the recording holds as much as it may.
 	peak float64
@@ -588,7 +590,7 @@ func (l *listening) write(r *recording, dir string, every, quiet time.Duration) 
 				samples, base := r.recorded()
 				end, text = max(ask.at, from), ""
 				if spoke(samples[max(from-base, 0) : end-base]) {
-					text, _ = heardAround(rec, samples, max(from-base, 0), end-base)
+					text, _ = r.heardAround(rec, samples, max(from-base, 0), end-base)
 				}
 			} else {
 				for _, t := range slices.Backward(told) {
@@ -682,7 +684,7 @@ func (l *listening) write(r *recording, dir string, every, quiet time.Duration) 
 			cut := speech.Settled(samples[settled-base : end-base])
 			began := time.Now()
 			var before string
-			before, now = heardAround(rec, samples[:end-base], settled-base, settled-base+cut)
+			before, now = r.heardAround(rec, samples[:end-base], settled-base, settled-base+cut)
 			r.paced(time.Since(began), end-max(settled-listenAround, 0), every)
 			if cut > 0 {
 				if before != "" {
@@ -774,7 +776,7 @@ const listenAround = 5 * speech.SampleRate
 // came before cut, and what came after it. A cut at or before settled
 // leaves the first empty. The words are told apart by when they start,
 // and a cut is always in a pause, where no word is.
-func heardAround(rec speech.Recognizer, samples []float32, settled, cut int) (before, after string) {
+func (r *recording) heardAround(rec speech.Recognizer, samples []float32, settled, cut int) (before, after string) {
 	from := max(settled-listenAround, 0)
 	if len(samples)-settled < listenLeast {
 		return "", ""
@@ -787,7 +789,10 @@ func heardAround(rec speech.Recognizer, samples []float32, settled, cut int) (be
 	var first, second []speech.Word
 	// At most about 17 s, the longest a piece grows before it is settled
 	// and listenAround with it, which the speech model takes in one go.
-	for _, w := range speech.TokensToWords(rec.Recognize(samples[from:], speech.SampleRate), 0) {
+	// A sentence it skipped is heard again on its own, see speech.Heard.
+	words, again := speech.Heard(rec, samples[from:], settled-from)
+	r.again += again
+	for _, w := range words {
 		switch {
 		case w.Start < start:
 		case cut > settled && w.Start < end:
@@ -833,7 +838,7 @@ func (l *listening) finish(r *recording, rec speech.Recognizer, said []string, s
 	// word, after new lines typed long after it, has nothing more.
 	samples = samples[:max(min(len(samples), r.spoken()+speech.SettleSamples-base), 0)]
 	settled = max(settled, base)
-	if _, rest := heardAround(rec, samples, settled-base, settled-base); rest != "" {
+	if _, rest := r.heardAround(rec, samples, settled-base, settled-base); rest != "" {
 		said = append(said, rest)
 	}
 	// How much and how long, never what was said: that goes into the
@@ -845,7 +850,7 @@ func (l *listening) finish(r *recording, rec speech.Recognizer, said []string, s
 	r.line(zerolog.InfoLevel).Float64("seconds", math.Round(seconds*10)/10).
 		Int("words", words).Int("pieces", len(said)).Int64("ms", time.Since(hearing).Milliseconds()).
 		Dur("recorded", time.Since(r.started).Round(time.Millisecond)).Int("passes", r.passes).
-		Int64("slowest", r.slowest.Milliseconds()).Msg("the recording was written down")
+		Int64("slowest", r.slowest.Milliseconds()).Int("again", r.again).Msg("the recording was written down")
 	return writtenDown{said: said}
 }
 

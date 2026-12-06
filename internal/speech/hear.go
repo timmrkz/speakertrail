@@ -1,7 +1,9 @@
 package speech
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -71,6 +73,101 @@ func TokensToWords(tokens []Token, offset float64) []Word {
 		words = append(words, Word{Start: start, End: end, Text: trimmed})
 	}
 	return words
+}
+
+// Heard is the words rec hears in samples, every stretch of voice from
+// after on among them. The speech model at times skips a whole stretch
+// somebody spoke in, most often a sentence in another language than the
+// one before it, and more often with a pause after it than cut off. Tim
+// watched the last sentence of a note appear as he said it and vanish
+// when he stopped, since the last hearing, with the pause, skipped it
+// (5 December 2026). So a stretch of voice no word was heard in is
+// heard again on its own, and its words go in where it was. Words start
+// and end in seconds from the start of samples. again is how many
+// stretches were heard again, for the log.
+func Heard(rec Recognizer, samples []float32, after int) (words []Word, again int) {
+	words = TokensToWords(rec.Recognize(samples, SampleRate), 0)
+	var more []Word
+	stretches := unheard(samples, words, after)
+	for _, s := range stretches {
+		from, to := max(s[0]-unheardMargin, 0), min(s[1]+unheardMargin, len(samples))
+		more = append(more, TokensToWords(rec.Recognize(samples[from:to], SampleRate), float64(from)/SampleRate)...)
+	}
+	if len(more) == 0 {
+		return words, len(stretches)
+	}
+	words = append(words, more...)
+	slices.SortStableFunc(words, func(a, b Word) int { return cmp.Compare(a.Start, b.Start) })
+	return words, len(stretches)
+}
+
+// unheardLeast is how much voice a stretch no word was heard in has to
+// hold before it is heard again, in frames: half a second, more than a
+// cough, a click of a key or a breath, and less than any sentence.
+const unheardLeast = 50
+
+// unheardCover is how far around a word heard its voice may reach, in
+// frames, and unheardMargin how much of the quiet around a stretch is
+// heard with it, in samples. A margin within the cover never reaches
+// the word next to it.
+const (
+	unheardCover  = 20
+	unheardMargin = 15 * frameSamples
+)
+
+// unheard is every stretch of samples, from one sample to another,
+// where somebody spoke and the speech model heard no word, that ends
+// after after. Voice is what Settled counts as voice, two thirds of the
+// way up from the room's noise to the loudest, and a pause of
+// settlePause ends a stretch, as it ends a thought.
+func unheard(samples []float32, words []Word, after int) [][2]int {
+	frames := make([]float32, len(samples)/frameSamples)
+	loud, noise := float32(math.Inf(-1)), float32(math.Inf(1))
+	for i := range frames {
+		frames[i] = frameDB(samples[i*frameSamples : (i+1)*frameSamples])
+		loud = max(loud, frames[i])
+		if frames[i] > -100 {
+			noise = min(noise, frames[i])
+		}
+	}
+	if len(frames) == 0 || loud-noise < 12 {
+		return nil
+	}
+	voiced := noise + 2*(loud-noise)/3
+	covered := make([]bool, len(frames))
+	for _, w := range words {
+		from := max(int(w.Start/frameSeconds)-unheardCover, 0)
+		to := min(int(math.Ceil(max(w.End, w.Start)/frameSeconds))+unheardCover, len(frames))
+		for i := from; i < to; i++ {
+			covered[i] = true
+		}
+	}
+	var stretches [][2]int
+	first, last, spoken := -1, -1, 0
+	end := func() {
+		if first >= 0 && spoken >= unheardLeast && (last+1)*frameSamples > after {
+			stretches = append(stretches, [2]int{first * frameSamples, (last + 1) * frameSamples})
+		}
+		first, last, spoken = -1, -1, 0
+	}
+	for i, db := range frames {
+		switch {
+		case covered[i]:
+			end()
+		case db < voiced:
+			if first >= 0 && i-last > settlePause {
+				end()
+			}
+		default:
+			if first < 0 {
+				first = i
+			}
+			last = i
+			spoken++
+		}
+	}
+	end()
+	return stretches
 }
 
 func isPunctuation(s string) bool {

@@ -89,15 +89,18 @@ Tim, 4 December 2026, on a tick there beside no points for Active
 lately, for a last post 19 months old: "a little bit of a
 contradiction". The
 verdict comes from the answers, not from the model,
-`rubric.Verdict`: not for the podcast for someone excluded or without
-a business of their own, worth asking for a yes to all five, maybe for
-the rest. So worth asking whose Talks about what they built counts as
-no is a maybe, on the row and in the points, `rubric.VerdictOf`. Tim,
-4 December 2026, on people worth asking with empty profiles: "if there
-is no activity or only comments being made and the profile is
-generally empty. Then this should maybe even get demoted." Either one
-alone makes a maybe, no post of their own lately or a profile that does
-not show it, Tim's pick of the same day over only both together. The verdict
+`rubric.Verdict`: not for the podcast for someone excluded, without
+a business of their own, or whose profile does not show what they
+built, worth asking for a yes to all five, maybe for the rest. So worth
+asking whose Talks about what they built counts as no is a maybe, on
+the row and in the points, `rubric.VerdictOf`. Tim, 4 December 2026, on
+people worth asking with empty profiles: "if there is no activity or
+only comments being made and the profile is generally empty. Then this
+should maybe even get demoted." No post of their own lately makes a
+maybe. A profile that does not show what they built made a maybe too
+until 5 December 2026, when Tim said "People that have an empty profile
+don't make the cut", nor those who do not say what they do or do not
+link their website. The verdict
 sets how much the part can give, all of it for worth asking, half for
 maybe, and the answers place the person within it: each yes a fifth,
 each unclear a tenth. So worth asking gives 40, maybe 0 to 18, and not
@@ -251,18 +254,42 @@ half, which showed +10 beside "City not known" (#91).
 
 An age not known gives no points, as a city not known does. Until 27
 November 2026 it gave half, and Tim saw +5 under Younger beside "Age not
-known" (#91). An age the headline gives beats the guess, as today. Nobody is left
-out for age. Until 4 December 2026 it gave none at 40 and minus twice
+known" (#91). An age the headline gives beats the guess, as today. The
+fit leaves nobody out for age, but the app rejects whoever is likely
+over 40, since 5 December 2026, see [api.md](api.md#judging). Until 4
+December 2026 it gave none at 40 and minus twice
 the part at 60. Tim rejected people of about 39 and 58 as too old, and
 picked none from 35.
+
+The steps are what the search answered when the person was found, and
+the jobs and the education of their profile text, `rubric.StepsOf`, read
+again whenever the rubric changes, so a degree the answer lacked counts
+too. A Diplom, a Magister or a Staatsexamen is a first degree, begun at
+about 20 and ended at about 25, so a Diplom from 2001 is a person born
+about 1981, not 1978 as a master's would make them. A Fachwirt,
+Betriebswirt or Kommunikationswirt counts like a bachelor's, a Meister
+from 22, and a "Professional Merchant" like an apprenticeship. Whose
+profile begins with a business of their own, with no school or degree
+with years before it, is taken to have begun it at 25, not at 22 as a
+first job or 20 as the years of work, `rubric.OwnFirst`: in Germany
+founders were 34 on average in 2025, says the KfW-Gründungsmonitor, and
+whoever began one at 20 shows a school or a student job beside it. Tim's
+report of 5 December 2026 had people guessed at 33 to 39 from their own
+studio of 13 to 19 years whom he found too old. Where the years of jobs
+say more than the own business shows, the text leaves out jobs before
+it, and they count from 20. Of the guesses in that report, 75 of 557
+changed, all older. Two more of whom Tim rejected as too old came to
+over 40, and one he connected with.
 
 The guess takes the oldest age any step on the profile points to: a
 degree, a school, a student job, or a first job when there are two or
 more. A profile often lists only its latest jobs, so the years of work
 it states count too, from a start at 20: "Total Experience: 18 years"
 as Exa's index sums the jobs, or what the About says, like "23 Jahre
-war ich bei …", "mit 20 Jahren Erfahrung" or "über 15 Jahre
-Führungserfahrung". Not "mit 20 Jahren" alone, which is an age, not "vor
+war ich bei …", "mit 20 Jahren Erfahrung", "über 15 Jahre
+Führungserfahrung", "Seit über 30 Jahren stehe ich …" or "seit 15
+Jahren selbstständig". Not "mit 20 Jahren" alone, which is an age, not
+"in 15 Jahren möchte ich", which is to come, not "vor
 12 Jahren", which is when, not "ab 10 Jahren", which is the age of
 others, and nothing under 10 years. A sentence about a team, a firm,
 clients or children counts for nothing, like "Gemeinsam bringen wir über
@@ -601,8 +628,10 @@ One pull request each, as in the issue's Progress list:
 
 ## Not part of this
 
-- The fit never hides anyone. It only orders. The rules for who is
-  kept stay as they are.
+- The fit orders, and from 5 December 2026 it also rejects: the app
+  moves whom it puts at 15 or less to Rejected, once the language model
+  judged them or when it cannot, see [api.md](api.md#judging). Not this
+  person takes that back. The rules for who is kept stay as they are.
 - Until 2 December 2026, a local language model reading each profile
   for fit, since doing it for every person found would make runs far
   longer than Tim wants to watch. Judging now runs after a run, not in

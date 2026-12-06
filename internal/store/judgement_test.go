@@ -104,8 +104,8 @@ func TestANoRejectsOnlyWhomIsOpen(t *testing.T) {
 	if d.Judge(maybe, Judgement{Verdict: Maybe, Why: "Too little to tell.", At: t0}, t0) || maybe.Rejected() {
 		t.Error("a maybe rejected them")
 	}
-	if !ModelRejected(open) || ModelRejected(byTim) || !d.Decided(byTim) || d.Decided(open) {
-		t.Errorf("model rejected: %v and %v, decided by Tim: %v and %v", ModelRejected(open), ModelRejected(byTim), d.Decided(open), d.Decided(byTim))
+	if !JudgingRejected(open) || JudgingRejected(byTim) || !d.Decided(byTim) || d.Decided(open) {
+		t.Errorf("model rejected: %v and %v, decided by Tim: %v and %v", JudgingRejected(open), JudgingRejected(byTim), d.Decided(open), d.Decided(byTim))
 	}
 	// The model's no lives on the judgement alone, never in the review.
 	if open.LinkedIn.Review != "confirmed" || !open.Rejected() {
@@ -120,7 +120,7 @@ func TestANoRejectsOnlyWhomIsOpen(t *testing.T) {
 		t.Error("rejected again after Tim took it back")
 	}
 	d.Reviewed(open, "rejected", t0)
-	if ModelRejected(open) || !d.Decided(open) {
+	if JudgingRejected(open) || !d.Decided(open) {
 		t.Error("Tim's own rejection counts as the model's")
 	}
 	// Opened by hand on the person, a rejection of the model's is taken
@@ -131,11 +131,11 @@ func TestANoRejectsOnlyWhomIsOpen(t *testing.T) {
 	if other.Rejected() || !other.Judgement.TakenBack || d.Judge(other, no, t0) {
 		t.Errorf("opened on the person, rejected %v, %+v", other.Rejected(), other.Judgement)
 	}
-	// A build that drops the judgement when it saves leaves the person
-	// open, never rejected by Tim.
+	// A build that drops the judgement and the app's cut when it saves
+	// leaves the person open, never rejected by Tim.
 	dropped := add(7)
 	d.Judge(dropped, no, t0)
-	dropped.Judgement = nil
+	dropped.Judgement, dropped.AutoRejected = nil, nil
 	if dropped.Rejected() || d.Decided(dropped) {
 		t.Errorf("without its judgement: rejected %v, Tim's decision %v", dropped.Rejected(), d.Decided(dropped))
 	}
@@ -161,7 +161,7 @@ func TestTakeBackIsOneStepOfUndo(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := 0
-	err = st.Bring(func(d *Data) []Thing { return d.ModelRejectedPeople() }, func(d *Data) ([]int64, error) {
+	err = st.Bring(func(d *Data) []Thing { return d.JudgingRejectedPeople() }, func(d *Data) ([]int64, error) {
 		n = d.TakeBackJudged(t0)
 		return nil, nil
 	})
@@ -173,7 +173,7 @@ func TestTakeBackIsOneStepOfUndo(t *testing.T) {
 	}
 	st.Read(func(d *Data) {
 		for _, id := range ids {
-			if p := d.Person(id); !ModelRejected(p) {
+			if p := d.Person(id); !JudgingRejected(p) {
 				t.Errorf("person %d after Undo: %+v", id, p.Judgement)
 			}
 		}
@@ -182,7 +182,7 @@ func TestTakeBackIsOneStepOfUndo(t *testing.T) {
 
 // A report says whom the model rejected, so a later look at it can tell
 // the model's no from Tim's.
-func TestAReportSaysWhomTheModelRejected(t *testing.T) {
+func TestAReportSaysWhomTheJudgingRejected(t *testing.T) {
 	st, err := Open(t.TempDir(), func() time.Time { return t0 })
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +198,7 @@ func TestAReportSaysWhomTheModelRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	shared := st.Share()
-	if len(shared) != 2 || !shared[0].ModelRejected || shared[1].ModelRejected {
+	if len(shared) != 2 || !shared[0].JudgingRejected || shared[1].JudgingRejected {
 		t.Errorf("shared %+v", shared)
 	}
 }
@@ -215,8 +215,8 @@ func TestAFileWithTheModelsRejectionInTheReviewOpensIt(t *testing.T) {
 		Judgement: &Judgement{Verdict: No, Why: "Coaching.", Rejected: true}}
 	d := &Data{People: []*Person{model, byTim, round}, Rounds: []*Round{{N: 1, At: t0, Rejected: []int64{3}}}}
 	d.fill()
-	if model.LinkedIn.Review != "confirmed" || !ModelRejected(model) || !model.Rejected() || d.Decided(model) {
-		t.Errorf("the model's: review %q, its own %v, Tim's %v", model.LinkedIn.Review, ModelRejected(model), d.Decided(model))
+	if model.LinkedIn.Review != "confirmed" || !JudgingRejected(model) || !model.Rejected() || d.Decided(model) {
+		t.Errorf("the model's: review %q, its own %v, Tim's %v", model.LinkedIn.Review, JudgingRejected(model), d.Decided(model))
 	}
 	if byTim.LinkedIn.Review != "rejected" || !d.Decided(byTim) || round.LinkedIn.Review != "rejected" || !d.RoundRejected(3) {
 		t.Errorf("Tim's review %q, the round's %q", byTim.LinkedIn.Review, round.LinkedIn.Review)
@@ -236,7 +236,7 @@ func TestTheAnswersMakeTheVerdict(t *testing.T) {
 		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}, Ask, 1},
 		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Unclear, ShowsIt: Yes}, Maybe, 0.9},
 		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: No, ShowsIt: Yes}, Maybe, 0.8},
-		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: No}, Maybe, 0.8},
+		{Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: No}, No, 0.8},
 		{Checks{OwnBusiness: Yes, RealThing: No, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}, Maybe, 0.8},
 		{Checks{OwnBusiness: Unclear, RealThing: Unclear, LivesFromIt: Unclear, TellsStory: Unclear, ShowsIt: Unclear}, Maybe, 0.5},
 		{Checks{OwnBusiness: No, RealThing: Yes, LivesFromIt: No, TellsStory: Yes, ShowsIt: Yes}, No, 0.6},
@@ -288,20 +288,20 @@ func TestABriefSavedForVerdictsLosesItsOldAnswer(t *testing.T) {
 }
 
 // The answers set Who they are on the person's fit, not the verdict
-// alone: a maybe with no posts and an empty profile gives 12, one whose
-// profile is not clear 14.
+// alone: a maybe with no posts whose profile is not clear gives 14, and
+// an empty profile is not for the podcast, with nothing.
 func TestTheAnswersReachTheFit(t *testing.T) {
 	d := &Data{}
 	d.fill()
 	s, _ := d.AddSearch("Keramik Köln", 0, t0)
 	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", Text: "# Probe Ton\n\nKeramik."}, s, 0, t0)
 	for _, tc := range []struct {
-		shows  string
-		points int
-	}{{No, 12}, {Unclear, 14}} {
+		shows, verdict string
+		points         int
+	}{{No, No, 0}, {Unclear, Maybe, 14}} {
 		c := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: No, ShowsIt: tc.shows}
 		p.Judgement = &Judgement{Verdict: c.Verdict(), Why: "Töpfert in Köln.", Of: JudgedOf(d.Brief(), p.LinkedIn.Text), Checks: &c}
-		if _, parts := d.Fit(p, t0); parts[0].Key != "who" || parts[0].Points != tc.points || d.VerdictOf(p, t0) != Maybe {
+		if _, parts := d.Fit(p, t0); parts[0].Key != "who" || parts[0].Points != tc.points || d.VerdictOf(p, t0) != tc.verdict {
 			t.Errorf("shows it %s: Who they are %+v", tc.shows, parts[0])
 		}
 	}
@@ -529,5 +529,301 @@ func TestTheCopyOfTheJudgementsNeverKeepsTheFileShut(t *testing.T) {
 	})
 	if b, err := os.ReadFile(filepath.Join(dir, JudgementsName) + ".unreadable"); err != nil || string(b) != "{broken" {
 		t.Errorf("set aside: %q, %v", b, err)
+	}
+}
+
+// Judged a few times, each question counts the answer most judgements
+// gave, a tie by the mean of them, and excluded only for more than half.
+// So one stray answer of the model no longer decides a verdict.
+func TestJudgementsAddUp(t *testing.T) {
+	c := func(a [5]string, excluded bool) Checks {
+		return Checks{OwnBusiness: a[0], RealThing: a[1], LivesFromIt: a[2], TellsStory: a[3], ShowsIt: a[4], Excluded: excluded}
+	}
+	y, u, n := Yes, Unclear, No
+	for _, tc := range []struct {
+		name string
+		each []Checks
+		want Checks
+	}{
+		{"one alone", []Checks{c([5]string{y, u, n, y, y}, true)}, c([5]string{y, u, n, y, y}, true)},
+		{"two of three", []Checks{c([5]string{y, y, y, y, n}, false), c([5]string{y, y, y, y, y}, false), c([5]string{y, y, y, y, y}, true)}, c([5]string{y, y, y, y, y}, false)},
+		{"a tie of yes and unclear is yes", []Checks{c([5]string{y, y, y, y, y}, false), c([5]string{u, u, u, u, u}, false)}, c([5]string{y, y, y, y, y}, false)},
+		{"a tie of yes and no is unclear", []Checks{c([5]string{y, y, y, y, y}, false), c([5]string{n, n, n, n, n}, true)}, c([5]string{u, u, u, u, u}, false)},
+		{"a tie of unclear and no is no", []Checks{c([5]string{u, u, u, u, u}, true), c([5]string{n, n, n, n, n}, true)}, c([5]string{n, n, n, n, n}, true)},
+		{"all three once is unclear", []Checks{c([5]string{y, y, y, y, y}, false), c([5]string{u, u, u, u, u}, false), c([5]string{n, n, n, n, n}, false)}, c([5]string{u, u, u, u, u}, false)},
+		{"a question asked since counts what it has", []Checks{c([5]string{y, y, y, y, ""}, false), c([5]string{y, y, y, y, n}, false)}, c([5]string{y, y, y, y, n}, false)},
+	} {
+		if got := Together(tc.each); got != tc.want {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Judged again on the same brief and text, the answers add to those
+// before, up to KeptJudgements, and the verdict is what they come to.
+// A new brief or text starts afresh.
+func TestJudgedAgainAddsUp(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-ton", Name: "Probe Ton", City: "Köln", BornAbout: 1998, AgeReason: "Bachelor from 2017", LastActive: t0.Add(-48 * time.Hour), Text: "# Probe Ton\n\nKeramik."}, s, 0, t0)
+	p.LinkedIn.LastWrote, p.LinkedIn.Wrote = t0.Add(-48*time.Hour), true
+	of := JudgedOf(d.Brief(), p.LinkedIn.Text)
+	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	shy := all
+	shy.ShowsIt = No
+	judge := func(c Checks, why, of string) {
+		cc := c
+		d.Judge(p, Judgement{Verdict: c.Verdict(), Why: why, Of: of, Checks: &cc}, t0)
+	}
+	judge(all, "Töpfert in Köln.", of)
+	if j := p.Judgement; j.Verdict != Ask || j.Each != nil || j.Rejected {
+		t.Fatalf("judged once: %+v", j)
+	}
+	// One stray no on the profile does not turn the verdict, and the why
+	// that agrees with it stays.
+	judge(all, "Töpfert in Köln, zum zweiten.", of)
+	judge(shy, "Das Profil zeigt nichts.", of)
+	if j := p.Judgement; j.Verdict != Ask || len(j.Each) != 3 || j.Why != "Töpfert in Köln, zum zweiten." || j.Rejected {
+		t.Errorf("judged three times: %s, %d, %q, rejected %v", j.Verdict, len(j.Each), j.Why, j.Rejected)
+	}
+	// Most of five say no.
+	judge(shy, "Das Profil zeigt nichts.", of)
+	judge(shy, "Das Profil zeigt nichts.", of)
+	if j := p.Judgement; j.Verdict != No || len(j.Each) != KeptJudgements || !j.Rejected || AutoRejectedBecause(p) != "" || j.Why != "Das Profil zeigt nichts." {
+		t.Errorf("judged five times: %s, %d, rejected %v", j.Verdict, len(j.Each), j.Rejected)
+	}
+	// Only the last five count.
+	judge(all, "Töpfert in Köln.", of)
+	if j := p.Judgement; len(j.Each) != KeptJudgements || j.Each[0] != all || j.Verdict != No {
+		t.Errorf("judged six times: %s, %+v", j.Verdict, j.Each)
+	}
+	// A new text starts afresh.
+	p.Judgement.Rejected = false
+	judge(all, "Töpfert in Köln.", "other")
+	if j := p.Judgement; j.Verdict != Ask || j.Each != nil {
+		t.Errorf("on a new text: %+v", j)
+	}
+}
+
+// Judging rejects someone likely over 40 and someone whose fit stays
+// at 15 or less, whatever the verdict, and says why. Taken back, it never
+// rejects them again. Tim, 5 December 2026.
+func TestJudgingRejectsTheLongTail(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	now := t0
+	add := func(n int, born int, posted bool) *Person {
+		p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-%d", n), Name: fmt.Sprintf("Probe Person%d", n), City: "Köln", BornAbout: born, AgeReason: "Bachelor", LastActive: now.Add(-48 * time.Hour), Text: fmt.Sprintf("# Probe Person%d\n\nKeramik.", n)}, s, 0, t0)
+		if posted {
+			p.LinkedIn.LastWrote, p.LinkedIn.Wrote = now.Add(-48*time.Hour), true
+		}
+		return p
+	}
+	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	thin := Checks{OwnBusiness: Unclear, RealThing: Unclear, LivesFromIt: Unclear, TellsStory: No, ShowsIt: Unclear}
+	for _, tc := range []struct {
+		name    string
+		born    int
+		posted  bool
+		c       Checks
+		because string
+	}{
+		{"worth asking at 40", now.Year() - 40, true, all, ""},
+		{"worth asking at 41", now.Year() - 41, true, all, "Likely 41, over 40"},
+		{"age not known", 0, true, all, ""},
+		{"a thin maybe", 0, false, thin, "A fit of 8, 15 or less"},
+	} {
+		p := add(len(d.People)+1, tc.born, tc.posted)
+		c := tc.c
+		rejected := d.Judge(p, Judgement{Verdict: c.Verdict(), Why: "Töpfert.", Of: "of", Checks: &c}, now)
+		if rejected != (tc.because != "") || AutoRejectedBecause(p) != tc.because || JudgingRejected(p) != rejected {
+			t.Errorf("%s: rejected %v, because %q, want %q", tc.name, rejected, AutoRejectedBecause(p), tc.because)
+		}
+		// A report says why, so a round can read it.
+		if shared, _ := d.share(now); shared[len(shared)-1].RejectedBecause != tc.because || shared[len(shared)-1].Judged != 1 {
+			t.Errorf("%s: the report says %+v", tc.name, shared[len(shared)-1])
+		}
+		if rejected {
+			// Not this person, pressed, opens them again for good.
+			d.Reviewed(p, "confirmed", now)
+			if d.Judge(p, Judgement{Verdict: c.Verdict(), Why: "Töpfert.", Of: "of", Checks: &c}, now) || p.Rejected() {
+				t.Errorf("%s: rejected again after Tim took it back", tc.name)
+			}
+		}
+	}
+}
+
+// Judge on People goes once down All, whom it judged already among the
+// rest, and leaves whom judging rejected under Rejected until a new brief
+// or text. Whom the age cuts it does not judge at all.
+func TestJudgeOnPeopleGoesOnceDownAll(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	stray := all
+	stray.Excluded = true
+	add := func(n, born int) *Person {
+		p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-ton-%d", n), Name: fmt.Sprintf("Probe Ton%d", n), Headline: fmt.Sprintf("Inhaberin, Probe Keramik %d", n),
+			City: "Köln", BornAbout: born, AgeReason: "Bachelor", LastActive: t0.Add(-48 * time.Hour), Text: fmt.Sprintf("# Probe Ton%d\n\nKeramik.", n)}, s, 0, t0)
+		return p
+	}
+	judge := func(p *Person, c Checks) bool {
+		return d.Judge(p, Judgement{Verdict: c.Verdict(), Why: "Töpfert.", Of: JudgedOf(d.Brief(), p.LinkedIn.Text), Checks: &c}, t0)
+	}
+	judged, fresh, rejected, older := add(1, 1996), add(2, 1997), add(3, 1998), add(4, 1980)
+	judge(judged, all)
+	if !judge(rejected, stray) {
+		t.Fatal("a no did not reject")
+	}
+	if first, again, under := d.JudgeCounts("all", t0); first != 1 || again != 1 || under != 0 {
+		t.Errorf("counts: %d, %d, %d", first, again, under)
+	}
+	got := d.JudgeOnPeople("all", "fit", t0)
+	want, _, _ := d.ListPeople(PeopleQuery{Sort: "fit", Filter: "all", Now: t0})
+	var order []int64
+	for _, p := range want {
+		if p.ID == judged.ID || p.ID == fresh.ID {
+			order = append(order, p.ID)
+		}
+	}
+	if !slices.Equal(got, order) {
+		t.Errorf("judges %v, want %v, the order of All", got, order)
+	}
+	if slices.Contains(got, rejected.ID) || slices.Contains(got, older.ID) {
+		t.Errorf("judges %v, with whom the model or the age rejected", got)
+	}
+	// A new brief judges whom the model rejected again, after All, so a
+	// looser one opens them.
+	if err := d.SetSetting(JudgeBrief, json.RawMessage(`"Makers only."`), t0); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.JudgeOnPeople("all", "fit", t0); len(got) != 3 || got[2] != rejected.ID {
+		t.Errorf("on a new brief: %v, want %d last", got, rejected.ID)
+	}
+	if first, again, under := d.JudgeCounts("all", t0); first != 2 || again != 0 || under != 1 {
+		t.Errorf("counts on a new brief: %d, %d, %d", first, again, under)
+	}
+}
+
+// The long tail is cut for everyone open: whom the age puts there, judged
+// or not, whom the model judged by their fit, a verdict from before the
+// rule as it is, and whom it cannot judge, with no text, by the fit the
+// rubric gives. Whom the model is still to judge waits for it. Tim, 5 December 2026: "if all of this is
+// considered in the algorithm, and the number checks out to be a fit
+// score 15 or below, then it's automatically rejected."
+func TestCutLongTail(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	add := func(n, born int, text string) *Person {
+		p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-%d", n), Name: fmt.Sprintf("Probe Person%d", n), Headline: fmt.Sprintf("Inhaberin, Probe Keramik %d", n), Roles: fmt.Sprintf("Inhaberin, Probe Keramik %d", n), City: "Köln", BornAbout: born, AgeReason: "Bachelor", Text: text}, s, 0, t0)
+		return p
+	}
+	bare := add(1, 0, "")
+	waiting := add(2, 0, "# Probe\n\nKeramik.")
+	older := add(5, 1980, "# Probe\n\nKeramik.")
+	old := add(3, 1970, "# Probe\n\nKeramik.")
+	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	old.Judgement = &Judgement{Verdict: Ask, Why: "Töpfert.", Of: "an earlier brief", Checks: &all}
+	low := add(6, 0, "# Probe\n\nKeramik.")
+	maybe := Checks{OwnBusiness: Yes, RealThing: Unclear, LivesFromIt: Unclear, TellsStory: No, ShowsIt: Unclear}
+	low.Judgement = &Judgement{Verdict: Maybe, Why: "Unklar.", Of: JudgedOf(d.Brief(), low.LinkedIn.Text), Checks: &maybe}
+	if n := d.CutLongTail(t0); n != 4 {
+		t.Errorf("cut %d, want 4", n)
+	}
+	// Whom the model cannot judge, with no text, the fit the rubric gives
+	// them cuts.
+	if fit, _ := d.Fit(bare, t0); !bare.Rejected() || AutoRejectedBecause(bare) != fmt.Sprintf("A fit of %d, 15 or less", fit) {
+		t.Errorf("no text, fit %d: %q", fit, AutoRejectedBecause(bare))
+	}
+	if waiting.Rejected() || waiting.AutoRejected != nil {
+		t.Errorf("one the model is still to judge was cut: %+v", waiting.AutoRejected)
+	}
+	// The age needs no judgement, and whom it cuts the model never judges.
+	if !older.Rejected() || AutoRejectedBecause(older) != "Likely 46, over 40" {
+		t.Errorf("over 40, not judged yet: %q", AutoRejectedBecause(older))
+	}
+	if slices.Contains(d.ToJudge(t0), older.ID) || !slices.Contains(d.ToJudge(t0), waiting.ID) {
+		t.Errorf("to judge %v, want %d and not %d", d.ToJudge(t0), waiting.ID, older.ID)
+	}
+	if !old.Rejected() || AutoRejectedBecause(old) != "Likely 56, over 40" {
+		t.Errorf("judged before the rule: %q", AutoRejectedBecause(old))
+	}
+	old.Judgement.Of = JudgedOf(d.Brief(), old.LinkedIn.Text)
+	if slices.Contains(d.ToJudgeAgain(t0), old.ID) || slices.Contains(d.ToJudgeAgain(t0), low.ID) {
+		t.Errorf("to judge again %v, with whom the app cut", d.ToJudgeAgain(t0))
+	}
+	if fit, _ := d.Fit(low, t0); !low.Rejected() || AutoRejectedBecause(low) != fmt.Sprintf("A fit of %d, 15 or less", fit) {
+		t.Errorf("judged, fit %d: %q", fit, AutoRejectedBecause(low))
+	}
+	// Cut again, nothing new is cut, and once the fit rises above 15 the
+	// person is open again.
+	if n := d.CutLongTail(t0); n != 0 {
+		t.Errorf("cut again %d", n)
+	}
+	low.LinkedIn.BornAbout, low.LinkedIn.AgeReason = 2000, "Bachelor from 2019"
+	low.LinkedIn.LastActive, low.LinkedIn.LastWrote, low.LinkedIn.Wrote = t0.Add(-48*time.Hour), t0.Add(-48*time.Hour), true
+	d.CutLongTail(t0)
+	if fit, _ := d.Fit(low, t0); fit <= FitCut || low.Rejected() || low.AutoRejected != nil {
+		t.Errorf("fit %d: still rejected %+v", fit, low.AutoRejected)
+	}
+	// A page Tim pastes on whom the fit cut, with no text, has them judged,
+	// and a verdict that lifts the fit opens them again.
+	if !bare.Rejected() {
+		t.Fatal("the one with no text is not cut")
+	}
+	d.SetProfileText(bare, "# Probe Person1\n\nTöpfert in der eigenen Werkstatt.", t0)
+	if !slices.Contains(d.ToJudge(t0), bare.ID) {
+		t.Fatalf("a pasted page is not judged: %v", d.ToJudge(t0))
+	}
+	if d.Judge(bare, Judgement{Verdict: Ask, Why: "Töpfert.", Of: JudgedOf(d.Brief(), bare.LinkedIn.Text), Checks: &all}, t0) || bare.Rejected() {
+		fit, _ := d.Fit(bare, t0)
+		t.Errorf("worth asking after the paste, fit %d: still %q", fit, AutoRejectedBecause(bare))
+	}
+	// Opened by Tim, the app never cuts them again, nor does the model's
+	// no once they are judged.
+	d.Reviewed(old, "confirmed", t0)
+	d.CutLongTail(t0)
+	if old.Rejected() {
+		t.Error("cut again after Tim opened them")
+	}
+	no := Checks{OwnBusiness: No, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	if d.Judge(old, Judgement{Verdict: No, Why: "Kein eigenes Geschäft.", Of: "of", Checks: &no}, t0) || old.Rejected() {
+		t.Error("the model rejected whom Tim opened")
+	}
+	// Tim's own decisions stay: connected or rejected by him, never cut.
+	mine := add(4, 1960, "")
+	d.Connect(mine, true, t0)
+	if d.CutLongTail(t0); mine.AutoRejected != nil {
+		t.Error("someone Tim connected with was cut")
+	}
+}
+
+// Builds of this change before 5 December 2026, 19:00, rejected a
+// judgement whose verdict was ask or maybe for an age or a fit. Opening
+// the file takes that back, so the app's own cut says why, and a person
+// no longer over 40 is open again.
+func TestAnEarlierCutOnTheJudgementIsTakenOff(t *testing.T) {
+	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	no := Checks{OwnBusiness: No, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	d := &Data{People: []*Person{
+		{ID: 1, LinkedIn: LinkedIn{BornAbout: 1975}, Judgement: &Judgement{Verdict: Ask, Checks: &all, Rejected: true}},
+		{ID: 2, LinkedIn: LinkedIn{BornAbout: 1998}, Judgement: &Judgement{Verdict: Maybe, Checks: &all, Rejected: true}},
+		{ID: 3, Judgement: &Judgement{Verdict: No, Checks: &no, Rejected: true}},
+		{ID: 4, Judgement: &Judgement{Verdict: Ask, Checks: &all, Rejected: true, TakenBack: true}},
+	}}
+	d.fill()
+	d.CutLongTail(t0)
+	if p := d.People[0]; p.Judgement.Rejected || AutoRejectedBecause(p) != "Likely 51, over 40" {
+		t.Errorf("over 40: rejected by the model %v, cut %q", p.Judgement.Rejected, AutoRejectedBecause(p))
+	}
+	if p := d.People[1]; p.Judgement.Rejected || p.AutoRejected != nil && p.AutoRejected.Because != "" && AutoRejectedBecause(p) == "" {
+		t.Errorf("28: %+v %+v", p.Judgement, p.AutoRejected)
+	}
+	if !d.People[2].Judgement.Rejected || !d.People[3].Judgement.Rejected {
+		t.Error("the model's no or one Tim took back changed")
 	}
 }

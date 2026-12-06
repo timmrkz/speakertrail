@@ -70,13 +70,31 @@ const walks = [
     },
   },
   {
+    // Tim's choice of 5 December 2026: "Only the list I'm on".
+    name: 'On New, Judge goes down New alone, and its title says so',
+    async run(page) {
+      await model('unload')
+      await model('hold')
+      await people(page)
+      await page.locator('main .filters button', { hasText: 'New' }).click()
+      await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('New'))
+      await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('2 people, from the top of New down'))
+      await button(page).click()
+      await told(page, { state: 'loading', total: 2 })
+      await button(page).click()
+      await told(page, { state: 'cancelled' })
+      await model('release')
+      return ''
+    },
+  },
+  {
     name: 'Judge judges the open people, the row it judges holds the beam, and each verdict leads its row',
     async run(page) {
       await model('hold')
       await people(page)
       const b = button(page)
       if ((await b.innerText()).trim() !== 'Judge') return `the button reads ${JSON.stringify(await b.innerText())}`
-      if (!(await b.getAttribute('title')).includes('not judged yet')) return `its title says ${await b.getAttribute('title')}`
+      if (!(await b.getAttribute('title')).includes('from the top of All down, once each')) return `its title says ${await b.getAttribute('title')}`
       const line = (await page.locator(`#person-row-${IDA} .sub`).innerText()).trim()
 
       // A click shows at once: the button says what it does and holds the
@@ -91,6 +109,8 @@ const walks = [
       if (![LEA, IDA, BEN, PAUL].includes(first)) return `it judges ${first} first, who has no profile text`
       await page.locator(`#person-row-${first}.reading .beam`).waitFor()
       if (!/^Judging 0 of 4/.test(await b.getAttribute('title'))) return `while it judges the title says ${await b.getAttribute('title')}`
+      // How far it is shows on the button too, not only in its title.
+      if ((await b.innerText()).trim() !== 'Judging 0 of 4') return `while it judges the button reads ${JSON.stringify(await b.innerText())}`
 
       // A verdict shows on its row as it comes, before its line, which
       // stays, and why waits in its title. Whom it turns down leaves for
@@ -107,6 +127,12 @@ const walks = [
       await page.locator(`#person-row-${LEA}`).waitFor({ state: 'detached' })
       await page.locator(`#person-row-${PAUL}`).waitFor({ state: 'detached' })
       if (await page.locator('.prow.reading').count()) return 'a row still holds the beam'
+      // Everyone open is judged, and Judge still works: it judges them
+      // once more, and the answers add up (Tim, 5 December 2026).
+      await page.waitForFunction(() => {
+        const b = document.querySelector('.list-pane .controls button.judge')
+        return b && !b.disabled && b.title.includes('once each')
+      })
       return ''
     },
   },
@@ -245,6 +271,18 @@ const walks = [
       if (r.x < 0 || r.x + r.width > 390) return `Judge runs from ${r.x} to ${r.x + r.width}`
       const run = await page.locator('.list-pane .controls button.start').first().boundingBox()
       if (Math.abs(run.height - r.height) > 0.5) return `Run is ${run.height} px high, Judge ${r.height}`
+      // While it judges, the button says how far it is, and still fits.
+      await model('hold')
+      await button(page).click()
+      await model('pass')
+      await page.waitForFunction(() => window.__said?.judge?.person_id)
+      await page.waitForFunction(() => /^Judging \d+ of \d+$/.test(document.querySelector('.list-pane .controls button.judge')?.innerText.trim() ?? ''))
+      const busy = await button(page).boundingBox()
+      const after = await page.evaluate(() => [document.scrollingElement.scrollWidth, innerWidth])
+      await button(page).click()
+      await told(page, { state: 'cancelled' })
+      await model('release')
+      if (busy.x + busy.width > 390 || after[0] > after[1]) return `judging, the button runs to ${busy.x + busy.width} and the page is ${after[0]} px wide`
       return ''
     },
   },

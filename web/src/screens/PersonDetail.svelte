@@ -395,13 +395,18 @@
           {#if profile}
             {@const rejected = (pressing ?? profile.review) === 'rejected'}
             <button class="btn icon bad" type="button" aria-pressed={rejected} disabled={reviewing} onclick={toggleRejected}
-              title={rejected ? (p.judgement?.rejected ? 'Rejected by the language model as not for the podcast. Click to take it back, and it never rejects them again' : 'Rejected as not this person. Click again to take it back') : "Not this person. The LinkedIn profile the search found is someone else's"}
+              title={rejected ? (p.rejected_because || p.judgement?.rejected ? `${p.rejected_because ? `Rejected automatically: ${p.rejected_because}` : 'Rejected by the language model as not for the podcast'}. Click to take it back, and the app never rejects them again` : 'Rejected as not this person. Click again to take it back') : "Not this person. The LinkedIn profile the search found is someone else's"}
               aria-label="Not this person">
               <Icon name="not-them" />
             </button>
           {/if}
         </div>
-        {#if profile?.review === 'rejected' && p.judgement?.rejected}
+        {#if profile?.review === 'rejected' && p.rejected_because}
+          <!-- The long tail the app cuts, for an age over 40 or a fit of
+               15 or less, and the same button opens them again (Tim, 5
+               December 2026). -->
+          <p class="rejected small">Rejected automatically: {p.rejected_because}.</p>
+        {:else if profile?.review === 'rejected' && p.judgement?.rejected}
           <!-- Whom the language model turns down is rejected at once, and
                the same button opens them again (Tim, 2 December 2026). -->
           <p class="rejected small">Rejected by the language model as not for the podcast.</p>
@@ -469,7 +474,7 @@
           oncompositionstart={dictate.compose} oncompositionend={dictate.composed}
           onkeydown={(e) => stepOut(e, `person-row-${p.id}`)}
           placeholder={dictate.listening ? '' : 'Where you met, what to ask'}></textarea>
-        <span class="mic">
+        <span class="mic" class:on={dictate.listening || dictate.hearing}>
           <DictateButton d={dictate} off={dictate.hearing} what="Say your notes." onpress={() => { if (!dictate.hearing) void dictate.press() }} onmousedown={stay} />
         </span>
         <!-- What the microphone does not hear, and why a dictation
@@ -511,11 +516,15 @@
   .box .textarea { display: block; width: 100%; }
   /* Dictate sits in the field's top right corner, where the message's
      copy mark sits, on the field's ground, and the words keep clear of
-     it (Tim, 4 December 2026). What went wrong lies over the top of the
-     field beside it. */
+     it (Tim, 4 December 2026). It shows as the copy mark does, while the
+     pointer is on the notes or the keyboard on it, and the whole time it
+     listens and writes (Tim, 6 December 2026, #185). The words keep
+     their room, so nothing moves as it comes and goes. What went wrong
+     lies over the top of the field beside it. */
   .box .notes { padding-right: calc(30px + 8px); }
   .box:has(.notes) { --problem-end: 38px; }
-  .mic { position: absolute; right: 4px; top: 4px; }
+  .mic { position: absolute; right: 4px; top: 4px; opacity: 0; pointer-events: none; }
+  .box:hover .mic, .mic:has(:global(:focus-visible)), .mic.on { opacity: 1; pointer-events: auto; }
   .mic :global(.dictate) { width: 30px; height: 30px; border-color: transparent; color: var(--ink-2); }
   .mic :global(.dictate.listening) { color: var(--accent); }
   .rejected { color: var(--ink-3); }

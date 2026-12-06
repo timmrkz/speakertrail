@@ -353,7 +353,7 @@ func (d *Data) ApplyRound(text string, at time.Time) (*Round, error) {
 	// his. Take back sets confirmed again, so only a confirmed profile.
 	for _, id := range rt.Reject {
 		p := d.Person(id)
-		if p == nil || p.Connected || p.LinkedIn.Review != "confirmed" || ModelRejected(p) || p.LinkedIn.URL == "" || p.Snoozed(at) {
+		if p == nil || p.Connected || p.LinkedIn.Review != "confirmed" || JudgingRejected(p) || p.LinkedIn.URL == "" || p.Snoozed(at) {
 			continue
 		}
 		p.LinkedIn.Review, p.UpdatedAt = "rejected", at

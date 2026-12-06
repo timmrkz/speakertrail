@@ -71,6 +71,10 @@ type personJSON struct {
 	// store.NotJudged. The row says Not judged, so a row without a
 	// verdict is never left unexplained (Tim, 4 December 2026).
 	NotJudged bool `json:"not_judged"`
+	// RejectedBecause says why the app rejected them, for an age over 40
+	// or a fit of 15 or less, like "Likely 45, over 40", empty unless it
+	// holds, see store.Data.CutLongTail.
+	RejectedBecause string `json:"rejected_because,omitempty"`
 	// Match is the passage of Tim's notes or the profile where a word of
 	// the search was found, when name, work and city do not show it, see
 	// store.MatchOf. Only in the list, and only with words.
@@ -82,9 +86,22 @@ type judgementJSON struct {
 	Verdict string `json:"verdict"`
 	Label   string `json:"label"`
 	Why     string `json:"why"`
-	// Rejected says its no rejected their profile, and Tim has not taken
-	// it back.
+	// Rejected says the language model or the app rejected them, and Tim
+	// has not taken it back, see the person's rejected_because.
 	Rejected bool `json:"rejected"`
+	// Times is how many judgements the verdict comes from, see
+	// store.Together.
+	Times int `json:"times"`
+}
+
+// judgementOf is the judgement on p as the window shows it, with the
+// verdict as it counts now.
+func judgementOf(p *store.Person, verdict string) *judgementJSON {
+	j := p.Judgement
+	if j == nil {
+		return nil
+	}
+	return &judgementJSON{Verdict: verdict, Label: verdicts[verdict], Why: j.Why, Rejected: store.JudgingRejected(p), Times: max(len(j.Each), 1)}
 }
 
 // snooze says whether the person is snoozed or back from a snooze, as
@@ -239,15 +256,14 @@ func listPerson(p *store.Person, fit int, verdict string) personJSON {
 	if out.Signals == nil {
 		out.Signals = []store.Signal{}
 	}
-	if j := p.Judgement; j != nil {
-		out.Judgement = &judgementJSON{Verdict: verdict, Label: verdicts[verdict], Why: j.Why, Rejected: store.ModelRejected(p)}
-	}
+	out.Judgement = judgementOf(p, verdict)
+	out.RejectedBecause = store.AutoRejectedBecause(p)
 	if l := p.LinkedIn; l.URL != "" {
 		// A person has one profile, so it goes by the person's id.
 		// Whom the language model rejected shows rejected, and opening
 		// the profile takes that back, see store.Data.Reviewed.
 		review := l.Review
-		if store.ModelRejected(p) {
+		if store.JudgingRejected(p) {
 			review = "rejected"
 		}
 		out.Profiles = append(out.Profiles, profileJSON{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: review})
@@ -368,9 +384,16 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		// NewDays is how many days someone stays under New, the setting
 		// new_days, for the words that say so.
 		NewDays int `json:"new_days"`
-		// ToJudge is how many open people the language model has still
-		// to judge, for Judge, see store.Data.ToJudge.
+		// ToJudge is how many people on the list asked for, New or else
+		// All, Judge on People judges for the first time on this brief
+		// and text, see store.Data.JudgeCounts.
 		ToJudge int `json:"to_judge"`
+		// JudgeAgain is how many there it judges once more, so Judge
+		// works whenever someone is open.
+		JudgeAgain int `json:"judge_again"`
+		// JudgeRejected is how many under Rejected it judges after All,
+		// on a new brief or text, see store.Data.JudgeOnPeople.
+		JudgeRejected int `json:"judge_rejected"`
 		// Filter is the filter the people are of: the one asked for, or
 		// with first the first that has someone, see store.ShowPeople.
 		Filter string `json:"filter"`
@@ -386,9 +409,10 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 			words = ""
 		}
 		out.NewDays = d.Int(store.NewDays)
-		out.ToJudge = len(d.ToJudge(now))
 		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Sort: q.Get("sort"), Filter: q.Get("filter"), Now: now,
 			First: q.Get("first") == "true"})
+		// For the list shown, which words can turn to another.
+		out.ToJudge, out.JudgeAgain, out.JudgeRejected = d.JudgeCounts(out.Filter, now)
 		if len(profiles) > 0 || other > 0 {
 			out.Links = &linksJSON{Here: []int64{}, Other: other}
 			people = people[:0]

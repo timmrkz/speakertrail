@@ -44,6 +44,9 @@
   // the app reads them: then the list shows whom they lead to who is here
   // already, and Run turns into Add.
   let links = $state<LinksFound | null>(null)
+  // The words links is the answer to, so Enter waits for the answer to
+  // its own words.
+  let linksFor = $state<string | null>(null)
 
   // How many open people the language model has still to judge.
   let toJudge = $state(0)
@@ -104,7 +107,10 @@
     judgeAgain = r.judge_again
     judgeRejected = r.judge_rejected
     // An answer to a search since changed says nothing of this one.
-    if (params.q === query) links = r.links
+    if (params.q === query) {
+      links = r.links
+      linksFor = params.q
+    }
     return r.people
   }
 
@@ -298,7 +304,9 @@
     entered = v
   }
   $effect(() => {
-    if (entered === null || people.loading || query !== entered) return
+    // Loading alone does not say the answer is in: a list read again
+    // quietly meanwhile is not loading (CI on #189, 6 December 2026).
+    if (entered === null || people.loading || query !== entered || linksFor !== entered) return
     const v = entered
     untrack(() => {
       entered = null

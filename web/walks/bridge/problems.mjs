@@ -148,6 +148,50 @@ const walks0 = [
       if (await page.locator('.problem').count()) return 'it shows at a control too'
       return ''
     },
+  },  {
+    // CI on #189, 6 December 2026: Enter on a link added nobody, now and
+    // then. A list read again quietly while the search was being asked,
+    // here because the language model judged someone, said it was no
+    // longer loading, and Enter went by the answer before, which held no
+    // links. Enter waits for the answer to its own words. It comes last,
+    // since judging changes the people.
+    name: 'Enter on a link waits for the answer to the link, though the list reads again meanwhile',
+    async run(page) {
+      await fetch(`${url}/bridge/profile-texts`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 1000: '# Lea Probe\n\nPersonal Trainerin, selbstständig in Köln.' }) })
+      await page.route('**/api/people', (route) => route.request().method() === 'POST'
+        ? route.fulfill({ json: { run: 0, new: [], here: [], connected: [], other: 0, drafting: false, wait: 'Add the Exa key in Settings first, runs ask Exa for the profiles' } })
+        : route.fallback())
+      // The first answer to the link waits until let go.
+      let letGo
+      const held = new Promise((r) => (letGo = r))
+      let asked
+      const seen = new Promise((r) => (asked = r))
+      let first = true
+      await page.route('**/api/people?*', async (route) => {
+        if (!first || !route.request().url().includes('linkedin')) return route.fallback()
+        first = false
+        asked()
+        await held
+        return route.fallback()
+      })
+      await page.goto(`${url}/app/people`)
+      await page.locator('main .prow').first().waitFor()
+      await page.evaluate(() => window.__listening)
+      const field = page.locator('main .search input')
+      await field.fill('https://www.linkedin.com/in/example-nobody-here')
+      await field.press('Enter')
+      await seen
+      // The model judges Lea, and the list reads again, quietly.
+      const started = await fetch(`${url}/api/judge`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from: 'open' }) })
+      if (!started.ok) return `Judge answered ${started.status}`
+      await page.waitForFunction(() => window.__said?.judge?.state === 'done')
+      letGo()
+      const line = page.locator('.controls .problem')
+      await line.waitFor()
+      if ((await words(line)) !== 'Added. Add the Exa key in Settings first, runs ask Exa for the profiles') return `the line says ${JSON.stringify(await words(line))}`
+      return ''
+    },
   },
 ]
 

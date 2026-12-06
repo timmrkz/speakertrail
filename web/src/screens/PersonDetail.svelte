@@ -519,7 +519,7 @@
   .box .notes { padding-right: calc(30px + 8px); }
   .box:has(.notes) { --problem-end: 38px; }
   .mic { position: absolute; right: 4px; top: 4px; opacity: 0; pointer-events: none; }
-  .box:hover .mic, .mic:has(:focus-visible), .mic.on { opacity: 1; pointer-events: auto; }
+  .box:hover .mic, .mic:has(:global(:focus-visible)), .mic.on { opacity: 1; pointer-events: auto; }
   .mic :global(.dictate) { width: 30px; height: 30px; border-color: transparent; color: var(--ink-2); }
   .mic :global(.dictate.listening) { color: var(--accent); }
   .rejected { color: var(--ink-3); }

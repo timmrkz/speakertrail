@@ -478,7 +478,17 @@ const walks = [
         await page.evaluate(() => window.__listening)
         const notes = page.locator('#notes-1006')
         const was = (await person(page, 1006)).notes
+        // The microphone shows only with the pointer on the notes, the
+        // keyboard on it, or while it dictates (Tim, 6 December 2026, #185).
+        const shown = () => page.locator('.person .mic').evaluate((m) => getComputedStyle(m).opacity === '1' && getComputedStyle(m).pointerEvents !== 'none')
+        const away = () => page.locator('label[for="notes-1006"]').hover()
+        await away()
+        if (await shown()) wrong.push(`at ${w} px the microphone shows with the pointer away from the notes`)
+        await notes.focus()
+        await page.keyboard.press('Tab')
+        if (!(await page.evaluate(() => document.activeElement?.matches('.person .mic button.dictate'))) || !(await shown())) wrong.push(`at ${w} px Tab from the notes does not show the microphone`)
         await notes.click()
+        if (!(await shown())) wrong.push(`at ${w} px the microphone does not show with the pointer on the notes`)
         await page.keyboard.press('ControlOrMeta+End')
         await page.keyboard.type(' Met at the fair.')
         const typed = await notes.inputValue()
@@ -492,9 +502,12 @@ const walks = [
         await mic.click()
         if ((await mic.getAttribute('aria-label')) !== 'Stop') wrong.push(`at ${w} px Dictate says ${await mic.getAttribute('aria-label')} while it listens`)
         await listening
+        await away()
+        if (!(await shown())) wrong.push(`at ${w} px the microphone hides while it listens`)
         const saved = page.waitForResponse((r) => r.url().endsWith('/api/people/1006') && r.request().method() === 'PATCH')
         await page.keyboard.press(key)
         await page.waitForFunction(() => document.querySelector('.person .mic button.dictate')?.getAttribute('aria-label') === 'Dictate')
+        if (await shown()) wrong.push(`at ${w} px the microphone stays with the pointer away once the dictation ended`)
         const text = await notes.inputValue()
         if (text !== `${typed} ${said}`) wrong.push(`at ${w} px after ${key} the notes read ${JSON.stringify(text)}`)
         await saved

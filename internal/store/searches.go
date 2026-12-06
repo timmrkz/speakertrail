@@ -42,7 +42,11 @@ func (d *Data) Start(at time.Time) error {
 // ErrSearchExists says a search with the same words is there already.
 var ErrSearchExists = fmt.Errorf("that search is there already")
 
-// AddSearch adds a profile search. A new search is due at once.
+// AddSearch adds a profile search. A new search is due at once. One of
+// a kind that paused itself is Tim's choice to ask that kind again, so
+// it is kept, as a resumed one is, and PauseWeak never pauses it before
+// it ran. Spread never adds one, since it takes only kinds above the
+// rate of all searches.
 func (d *Data) AddSearch(query string, points float64, at time.Time) (*Search, error) {
 	query = strings.Join(strings.Fields(query), " ")
 	if query == "" {
@@ -57,6 +61,10 @@ func (d *Data) AddSearch(query string, points float64, at time.Time) (*Search, e
 		}
 	}
 	s := &Search{ID: d.NewID(), Query: query, Status: "candidate", StatusChanged: at, Points: points, CreatedAt: at}
+	kind := personKind(query)
+	s.Kept = slices.ContainsFunc(d.Searches, func(o *Search) bool {
+		return o.Status == "retired" && o.PausedWhy != "" && personKind(o.Query) == kind
+	})
 	d.Searches = append(d.Searches, s)
 	return s, nil
 }

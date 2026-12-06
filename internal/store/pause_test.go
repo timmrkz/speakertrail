@@ -130,3 +130,31 @@ func TestAWeakKindPausesInEveryCity(t *testing.T) {
 		t.Errorf("paused %v after Tim resumed one of the kind", queries(again))
 	}
 }
+
+// A search Tim adds for a kind that paused itself, by hand or in a
+// round, is his choice to ask that kind again, so the next run does not
+// pause it before it ever ran. The searches that paused stay paused.
+func TestASearchAddedToAPausedKindIsKept(t *testing.T) {
+	d, _, weak := pauseData(t)
+	d.PauseWeak(t0)
+	added, err := d.AddSearch("Fitnessstudio Inhaber Bonn", 0, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !added.Kept {
+		t.Errorf("a search added to a paused kind is not kept")
+	}
+	if again := d.PauseWeak(t0); len(again) != 0 || added.Status == "retired" {
+		t.Errorf("paused %v, the added search %s", queries(again), added.Status)
+	}
+	if weak.Status != "retired" {
+		t.Errorf("the search that paused itself is %s, want still paused", weak.Status)
+	}
+	other, err := d.AddSearch("Manufaktur Gründerin Bonn", 0, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.Kept {
+		t.Errorf("a search of a kind that never paused is kept")
+	}
+}

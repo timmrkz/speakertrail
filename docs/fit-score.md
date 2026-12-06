@@ -190,8 +190,12 @@ every 30 days:
 | 5 months ago | 3 % |
 
 **How often they post** takes a share of that, since 6 December 2026.
-A month is 30 days counted back from today, and the app counts in how
-many of the last 6 they posted, `rubric.PostMonths`:
+A month is 30 days, counted back from the newest entry the profile's
+activity lists, and the app counts in how many of the last 6 they
+posted, `rubric.PostMonths`. How long ago that newest post was is the
+fading above, from today. The months count from the list and not from
+today because Exa's copy of a profile can be weeks old, and the weeks
+since are not known either.
 
 | Posted | Keeps | Why says, for example |
 | --- | --- | --- |
@@ -202,18 +206,26 @@ many of the last 6 they posted, `rubric.PostMonths`:
 
 A profile lists only its newest 8 to 17 entries of activity, likes
 included, so for someone who posts and likes a lot the list can end
-weeks back. A month the list does not reach is not known, and counts as
-a month with a post: a list of 1 month with a post in it is regular,
-and Why says "in 1 of the 1 month the profile shows". A last post more
-than 90 days ago says "Quiet since …" instead. Whom the app knows only
-the newest post of, keeps all of it.
+weeks back. A month is known when the list reaches back over all of
+it, or when it holds a post. A month not known counts as a month
+with a post. So someone who posted every week of a list that reaches
+back 5 weeks posts regularly, and Why says "Posts regularly as far as
+the profile shows, back to …". With 2 to 5 months known it says "in 2
+of the 3 months the profile shows". A last post more than 90 days ago
+says "Quiet since …" instead. Whom the app knows only the newest post
+of keeps all of it.
 
 Tim, 6 December 2026: "sometimes there's like just one post that they
 made and then that counts full, even though they're not posting
 regularly." In his report of that day, read this way, he connected with
-52 % of the people 40 or younger who post regularly, 34 % of the others
-who posted in the last 6 months, 24 % of those who stopped and 10 % of
-those who never posted.
+54 % of the decided people 40 or younger who post regularly (51 of 95),
+34 % of the others who posted in the last 6 months (32 of 95), 27 % of
+those who stopped (16 of 60) and 13 % of those who never posted (10 of
+76). Who posted in 2 months connected at 26 % (10 of 39) and who posted
+in 1 at 39 % (22 of 56), too few people to tell those two apart. 0.8
+above 0.6 follows Tim's words, not the report. Whoever measures again:
+the report writes "[name]" in activity lines, and the "]" in it ends
+the kind, so every like reads as a post. Replace it first.
 
 Only a post of their own counts. A comment, a repost or a reaction
 counts nothing, and so does activity whose kind the app cannot read,
@@ -461,7 +473,10 @@ under half the share of all searches pauses every search of it as a run
 starts, and Searches says why on each row, like "Paused itself: 1 of 12
 connected for Tanzschule Inhaberin, under half of your 31 %". Tim
 resumes one with one click, and the app leaves that kind to him from
-then on. Until then, only runs that found nobody new paused a search, so
+then on. So does a search he adds for that kind, by hand or in a round:
+it runs, and the searches that paused stay paused. Undo after a run
+takes back whom it found, not the pauses at its start, which Tim
+resumes on their rows. Until then, only runs that found nobody new paused a search, so
 in his report of 6 December the Physiotherapie eigene Praxis searches
 had 40 people rejected and 4 connected before a round paused them by
 hand. One search seldom reaches 10 decided, so the kind decides: no

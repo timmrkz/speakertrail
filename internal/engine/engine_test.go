@@ -1365,10 +1365,10 @@ func TestAPastedPageSaysWhenTheyWereActive(t *testing.T) {
 		if len(l.Posts) != 1 || !l.Posts[0].Equal(l.LastWrote) {
 			t.Errorf("posts %v", l.Posts)
 		}
-		_, parts := rubric.Fit(rubric.FitPerson{LastActive: l.LastActive, LastWrote: l.LastWrote, Wrote: l.Wrote, Posts: l.Posts, ActiveSince: l.ActiveSince, Now: t0})
+		_, parts := rubric.Fit(rubric.FitPerson{LastActive: l.LastActive, LastWrote: l.LastWrote, Wrote: l.Wrote, Posts: l.Posts, ActiveSince: l.ActiveSince, ActiveUntil: l.ActiveUntil, Now: t0})
 		for _, part := range parts {
 			// The page shows only the last week, a post in it is regular.
-			if part.Key == "active" && (part.Points <= 0 || part.Why != "Posts regularly, in 1 of the 1 month the profile shows, last on 3 November 2026, commented or reacted since") {
+			if part.Key == "active" && (part.Points <= 0 || part.Why != "Posts regularly as far as the profile shows, last on 3 November 2026, commented or reacted since") {
 				t.Errorf("active lately: %+v", part)
 			}
 		}

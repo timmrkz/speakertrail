@@ -568,27 +568,38 @@ func TestActiveLatelyRewardsPostingRegularly(t *testing.T) {
 	// A profile lists only its newest entries. Whose list reaches back
 	// only weeks is judged on the months it shows: a post in each of them
 	// is regular, and the months it does not reach count for nothing
-	// against them.
+	// against them. A month counts back from the list's newest entry, and
+	// one it reaches only partly is known only with a post in it.
 	for _, tc := range []struct {
-		name   string
-		posts  []string
-		since  string
-		points int
-		why    string
+		name         string
+		posts        []string
+		since, until string
+		points       int
+		why          string
 	}{
-		{"a month of many posts", []string{"2026-11-16", "2026-11-09", "2026-11-01"}, "2026-10-30", 27,
-			"Posts regularly, in 1 of the 1 month the profile shows, last on 16 November 2026"},
-		{"two months, one with posts", []string{"2026-11-16", "2026-11-09"}, "2026-10-01", 21,
+		{"a month of many posts", []string{"2026-11-16", "2026-11-09", "2026-11-01"}, "2026-10-30", "", 27,
+			"Posts regularly as far as the profile shows, back to 30 October 2026, last on 16 November 2026"},
+		{"weekly, the list a day over a month", []string{"2026-11-16", "2026-11-09", "2026-11-02", "2026-10-26"}, "2026-10-16", "", 27,
+			"Posts regularly as far as the profile shows, back to 16 October 2026, last on 16 November 2026"},
+		{"two months, one with posts", []string{"2026-11-16", "2026-11-09"}, "2026-09-01", "", 21,
 			"Posted in 1 of the 2 months the profile shows, last on 16 November 2026"},
-		{"three months, one post", []string{"2026-11-16"}, "2026-09-01", 16,
+		{"three months, one post", []string{"2026-11-16"}, "2026-08-01", "", 16,
 			"Posted once in the 3 months the profile shows, on 16 November 2026"},
+		{"weekly in an older copy", []string{"2026-09-16", "2026-09-09", "2026-09-02"}, "2026-08-25", "2026-09-20", 7,
+			"Posts regularly as far as the profile shows, back to 25 August 2026, last on 16 September 2026"},
 	} {
 		var posts []time.Time
 		for _, d := range tc.posts {
 			posts = append(posts, day(d))
 		}
-		_, parts := Fit(FitPerson{LastActive: posts[0], LastWrote: posts[0], Wrote: true, Posts: posts, ActiveSince: day(tc.since), Now: now})
-		if got := part(t, parts, "active"); got.Points != tc.points || got.Why != tc.why {
+		until := posts[0]
+		if tc.until != "" {
+			until = day(tc.until)
+		}
+		_, parts := Fit(FitPerson{LastActive: until, LastWrote: posts[0], Wrote: true, Posts: posts, ActiveSince: day(tc.since), ActiveUntil: until, Now: now})
+		got := part(t, parts, "active")
+		why, _, _ := strings.Cut(got.Why, ", commented or reacted since")
+		if got.Points != tc.points || why != tc.why {
 			t.Errorf("%s: %d %q, want %d %q", tc.name, got.Points, got.Why, tc.points, tc.why)
 		}
 	}
@@ -609,11 +620,11 @@ func TestPostsListsEveryOwnPost(t *testing.T) {
 		"- [2026-11-12 · Erika Beispiel liked this] [Ein Beitrag...](https://www.linkedin.com/posts/c)\n" +
 		"- [2026-11-02 · Posted · 12 reactions] [Unsere Werkstatt ist offen](https://www.linkedin.com/posts/d)\n" +
 		"- [2026-10-15 · Erika Beispiel reposted this] [Ein Beitrag...](https://www.linkedin.com/posts/e)\n"
-	posts, since, known := Posts(text)
+	posts, since, until, known := Posts(text)
 	if !known || len(posts) != 2 || !posts[0].Equal(day("2026-11-02")) || !posts[1].Equal(day("2026-09-01")) {
 		t.Errorf("Posts = %v, %v, want 2 November and 1 September", posts, known)
 	}
-	if !since.Equal(day("2026-09-01")) {
-		t.Errorf("the list reaches back to %v, want 1 September", since)
+	if !since.Equal(day("2026-09-01")) || !until.Equal(day("2026-11-20")) {
+		t.Errorf("the list reaches from %v to %v, want 1 September to 20 November", since, until)
 	}
 }

@@ -8,7 +8,12 @@
   import Landing from '../lib/components/Landing.svelte'
   import TitleBar from '../lib/components/TitleBar.svelte'
   import { titleBar } from '../lib/chrome.svelte'
+  import { followGround } from '../lib/ground.svelte'
   import { theme, type ThemeChoice } from '../lib/theme.svelte'
+
+  // The window's own colour is the page's ground, as in the app's
+  // window, see lib/ground.svelte.ts.
+  $effect(() => followGround('report'))
 
   onMount(() => {
     // Wails lets files be dropped only where the page says so.

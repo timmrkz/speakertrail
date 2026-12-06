@@ -9,6 +9,7 @@
   import { runWatch } from '../lib/run.svelte'
   import { sidebar } from '../lib/sidebar.svelte'
   import { titleBar } from '../lib/chrome.svelte'
+  import { followGround } from '../lib/ground.svelte'
   import { exaWatch } from '../lib/exa.svelte'
   import { languageWatch } from '../lib/language.svelte'
   import { railDot, standing, updates } from '../lib/updates.svelte'
@@ -65,6 +66,10 @@
   // How tall the title bar macOS laid out is, and where its buttons are,
   // from the start, see lib/chrome.svelte.ts.
   $effect(() => titleBar.follow())
+
+  // The window's own colour is the page's ground, in light or dark, see
+  // lib/ground.svelte.ts.
+  $effect(() => followGround())
 
   // Bugs is lit while the report window is open, see bugs.go.
   $effect(() => reporting.listen())

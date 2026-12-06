@@ -4,6 +4,7 @@
   import { api, type LinksFound, type PeopleFilter, type PeopleSort, type Person, type PersonDetail as Detail } from '../lib/api'
   import { fmtLeft, fmtUntil, plural } from '../lib/format'
   import { pageKey, typing } from '../lib/keys'
+  import { sheet } from '../lib/sheet'
   import { Load } from '../lib/load.svelte'
   import { PASTE_HINT, PASTE_LINE, pasting } from '../lib/paste.svelte'
   import { undoHistory } from '../lib/history.svelte'
@@ -18,7 +19,6 @@
   import SearchInput from '../lib/components/SearchInput.svelte'
   import Skeleton from '../lib/components/Skeleton.svelte'
   import PersonDetail from './PersonDetail.svelte'
-  import PersonSheet from './PersonSheet.svelte'
 
   let q = $state('')
   let query = $state('')
@@ -376,11 +376,18 @@
   }
 
   // Wide enough for the list and the person beside it, like Mail. Below
-  // that the person slides in over the list.
-  let wide = $state(false)
+  // that the person stands over the list, in the same place and look.
+  // It is one person either way, which only changes place when the
+  // window crosses 1000 px: it never closes, opens or animates then, and
+  // keeps the caret, what was typed and how far it was scrolled (Tim, 6
+  // December 2026). Only opening and closing it moves it in or out.
+  // Known from the first frame, so a person opened by its link at full
+  // width is never first drawn as a sheet.
+  const WIDE = '(min-width: 1000px)'
+  let wide = $state(typeof window !== 'undefined' && window.matchMedia(WIDE).matches)
   const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   $effect(() => {
-    const mq = window.matchMedia('(min-width: 1000px)')
+    const mq = window.matchMedia(WIDE)
     wide = mq.matches
     const on = () => (wide = mq.matches)
     mq.addEventListener('change', on)
@@ -392,7 +399,7 @@
   function keydown(e: KeyboardEvent) {
     if (!pageKey(e)) return
     const t = e.target as HTMLElement | null
-    if (e.key === 'Escape' && wide && openId !== null) {
+    if (e.key === 'Escape' && !covers && openId !== null) {
       e.preventDefault()
       navigate('/app/people')
       return
@@ -460,17 +467,55 @@
     }
   }
 
-  // The person grows in from the right edge and shrinks back into it, and
-  // the list gives way beside it the whole time, so both move together
-  // and nothing jumps at either end. A row has the same lines at any
-  // width, so the list only narrows. The person's words keep their final
-  // width meanwhile and slide in rather than wrap anew on every frame.
+  // Beside the list the person grows in from the right edge and shrinks
+  // back into it, and the list gives way beside it the whole time, so
+  // both move together and nothing jumps at either end. A row has the
+  // same lines at any width, so the list only narrows. The person's words
+  // keep their final width meanwhile and slide in rather than wrap anew
+  // on every frame. Over the list the person slides in from the right
+  // and goes at once, as a sheet does. Both play only as the person opens
+  // or closes, never as the window crosses 1000 px, see wide.
   function grow(node: HTMLElement) {
+    if (!wide) return { duration: reduced ? 0 : 260, easing: cubicOut, css: (t: number) => `transform: translateX(${(1 - t) * 48}px); opacity: ${t}` }
     const w = node.getBoundingClientRect().width
     return { duration: reduced ? 0 : 220, easing: cubicOut, css: (t: number) => `flex-basis: ${t * w}px; overflow: hidden; --pane-w: ${w}px` }
   }
+  function shrink(node: HTMLElement) {
+    return wide ? grow(node) : { duration: 0 }
+  }
+
+  // Covering the whole list the person is a sheet, lib/sheet.ts, which
+  // Sheet.svelte shares: it has the keyboard as it opens and as the window
+  // narrows under it, Tab stays inside it, Escape closes it, and the page
+  // under it neither scrolls nor takes keys. Closed or widened, the
+  // keyboard goes back where it was, or else to the person's row.
+  let pane = $state<HTMLElement>()
+
+  // The next person starts at the top, as one who just opened does, and
+  // over the list with the keyboard in the sheet.
+  let first = true
+  function fresh(node: HTMLElement) {
+    if (first) {
+      first = false
+      return
+    }
+    node.closest('.detail-body')?.scrollTo({ top: 0 })
+    if (covers && pane && !pane.contains(document.activeElement)) pane.focus({ preventScroll: true })
+  }
 
   let peopleEl = $state<HTMLElement>()
+  // Below 1000 px the person keeps the width it last had beside the list
+  // and stands over the list, until People is no wider than that, see
+  // .detail-pane.over. A window that opens narrow gives it the share it
+  // would have at 1000 px. Only while it covers the whole list does it
+  // hold the keyboard, as a sheet does, since then nothing of the list is
+  // there to take a key, see lib/sheet.ts.
+  let widePx = $state(0)
+  $effect(() => {
+    if (wide && width) widePx = Math.round(shown * width)
+  })
+  let overPx = $derived(Math.min(width, widePx || Math.round(Math.min(0.45, share) * 956)))
+  let covers = $derived(!wide && overPx >= width)
   function startDrag(e: PointerEvent) {
     if (e.button !== 0) return
     e.preventDefault()
@@ -604,8 +649,7 @@
         show(to, { replace: true })
         done(true)
         // Handed over once, when they open. Kept, it would come back
-        // stale when the pane and the sheet trade places at another
-        // width, without a note saved since.
+        // stale were the person drawn again, without a note saved since.
         void tick().then(() => (handed = null))
       })
     })
@@ -624,7 +668,7 @@
 <svelte:document onpaste={paste} />
 
 <div class="people" class:wide class:open={wide && openId !== null} class:dragging bind:this={peopleEl} bind:clientWidth={width}
-  style:--detail-w="{percent}%">
+  style:--detail-w="{percent}%" style:--over-w="{overPx}px">
   <section class="list-pane" aria-label="People">
     <div class="controls">
       <div class="toolbar tight">
@@ -694,15 +738,24 @@
     </div>
   </section>
 
-  {#if wide && openId !== null}
-    <section class="detail-pane" aria-label="Person" transition:grow>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-      <div class="edge" role="separator" aria-orientation="vertical" aria-label="Width of the person"
-        aria-valuemin={Math.round(least * 100)} aria-valuemax={Math.round(most * 100)} aria-valuenow={percent} aria-valuetext="{percent} % of the window"
-        tabindex="0" title="Drag to make the person wider or narrower. It snaps to steps of 5 %. Double-click for 45 %"
-        onpointerdown={startDrag} onkeydown={edgeKey} ondblclick={() => setShare(0.45)}>
-        {#if dragging}<span class="share">{percent} %</span>{/if}
-      </div>
+  <!-- One person, open or not, beside the list in a wide window and over
+       it in a narrow one, so crossing 1000 px only moves it, see wide.
+       The next person after a reject opens in it, without opening it
+       again. -->
+  {#if openId !== null}
+    <section class="detail-pane" class:over={!wide} class:sheet={covers} in:grow out:shrink bind:this={pane}
+      use:sheet={{ on: covers, close: () => navigate('/app/people'), home: openId !== null ? `person-row-${openId}` : undefined }}
+      role={covers ? 'dialog' : undefined} aria-modal={covers ? 'true' : undefined}
+      aria-label={covers ? openName || 'Person' : 'Person'} data-personal={covers ? '' : undefined}>
+      {#if wide}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+        <div class="edge" role="separator" aria-orientation="vertical" aria-label="Width of the person"
+          aria-valuemin={Math.round(least * 100)} aria-valuemax={Math.round(most * 100)} aria-valuenow={percent} aria-valuetext="{percent} % of the window"
+          tabindex="0" title="Drag to make the person wider or narrower. It snaps to steps of 5 %. Double-click for 45 %"
+          onpointerdown={startDrag} onkeydown={edgeKey} ondblclick={() => setShare(0.45)}>
+          {#if dragging}<span class="share">{percent} %</span>{/if}
+        </div>
+      {/if}
       <!-- The name and the cross stand in the row the list's controls
            stand in, the same height, the cross's glyph on the edge of the
            person under it. Tim asked for the name there on 21 November
@@ -713,18 +766,14 @@
       </div>
       <div class="detail-body">
         {#key openId}
-          <PersonDetail id={openId} initial={handed ?? undefined} onupdate={updated} onmoved={moved} onname={(id, name) => (named = { id, name })} />
+          <div class="one" use:fresh>
+            <PersonDetail id={openId} initial={handed ?? undefined} onupdate={updated} onmoved={moved} onname={(id, name) => (named = { id, name })} />
+          </div>
         {/key}
       </div>
     </section>
   {/if}
 </div>
-
-<!-- One sheet for whoever is open, so the next person after a reject
-     opens in it rather than in a sheet that slides in again. -->
-{#if openId !== null && !wide}
-  <PersonSheet id={openId} initial={handed ?? undefined} name={people.data?.find((x) => x.id === openId)?.name ?? (gone?.id === openId ? gone.name : undefined)} onclose={() => navigate('/app/people')} onupdate={updated} onmoved={moved} />
-{/if}
 
 <style>
   /* The list on the left and the person on the right, each a pane of its
@@ -745,6 +794,15 @@
   /* Its body scrolls, not the pane, so the edge can reach out over the
      list a little and still be caught. */
   .detail-pane { flex: 0 0 var(--detail-w); position: relative; overflow: visible; border-left: 1px solid var(--line); background: var(--surface); }
+  /* Below 1000 px the same person stands over the list instead of
+     beside it, and nothing else changes: the same place under the title
+     bar, the same look, the same width it had beside the list. Only the
+     list goes under it, and the sidebar still opens over both (Tim, 6
+     December 2026). Where People is narrower, the person takes all of it. */
+  .people { position: relative; }
+  .detail-pane.over { position: absolute; top: 0; right: 0; bottom: 0; z-index: 2; width: var(--over-w); outline: none; }
+  /* The person stands in the body as if nothing were around it. */
+  .one { display: contents; }
   .detail-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
   .detail-top, .detail-body { min-width: var(--pane-w, 0); }
   .dragging, .dragging * { cursor: col-resize !important; user-select: none; }

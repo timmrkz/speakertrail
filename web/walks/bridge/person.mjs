@@ -356,6 +356,192 @@ const walks = [
     },
   },
   {
+    // Tim, 6 December 2026, in a recording: with a person open, the
+    // window crossing 1000 px closed the person and opened them again,
+    // the pane shrinking away as the sheet slid in, and back. Resizing
+    // never opens, closes or animates the person. The same person moves
+    // from beside the list to over it in one frame, and back, with the
+    // caret where it was and scrolled as far as before.
+    name: 'An open person stays open, the same and where it was scrolled, as the window crosses 1000 px',
+    async run(page) {
+      const wrong = []
+      await page.setViewportSize({ width: 1100, height: 520 })
+      await page.goto(`${url}/app/people/1003`)
+      const was = await person(page, 1003)
+      await page.locator('.detail-pane .person .actions a.btn').waitFor()
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))))
+      // The caret in the notes, after what is typed there, and the
+      // person scrolled down a little.
+      await page.locator('#notes-1003').click()
+      await page.keyboard.type('Kept as the window narrows')
+      await page.evaluate(() => {
+        document.querySelector('article.person').__kept = true
+        document.querySelector('#notes-1003').setSelectionRange(2, 2)
+        document.querySelector('.detail-body').scrollTop = 60
+      })
+      await drawn(page)
+      if ((await page.evaluate(() => document.querySelector('.detail-body').scrollTop)) < 30) wrong.push('at 1100 by 520 px the person scrolls too little to tell')
+      // Where the person's name, its cross and its edge stand, down from
+      // the top of People, and how tall: the same at every width, never
+      // up over the title bar (Tim, 6 December 2026, in a recording).
+      const placed = () => page.evaluate(() => {
+        const top = document.querySelector('.people').getBoundingClientRect().top
+        return ['.detail-pane', '.detail-top .person-name', '.detail-top button[aria-label="Close"]', '.detail-body']
+          .map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return `${Math.round(r.top - top)}+${Math.round(r.height)}` }).join(' ')
+      })
+      const place = await placed()
+      for (const w of [900, 1100, 390, 1280]) {
+        await page.setViewportSize({ width: w, height: 520 })
+        await drawn(page)
+        const now = await page.evaluate(() => {
+          const pane = document.querySelector('.detail-pane')
+          const moving = document.getAnimations()
+            .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity && a.effect?.target?.closest?.('.detail-pane, .scrim'))
+            .map((a) => a.effect.target.className || a.effect.target.tagName)
+          const on = document.activeElement
+          return {
+            path: location.pathname,
+            panes: document.querySelectorAll('.detail-pane').length,
+            over: !!pane?.matches('.over'),
+            same: !!document.querySelector('article.person')?.__kept,
+            moving,
+            caret: on?.id === 'notes-1003' ? on.selectionStart : null,
+            typed: document.querySelector('#notes-1003')?.value.endsWith('Kept as the window narrows'),
+            top: document.querySelector('.detail-body')?.scrollTop ?? -1,
+          }
+        })
+        const where = await placed()
+        if (where !== place) wrong.push(`at ${w} px the person stands at ${where}, not ${place} as at 1100`)
+        const at = `at ${w} px`
+        if (now.path !== '/app/people/1003') wrong.push(`${at} the person closed`)
+        if (now.panes !== 1) wrong.push(`${at} the person is drawn ${now.panes} times`)
+        if (now.over !== (w < 1000)) wrong.push(`${at} the person is ${now.over ? 'over' : 'beside'} the list`)
+        if (!now.same) wrong.push(`${at} the person was drawn anew`)
+        if (now.moving.length) wrong.push(`${at} the person animates: ${now.moving.join(', ')}`)
+        if (now.caret !== 2) wrong.push(`${at} the caret is ${now.caret === null ? 'no longer in the notes' : `at ${now.caret}`}`)
+        if (!now.typed) wrong.push(`${at} what was typed in the notes is gone`)
+        // The browser keeps what was at the top in view as lines wrap
+        // anew, so how far down that is changes with the width. Back at
+        // the top it would have been drawn anew.
+        if (now.top < 30) wrong.push(`${at} the person is back at the top`)
+      }
+      // Leaving the field saves what was typed, which then goes again.
+      const saving = page.waitForResponse((r) => r.url().endsWith('/api/people/1003') && r.request().method() === 'PATCH')
+      await page.evaluate(() => document.activeElement?.blur())
+      await saving
+      await page.evaluate((notes) => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes }) }), was.notes)
+      return wrong.join('\n\t')
+    },
+  },
+  {
+    // Covering the whole list the person is a sheet that holds the
+    // keyboard, as Sheet.svelte is, lib/sheet.ts: it has it from the
+    // start, Tab stays in it, the page under it does not scroll, and
+    // Escape gives the keyboard back to the person's row. The same once
+    // the window narrowed under a person open beside the list, and a
+    // person that was a sheet hands the keyboard to its row as the window
+    // widens. Where the list shows, the keys are the list's. Reviews of
+    // #168: the keyboard ended on nothing after a resize, and the arrow
+    // keys did nothing beside a list that showed.
+    name: 'Covering the list the person holds the keyboard and gives it back to its row, also after the window crossed 1000 px',
+    async run(page) {
+      const wrong = []
+      const state = () => page.evaluate(() => {
+        const on = document.activeElement
+        return {
+          path: location.pathname,
+          on: on === document.body ? 'nothing' : on?.closest('.sheet') ? 'the sheet' : on?.id || on?.tagName.toLowerCase(),
+          locked: document.documentElement.style.overflow === 'hidden',
+        }
+      })
+      const open = async (w) => {
+        await page.setViewportSize({ width: w, height: 800 })
+        await page.goto(`${url}/app/people`)
+        const row = page.locator('.prow').nth(1)
+        await row.waitFor()
+        const id = await row.getAttribute('id')
+        await row.click()
+        await page.locator('article.person .actions a.btn').waitFor()
+        await drawn(page)
+        return id
+      }
+      const want = async (at, on, locked) => {
+        const s = await state()
+        if (s.on !== on) wrong.push(`${at}: the keyboard is on ${s.on}, not ${on}`)
+        if (s.locked !== locked) wrong.push(`${at}: the page under it ${s.locked ? 'cannot' : 'can'} scroll`)
+        return s
+      }
+      // Opened over the list.
+      let row = await open(390)
+      await want('opened at 390 px', 'the sheet', true)
+      for (let i = 0; i < 30; i++) {
+        await page.keyboard.press(i % 7 === 6 ? 'Shift+Tab' : 'Tab')
+        if ((await state()).on !== 'the sheet') {
+          wrong.push(`at 390 px Tab ${i + 1} took the keyboard out of the sheet`)
+          break
+        }
+      }
+      await page.locator('.sheet').focus()
+      await page.keyboard.press('Escape')
+      await drawn(page)
+      if ((await want('closed at 390 px', row, false)).path !== '/app/people') wrong.push('at 390 px Escape did not close the person')
+      // Opened beside the list, then the window narrows.
+      row = await open(1280)
+      await want('opened at 1280 px', row, false)
+      await page.setViewportSize({ width: 390, height: 800 })
+      await drawn(page)
+      await want('narrowed to 390 px', 'the sheet', true)
+      await page.keyboard.press('Escape')
+      await drawn(page)
+      await want('narrowed and closed', row, false)
+      // Where the list still shows beside the person over it, the keys
+      // are the list's, as beside it.
+      row = await open(800)
+      await want('opened at 800 px', row, false)
+      await page.keyboard.press('ArrowDown')
+      await drawn(page)
+      if ((await state()).path === `/app/people/${row.replace('person-row-', '')}`) wrong.push('at 800 px ArrowDown did not open the next person')
+      // Covering the list, then the window widens.
+      row = await open(390)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await drawn(page)
+      await want('widened to 1280 px', row, false)
+      await page.keyboard.press('ArrowDown')
+      await drawn(page)
+      if ((await state()).path === `/app/people/${row.replace('person-row-', '')}`) wrong.push('widened, ArrowDown did not open the next person')
+      return wrong.join('\n\t')
+    },
+  },
+  {
+    // Below 1000 px the person stands over the list under the title bar,
+    // and the sidebar's rail stays beside it at every width. The sidebar
+    // opens over the person, and kept open it is a column, never under
+    // the person. Review of #168.
+    name: 'In a narrow window the rail stays beside a person over the list, and the sidebar opens over it',
+    async run(page) {
+      const wrong = []
+      const at = (x, y) => page.evaluate(([x, y]) => {
+        const el = document.elementFromPoint(x, y)
+        return el?.closest('aside') ? 'the sidebar' : el?.closest('.detail-pane') ? 'the person' : el?.tagName.toLowerCase() ?? 'nothing'
+      }, [x, y])
+      const settled = () => page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))))
+      for (const w of [700, 560, 390]) {
+        await page.setViewportSize({ width: w, height: 800 })
+        await page.goto(`${url}/app/people/1003`)
+        await page.locator('.detail-pane .person .actions a.btn').waitFor()
+        await settled()
+        if ((await at(22, 400)) !== 'the sidebar') wrong.push(`at ${w} px the rail is under ${await at(22, 400)}`)
+        await page.mouse.move(22, 400)
+        await page.locator('aside.open').waitFor()
+        await settled()
+        if ((await at(200, 400)) !== 'the sidebar') wrong.push(`at ${w} px the sidebar opened under ${await at(200, 400)}`)
+        await page.mouse.move(w - 10, 400)
+        await page.locator('aside:not(.open)').waitFor()
+      }
+      return wrong.join('\n\t')
+    },
+  },
+  {
     // Tim, 23 November 2026, issue #85: with the caret in the notes,
     // Escape did nothing beside the list, so he had to click to put the
     // person away, and in the narrow sheet it closed the person at once.
@@ -984,7 +1170,7 @@ const walks = [
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.sheet .person .actions a.btn').waitFor()
-      wrong.push(await scrollsOnlyWhenNeeded(page, 'the person in the sheet', '.sheet', '.sheet-body .person'))
+      wrong.push(await scrollsOnlyWhenNeeded(page, 'the person in the sheet', '.sheet .detail-body', '.sheet .detail-body .person'))
       await page.setViewportSize({ width: 1280, height: 900 })
       await page.goto(`${url}/app/people`)
       await page.locator('.list-pane .prow').first().waitFor()

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { moveTab } from '../keys'
+  import { sheet } from '../sheet'
   import type { Snippet } from 'svelte'
   import Icon from './Icon.svelte'
 
@@ -21,45 +21,12 @@
     personal?: boolean
   } = $props()
 
-  let panel: HTMLElement | undefined = $state()
-
-  $effect(() => {
-    const before = document.activeElement as HTMLElement | null
-    panel?.focus({ preventScroll: true })
-    const html = document.documentElement
-    const prev = html.style.overflow
-    html.style.overflow = 'hidden'
-    return () => {
-      html.style.overflow = prev
-      if (before && document.contains(before)) before.focus({ preventScroll: true })
-    }
-  })
-
-  // Escape closes from anywhere, even when focus left the sheet, but not
-  // while text is being composed: on a Mac Escape also ends Dictation,
-  // and closing then would lose what was said, as Report.svelte knows.
-  // A question asked over the sheet, like Take back in All rounds, is
-  // a dialog of its own, and Escape answers it, not the sheet.
-  function windowKeydown(e: KeyboardEvent) {
-    if (e.target instanceof Element && e.target.closest('dialog')) return
-    if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) {
-      e.preventDefault()
-      onclose()
-    }
-  }
-
-  // Tab stays inside the sheet and reaches its buttons too, through
-  // moveTab, as every window of the app does.
-  function keydown(e: KeyboardEvent) {
-    if (e.key !== 'Tab' || !panel || e.defaultPrevented) return
-    moveTab(panel, e)
-  }
+  // What makes it a sheet, the keyboard, Escape and the page under it,
+  // is lib/sheet.ts, which the person over the list on People shares.
 </script>
 
-<svelte:window onkeydown={windowKeydown} />
-
 <div class="scrim" onclick={onclose} aria-hidden="true"></div>
-<div class="sheet" data-personal={personal ? '' : undefined} role="dialog" aria-modal="true" aria-label={label} tabindex="-1" bind:this={panel} onkeydown={keydown}>
+<div class="sheet" data-personal={personal ? '' : undefined} role="dialog" aria-modal="true" aria-label={label} tabindex="-1" use:sheet={{ on: true, close: onclose }}>
   <div class="bar sheet-bar">
     <div class="head-body">{@render head?.()}</div>
     <button class="btn quiet icon close flush-end" type="button" onclick={onclose} aria-label="Close" title="Close (Esc)"><Icon name="close" /></button>

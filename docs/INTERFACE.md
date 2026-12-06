@@ -443,6 +443,45 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   its track by 3 to 1, and that the band travelling over it, `--sheen`,
   shows on the fill by 1.5 to 1 and stays on it.
 
+## Resizing the window
+
+WebKit on the Mac draws the page a frame behind the window while an
+edge is dragged, and pins that late frame to the window's top left. So
+whatever the stylesheet holds to the far edge from the one being
+dragged moves by however far the edge went in that frame, then lands
+back. Dragging the top edge, the foot of the sidebar, Settings, Bugs and
+Updates, shook by up to 18 px, and always by one frame of the edge's
+movement, in Tim's recording of 6 December 2026, and never at rest. That
+is every WKWebView, FrameFairy's and Tauri's apps too, WebKit bug
+323132, with a fix not merged in WebKit's pull request 72971. Nothing in
+the page can make the frame come sooner. Measure a shake against one
+frame of the edge's movement before looking for its cause in the page.
+
+The strip along the edge that the page has not painted yet shows the
+colour of the window and of the web view in it, which are both the
+page's ground, `--bg`, in the light or dark the page shows, so it blends
+in. With neither coloured it showed what was behind the window, brown in
+Tim's recording of 6 December 2026, and with only the window coloured
+the web view's own dark grey, the Mac's controlBackgroundColor. See `cmd/speakertrail-app/ground.go`.
+
+A window that jumps as a whole while its top edge is dragged is another
+thing, Wails moving it beside the resize, see `macWindow` in
+`cmd/speakertrail-app/window.go` (#168).
+
+Resizing never opens, closes or animates anything. Where a screen lays
+out differently at another width, what is open stays the same element
+and only changes place, in one frame, keeping the caret, what was typed
+and how far it was scrolled. Only a click or a key moves it in or out.
+A person on People stands beside the list from 1000 px and over it below
+that, in the same place under the title bar, with the same look and
+width it had beside the list. Only the list goes under it, the rail
+stays beside it and the sidebar opens over both. Where People is
+narrower than the person, the person takes all of it, and only then
+holds the keyboard as a sheet does. Crossing 1000 px used to close the
+pane and slide in a sheet over the whole window, title bar and all, and
+back (Tim, 6 December 2026). `web/walks/bridge/person.mjs` crosses it
+both ways with a person open, and checks the person stands where it did.
+
 ## What to report
 
 What changed, the screenshots before and after, the measurement that proves

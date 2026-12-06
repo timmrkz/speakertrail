@@ -1,6 +1,8 @@
 #!/bin/sh
 # Builds the llama-server Speaker Trail carries, from source, for the Mac
-# it runs on. FrameFairy's scripts/build-llama.sh, at the same pin.
+# it runs on, or on a Mac for the processor CMAKE_OSX_ARCHITECTURES names,
+# which make sets to Apple silicon's, see the Makefile's MAC_ARCH.
+# FrameFairy's scripts/build-llama.sh, at the same pin.
 #
 #   scripts/build-llama.sh [OUTDIR]
 #
@@ -242,7 +244,7 @@ INFO="$OUT/bin/BUILD-llama.txt"
 {
 	echo "llama-server, built for Speaker Trail"
 	echo
-	echo "built    $(date -u '+%Y-%m-%d %H:%M UTC') on $SYSTEM $(uname -m)"
+	echo "built    $(date -u '+%Y-%m-%d %H:%M UTC') on $SYSTEM $(uname -m), for ${CMAKE_OSX_ARCHITECTURES:-$(uname -m)}"
 	echo "recipe   scripts/build-llama.sh, cksum $(cksum <"$0" | cut -d' ' -f1)"
 	echo "source   $LLAMA_REPO at $LLAMA_VERSION"
 	echo "licence  MIT, the notice is in LICENSE-llama.cpp beside this file"

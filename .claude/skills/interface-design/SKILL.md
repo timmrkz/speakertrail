@@ -86,6 +86,15 @@ what should be on screen, and the interface skill how to prove it is.
 - **An outcome stays where its work was.** How a piece of work ended is
   said where it was started and where its result would have appeared,
   and it stays until it is acted on, after a reload too.
+- **Nothing moves as a state comes and goes.** Words that come and go,
+  like Saved, a step of work in hand or what a microphone hears, stand
+  in a place that is there and the same height when empty, like the
+  line over a field, in the same size of type as the line holds. A
+  control a piece of work needs for a while, like its Stop, is never
+  put in and taken out: the control that started the work carries it,
+  and pressed while the work runs it stops it. A walk measures where
+  everything around stands before, during and after, and fails on a
+  pixel.
 - **No banners.** A banner is standing text that moves everything under
   it. What goes wrong with no place of its own on screen is a toast, one
   component, over the content and moving nothing. Its time runs down from

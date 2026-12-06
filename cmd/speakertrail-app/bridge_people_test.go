@@ -6,6 +6,7 @@ package main
 // engine.Recover, and every answer about them is the app's own.
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -65,15 +66,24 @@ var inventedPeople = []inventedPerson{
 	{"Sara Probe", "Gründerin | Online-Marketing für Coaches", "Gründerin, Online-Marketing für Coaches", "Köln", 1998, "Bachelor from 2017", 5, 20, 104, false},
 	{"Mia Beispiel", "Yogalehrerin mit eigenem Studio", "Yogalehrerin und Inhaberin, Studio Beispiel", "Bonn", 1999, "Bachelor from 2018", 9, 29, 103, false},
 	{"Jan Probst", "Gen Z Unternehmer | Gründer von Probst Media", "Gründer, Probst Media", "Essen", 2003, "School until 2022", 1, 38, 104, false},
-	{"Nora Muster", "Ernährungsberaterin, eigene Praxis", "Ernährungsberaterin, eigene Praxis", "Dortmund", 0, "", 21, 47, 105, false},
+	{"Nora Muster", "Ernährungsberaterin, eigene Praxis", "Ernährungsberaterin, eigene Praxis", "Köln", 0, "", 21, 47, 105, false},
 	{"Emil Beispiel", "Inhaber, Beispiel Kampfsport Akademie", "Inhaber, Beispiel Kampfsport Akademie", "Köln", 1994, "Bachelor from 2013", 60, 56, 106, false},
 	{"Lina Probe", "Gründerin direkt nach dem Studium · Probe Interiors", "Gründerin, Probe Interiors", "Düsseldorf", 1998, "Master from 2021", 12, 65, 107, false},
 	{"Paul Muster", "Life Coach | Selbstständig seit 2021", "Life Coach, Selbstständig", "Bonn", 1991, "Bachelor from 2010", 100, 74, 101, false},
 	// Founded something, but works at another organisation, so it stands
 	// below the owners (Tim, 22 November 2026).
-	{"Nele Muster", "Mitgründerin, Probe AI und Digitale Projekte beim Beispielverein", "Mitgründerin, Probe AI · Digitale Projekte, Beispielverein", "Köln", 2000, "First job from 2021", 14, 83, 101, false},
+	{"Nele Muster", "Mitgründerin, Probe Studio und Digitale Projekte beim Beispielverein", "Mitgründerin, Probe Studio · Digitale Projekte, Beispielverein", "Köln", 2000, "First job from 2021", 14, 83, 101, false},
 	{"Ida Beispiel", "Keramikerin mit eigener Werkstatt", "Keramikerin und Inhaberin, Werkstatt Beispiel", "Köln", 1997, "Bachelor from 2016", 4, 20 * 24, 106, false},
-	{"Ben Probe", "Inhaber, Probe Laufladen", "Inhaber, Probe Laufladen", "Essen", 1995, "First job from 2014", 8, 45 * 24, 108, false},
+	{"Ben Probe", "Inhaber, Probe Laufladen", "Inhaber, Probe Laufladen", "Essen", 1998, "First job from 2017", 8, 45 * 24, 108, false},
+}
+
+// inventedTexts are the profiles and Tim's notes of some of the invented
+// people, for the search on People to find words in.
+var inventedTexts = map[string]struct{ text, notes string }{
+	"Paul Muster": {
+		text:  "Life Coach | Selbstständig seit 2021\n\nInfo\nIch begleite Menschen in Bonn bei Veränderungen, am liebsten beim Wandern im Siebengebirge.",
+		notes: "Spricht gern über seine Zeit als Bergführer.",
+	},
 }
 
 // invent writes the invented searches and people into the app's file in
@@ -88,6 +98,12 @@ func invent(dir string) error {
 	return st.Update(func(d *store.Data) error {
 		// The starting searches are not added, so Searches holds only these.
 		d.Started = true
+		// Where you are is Köln, so the people near it get points for it,
+		// and none of the walks' people fall to a fit the app cuts, see
+		// store.FitCut.
+		if err := d.SetSetting(store.HomeCity, json.RawMessage(`"Köln"`), now); err != nil {
+			return err
+		}
 		// Earlier drafts took as long as they take on Tim's Mac, so a
 		// draft says how far it is and how long is left.
 		for range 3 {
@@ -148,6 +164,10 @@ func invent(dir string) error {
 				person.Connected, person.ConnectedAt = true, seen.Add(time.Hour)
 			}
 			d.People = append(d.People, person)
+			if t, ok := inventedTexts[p.name]; ok {
+				d.SetProfileText(person, t.text, seen)
+				person.Notes = t.notes
+			}
 		}
 		return nil
 	})

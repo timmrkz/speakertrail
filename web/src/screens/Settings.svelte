@@ -17,6 +17,7 @@
   import Skeleton from '../lib/components/Skeleton.svelte'
   import Template from '../lib/components/Template.svelte'
   import Rounds from '../lib/components/Rounds.svelte'
+  import Agreement from '../lib/components/Agreement.svelte'
   import ThemeRow from '../lib/components/ThemeRow.svelte'
 
   const settings = new Load<Setting[]>()
@@ -43,9 +44,13 @@
   // and the rest are about searches.
   const drafting = new Set(['hook_prompt'])
   const ofPeople = new Set(['new_days'])
+  // The brief the language model judges people by, with how often it
+  // agrees with Tim under it.
+  const judgingKeys = new Set(['judge_brief'])
   let forDrafts = $derived(matches.filter((s) => drafting.has(s.key)))
+  let forJudging = $derived(matches.filter((s) => judgingKeys.has(s.key)))
   let forPeople = $derived(matches.filter((s) => ofPeople.has(s.key)))
-  let forSearches = $derived(matches.filter((s) => !drafting.has(s.key) && !ofPeople.has(s.key)))
+  let forSearches = $derived(matches.filter((s) => !drafting.has(s.key) && !ofPeople.has(s.key) && !judgingKeys.has(s.key)))
 
   function saved(s: Setting) {
     if (settings.data) settings.data = settings.data.map((x) => (x.key === s.key ? s : x))
@@ -105,6 +110,20 @@
       <!-- The rest of a first message, picked at random from Tim's
            variations, beside the prompt for the model's part. -->
       <Template />
+    {/if}
+    {#if forJudging.length}
+      <!-- The brief is a box on its own under its heading, as the prompt
+           is, and under it how often the model agrees with Tim. -->
+      <section class="group prompt">
+        {#each forJudging as s (s.key)}
+          <div class="headrow">
+            <h2 id="head-{s.key}">Judging brief</h2>
+            <span class="ask"><Info label="About the brief" side="left">{s.description}</Info></span>
+          </div>
+          <SettingRow setting={s} onsaved={saved} bare labelledby="head-{s.key}" />
+        {/each}
+        <Agreement />
+      </section>
     {/if}
     {#if forPeople.length}
       <section class="group">

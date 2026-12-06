@@ -419,3 +419,59 @@ func TestWhatIsNoProgramIsNotPassed(t *testing.T) {
 		t.Error("a shell script passed as a program")
 	}
 }
+
+// The build runs on an Intel Mac and makes the app for Apple silicon, so
+// which speech library goes beside the program is read from the program,
+// never from the machine this runs on, which the code before it asked.
+// The tests run on Linux on Intel, so asking it again fails here.
+func TestTheSpeechLibraryIsTheProgramsProcessors(t *testing.T) {
+	t.Parallel()
+	module := t.TempDir()
+	for _, triple := range []string{"aarch64-apple-darwin", "x86_64-apple-darwin"} {
+		if err := os.MkdirAll(filepath.Join(module, "lib", triple), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name   string
+		data   []byte
+		arch   string
+		triple string
+	}{
+		{"Apple silicon", program{}.bytes(), "arm64", "aarch64-apple-darwin"},
+		{"Intel", program{cpu: 0x01000007}.bytes(), "amd64", "x86_64-apple-darwin"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			exe := filepath.Join(t.TempDir(), "speakertrail-app")
+			if err := os.WriteFile(exe, c.data, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			from, arch, err := speechFrom(exe, module)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if arch != c.arch {
+				t.Errorf("read %s, want %s", arch, c.arch)
+			}
+			if want := filepath.Join(module, "lib", c.triple); from != want {
+				t.Errorf("speech library from %s, want %s", from, want)
+			}
+		})
+	}
+	if _, ok := speechPins["darwin/"+appArch]; !ok {
+		t.Error("no speech library pinned for the app's Apple silicon")
+	}
+	for name, data := range map[string][]byte{
+		"no program":          []byte("library"),
+		"a universal program": fat(program{}, program{cpu: 0x01000007}),
+	} {
+		exe := filepath.Join(t.TempDir(), "speakertrail-app")
+		if err := os.WriteFile(exe, data, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, arch, err := speechFrom(exe, module); err == nil {
+			t.Errorf("%s read as %s, want a refusal", name, arch)
+		}
+	}
+}

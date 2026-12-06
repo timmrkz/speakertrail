@@ -61,6 +61,47 @@ type personJSON struct {
 	// the days someone counts as new, see store.Person.BackFromSnooze.
 	SnoozedUntil *time.Time `json:"snoozed_until"`
 	Back         bool       `json:"back"`
+	// Judgement is the language model's verdict on them and why, null
+	// until it judged them. Why is the model's, untrusted, and shown as
+	// text.
+	Judgement *judgementJSON `json:"judgement"`
+	// NotJudged says the person is open but the language model cannot
+	// judge them, since the app has no profile text of them, until a
+	// search finds them again or Tim pastes their page, see
+	// store.NotJudged. The row says Not judged, so a row without a
+	// verdict is never left unexplained (Tim, 4 December 2026).
+	NotJudged bool `json:"not_judged"`
+	// RejectedBecause says why the app rejected them, for an age over 40
+	// or a fit of 15 or less, like "Likely 45, over 40", empty unless it
+	// holds, see store.Data.CutLongTail.
+	RejectedBecause string `json:"rejected_because,omitempty"`
+	// Match is the passage of Tim's notes or the profile where a word of
+	// the search was found, when name, work and city do not show it, see
+	// store.MatchOf. Only in the list, and only with words.
+	Match *store.Match `json:"match,omitempty"`
+}
+
+type judgementJSON struct {
+	// Verdict is ask, maybe or no, and Label what the window calls it.
+	Verdict string `json:"verdict"`
+	Label   string `json:"label"`
+	Why     string `json:"why"`
+	// Rejected says the language model or the app rejected them, and Tim
+	// has not taken it back, see the person's rejected_because.
+	Rejected bool `json:"rejected"`
+	// Times is how many judgements the verdict comes from, see
+	// store.Together.
+	Times int `json:"times"`
+}
+
+// judgementOf is the judgement on p as the window shows it, with the
+// verdict as it counts now.
+func judgementOf(p *store.Person, verdict string) *judgementJSON {
+	j := p.Judgement
+	if j == nil {
+		return nil
+	}
+	return &judgementJSON{Verdict: verdict, Label: verdicts[verdict], Why: j.Why, Rejected: store.JudgingRejected(p), Times: max(len(j.Each), 1)}
 }
 
 // snooze says whether the person is snoozed or back from a snooze, as
@@ -117,16 +158,37 @@ type fitLineJSON struct {
 	FoundIn string `json:"found_in"`
 }
 
+// verdicts are what the window calls a verdict of the language model.
+var verdicts = map[string]string{store.Ask: "Worth asking", store.Maybe: "Maybe", store.No: "Not for the podcast"}
+
 // fitParts gives the parts of a fit with the lines under each, so the
 // person shows one list: every signal under the part it belongs to, see
 // rubric.PartOf. A signal under Active lately or Younger says what the
 // part's why says, so only Who they are shows its signals.
-func fitParts(parts []rubric.Part, signals []store.Signal) []fitPartJSON {
+//
+// verdict is the model's verdict as it counts now, store.Data.VerdictOf.
+// posted says some post of their own is known, however old, so the line
+// on Talks about what they built says why it counts as no.
+func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judgement, verdict string, posted bool) []fitPartJSON {
 	marks := map[int]string{1: "for", 0: "neither", -1: "against"}
 	out := make([]fitPartJSON, 0, len(parts))
+	active := 0
+	for _, pt := range parts {
+		if pt.Key == "active" {
+			active = pt.Points
+		}
+	}
 	for _, pt := range parts {
 		f := fitPartJSON{Key: pt.Key, Label: pt.Label, Points: pt.Points, Why: pt.Why, Lines: []fitLineJSON{}}
-		if pt.Key == "who" {
+		if pt.Key == "who" && judgement != nil {
+			// The verdict is the whole part, so the signals, which no
+			// longer count, are not listed under it.
+			// Why is the model's own sentence, not a passage of the
+			// profile, so it is the line itself, never shown as a quote.
+			f.Lines = append(f.Lines, fitLineJSON{Mark: marks[pt.Mark], Text: verdicts[verdict] + ": " + judgement.Why, FoundIn: "Judged by the language model on this Mac"})
+			f.Lines = append(f.Lines, checkLines(judgement.Checks, active, posted)...)
+		}
+		if pt.Key == "who" && judgement == nil {
 			for _, s := range signals {
 				if rubric.PartOf(s.Key) == "who" {
 					m := "against"
@@ -145,8 +207,48 @@ func fitParts(parts []rubric.Part, signals []store.Signal) []fitPartJSON {
 	return out
 }
 
+// checkLines are the model's answers to the five questions as they count,
+// one line each, labelled as store.Questions says, so Tim sees what the
+// verdict and the points come from. Talks about what they built counts as
+// no while Active lately gives no points, active, as rubric.NoPostLately
+// decides for the points too. A judgement from before the questions has
+// none.
+func checkLines(c *store.Checks, active int, posted bool) []fitLineJSON {
+	if c == nil {
+		return nil
+	}
+	const found = "Answered by the language model on this Mac"
+	var out []fitLineJSON
+	if c.Excluded {
+		out = append(out, fitLineJSON{Mark: "against", Text: "Among those the brief rules out", FoundIn: found})
+	}
+	for i, a := range c.Answers() {
+		if a == "" {
+			// A question asked only since this judgement, so it has no
+			// answer and counts nothing until it is judged again.
+			continue
+		}
+		label := store.Questions[i].Label
+		l := fitLineJSON{Mark: "neither", Text: label + ", not clear", FoundIn: found}
+		switch a {
+		case store.Yes:
+			l.Mark, l.Text = "for", label
+		case store.No:
+			l.Mark, l.Text = "against", label
+		}
+		if i == 3 && rubric.NoPostLately(a, active) {
+			l.Mark, l.Text, l.FoundIn = "against", label+", but no post of their own known", "Only a post of their own counts, and none is known"
+			if posted {
+				l.Text, l.FoundIn = label+", but no post of their own lately", "Their last post of their own is too old to count in Active lately"
+			}
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
 // listPerson gives a person as the list shows them, with their fit.
-func listPerson(p *store.Person, fit int) personJSON {
+func listPerson(p *store.Person, fit int, verdict string) personJSON {
 	out := personJSON{
 		ID: p.ID, Name: p.Name, Headline: p.Headline, City: p.City, Fit: "other", FirstSeen: p.FirstSeen,
 		FitScore: fit, Connected: p.Connected, Signals: p.Signals, Profiles: []profileJSON{},
@@ -154,9 +256,17 @@ func listPerson(p *store.Person, fit int) personJSON {
 	if out.Signals == nil {
 		out.Signals = []store.Signal{}
 	}
+	out.Judgement = judgementOf(p, verdict)
+	out.RejectedBecause = store.AutoRejectedBecause(p)
 	if l := p.LinkedIn; l.URL != "" {
 		// A person has one profile, so it goes by the person's id.
-		out.Profiles = append(out.Profiles, profileJSON{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: l.Review})
+		// Whom the language model rejected shows rejected, and opening
+		// the profile takes that back, see store.Data.Reviewed.
+		review := l.Review
+		if store.JudgingRejected(p) {
+			review = "rejected"
+		}
+		out.Profiles = append(out.Profiles, profileJSON{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: review})
 		if !p.Rejected() {
 			lj := &linkedInJSON{URL: l.URL, AgeReason: l.AgeReason, Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
 			if l.BornAbout != 0 {
@@ -217,13 +327,15 @@ func (r reads) mark(p *store.Person, out *personJSON) {
 
 func detailPerson(d *store.Data, p *store.Person, now time.Time) personDetail {
 	fit, parts := d.Fit(p, now)
-	out := personDetail{personJSON: listPerson(p, fit), Appearances: []any{}, Affiliations: []any{},
+	verdict := d.VerdictOf(p, now)
+	out := personDetail{personJSON: listPerson(p, fit, verdict), Appearances: []any{}, Affiliations: []any{},
 		Notes: p.Notes, FitEvidence: p.Evidence, Sightings: []sightingJSON{},
 		Draft: p.Draft, DraftedAt: ptrTime(p.DraftedAt)}
 	if p.LinkedIn.Text != "" {
 		out.ProfileReadAt = ptrTime(p.LinkedIn.TextAt)
 	}
-	out.FitParts = fitParts(parts, p.Signals)
+	out.FitParts = fitParts(parts, p.Signals, p.Judgement, verdict, !p.LinkedIn.LastWrote.IsZero())
+	out.NotJudged = store.NotJudged(p, now, d.Hidden())
 	out.snooze(p, now, d.Days(store.NewDays))
 	for _, s := range p.FoundBy {
 		name := "a search since removed"
@@ -272,6 +384,19 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		// NewDays is how many days someone stays under New, the setting
 		// new_days, for the words that say so.
 		NewDays int `json:"new_days"`
+		// ToJudge is how many people on the list asked for, New or else
+		// All, Judge on People judges for the first time on this brief
+		// and text, see store.Data.JudgeCounts.
+		ToJudge int `json:"to_judge"`
+		// JudgeAgain is how many there it judges once more, so Judge
+		// works whenever someone is open.
+		JudgeAgain int `json:"judge_again"`
+		// JudgeRejected is how many under Rejected it judges after All,
+		// on a new brief or text, see store.Data.JudgeOnPeople.
+		JudgeRejected int `json:"judge_rejected"`
+		// Filter is the filter the people are of: the one asked for, or
+		// with first the first that has someone, see store.ShowPeople.
+		Filter string `json:"filter"`
 	}
 	var err error
 	profiles, other := engine.Links(q.Get("q"))
@@ -284,7 +409,10 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 			words = ""
 		}
 		out.NewDays = d.Int(store.NewDays)
-		people, out.Counts, err = d.ListPeople(store.PeopleQuery{Q: words, Sort: q.Get("sort"), Filter: q.Get("filter"), Now: now})
+		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Sort: q.Get("sort"), Filter: q.Get("filter"), Now: now,
+			First: q.Get("first") == "true"})
+		// For the list shown, which words can turn to another.
+		out.ToJudge, out.JudgeAgain, out.JudgeRejected = d.JudgeCounts(out.Filter, now)
 		if len(profiles) > 0 || other > 0 {
 			out.Links = &linksJSON{Here: []int64{}, Other: other}
 			people = people[:0]
@@ -302,10 +430,15 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		out.People = make([]personJSON, 0, len(people))
 		fitOf := d.Fitter(now)
 		newFor := d.Days(store.NewDays)
+		hidden := d.Hidden()
 		for _, p := range people {
-			pj := listPerson(p, fitOf(p))
+			pj := listPerson(p, fitOf(p), d.VerdictOf(p, now))
+			pj.NotJudged = store.NotJudged(p, now, hidden)
 			rs.mark(p, &pj)
 			pj.snooze(p, now, newFor)
+			if words != "" {
+				pj.Match = store.MatchOf(p, words)
+			}
 			out.People = append(out.People, pj)
 		}
 	})
@@ -367,7 +500,7 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 	// December 2026). Its draft reads the profile the run reads, see
 	// draft.Drafter.Await. Without the Exa key or budget a profile still
 	// to read waits for the next run, so no draft starts, and without a
-	// model Draft says why.
+	// model the person page says why.
 	if out.Open != 0 && a.Drafts != nil && (out.Wait == "" || a.hasProfile(out.Open)) {
 		_, out.Drafting = a.Drafts.Linked(out.Open)
 	}
@@ -483,6 +616,7 @@ func (a *API) paste(w http.ResponseWriter, r *http.Request, id int64, text strin
 	if a.Drafts != nil {
 		_, drafting = a.Drafts.Pasted(id)
 	}
+	a.judgePasted(id)
 	out := a.detail(id)
 	if out == nil {
 		fail(w, http.StatusNotFound, "Not found")
@@ -494,6 +628,25 @@ func (a *API) paste(w http.ResponseWriter, r *http.Request, id int64, text strin
 		Drafting bool          `json:"drafting"`
 		Added    bool          `json:"added"`
 	}{out, named, drafting, added})
+}
+
+// judgePasted has the language model judge whom Tim pasted the page of,
+// as a run's people are judged, if they are open and not judged on this
+// text, so a row that said Not judged gets its verdict. Without a model,
+// or once the app is closing, nothing starts and the paste stands.
+func (a *API) judgePasted(id int64) {
+	if a.Judge == nil {
+		return
+	}
+	judge := false
+	now := a.Store.Now()
+	a.Store.Read(func(d *store.Data) {
+		p := d.Person(id)
+		judge = p != nil && d.Judgeable(p, now, d.Hidden())
+	})
+	if judge {
+		_, _ = a.Judge.Start("paste", []int64{id})
+	}
 }
 
 func (a *API) person(w http.ResponseWriter, r *http.Request) {
@@ -548,12 +701,23 @@ func (a *API) patchPerson(w http.ResponseWriter, r *http.Request) {
 	}) {
 		return
 	}
+	// Connecting with them drafts their first message, and taking it
+	// back stops the draft (Tim, 4 December 2026). A draft that already
+	// ended stays.
+	if body.Connected != nil && a.Drafts != nil {
+		if *body.Connected {
+			_, _, _ = a.Drafts.Due(id)
+		} else {
+			_ = a.Drafts.Cancel(id)
+		}
+	}
 	a.sendPerson(w, id)
 }
 
 // patchProfile says whether a LinkedIn profile is the person's own. A
 // profile search finds people by their profile, so it is confirmed unless
-// Tim says otherwise.
+// Tim says otherwise. A draft of someone whose profile Tim rejects stops,
+// since they get none, and the next person's draft need not wait for it.
 func (a *API) patchProfile(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -574,9 +738,13 @@ func (a *API) patchProfile(w http.ResponseWriter, r *http.Request) {
 		if p == nil || p.LinkedIn.URL == "" {
 			return errNotFound
 		}
-		p.LinkedIn.Review, p.UpdatedAt = body.Review, a.Store.Now()
+		d.Reviewed(p, body.Review, a.Store.Now())
 		return nil
 	}) {
+		if body.Review == "rejected" && a.Drafts != nil {
+			// A draft that already ended has nothing to stop.
+			_ = a.Drafts.Cancel(id)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

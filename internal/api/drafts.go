@@ -1,7 +1,6 @@
 package api
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/timmrkz/speakertrail/internal/draft"
@@ -20,27 +19,6 @@ func (a *API) drafts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	send(w, http.StatusOK, a.Drafts.Jobs())
-}
-
-func (a *API) startDraft(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	if a.Drafts == nil {
-		fail(w, http.StatusConflict, errNoDrafts)
-		return
-	}
-	j, err := a.Drafts.Start(id)
-	switch {
-	case errors.Is(err, draft.ErrNoModel):
-		fail(w, http.StatusConflict, draft.Sentence(err.Error()))
-		return
-	case err != nil:
-		fail(w, http.StatusNotFound, "Not found")
-		return
-	}
-	send(w, http.StatusOK, j)
 }
 
 func (a *API) cancelDraft(w http.ResponseWriter, r *http.Request) {

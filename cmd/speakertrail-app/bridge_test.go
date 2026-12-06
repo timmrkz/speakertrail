@@ -53,6 +53,7 @@ import (
 	"github.com/timmrkz/speakertrail/internal/keys"
 	"github.com/timmrkz/speakertrail/internal/language"
 	"github.com/timmrkz/speakertrail/internal/speech"
+	"github.com/timmrkz/speakertrail/internal/store"
 )
 
 // bus is what the Go side tells the interface, Wails's app.Event.Emit,
@@ -125,7 +126,9 @@ type bridge struct {
 	exa   *inventedExa
 	model *inventedModel
 	wired *wiring
-	mu    sync.Mutex
+	// st is the app's store, which /bridge/profile-texts gives texts to.
+	st *store.Store
+	mu sync.Mutex
 	// picked counts the screenshots the open box handed over, so each
 	// has a name of its own.
 	picked int
@@ -202,7 +205,7 @@ func openBridge(t *testing.T) *bridge {
 		}
 		return exa.finder()
 	}
-	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa, model: newInventedModel(t)}
+	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa, model: newInventedModel(t), st: e.Store}
 	answers.Browsers = openingChrome{Mac: answers.Browsers.(apipkg.Mac), b: b}
 	b.wired = wire(answers, e, dir, shell{
 		emit:      b.bus.emit,
@@ -468,6 +471,31 @@ func (b *bridge) handler(dist string) http.Handler {
 			b.model.failNext(body.Why)
 		default:
 			http.Error(w, `{"error":"hold, pass, release, fails, misfit, fit or unload"}`, http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// People get the profile text Exa would have read, by id, so the
+	// language model has something to judge them by, see judge.mjs. The
+	// invented people start without one, as most of Tim's did.
+	mux.HandleFunc("POST /bridge/profile-texts", func(w http.ResponseWriter, r *http.Request) {
+		var texts map[int64]string
+		if err := json.NewDecoder(r.Body).Decode(&texts); err != nil || len(texts) == 0 {
+			http.Error(w, `{"error":"give texts by id"}`, http.StatusBadRequest)
+			return
+		}
+		err := b.st.Update(func(d *store.Data) error {
+			for id, text := range texts {
+				p := d.Person(id)
+				if p == nil {
+					return fmt.Errorf("nobody is %d", id)
+				}
+				d.SetProfileText(p, text, b.st.Now())
+			}
+			return nil
+		})
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusBadRequest)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

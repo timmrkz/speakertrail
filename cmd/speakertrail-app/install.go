@@ -273,6 +273,22 @@ func runningApp() string {
 	return bundleOf(exe)
 }
 
+// stagingFolder is the folder Wails' updater unpacks a build into a
+// folder wails-update-* of: the one that holds the app, so putting the
+// build in place is a rename on one disk. Wails works it out the same
+// way, from the program that runs, in resolveTarget of pkg/updater. Up
+// to v3.0.0-beta.23 it was the temporary folder.
+func stagingFolder() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if app := bundleOf(exe); app != "" {
+		return filepath.Dir(app)
+	}
+	return filepath.Dir(exe)
+}
+
 // bundleOf is the .app a program runs from, or empty when it runs from none.
 func bundleOf(exe string) string {
 	parts := strings.Split(filepath.ToSlash(filepath.Clean(exe)), "/")
@@ -284,14 +300,16 @@ func bundleOf(exe string) string {
 	return ""
 }
 
-// What updating leaves in the temporary folder, and how long it may stay
-// there. macOS clears the folder by itself only of what has not been
-// touched for days, so the app clears its own when it starts: the log of
-// a step on quit that went wrong, kept a week so it can still be sent,
-// Wails' log of a Relaunch, and a build Wails unpacked and never used,
-// because a download was cut off or the app ended before it went in.
-// Wails names those the same for every app made with it, so only the ones
-// about Speaker Trail are ours to remove.
+// What updating leaves in a folder, and how long it may stay there. The
+// app clears its own when it starts, in the temporary folder, which macOS
+// clears by itself only of what has not been touched for days, and in
+// the folder that holds the app, see stagingFolder, which nothing else
+// clears: the log of a step on quit that went wrong, kept a week so it
+// can still be sent, Wails' log of a Relaunch, and a build Wails unpacked
+// and never used, because the app ended before it went in. Builds from
+// before Wails v3.1.0 were unpacked in the temporary folder. Wails names
+// those the same for every app made with it, so only the ones about
+// Speaker Trail are ours to remove.
 func tidyTemp(dir string, now time.Time) {
 	old := func(name string, after time.Duration) bool {
 		info, err := os.Lstat(name)

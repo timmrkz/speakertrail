@@ -338,6 +338,14 @@ button { -webkit-tap-highlight-color: transparent; }
 .row { display: flex; align-items: center; gap: var(--gap-control); flex-wrap: wrap; min-width: 0; }
 .row.end { justify-content: flex-end; }
 .row.between { justify-content: space-between; }
+/* The line over a field: its name, and at its right what the field does
+   now, Saved, what a microphone hears or how far a draft is. One line of
+   one height, empty or not, so nothing under it moves as words come and
+   go there (Tim, 4 December 2026). What does not fit ends in …. */
+.field-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-control); height: 20px; min-width: 0; }
+.field-head > * { line-height: 20px; white-space: nowrap; }
+.field-head > :first-child { flex: none; }
+.field-head > :last-child:not(:first-child) { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 
 .input, .textarea {
   width: 100%; min-width: 0; border: var(--line-w) solid var(--line-strong); border-radius: 8px; background: var(--surface);

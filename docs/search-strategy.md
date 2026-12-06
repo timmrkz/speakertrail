@@ -34,7 +34,7 @@ latest posts, comments and reactions. Exa is asked for up to 30,000
 letters of the profile's text, since it writes the activity last, after
 every job, and is billed by the page, not the length. The dates come
 from all of it. Up to 8,000 letters are kept on the person, which is
-what Draft writes a first message from: when the text is longer, the
+what a draft writes a first message from: when the text is longer, the
 end of the career and the education give way before the activity,
 which keeps up to half. Builds before 27 November 2026 asked for 8,000
 letters, so a long career took the activity along, and the person
@@ -109,8 +109,8 @@ practices, most of them between 30 and 50. A founder who writes
   LinkedIn. Filters: all, under 30, connected, rejected. Someone Tim
   connected with is only under connected, and someone whose profile he
   rejected as not this person only under rejected, so all and under 30
-  shrink to whom he can still reach out to. A person's view has
-  Draft, which writes a first message to them on the Mac.
+  shrink to whom he can still reach out to. Marking a person connected
+  drafts their first message on the Mac.
 - **Searches**, the profile searches. Add one, pause one, see how many
   people each found and how many of them Tim connected with, in the
   order runs take them, see below. The exclusions sit here too, behind
@@ -250,6 +250,8 @@ Signals for a good fit:
 | --- | --- |
 | **Likely under 30** | the years of education and first jobs on the LinkedIn profile, see [Next: younger owners](#next-younger-owners) |
 | **Works with people:** coaches, teaches, trains, treats, counsels | titles, about pages, course and class pages |
+| **Makes things:** food, drinks, fashion, jewellery, cosmetics, furniture, crafts, art, games, a physical product | the headline and the roles held now on the LinkedIn profile |
+| **Brings people together:** a dance or martial arts school, a club, a festival, events, a coworking space | the headline and the roles held now on the LinkedIn profile |
 | **Owner-operator:** runs it themselves, small team | imprint names an owner ("Inhaber") or one or two managing directors, the site speaks as "ich", the roles held now on the LinkedIn profile |
 | **Bootstrapped:** built from own means, no investors named | about page, interviews, no funding news |
 | **Runs their own events:** workshops, seminars, open mats, meetups, retreats | event pages where they are host or organiser, not only speaker |
@@ -261,6 +263,9 @@ Signals for a good fit:
 
 Signals against:
 
+- coaching, training or treating one person at a time, **Coaching or
+  treatment**: personal training, life coaching, nutrition advice,
+  physiotherapy, from the headline and the roles held now
 - funding rounds, investors, "Series A", "backed by"
 - corporate titles like "Head of", "VP", "Chief … Officer" at a large
   company
@@ -566,6 +571,13 @@ Built, in the order above:
    Tim: "I'm not interested in AI platforms and social media managers or
    social media anything." A creator many people follow can still be
    worth talking to, so they only take points off the fit.
+17. **Makes things** and **Brings people together**, for, and
+   **Coaching or treatment**, against, from 1 December 2026. Of almost
+   400 people, Tim found the personal trainers, coaches and consultants
+   meaningless: "I'm looking for people who bring people together. And
+   I'm looking for people who actually build real products that you can
+   touch, that you can wear, that you can experience, that you can
+   enjoy." See [fit-score.md](fit-score.md#1-who-they-are).
 
 Waiting:
 
@@ -597,8 +609,10 @@ Tim reviews on People while runs go. What that needs:
 
 - **People updates by itself while a run goes.** New people appear
   without a refresh and without coming back later.
-- **Newest on top** is the default order of People. A new person is what
-  Tim looks at first.
+- **Best fit on top** is the default order of People, one order for
+  every list, kept on the Mac once Tim picks another. Newest shows whom
+  each run found together, the best fit first, and New holds the people
+  of the last days.
 - **Events step back.** They stay, as a source of people and for the
   public calendar, but they are no longer prominent in the workspace.
 - **Runs need care.** Starting, watching and stopping a run feels

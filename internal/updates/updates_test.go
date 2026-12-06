@@ -527,6 +527,26 @@ func TestAMissingListIsAnError(t *testing.T) {
 
 // The channel list comes off the network, so nothing in it may crash the
 // app, and whatever is kept passes Check.
+// When the newest commit was built is kept only beside a newest commit
+// the list keeps (#162).
+func TestParseKeepsWhenTheNewestWasBuiltOnlyBesideIt(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	zipped := appZip(t, "x")
+	built := time.Date(2026, 12, 2, 15, 21, 0, 0, time.UTC)
+	for newest, want := range map[string]time.Time{"def5678": built, "abc1234": {}, "": {}} {
+		b := build(t, key, "pr-3", "0.3.0-pr3.abc1234", "https://example.com/a.zip", zipped)
+		b.Newest, b.NewestBuilt = newest, built
+		list, err := Parse(listJSON(t, b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := list.Channels[0].NewestBuilt; !got.Equal(want) {
+			t.Errorf("beside %q: kept %v, want %v", newest, got, want)
+		}
+	}
+}
+
 func FuzzParse(f *testing.F) {
 	f.Add([]byte(`{"channels":[{"channel":"main","name":"main","version":"0.3.0-main.1","commit":"abc1234","url":"https://example.com/a.zip","size":10,"sha256":"` + strings.Repeat("a", 64) + `","signature":"` + b64(make([]byte, 64)) + `"}]}`))
 	f.Add([]byte(`{"channels":[{"channel":"pr-0"},{"channel":"pr-1","published":"x"}]}`))
@@ -550,6 +570,9 @@ func FuzzParse(f *testing.F) {
 			seen[b.Channel] = true
 			if b.Newest != "" && (!commitPattern.MatchString(b.Newest) || strings.HasPrefix(b.Newest, b.Commit)) {
 				t.Fatalf("kept %q as a newer commit than %q", b.Newest, b.Commit)
+			}
+			if b.Newest == "" && !b.NewestBuilt.IsZero() {
+				t.Fatalf("kept when %v was built beside no newer commit", b.NewestBuilt)
 			}
 			if b.Unbuilt != "" && (b.Newest != "" || !commitPattern.MatchString(b.Unbuilt) || strings.HasPrefix(b.Unbuilt, b.Commit)) {
 				t.Fatalf("kept %q as a failed commit of %q", b.Unbuilt, b.Commit)

@@ -107,7 +107,12 @@ then on every build comes from GitHub.
    or was cancelled is not said to be on its way, `newest`, but as
    `unbuilt`, and Updates says **The newest commit did not build**, with
    a warning dot in the sidebar, rather than Up to date. The next push,
-   or running the build again on GitHub, takes it away. It then removes, half an hour after
+   or running the build again on GitHub, takes it away. A newer commit
+   whose build ended well and waits for a Mac to sign and publish it
+   carries when its build ended, `newestBuilt`, and Updates says **A
+   newer commit is being signed**, built at 16:21, 15 min ago, rather
+   than being built (#162). The list is written for that once the build
+   left its zip, by the job `signing` beside `publish`. It then removes, half an hour after
    they went up, the zips and
    packed zips no entry points at, the parts of every build that is
    neither listed nor one of the newest three that left the list, the

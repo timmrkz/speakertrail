@@ -26,40 +26,44 @@ import (
 // update to, and why: it failed, it was cancelled, or its publishing
 // failed and marked the commit. Then no build is coming until the next
 // push, and the list must not say one is. Every doubt answers that one is
-// still coming.
-func ended(gh releaseHub, commit string) (bool, string) {
+// still coming. built is when a build that ended well ended, while it
+// waits for a Mac to sign and publish it, zero before. Updates said
+// such a commit was being built, and Tim read twenty minutes of waiting
+// for a Mac as a build that slow (#162).
+func ended(gh releaseHub, commit string) (gone bool, built time.Time, why string) {
 	state, err := gh.ready(commit)
 	if err != nil {
-		return false, fmt.Sprintf("the statuses of %s cannot be read: %v", commit, err)
+		return false, time.Time{}, fmt.Sprintf("the statuses of %s cannot be read: %v", commit, err)
 	}
 	if state == "failure" {
-		return true, commit + " was not published, see its Ready to update to"
+		return true, time.Time{}, commit + " was not published, see its Ready to update to"
 	}
-	status, conclusion, err := gh.buildRun(commit)
+	status, conclusion, at, err := gh.buildRun(commit)
 	switch {
 	case err != nil:
-		return false, fmt.Sprintf("the builds of %s cannot be read: %v", commit, err)
+		return false, time.Time{}, fmt.Sprintf("the builds of %s cannot be read: %v", commit, err)
 	case status == "":
-		return false, "the build of " + commit + " is not there yet"
+		return false, time.Time{}, "the build of " + commit + " is not there yet"
 	case status != "completed":
-		return false, "the build of " + commit + " is " + strings.ReplaceAll(status, "_", " ")
+		return false, time.Time{}, "the build of " + commit + " is " + strings.ReplaceAll(status, "_", " ")
 	case conclusion == "success":
-		return false, "the build of " + commit + " ended well and is being published"
+		return false, at, "the build of " + commit + " ended well at " + at.UTC().Format(time.RFC3339) + " and is being signed and published"
 	default:
-		return true, "the build of " + commit + " ended as " + strings.ReplaceAll(conclusion, "_", " ")
+		return true, time.Time{}, "the build of " + commit + " ended as " + strings.ReplaceAll(conclusion, "_", " ")
 	}
 }
 
 // makeList is the channel list from every channel's entry. Each entry is
 // read with the same rules as the app reads the list, and checked against
 // the public key, so the list never promises a build no app will take.
-// newest holds each channel's commit still to be built, unbuilt each
+// newest holds each channel's commit still to be built, built when the
+// build of each that ended well ended, unbuilt each
 // channel's newest commit whose build ended without one, conflict the pull
 // requests that no longer merge into main, and gone the pull requests
 // that are not open any more: the workflow knows them when it writes the
 // list, and the entry, written when the build was made, cannot. It says
 // what it left out, and why, in log.
-func makeList(entries map[string][]byte, newest, unbuilt map[string]string, conflict map[string]bool, gone []endedPull,
+func makeList(entries map[string][]byte, newest, unbuilt map[string]string, built map[string]time.Time, conflict map[string]bool, gone []endedPull,
 	public ed25519.PublicKey, now time.Time, log io.Writer) (updates.List, error) {
 	names := make([]string, 0, len(entries))
 	for n := range entries {
@@ -101,6 +105,7 @@ func makeList(entries map[string][]byte, newest, unbuilt map[string]string, conf
 		if n := newest[b.Channel]; n != "" {
 			// Twelve characters, the way the app keeps a commit.
 			b.Newest = n[:min(len(n), 12)]
+			b.NewestBuilt = built[b.Channel].UTC()
 		}
 		if n := unbuilt[b.Channel]; n != "" {
 			b.Unbuilt = n[:min(len(n), 12)]
@@ -172,7 +177,7 @@ func writeChannels(gh releaseHub, t trees, public ed25519.PublicKey, parts func(
 		_ = json.Unmarshal(entries[name], &b)
 		return b.Commit
 	}
-	newest, unbuilt := map[string]string{}, map[string]string{}
+	newest, unbuilt, built := map[string]string{}, map[string]string{}, map[string]time.Time{}
 	conflict := map[string]bool{}
 	// Only when the open pull requests could be read, or a failure to read
 	// them would take every entry away.
@@ -213,12 +218,12 @@ func writeChannels(gh releaseHub, t trees, public ed25519.PublicKey, parts func(
 			// the same rule the build goes by, unless its build already
 			// ended without one.
 			if answer, _ := needsBuild(t, builtFrom(a.name), p.head); answer == needed {
-				if gone, why := ended(gh, p.head); gone {
+				if gone, at, why := ended(gh, p.head); gone {
 					fmt.Fprintf(log, "%s: %s\n", channel, why)
 					unbuilt[channel] = p.head
 				} else {
-					fmt.Fprintf(log, "%s has %s still to be built\n", channel, p.head)
-					newest[channel] = p.head
+					fmt.Fprintf(log, "%s has %s still to come: %s\n", channel, p.head, why)
+					newest[channel], built[channel] = p.head, at
 				}
 			}
 		}
@@ -232,12 +237,12 @@ func writeChannels(gh releaseHub, t trees, public ed25519.PublicKey, parts func(
 	if _, ok := entries["channel-main.json"]; ok {
 		if head, err := gh.mainCommit(); err == nil {
 			if from := builtFrom("channel-main.json"); from == "" || !strings.HasPrefix(head, from) {
-				if gone, why := ended(gh, head); gone {
+				if gone, at, why := ended(gh, head); gone {
 					fmt.Fprintf(log, "main: %s\n", why)
 					unbuilt["main"] = head
 				} else {
-					fmt.Fprintf(log, "main has %s still to be built\n", head)
-					newest["main"] = head
+					fmt.Fprintf(log, "main has %s still to come: %s\n", head, why)
+					newest["main"], built["main"] = head, at
 				}
 			}
 		}
@@ -248,7 +253,7 @@ func writeChannels(gh releaseHub, t trees, public ed25519.PublicKey, parts func(
 	if err != nil {
 		fmt.Fprintf(log, "the pull requests that ended cannot be read: %v\n", err)
 	}
-	l, err := makeList(entries, newest, unbuilt, conflict, gone, public, now, log)
+	l, err := makeList(entries, newest, unbuilt, built, conflict, gone, public, now, log)
 	if err != nil {
 		return err
 	}

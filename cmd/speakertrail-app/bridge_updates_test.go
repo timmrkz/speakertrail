@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/updater"
 
@@ -72,6 +73,7 @@ func (b *bridge) listAsFirst() {
 	cs.mu.Lock()
 	cs.conflict = map[string]bool{"pr-12": true}
 	cs.unbuilt, cs.merged, cs.closed, cs.status = nil, nil, nil, 0
+	cs.newest, cs.built = nil, nil
 	cs.mu.Unlock()
 	cs.publish(b.t, inventedBuilds...)
 }
@@ -81,6 +83,8 @@ func (b *bridge) listAsFirst() {
 //
 //   - failed: GitHub is busy and answers with an error,
 //   - unbuilt: the newest commit of pull request #9 did not build,
+//   - signing: the newest commit of pull request #9 is built and waits
+//     for a Mac to be signed,
 //   - merged, closed: the app follows PR #46, which was merged or closed,
 //   - as-first: the list as the bridge starts with it, PR #9 followed.
 func (b *bridge) changeChannels(how string) error {
@@ -95,6 +99,12 @@ func (b *bridge) changeChannels(how string) error {
 		cs.mu.Unlock()
 	case "unbuilt":
 		cs.unbuilt = map[string]string{buildChannel: "8cb63457a5f4"}
+		cs.publish(b.t, inventedBuilds...)
+	case "signing":
+		cs.newest = map[string]string{buildChannel: "98cd3b0a1b2c"}
+		// When 98cd3b0 was built on 2 December 2026, which the page
+		// counts from on its own clock.
+		cs.built = map[string]time.Time{buildChannel: time.Date(2026, 12, 2, 15, 21, 0, 0, time.UTC)}
 		cs.publish(b.t, inventedBuilds...)
 	case "merged", "closed":
 		if how == "merged" {

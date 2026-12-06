@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // GitHub's REST API as far as an upload, a file of the repository, where
@@ -56,6 +57,8 @@ func TestTheRESTClientAsksGitHubAsItAnswers(t *testing.T) {
 			_, _ = io.WriteString(w, `{"status": "ahead", "merge_base_commit": {"sha": "base1"}}`)
 		case "GET /repos/o/r/compare/refs/heads/main...def":
 			_, _ = io.WriteString(w, `{"status": "ahead"}`)
+		case "GET /repos/o/r/actions/workflows/builds.yml/runs":
+			_, _ = io.WriteString(w, `{"workflow_runs": [{"status": "completed", "conclusion": "success", "updated_at": "2026-12-02T15:21:00Z"}]}`)
 		case "GET /repos/o/r/pulls":
 			_, _ = io.WriteString(w, `[{"number": 1, "title": "ours", "head": {"ref": "a", "sha": "s1", "repo": {"full_name": "o/r"}}},
 				{"number": 2, "title": "a fork's", "head": {"ref": "a", "sha": "s2", "repo": {"full_name": "f/r"}}},
@@ -97,6 +100,12 @@ func TestTheRESTClientAsksGitHubAsItAnswers(t *testing.T) {
 	}
 	if base, err := g.mainBase("def"); err == nil {
 		t.Errorf("an answer without where it leaves main was %q", base)
+	}
+	// When the build ended, which the list says while it waits to be
+	// signed (#162).
+	if status, conclusion, at, err := g.buildRun("abc"); err != nil || status != "completed" || conclusion != "success" ||
+		!at.Equal(time.Date(2026, 12, 2, 15, 21, 0, 0, time.UTC)) {
+		t.Errorf("the build of abc is %q %q at %v, %v", status, conclusion, at, err)
 	}
 	if _, err := g.mainCommit(); err == nil {
 		t.Error("a 404 was no error")

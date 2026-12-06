@@ -47,14 +47,31 @@ export const conflicted = (u: UpdateState | null) => {
   return !!u?.channels?.some((c) => c.id === f && c.conflict)
 }
 
-function when(checked: string | undefined, now: number): string {
-  if (!checked) return ''
-  const at = Date.parse(checked)
-  // Go's zero time is the year 1.
-  if (!isFinite(at) || at < Date.UTC(2000, 0, 1)) return ''
-  if (now - at < 60_000) return 'Checked just now.'
+// A time the app sent, in milliseconds, or NaN for none. Go's zero time
+// is the year 1.
+function instant(time: string | undefined): number {
+  const at = time ? Date.parse(time) : NaN
+  return isFinite(at) && at >= Date.UTC(2000, 0, 1) ? at : NaN
+}
+
+// The hour and minute of at, as the clock on the Mac shows them.
+function clock(at: number): string {
   const t = new Date(at)
-  return `Checked at ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}.`
+  return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
+}
+
+function when(checked: string | undefined, now: number): string {
+  const at = instant(checked)
+  if (isNaN(at)) return ''
+  if (now - at < 60_000) return 'Checked just now.'
+  return `Checked at ${clock(at)}.`
+}
+
+// When the newest commit was built, and so how long it has waited to be
+// signed: "at 16:21, 15 min ago", or "just now".
+function since(built: number, now: number): string {
+  const minutes = Math.floor((now - built) / 60_000)
+  return minutes < 1 ? 'just now' : `at ${clock(built)}, ${minutes} min ago`
 }
 
 const short = (commit: string) => commit.slice(0, 7)
@@ -80,12 +97,22 @@ export function standing(
   // A commit pushed to the channel whose build has not come yet. The
   // build there is is still offered, but never as the newest commit.
   const building = u.building ? short(u.building) : ''
+  // When its build ended, while a Mac on GitHub still has to sign and
+  // publish it. Tim read twenty minutes of that, said as being built, as
+  // a build that slow on 2 December 2026 (#162).
+  const built = building ? instant(u.built) : NaN
   // A commit pushed to the channel whose build ended without one, failed
   // or cancelled on GitHub. Nothing newer comes until it is built again,
   // so the build there is is never called up to date. Tim saw Up to date
   // on 1 December 2026 while main's newest commit had no build.
   const unbuilt = u.unbuilt ? short(u.unbuilt) : ''
-  const stillBuilding = building ? ` ${building} is being built.` : unbuilt ? ` ${unbuilt} did not build.` : ''
+  const stillBuilding = !isNaN(built)
+    ? ` ${building} waits to be signed.`
+    : building
+      ? ` ${building} is being built.`
+      : unbuilt
+        ? ` ${unbuilt} did not build.`
+        : ''
   switch (u.phase) {
     case 'checking':
       return { mark: 'look', head: 'Looking for a newer build', more: followingName ? `Of ${followingName}.` : '' }
@@ -113,6 +140,12 @@ export function standing(
         more: `${next}. This build was put back, and the next one goes in as usual. ${when(u.checked, now)}`.trim(),
       }
     case 'current':
+      if (!isNaN(built))
+        return {
+          mark: 'look',
+          head: 'A newer commit is being signed',
+          more: `${building} was built ${since(built, now)}, and waits for a Mac on GitHub to sign and publish it. This is the build before it, the newest of ${followingName} so far. ${when(u.checked, now)}`.trim(),
+        }
       if (building)
         return {
           mark: 'look',

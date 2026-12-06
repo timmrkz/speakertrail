@@ -197,10 +197,10 @@ func (s *Source) fresher(list List, entry ownEntry) List {
 		return list
 	}
 	// What only the list knows stays: the pull request's title now, the
-	// newer commit still to be built or whose build failed, unless it is
-	// this build's, and whether it merges.
-	b.Name, b.Newest, b.Unbuilt, b.Conflict = listed.Name, listed.Newest, listed.Unbuilt, listed.Conflict
-	b.Newest, b.Unbuilt = b.Behind(), b.Failed()
+	// newer commit still to come, with when it was built, or whose build
+	// failed, unless it is this build's, and whether it merges.
+	b.Name, b.Newest, b.NewestBuilt, b.Unbuilt, b.Conflict = listed.Name, listed.Newest, listed.NewestBuilt, listed.Unbuilt, listed.Conflict
+	b.readNews()
 	if s.Newer != nil {
 		s.Newer(listed, b)
 	}

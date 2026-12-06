@@ -90,6 +90,10 @@ type UpdateState struct {
 	// has not come yet, so the page does not offer the build there is as
 	// the newest. Empty when the build is the newest.
 	Building string `json:"building"`
+	// Built is when the build of Building ended, while a Mac on GitHub
+	// still has to sign and publish it, so the page does not say it is
+	// being built (#162). Zero while it is.
+	Built time.Time `json:"built"`
 	// Unbuilt is the newest commit of the channel followed when its build
 	// ended without one, so the page says that rather than Up to date.
 	// Empty when the build is the newest or one is still on its way.
@@ -436,9 +440,10 @@ func (c *updating) seen(l updates.List) {
 	defer c.mu.Unlock()
 	c.state.Channels = chans
 	c.state.Follows, c.state.Gone, c.state.Ended, c.state.Building, c.state.Unbuilt = "", "", "", "", ""
+	c.state.Built = time.Time{}
 	if b, ok := l.Follow(c.state.Picked, c.own); ok {
 		c.state.Follows = b.Channel
-		c.state.Building, c.state.Unbuilt = b.Newest, b.Unbuilt
+		c.state.Building, c.state.Built, c.state.Unbuilt = b.Newest, b.NewestBuilt, b.Unbuilt
 	} else {
 		c.state.Gone = updates.Followed(c.state.Picked, c.own)
 		c.state.Ended = l.Ended(c.state.Gone)

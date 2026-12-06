@@ -283,15 +283,32 @@ type LinkedIn struct {
 	// are read from Text whenever it is set, never kept, see readText.
 	LastWrote time.Time `json:"-"`
 	Wrote     bool      `json:"-"`
+	// Posts are the dates of every post of their own Text lists, the
+	// newest first, read with LastWrote, never kept.
+	Posts []time.Time `json:"-"`
+	// ActiveSince and ActiveUntil are the oldest and the newest entry of
+	// activity Text lists, how far back and up to when Posts can tell,
+	// read with Posts, never kept.
+	ActiveSince time.Time `json:"-"`
+	ActiveUntil time.Time `json:"-"`
 	// vocabulary is the words of Text, folded and each once, where the
 	// words on People look, see find.Vocabulary. Read from Text with
 	// LastWrote, never kept.
 	vocabulary string
 }
 
+// readPosts sets Posts, LastWrote and Wrote from a profile text.
+func (l *LinkedIn) readPosts(text string) {
+	l.Posts, l.ActiveSince, l.ActiveUntil, l.Wrote = rubric.Posts(text)
+	l.LastWrote = time.Time{}
+	if len(l.Posts) > 0 {
+		l.LastWrote = l.Posts[0]
+	}
+}
+
 // readText sets what is read from Text whenever it is set.
 func (l *LinkedIn) readText() {
-	l.LastWrote, l.Wrote = rubric.Writing(l.Text)
+	l.readPosts(l.Text)
 	l.vocabulary = find.Vocabulary(l.Text)
 }
 
@@ -339,6 +356,11 @@ type Search struct {
 	EmptyInRow int       `json:"empty_in_row"`
 	// Last is what its last run brought.
 	Last *Check `json:"last,omitempty"`
+	// PausedWhy says why the app paused the search itself, empty when
+	// it runs or Tim paused it, see PauseWeak. Kept is true once Tim
+	// resumed a search the app paused, so the app leaves it to him.
+	PausedWhy string `json:"paused_why,omitempty"`
+	Kept      bool   `json:"kept,omitempty"`
 }
 
 // Run is one pass over the due searches, started by hand.
@@ -571,7 +593,7 @@ func (d *Data) attach(texts map[string]profileText) {
 		if t, ok := texts[p.LinkedIn.URL]; ok && p.LinkedIn.URL != "" {
 			p.LinkedIn.Text, p.LinkedIn.TextAt = t.Text, t.At
 			if t.vocabulary != "" {
-				p.LinkedIn.LastWrote, p.LinkedIn.Wrote = rubric.Writing(t.Text)
+				p.LinkedIn.readPosts(t.Text)
 				p.LinkedIn.vocabulary = t.vocabulary
 			} else {
 				p.LinkedIn.readText()

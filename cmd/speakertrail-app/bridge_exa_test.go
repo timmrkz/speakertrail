@@ -135,10 +135,14 @@ func (x *inventedExa) serve(w http.ResponseWriter, r *http.Request) {
 	answer(w, http.StatusOK, map[string]any{"results": results})
 }
 
-// cities are the places a search may end in, as Exa writes them.
+// cities are the places a search may end in, as Exa writes them. Those
+// within store.SpreadKm of Köln, Where you are in the walks, are all
+// there, so the searches a run spreads to find people.
 var cities = map[string]string{
 	"Köln": "Cologne", "Düsseldorf": "Düsseldorf", "Bonn": "Bonn", "Essen": "Essen",
 	"Dortmund": "Dortmund", "Leverkusen": "Leverkusen", "Bochum": "Bochum", "Münster": "Münster",
+	"Solingen": "Solingen", "Remscheid": "Remscheid", "Wuppertal": "Wuppertal", "Neuss": "Neuss",
+	"Mönchengladbach": "Mönchengladbach",
 }
 
 // search finds two people for a profile search, or the one person a

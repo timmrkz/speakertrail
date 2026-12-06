@@ -294,12 +294,14 @@ on an Intel Mac. See `carry.go` and
 are still shell scripts.
 
 Dictate records the microphone itself, with an audio queue of Apple's
-AudioToolbox, in `microphone_darwin.go` and `microphone_darwin.c` in
-`cmd/speakertrail-app`, about 200 lines with their comments, mono 32-bit
-floats at the speech model's 16 kHz. It replaced malgo and the 96,000
-lines of miniaudio under it, which nobody here had read, issue #177.
-Away from a Mac nothing records, and the tests put in a microphone of
-their own.
+AudioToolbox, in `microphone.go`, `microphone_darwin.go` and
+`microphone_darwin.c` in `cmd/speakertrail-app`, about 250 lines with
+their comments, mono 32-bit floats at the speech model's 16 kHz. It
+replaced malgo and the 96,000 lines of miniaudio under it, which nobody
+here had read, issue #177. The tests make real queues on CI's Mac, which
+needs no microphone. Starting one and recording are tried by hand. Away
+from a Mac nothing records, and the tests put in a microphone of their
+own.
 
 The bundle's `Info.plist` says why the app wants the microphone, which
 macOS asks Tim the first time Dictate is pressed. A build made here is

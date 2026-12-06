@@ -11,28 +11,31 @@
 #include "_cgo_export.h"
 
 // micBuffer is the callback of the queue, on one of its own threads, for
-// each buffer it has filled. The samples go to Go, and the buffer back to
-// the queue to be filled again. Once the queue stops, it refuses the
-// buffer, which is what stopping is for.
+// each buffer it has filled. What it wrote goes to Go, never more than
+// the buffer holds, and the buffer back to the queue to be filled again.
+// Once the queue stops, it refuses the buffer, which is what stopping is
+// for.
 static void micBuffer(void *mic, AudioQueueRef queue, AudioQueueBufferRef buffer,
 		const AudioTimeStamp *when, UInt32 packets, const AudioStreamPacketDescription *described) {
 	(void)when;
 	(void)packets;
 	(void)described;
-	if (buffer->mAudioDataByteSize >= sizeof(float)) {
-		micHeard((uintptr_t)mic, (float *)buffer->mAudioData, (int)(buffer->mAudioDataByteSize / sizeof(float)));
+	UInt32 bytes = buffer->mAudioDataByteSize;
+	if (bytes > buffer->mAudioDataBytesCapacity) {
+		bytes = buffer->mAudioDataBytesCapacity;
 	}
+	micHeard((uintptr_t)mic, buffer->mAudioData, bytes);
 	AudioQueueEnqueueBuffer(queue, buffer, 0, NULL);
 }
 
-// micOpen makes a queue that records the default input device, mono, as
-// 32-bit floats at rate, gives it buffers of frames each, and starts it.
-// It gives a status other than 0 when it cannot, with the call that
-// failed in step, 1 for making the queue, 2 for its buffers and 3 for
-// starting it, and leaves no queue behind. The handle of the Go side is
-// turned into the callback's pointer here, in C, so that Go's vet does
-// not take it for a pointer into Go's memory.
-int32_t micOpen(uintptr_t mic, double rate, uint32_t frames, int buffers, AudioQueueRef *queue, int *step) {
+// micMake makes a queue that records the default input device, mono, as
+// 32-bit floats at rate, and gives it buffers of frames each. It gives a
+// status other than 0 when it cannot, with the call that failed in step,
+// 1 for making the queue and 2 for its buffers, and leaves no queue
+// behind. The queue records nothing until micStart. The handle of the Go
+// side is turned into the callback's pointer here, in C, so that Go's vet
+// does not take it for a pointer into Go's memory.
+int32_t micMake(uintptr_t mic, double rate, uint32_t frames, int buffers, AudioQueueRef *queue, int *step) {
 	AudioStreamBasicDescription format = {0};
 	format.mSampleRate = rate;
 	format.mFormatID = kAudioFormatLinearPCM;
@@ -57,10 +60,6 @@ int32_t micOpen(uintptr_t mic, double rate, uint32_t frames, int buffers, AudioQ
 			status = AudioQueueEnqueueBuffer(*queue, buffer, 0, NULL);
 		}
 	}
-	if (status == noErr) {
-		*step = 3;
-		status = AudioQueueStart(*queue, NULL);
-	}
 	if (status != noErr) {
 		AudioQueueDispose(*queue, true);
 		*queue = NULL;
@@ -68,9 +67,14 @@ int32_t micOpen(uintptr_t mic, double rate, uint32_t frames, int buffers, AudioQ
 	return status;
 }
 
-// micClose stops the queue at once and lets it go, its buffers with it.
-// Both calls are synchronous: they return once the queue's thread is
-// done, so no buffer reaches micHeard after this.
+// micStart starts the queue recording.
+int32_t micStart(AudioQueueRef queue) {
+	return AudioQueueStart(queue, NULL);
+}
+
+// micClose stops the queue at once and lets it go, its buffers with it,
+// whether it ran or not. Both calls are synchronous: they return once the
+// queue's thread is done, so no buffer reaches micHeard after this.
 void micClose(AudioQueueRef queue) {
 	AudioQueueStop(queue, true);
 	AudioQueueDispose(queue, true);

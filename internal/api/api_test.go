@@ -142,13 +142,12 @@ func TestARunFromStartToPeople(t *testing.T) {
 	}
 
 	var people struct {
-		People  []personJSON
-		Counts  map[string]int
-		NewDays int `json:"new_days"`
+		People []personJSON
+		Counts map[string]int
 	}
 	// People opens on New, which says how many days ago each came in.
 	call(t, a, "GET", "/api/people", "", &people)
-	if len(people.People) != 1 || people.Counts["connected"] != 0 || people.Counts["new"] != 1 || people.NewDays != 7 || len(people.Counts) != 4 {
+	if len(people.People) != 1 || people.Counts["connected"] != 0 || people.Counts["new"] != 1 || len(people.Counts) != 4 {
 		t.Fatalf("people = %+v", people)
 	}
 	if day := people.People[0].Day; day == nil || *day != 0 {
@@ -159,22 +158,14 @@ func TestARunFromStartToPeople(t *testing.T) {
 		t.Errorf("person = %+v", p)
 	}
 
-	// Not yet connected, New holds her for as many days as the setting
-	// new_days says, at least one.
-	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":0}`, nil); code != http.StatusBadRequest {
-		t.Errorf("new for no day: %d", code)
+	// New has no cutoff in days, so there is no setting for one (Tim, 6
+	// December 2026).
+	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":3}`, nil); code == http.StatusOK {
+		t.Errorf("new_days is a setting still: %d", code)
 	}
-	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":3}`, nil); code != http.StatusOK {
-		t.Fatalf("new for 3 days: %d", code)
-	}
-	call(t, a, "GET", "/api/people?filter=new", "", &people)
-	if len(people.People) != 1 || people.Counts["new"] != 1 || people.NewDays != 3 {
-		t.Errorf("new for 3 days = %+v", people)
-	}
-	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":2.5}`, nil); code != http.StatusBadRequest {
+	if code := call(t, a, "PATCH", "/api/settings/profile_search_check_days", `{"value":2.5}`, nil); code != http.StatusBadRequest {
 		t.Errorf("a part of a day: %d", code)
 	}
-	call(t, a, "PATCH", "/api/settings/new_days", `{"value":7}`, nil)
 
 	var detail personDetail
 	if code := call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"connected":true,"notes":"Ask about the studio"}`, &detail); code != http.StatusOK {
@@ -464,27 +455,33 @@ func TestExclusionsAnswerTheirOrderAndCounts(t *testing.T) {
 }
 
 // The counts in Judge's title are of New as it shows without words,
-// which Judge goes down, whatever a search shows. Words find whom New no
-// longer shows, under New, without a day.
+// which Judge goes down, whatever a search shows. New holds whom a search
+// found a month ago too, with their day, and words find them under New,
+// without a day.
 func TestJudgeCountsAreNewsWithoutWords(t *testing.T) {
 	a, st, _ := newAPI(t)
 	_ = st.Update(func(d *store.Data) error {
 		s, _ := d.AddSearch("Keramik Köln", 0, t0)
 		d.AddFound(store.Found{URL: "https://www.linkedin.com/in/probe-alt", Name: "Probe Altfund", Headline: "Inhaberin, Probe Keramik",
 			City: "Köln", BornAbout: 2000, AgeReason: "Bachelor", Text: "# Probe Altfund\n\nKeramik."}, s, 0, t0.AddDate(0, -1, 0))
+		d.AddFound(store.Found{URL: "https://www.linkedin.com/in/probe-other", Name: "Probe Anders", Headline: "Inhaberin, Probe Atelier",
+			City: "Köln", BornAbout: 2000, AgeReason: "Bachelor", Text: "# Probe Anders\n\nAtelier."}, s, 0, t0)
 		return nil
 	})
-	var people struct {
+	type peopleJSON struct {
 		People  []personJSON
 		Filter  string `json:"filter"`
 		ToJudge int    `json:"to_judge"`
 	}
+	var people peopleJSON
 	call(t, a, "GET", "/api/people?filter=new", "", &people)
-	if people.Filter != "new" || people.ToJudge != 0 || len(people.People) != 0 {
+	if people.Filter != "new" || people.ToJudge != 2 || len(people.People) != 2 || people.People[1].Name != "Probe Altfund" ||
+		people.People[1].Day == nil || *people.People[1].Day < 28 {
 		t.Errorf("on New: %+v", people)
 	}
+	people = peopleJSON{}
 	call(t, a, "GET", "/api/people?filter=new&q=Altfund&first=true", "", &people)
-	if people.Filter != "new" || people.ToJudge != 0 || len(people.People) != 1 || people.People[0].Day != nil {
+	if people.Filter != "new" || people.ToJudge != 2 || len(people.People) != 1 || people.People[0].Day != nil {
 		t.Errorf("with words: %+v", people)
 	}
 }

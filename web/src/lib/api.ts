@@ -181,7 +181,7 @@ export interface Person {
   read_ms: number | null
   read_error?: string
   // When someone Tim snoozed comes back to New, null unless they
-  // are snoozed now. back says their snooze ended within new_days.
+  // are snoozed now. back says their snooze ended in the last week.
   snoozed_until: string | null
   back: boolean
   // What the language model made of them, null until it judged them. See
@@ -978,7 +978,7 @@ export const api = {
   // Every file of the log goes, after Settings asked. It gives the log as
   // it is then: the one line that says so.
   removeAppLog: () => request<LogStatus>('DELETE', '/api/log'),
-  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number; to_judge: number; judge_again: number; judge_rejected: number; filter: PeopleFilter }>('GET', `/api/people${qs(q)}`),
+  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; to_judge: number; judge_again: number; judge_rejected: number; filter: PeopleFilter }>('GET', `/api/people${qs(q)}`),
   addPeople: (text: string) => request<Added>('POST', '/api/people', { text }),
   person: (id: number) => request<PersonDetail>('GET', `/api/people/${id}`),
   // Keeps a LinkedIn page Tim copied in Chrome as a person's profile.

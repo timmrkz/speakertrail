@@ -625,8 +625,8 @@ func (d *Data) ToJudge(now time.Time) []int64 {
 // the top again: "I would really prefer if that would be deterministic in
 // a way, so that there's just one list and it goes through it and then
 // it's done", and that evening he chose "Only the list I'm on". After
-// New, whom the model or the app rejected in the days New shows is judged
-// again, only on a new brief or text, so a looser brief opens whom it no
+// New, whom the model or the app rejected is judged again, only on a new
+// brief or text, as it was under All, so a looser brief opens whom it no
 // longer turns down. Since 6 December 2026 there is no list of everyone
 // open, so Judge goes down New whichever list Tim is on.
 func (d *Data) JudgeOnPeople(now time.Time) []int64 {
@@ -634,12 +634,11 @@ func (d *Data) JudgeOnPeople(now time.Time) []int64 {
 	for _, id := range append(d.ToJudge(now), d.ToJudgeAgain(now)...) {
 		want[id] = true
 	}
-	newFor := d.Days(NewDays)
 	var out []int64
 	for _, filter := range []string{"new", "rejected"} {
 		list, _, _ := d.ListPeople(PeopleQuery{Filter: filter, Now: now})
 		for _, p := range list {
-			if want[p.ID] && (filter == "new" || JudgingRejected(p) && inWindow(p, now, newFor)) {
+			if want[p.ID] && (filter == "new" || JudgingRejected(p)) {
 				out = append(out, p.ID)
 			}
 		}
@@ -653,9 +652,8 @@ func (d *Data) JudgeOnPeople(now time.Time) []int64 {
 // more, and under Rejected after New.
 func (d *Data) JudgeCounts(now time.Time) (first, again, rejected int) {
 	hidden, brief := d.Hidden(), d.Brief()
-	newFor := d.Days(NewDays)
 	for _, p := range d.People {
-		if hidden[p.ID] != "" || !inWindow(p, now, newFor) {
+		if hidden[p.ID] != "" {
 			continue
 		}
 		switch {

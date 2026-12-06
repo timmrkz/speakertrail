@@ -30,11 +30,6 @@
   const people = new Load<Person[]>()
   // How many each filter shows, so an empty filter never hides the rest.
   let counts = $state<Record<PeopleFilter, number> | null>(null)
-  // How many days someone stays under New, the setting new_days, as the
-  // app said with the list. A week until it answers.
-  let newDays = $state(7)
-  let lastDays = $derived(newDays === 1 ? 'the last day' : `the last ${plural(newDays, 'day')}`)
-  let nobodyNew = $derived(newDays === 7 ? 'Nobody new this week' : `Nobody new in ${lastDays}`)
 
   $effect(() => {
     document.title = 'People · Speaker Trail'
@@ -113,7 +108,6 @@
       }
     }
     counts = r.counts
-    newDays = r.new_days
     toJudge = r.to_judge
     judgeAgain = r.judge_again
     judgeRejected = r.judge_rejected
@@ -279,7 +273,7 @@
       ...f,
       count: f.value === counted && count ? `${count.done} of ${count.of}` : counts?.[f.value],
       title: f.value === counted && count ? `${count.done} of ${count.of} searches and profiles of this run are done`
-        : f.value === 'new' ? `Found in ${lastDays} or back from a snooze, not yet connected or rejected`
+        : f.value === 'new' ? `Everyone not yet connected, rejected or snoozed, the newest first`
         : f.value === 'connected' ? 'Whom you connected with, the last first'
         : f.value === 'rejected' ? 'Whose profile you, the language model or the app rejected, the last first'
         : f.value === 'snoozed' ? 'People you snoozed until you are ready for them, the last snoozed first. Each comes back to New on its day' : undefined,
@@ -509,7 +503,7 @@
     const connected = counts?.connected ?? 0
     const rejected = counts?.rejected ?? 0
     const snoozed = counts?.snoozed ?? 0
-    const found = query ? 'match this search' : `found in ${lastDays}`
+    const found = query ? 'match this search' : 'found'
     if (filter === 'connected') {
       return { title: 'Nobody connected yet', text: open ? `${plural(open, 'person', 'people')} ${found}, none of them connected yet.` : query ? 'Nobody matches this search.' : PRESS_RUN }
     }
@@ -525,10 +519,8 @@
     if (connected && rejected && query) return { title: 'Only under Connected and Rejected', text: `${plural(connected, 'person', 'people')} you connected with and ${rejected} whose profile you rejected match this search.`, show: 'connected' }
     if (connected && query) return { title: 'Only under Connected', text: `${plural(connected, 'person', 'people')} you connected with ${matches(connected)} this search.`, show: 'connected' }
     if (rejected && query) return { title: 'Only under Rejected', text: `${plural(rejected, 'person', 'people')} whose profile you rejected ${matches(rejected)} this search.`, show: 'rejected' }
-    // New holds whom it found in the days Settings gives, so whom it
-    // found before is out of sight, not gone.
-    if (connected || rejected) return { title: nobodyNew, text: `Nobody found in ${lastDays} is still to go through. Press Run to find more. Settings says how many days New shows.`, show: connected ? 'connected' : 'rejected' }
-    return { title: nobodyNew, text: query ? 'Nobody matches this search.' : PRESS_RUN }
+    if (connected || rejected) return { title: 'Nobody left to go through', text: 'Everyone found is connected or rejected. Press Run to find more.', show: connected ? 'connected' : 'rejected' }
+    return { title: query ? 'Nobody new' : 'Nobody found yet', text: query ? 'Nobody matches this search.' : PRESS_RUN }
   })
 
   // Keep the list in step with changes made in the sheet.

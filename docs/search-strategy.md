@@ -619,8 +619,8 @@ Tim reviews on People while runs go. What that needs:
   without a refresh and without coming back later.
 - **The newest on top, then the best fit.** People has no order to
   pick. New shows a day at a time, the last 24 hours first and the best
-  fit first within each day, and holds the people of the days Settings
-  gives. Connected, Rejected and Snoozed show whom Tim acted on last
+  fit first within each day, down to whom it found longest ago, with no
+  cutoff in days. Connected, Rejected and Snoozed show whom Tim acted on last
   first (Tim, 6 December 2026).
 - **Events step back.** They stay, as a source of people and for the
   public calendar, but they are no longer prominent in the workspace.

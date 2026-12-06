@@ -69,16 +69,12 @@ Someone Tim connected with is only under `connected`, someone whose
 profile he rejected only under `rejected`, and someone he snoozed only
 under `snoozed` until the snooze ends. Someone connected stays under
 `connected` even when their profile is rejected or they were snoozed.
-`new` holds whoever he has neither connected with, rejected nor snoozed
-and who came in during the last `new_days` days, or came back from a
-snooze in those days, so it shrinks as Tim connects with people, rejects
-profiles and snoozes them. Whom it found before is out of sight, not
-gone: with words, `new` looks through everyone open, however long ago
-they came in. Someone added from a link is marked connected, so they are
-under `connected`, and under `new` only once Tim takes that back.
-`new_days` is the setting of that name, 7 until Tim changes it in
-Settings, at least 1, and comes with the answer so the interface can say
-it.
+`new` holds everyone he has neither connected with, rejected nor
+snoozed, however long ago they came in, so it shrinks as Tim connects
+with people, rejects profiles and snoozes them. It has no cutoff in
+days, since every profile has to be found there (Tim, 6 December 2026).
+Someone added from a link is marked connected, so they are under
+`connected`, and under `new` only once Tim takes that back.
 
 Under `new` without words, each person has `day`, how many whole days of
 24 hours ago they came in: 0 for the last 24 hours, 1 for the 24 before,
@@ -135,7 +131,7 @@ the links add nobody. `people` are those here, under any filter. Without
 links, `links` is null.
 
 ```json
-{ "people": [], "counts": { "new": 2, "connected": 1, "snoozed": 0, "rejected": 0 }, "links": { "new": 2, "here": [], "other": 1, "act": "add" }, "new_days": 7, "filter": "new" }
+{ "people": [], "counts": { "new": 2, "connected": 1, "snoozed": 0, "rejected": 0 }, "links": { "new": 2, "here": [], "other": 1, "act": "add" }, "filter": "new" }
 ```
 
 People whom one of Tim's exclusions leaves out are not in the list or the
@@ -162,7 +158,6 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
   ],
   "counts": { "new": 1, "connected": 0, "snoozed": 0, "rejected": 0 },
   "links": null,
-  "new_days": 7,
   "filter": "new"
 }
 ```
@@ -174,7 +169,7 @@ kept, see [fit-score.md](fit-score.md).
 `profiles`, and the LinkedIn button still opens it.
 `snoozed_until` is when someone Tim snoozed comes back to `new`, null
 unless they are snoozed now. `back` says their snooze ended,
-by its date or by Tim's hand, during the last `new_days` days, and they
+by its date or by Tim's hand, during the last week, and they
 are neither connected nor rejected. Someone back is treated as if just
 found that day: their `day` counts from then, and `first_seen` stays
 when a search first found them.
@@ -408,8 +403,8 @@ Exa's index yet is no failure, its person says so.
 ## Settings and the key
 
 `GET /api/settings` lists every setting with its value and what it
-does, and a number setting with `min`, the least it takes, 0, and 1 for
-`new_days`, which its field's arrow keys step no lower than. `hook_prompt` is the prompt the language model writes the hook of a
+does, and a number setting with `min`, the least it takes, 0, which its field's
+arrow keys step no lower than. `hook_prompt` is the prompt the language model writes the hook of a
 first message from, see Drafts, and must keep `{{profile}}`. It was
 `first_message_prompt` while the model wrote the whole message, and a
 prompt kept under that name is dropped when the file is read. `home_city`
@@ -863,8 +858,8 @@ through it and then it's done." Asked that evening whether Judge on
 New should judge only whom New shows, he chose "Only the list I'm on".
 Since 6 December 2026 New is the only list of the open. Whom the model
 or the app rejected waits under Rejected, judged again only on a new
-brief or profile text, after New and only if they came in during the
-days New shows, so a looser brief opens whom it no longer turns down. While
+brief or profile text, after New, so a looser brief opens whom it no
+longer turns down. While
 it judges, the button says how far it is, "Judging 12 of 104", and its
 title about how long is left. The model
 answers with some chance in it, so one profile can get yes once and

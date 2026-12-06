@@ -57,8 +57,8 @@ type personJSON struct {
 	ReadMS    *int64     `json:"read_ms"`
 	ReadError string     `json:"read_error,omitempty"`
 	// SnoozedUntil is when someone Tim snoozed comes back, null unless
-	// they wait under Snoozed now. Back says their snooze ended during
-	// the days someone counts as new, see store.Person.BackFromSnooze.
+	// they wait under Snoozed now. Back says their snooze ended in the
+	// last week, see store.Person.BackFromSnooze.
 	SnoozedUntil *time.Time `json:"snoozed_until"`
 	Back         bool       `json:"back"`
 	// Judgement is the language model's verdict on them and why, null
@@ -109,12 +109,12 @@ func judgementOf(p *store.Person, verdict string) *judgementJSON {
 }
 
 // snooze says whether the person is snoozed or back from a snooze, as
-// of now, with newFor the days someone counts as new.
-func (out *personJSON) snooze(p *store.Person, now time.Time, newFor time.Duration) {
+// of now.
+func (out *personJSON) snooze(p *store.Person, now time.Time) {
 	if p.Snoozed(now) {
 		out.SnoozedUntil = ptrTime(p.SnoozedUntil)
 	}
-	out.Back = p.BackFromSnooze(now, newFor)
+	out.Back = p.BackFromSnooze(now)
 }
 
 type sightingJSON struct {
@@ -340,7 +340,7 @@ func detailPerson(d *store.Data, p *store.Person, now time.Time) personDetail {
 	}
 	out.FitParts = fitParts(parts, p.Signals, p.Judgement, verdict, !p.LinkedIn.LastWrote.IsZero())
 	out.NotJudged = store.NotJudged(p, now, d.Hidden())
-	out.snooze(p, now, d.Days(store.NewDays))
+	out.snooze(p, now)
 	for _, s := range p.FoundBy {
 		name := "a search since removed"
 		if search := d.Search(s.SearchID); search != nil {
@@ -385,9 +385,6 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		// Links is set when the search holds links, see linksJSON. The
 		// people are then whom the links lead to, under any filter.
 		Links *linksJSON `json:"links"`
-		// NewDays is how many days someone stays under New, the setting
-		// new_days, for the words that say so.
-		NewDays int `json:"new_days"`
 		// ToJudge is how many people under New Judge on People judges for
 		// the first time on this brief and text, see
 		// store.Data.JudgeCounts.
@@ -412,7 +409,6 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		if len(profiles) > 0 || other > 0 {
 			words = ""
 		}
-		out.NewDays = d.Int(store.NewDays)
 		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Filter: q.Get("filter"), Now: now,
 			First: q.Get("first") == "true"})
 		out.ToJudge, out.JudgeAgain, out.JudgeRejected = d.JudgeCounts(now)
@@ -432,13 +428,12 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		rs := readsNow(d, reading, waiting)
 		out.People = make([]personJSON, 0, len(people))
 		fitOf := d.Fitter(now)
-		newFor := d.Days(store.NewDays)
 		hidden := d.Hidden()
 		for _, p := range people {
 			pj := listPerson(p, fitOf(p), d.VerdictOf(p, now))
 			pj.NotJudged = store.NotJudged(p, now, hidden)
 			rs.mark(p, &pj)
-			pj.snooze(p, now, newFor)
+			pj.snooze(p, now)
 			if words != "" {
 				pj.Match = store.MatchOf(p, words)
 			} else if out.Filter == "new" && out.Links == nil {

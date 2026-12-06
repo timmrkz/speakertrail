@@ -365,12 +365,17 @@ func (p *Person) Seen(now time.Time) time.Time {
 	return p.FirstSeen
 }
 
-// BackFromSnooze says whether the person's snooze ended within the
-// duration before now, by its date or by Tim's hand, so People can mark
-// them as back. Someone connected or rejected is under Connected or
-// Rejected, not back.
-func (p *Person) BackFromSnooze(now time.Time, within time.Duration) bool {
-	return !p.Connected && !p.Rejected() && !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) && now.Sub(p.SnoozedUntil) < within
+// BackFor is how long People marks someone as back from a snooze, a
+// week, as long as New showed someone by default while it had a cutoff
+// in days.
+const BackFor = 7 * 24 * time.Hour
+
+// BackFromSnooze says whether the person's snooze ended within BackFor
+// before now, by its date or by Tim's hand, so People can mark them as
+// back. Someone connected or rejected is under Connected or Rejected,
+// not back.
+func (p *Person) BackFromSnooze(now time.Time) bool {
+	return !p.Connected && !p.Rejected() && !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) && now.Sub(p.SnoozedUntil) < BackFor
 }
 
 // TopOf is how many of the last connections the line on Searches reads,
@@ -548,13 +553,12 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 // Connected, someone whose profile he rejected only under Rejected, and
 // someone he snoozed only under Snoozed until the snooze ends.
 // Connected comes first, since a person he connected with is real
-// whatever the profile. New is whoever is open and came in, or came back
-// from a snooze, during the days the setting new_days gives, a week until
-// Tim changes it, so New shrinks as he connects with people, rejects
-// their profiles or snoozes them too (Tim, 29 November 2026: when I
-// connect with somebody, they are not new anymore). With words, New looks
-// through everyone open, however long ago they came in, so a search
-// still finds whom New no longer shows.
+// whatever the profile. New is everyone open, however long ago they came
+// in, so New shrinks as he connects with people, rejects their profiles
+// or snoozes them (Tim, 29 November 2026: when I connect with somebody,
+// they are not new anymore). It holds no cutoff in days, since every
+// profile has to be found there (Tim, 6 December 2026: New is the new
+// All, only sorted differently).
 // Each list has its own order, the newest first and then the best fit
 // (Tim, 6 December 2026): New by the day each came in, see Day, Connected
 // by when Tim connected, Rejected by when they were rejected and Snoozed
@@ -583,7 +587,6 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 	}
 	counts = map[string]int{}
 	hidden := d.Hidden()
-	newFor := d.Days(NewDays)
 	// first says the list may turn to another filter, so the people of
 	// each are kept until it is known which.
 	first := q.First && len(words) > 0
@@ -602,7 +605,7 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 		snoozed := p.Snoozed(q.Now)
 		open := !p.Connected && !p.Rejected() && !snoozed
 		in := map[string]bool{
-			"new":       open && (len(words) > 0 || inWindow(p, q.Now, newFor)),
+			"new":       open,
 			"connected": p.Connected,
 			"snoozed":   snoozed,
 			"rejected":  !p.Connected && p.Rejected(),
@@ -661,19 +664,6 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 		out[i] = all[i].p
 	}
 	return closestFirst(out, close), counts, filter, nil
-}
-
-// isNew says whether New holds the person without words, but for an
-// exclusion: open, and in the days New shows.
-func isNew(p *Person, now time.Time, newFor time.Duration) bool {
-	open := !p.Connected && !p.Rejected() && !p.Snoozed(now)
-	return open && inWindow(p, now, newFor)
-}
-
-// inWindow says the person was found, or came back from a snooze, within
-// newFor, the days New shows.
-func inWindow(p *Person, now time.Time, newFor time.Duration) bool {
-	return now.Sub(p.FirstSeen) < newFor || p.BackFromSnooze(now, newFor)
 }
 
 // closestFirst puts those closest to the words first, in the order they

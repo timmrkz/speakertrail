@@ -706,10 +706,10 @@ func TestJudgeOnPeopleGoesOnceDownNew(t *testing.T) {
 	if first, again, under := d.JudgeCounts(t0); first != 2 || again != 0 || under != 1 {
 		t.Errorf("counts on a new brief: %d, %d, %d", first, again, under)
 	}
-	// Once New no longer shows the days they came in, Judge leaves them,
+	// New has no cutoff in days, so a week on Judge still goes to them,
 	// the rejected too.
-	if got := d.JudgeOnPeople(t0.Add(8 * 24 * time.Hour)); len(got) != 0 {
-		t.Errorf("a week later on a new brief: %v, want nobody", got)
+	if got := d.JudgeOnPeople(t0.Add(8 * 24 * time.Hour)); len(got) != 3 || got[2] != rejected.ID {
+		t.Errorf("a week later on a new brief: %v, want %d last", got, rejected.ID)
 	}
 }
 

@@ -702,6 +702,9 @@ func (d *Data) fill() {
 	// first_message_prompt. Since 21 November 2026 it writes the hook
 	// only, from hook_prompt, so a prompt kept under the old name goes.
 	delete(d.Settings, "first_message_prompt")
+	// new_days was how many days New showed someone. Since 6 December
+	// 2026 New shows everyone open, so a value kept for it goes.
+	delete(d.Settings, "new_days")
 	d.dropReaction()
 	if d.Calls == nil {
 		d.Calls = map[string]map[string]int{}

@@ -210,9 +210,10 @@ func TestJoinKeepsWhenSnoozedAndRejected(t *testing.T) {
 	}
 }
 
-// Judge goes down New alone, whichever list Tim is on, and leaves whom
-// New no longer shows. Tim's choice of 5 December 2026: "Only the list
-// I'm on", and since 6 December 2026 New is the only list of the open.
+// Judge goes down New alone, whichever list Tim is on, the newest day
+// first, down to whom it found longest ago. Tim's choice of 5 December
+// 2026: "Only the list I'm on", and since 6 December 2026 New is the only
+// list of the open, all of them.
 func TestJudgeGoesDownNew(t *testing.T) {
 	d := &Data{}
 	d.fill()
@@ -224,13 +225,13 @@ func TestJudgeGoesDownNew(t *testing.T) {
 			Text: fmt.Sprintf("# Probe Liste%d\n\nKeramik.", n)}, s, 0, at)
 		return p
 	}
-	add(1, 2002, t0)
+	old := add(1, 2002, t0)
 	weak := add(2, 1992, now.Add(-time.Hour))
 	strong := add(3, 2000, now.Add(-2*time.Hour))
-	if got, want := d.JudgeOnPeople(now), []int64{strong.ID, weak.ID}; !slices.Equal(got, want) {
+	if got, want := d.JudgeOnPeople(now), []int64{strong.ID, weak.ID, old.ID}; !slices.Equal(got, want) {
 		t.Errorf("Judge: %v, want %v", got, want)
 	}
-	if first, again, rejected := d.JudgeCounts(now); first != 2 || again != 0 || rejected != 0 {
+	if first, again, rejected := d.JudgeCounts(now); first != 3 || again != 0 || rejected != 0 {
 		t.Errorf("counts: %d, %d, %d", first, again, rejected)
 	}
 }

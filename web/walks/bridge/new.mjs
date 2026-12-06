@@ -1,65 +1,35 @@
-// Walks the setting new_days against the real Go side, in Chromium: it sits under
-// People in Settings, and New on People holds and says as many days as it
-// gives. Tim asked for it on 27 November 2026. `make bridge-walks` runs it, and
-// so does CI.
+// Walks New against the real Go side, in Chromium: it holds everyone
+// open, however long ago they came in, with no setting of days, since
+// every profile has to be found there (Tim, 6 December 2026), and it
+// shrinks as Tim connects with people or rejects them. It walks the
+// number fields of Settings too. `make bridge-walks` runs it, and so
+// does CI.
 import { chromium } from 'playwright'
 import { url, bridge } from '../lib/bridge.mjs'
 
 const newButton = (page) => page.locator('main .filters button').filter({ hasText: /^New/ })
 
-// Types a number of days into the setting and leaves it, which saves it.
-async function setDays(page, days) {
-  await page.goto(`${url}/app/settings`)
-  const field = page.locator('#set-new_days')
-  await field.fill(String(days))
-  await field.blur()
-  await page.locator('.setting').filter({ has: field }).locator('.foot', { hasText: 'Saved' }).waitFor()
-}
-
-// What New shows on People, and what the app says it holds.
-async function shown(page) {
-  const answer = page.waitForResponse((r) => r.url().includes('/api/people?'))
-  await page.goto(`${url}/app/people`)
-  const body = await (await answer).json()
-  await page.locator('main .prow').first().waitFor()
-  const button = newButton(page)
-  await button.locator('.n').filter({ hasText: String(body.counts.new) }).waitFor()
-  return { title: await button.getAttribute('title'), count: body.counts.new }
-}
-
 const walks0 = [
   {
-    name: 'How long someone stays under New is a setting under People in Settings, a week until it is changed',
+    name: 'New holds everyone open, found long ago too, and Settings has no days for it',
     async run(page) {
+      const answer = page.waitForResponse((r) => r.url().includes('/api/people?'))
+      await page.goto(`${url}/app/people`)
+      const body = await (await answer).json()
+      await page.locator('main .prow').first().waitFor()
+      if (body.filter !== 'new') return `People opened on ${body.filter}`
+      const oldest = Math.max(...body.people.map((p) => p.day ?? 0))
+      if (oldest < 8) return `the oldest under New came in ${oldest} days ago, none over a week`
+      if (body.people.length !== body.counts.new) return `New lists ${body.people.length} of ${body.counts.new}`
+      const title = await newButton(page).getAttribute('title')
+      if (title !== 'Everyone not yet connected, rejected or snoozed, the newest first') return `New says "${title}"`
+      // The line above the oldest day says it.
+      const line = page.locator('main .day', { hasText: new RegExp(`^${oldest} days$`) })
+      await line.waitFor()
       await page.goto(`${url}/app/settings`)
-      const group = page.locator('section.group').filter({ has: page.locator('h2', { hasText: /^People$/ }) })
-      await group.locator('#set-new_days').waitFor()
-      const value = await group.locator('#set-new_days').inputValue()
-      if (value !== '7') return `the setting starts at ${value}, not 7`
-      if (await page.locator('section.group').filter({ has: page.locator('h2', { hasText: /^Searches$/ }) }).locator('#set-new_days').count()) {
-        return 'the setting is under Searches too'
-      }
-      return ''
-    },
-  },
-  {
-    name: 'New holds and says as many days as the setting gives',
-    async run(page) {
-      const week = await shown(page)
-      if (week.title !== 'Found in the last 7 days or back from a snooze, not yet connected or rejected') return `with a week New says "${week.title}"`
-      try {
-        await setDays(page, 1)
-        const day = await shown(page)
-        if (day.title !== 'Found in the last day or back from a snooze, not yet connected or rejected') return `with one day New says "${day.title}"`
-        if (day.count >= week.count) return `New holds ${day.count} with one day and ${week.count} with 7`
-        await setDays(page, 60)
-        const longer = await shown(page)
-        if (longer.title !== 'Found in the last 60 days or back from a snooze, not yet connected or rejected') return `with 60 days New says "${longer.title}"`
-        if (longer.count < week.count) return `New holds ${longer.count} with 60 days and ${week.count} with 7`
-      } finally {
-        // Put back as it was, for the walk after.
-        await setDays(page, 7)
-      }
+      await page.locator('#set-profile_search_check_days').waitFor()
+      if (await page.locator('#set-new_days').count()) return 'Settings still has the days of New'
+      if (await page.locator('section.group h2', { hasText: /^People$/ }).count()) return 'Settings still has a group People'
       return ''
     },
   },
@@ -67,44 +37,41 @@ const walks0 = [
     // Tim asked on 27 November 2026 that every number field step with the
     // arrow keys (#122). Up and Down step it, never below the least the
     // app takes, and leaving it saves what it says.
-    name: 'Up and Down step the days, never below one, and leaving the field saves them',
+    name: 'Up and Down step a number, never below 0, and leaving the field saves it',
     async run(page) {
       await page.goto(`${url}/app/settings`)
-      const field = page.locator('#set-new_days')
+      const field = page.locator('#set-profile_search_check_days')
       const foot = page.locator('.setting').filter({ has: field }).locator('.foot')
+      const was = await field.inputValue()
       try {
         await field.focus()
         await page.keyboard.press('ArrowUp')
-        if ((await field.inputValue()) !== '8') return `after Up the field says ${await field.inputValue()}`
+        if ((await field.inputValue()) !== String(Number(was) + 1)) return `after Up from ${was} the field says ${await field.inputValue()}`
         await field.blur()
         await foot.filter({ hasText: 'Saved' }).waitFor()
-        for (let i = 0; i < 9; i++) await field.press('ArrowDown')
-        if ((await field.inputValue()) !== '1') return `after Down nine times from 8 the field says ${await field.inputValue()}`
+        for (let i = 0; i < Number(was) + 3; i++) await field.press('ArrowDown')
+        if ((await field.inputValue()) !== '0') return `after Down past 0 the field says ${await field.inputValue()}`
         await field.blur()
         await foot.filter({ hasText: 'Saved' }).waitFor()
-        const saved = await page.evaluate(async () => (await (await fetch('/api/settings')).json()).settings.find((s) => s.key === 'new_days').value)
-        if (saved !== 1) return `the app holds ${saved} days`
+        const saved = await page.evaluate(async () => (await (await fetch('/api/settings')).json()).settings.find((s) => s.key === 'profile_search_check_days').value)
+        if (saved !== 0) return `the app holds ${saved} days`
       } finally {
-        // Put back as it was, for the walk after, when it changed.
-        await page.goto(`${url}/app/settings`)
-        if ((await page.locator('#set-new_days').inputValue()) !== '7') await setDays(page, 7)
+        // Put back as it was, for the walk after.
+        await fetch(`${url}/api/settings/profile_search_check_days`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: Number(was) }) })
       }
       return ''
     },
   },
   {
-    name: 'No day and a part of a day are refused, and the setting keeps what it had',
+    name: 'A part of a day is refused, and the setting keeps what it had',
     async run(page) {
       await page.goto(`${url}/app/settings`)
-      const field = page.locator('#set-new_days')
+      const field = page.locator('#set-profile_search_check_days')
+      const was = await field.inputValue()
       await field.fill('2.5')
       await field.blur()
       await page.locator('.setting').filter({ has: field }).locator('.field-error', { hasText: 'whole number' }).waitFor()
-      if ((await field.inputValue()) !== '7') return `after 2.5 the field says ${await field.inputValue()}`
-      await field.fill('0')
-      await field.blur()
-      await page.locator('.setting').filter({ has: field }).locator('.field-error', { hasText: '1 day or more' }).waitFor()
-      if ((await field.inputValue()) !== '7') return `after 0 the field says ${await field.inputValue()}`
+      if ((await field.inputValue()) !== was) return `after 2.5 the field says ${await field.inputValue()}`
       return ''
     },
   },

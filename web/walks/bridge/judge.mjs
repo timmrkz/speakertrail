@@ -71,8 +71,8 @@ const walks = [
   },
   {
     // Tim's choice of 5 December 2026: "Only the list I'm on". Since 6
-    // December 2026 New is the only list of the open, so Judge goes down
-    // New from any list, and leaves whom New no longer shows.
+    // December 2026 New is the only list of the open, all of them, so
+    // Judge goes down New from any list, to whom it found longest ago.
     name: 'Judge goes down New alone, from any list, and its title says so',
     async run(page) {
       await model('unload')
@@ -80,15 +80,12 @@ const walks = [
       await people(page)
       await page.locator('main .filters button', { hasText: 'Connected' }).click()
       await page.waitForFunction(() => document.querySelector('main .filters button[aria-pressed="true"]')?.textContent.startsWith('Connected'))
-      await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('2 people, from the top of New down'))
+      await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('4 people, from the top of New down'))
       await button(page).click()
-      await told(page, { state: 'loading', total: 2 })
+      await told(page, { state: 'loading', total: 4 })
       await button(page).click()
       await told(page, { state: 'cancelled' })
       await model('release')
-      // The walks after this one judge Ida and Ben too, whom New shows
-      // with 60 days.
-      await api('PATCH', '/api/settings/new_days', { value: 60 })
       return ''
     },
   },

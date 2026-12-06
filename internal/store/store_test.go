@@ -245,9 +245,6 @@ func TestSettings(t *testing.T) {
 			t.Errorf("%s takes other than %d or more", s.Key, *s.Min)
 		}
 	}
-	if s, _ := d.Setting(NewDays); s.Min == nil || *s.Min != 1 {
-		t.Errorf("new_days takes the least of %v", s.Min)
-	}
 }
 
 func TestListPeople(t *testing.T) {
@@ -288,45 +285,21 @@ func TestListPeople(t *testing.T) {
 		}
 	}
 	// Someone Tim connected with is only under Connected. New holds
-	// whoever open came in during the last week, never someone
+	// everyone open, however long ago they came in, never someone
 	// connected, so it shrinks as he goes through it (Tim, 29 November
-	// 2026). It is the list People opens on. Within a day the best fit
-	// goes first: with nothing else known, the youngest, then whose age
-	// is not known.
-	same("new, the best fit first", list(PeopleQuery{}), dana, unknown)
-	same("new", list(PeopleQuery{Filter: "new"}), dana, unknown)
+	// and 6 December 2026). It is the list People opens on. The newest
+	// day goes first, and within a day the best fit: with nothing else
+	// known, the youngest, then whose age is not known.
+	same("new, the best fit first", list(PeopleQuery{}), dana, unknown, old)
+	same("new", list(PeopleQuery{Filter: "new"}), dana, unknown, old)
 	same("connected", list(PeopleQuery{Filter: "connected"}), young)
 	same("words", list(PeopleQuery{Q: "dana"}), dana)
 	same("words of someone connected", list(PeopleQuery{Q: "cem"}))
 	same("words of someone connected, under Connected", list(PeopleQuery{Q: "cem", Filter: "connected"}), young)
-	// Words look through everyone open, also whom New no longer shows.
 	same("words of someone found long ago", list(PeopleQuery{Q: "bea"}), old)
 
-	// How long someone counts as new is the setting new_days, a week
-	// until Tim changes it.
-	days := func(n string) {
-		t.Helper()
-		if err := d.SetSetting(NewDays, json.RawMessage(n), t0); err != nil {
-			t.Fatal(err)
-		}
-	}
-	days("30")
-	same("new for 30 days", list(PeopleQuery{Filter: "new"}), dana, unknown, old)
-	days("1")
-	same("new for a day", list(PeopleQuery{Filter: "new"}), dana, unknown)
-	// A number of days too large for a duration keeps everyone new,
-	// rather than turning negative and nobody.
-	days("1000000")
-	same("new for a million days", list(PeopleQuery{Filter: "new"}), dana, unknown, old)
-	days("1e30")
-	same("new for 1e30 days", list(PeopleQuery{Filter: "new"}), dana, unknown, old)
-	if err := d.SetSetting(NewDays, json.RawMessage(`0`), t0); err == nil {
-		t.Error("new for no day was taken, which leaves New always empty")
-	}
-	days("7")
-
 	_, counts, _ := d.ListPeople(PeopleQuery{Filter: "connected", Now: now})
-	if counts["new"] != 2 || counts["connected"] != 1 || len(counts) != 2 {
+	if counts["new"] != 3 || counts["connected"] != 1 || len(counts) != 2 {
 		t.Errorf("counts = %v", counts)
 	}
 	for _, f := range []string{"founder", "kept", "skipped", "young", "all"} {
@@ -343,24 +316,24 @@ func TestListPeople(t *testing.T) {
 	if err != nil || x.Phrase != "online marketing" {
 		t.Fatalf("added %+v, %v", x, err)
 	}
-	same("with an exclusion", list(PeopleQuery{}), unknown)
+	same("with an exclusion", list(PeopleQuery{}), unknown, old)
 	same("with an exclusion, connected", list(PeopleQuery{Filter: "connected"}), young)
 	if h := d.Hidden(); len(h) != 1 || h[dana.ID] != "online marketing" {
 		t.Errorf("hidden = %v", h)
 	}
 	_, counts, _ = d.ListPeople(PeopleQuery{Now: now})
-	if counts["new"] != 1 || counts["connected"] != 1 {
+	if counts["new"] != 2 || counts["connected"] != 1 {
 		t.Errorf("counts with an exclusion = %v", counts)
 	}
 	if !d.DeleteExclusion(x.ID) || d.DeleteExclusion(x.ID) {
 		t.Error("an exclusion should be removed once")
 	}
-	same("without it", list(PeopleQuery{}), dana, unknown)
+	same("without it", list(PeopleQuery{}), dana, unknown, old)
 
 	// Someone whose profile Tim rejected is only under Rejected, and
 	// comes back on Undo. Someone connected stays under Connected.
 	dana.LinkedIn.Review = "rejected"
-	same("rejected leaves new", list(PeopleQuery{Filter: "new"}), unknown)
+	same("rejected leaves new", list(PeopleQuery{Filter: "new"}), unknown, old)
 	same("rejected", list(PeopleQuery{Filter: "rejected"}), dana)
 	same("words of someone rejected", list(PeopleQuery{Q: "dana"}))
 	same("words of someone rejected, under Rejected", list(PeopleQuery{Q: "dana", Filter: "rejected"}), dana)
@@ -368,18 +341,18 @@ func TestListPeople(t *testing.T) {
 	same("connected and rejected", list(PeopleQuery{Filter: "connected"}), young)
 	same("connected and rejected, not under Rejected", list(PeopleQuery{Filter: "rejected"}), dana)
 	_, counts, _ = d.ListPeople(PeopleQuery{Now: now})
-	if counts["new"] != 1 || counts["connected"] != 1 || counts["rejected"] != 1 {
+	if counts["new"] != 2 || counts["connected"] != 1 || counts["rejected"] != 1 {
 		t.Errorf("counts with someone rejected = %v", counts)
 	}
 	dana.LinkedIn.Review = "open"
-	same("undone, new again", list(PeopleQuery{Filter: "new"}), dana, unknown)
+	same("undone, new again", list(PeopleQuery{Filter: "new"}), dana, unknown, old)
 	same("undone, not under Rejected", list(PeopleQuery{Filter: "rejected"}))
 }
 
 // Someone Tim snoozed waits only under Snoozed, out of New, until the
-// months he chose are over. Then they are back under New for the days
-// new_days gives, as is someone he brought back by hand (Tim, 29
-// November 2026).
+// months he chose are over. Then they are back under New, on top as if
+// just found, as is someone he brought back by hand (Tim, 29 November
+// 2026).
 func TestSnooze(t *testing.T) {
 	d := &Data{}
 	d.fill()
@@ -432,27 +405,30 @@ func TestSnooze(t *testing.T) {
 	if _, c := names("new", soon); c["new"] != 1 || c["snoozed"] != 1 {
 		t.Errorf("counts while snoozed = %v", c)
 	}
-	if star.BackFromSnooze(soon, 7*24*time.Hour) {
+	if star.BackFromSnooze(soon) {
 		t.Error("back while still snoozed")
 	}
 
-	// The day the snooze ends they are back, and new for a week.
+	// The day the snooze ends they are back on top of New, marked back
+	// for a week.
 	week := 7 * 24 * time.Hour
 	back := star.SnoozedUntil
-	want("back", "new", back, "Stella")
+	want("back", "new", back, "Stella Olga")
 	want("back", "snoozed", back, "")
 	// Back, they are treated as if just found, under New on the day
 	// they came back.
-	if out, _, _ := d.ListPeople(PeopleQuery{Now: back}); len(out) != 1 || out[0] != star || Day(star, back.Add(25*time.Hour)) != 1 {
+	if out, _, _ := d.ListPeople(PeopleQuery{Now: back}); len(out) != 2 || out[0] != star || Day(star, back.Add(25*time.Hour)) != 1 {
 		t.Error("someone back from a snooze is not new from the day they came back")
 	}
-	if !star.BackFromSnooze(back.Add(week-time.Second), week) || star.BackFromSnooze(back.Add(week), week) {
-		t.Error("back from a snooze for other than the days of new_days")
+	if !star.BackFromSnooze(back.Add(week-time.Second)) || star.BackFromSnooze(back.Add(week)) {
+		t.Error("marked back from a snooze for other than a week")
 	}
-	want("a week after", "new", back.Add(week), "")
+	// A week on they are still under New, a week down it, with Olga
+	// further down still.
+	want("a week after", "new", back.Add(week), "Stella Olga")
 
 	// Snoozed again, then brought back by hand, the same button: back
-	// now, and new for a week. Bringing back someone not snoozed changes
+	// now, on top of New. Bringing back someone not snoozed changes
 	// nothing.
 	if err := star.Snooze(3, soon); err != nil {
 		t.Fatal(err)
@@ -530,17 +506,16 @@ func TestBackFromSnoozeIsSeenAnew(t *testing.T) {
 	if same.ConnectedPlace != 2 {
 		t.Errorf("the place at connecting is %d, want 2, below whom came back", same.ConnectedPlace)
 	}
-	week := 7 * 24 * time.Hour
-	if !back.BackFromSnooze(now, week) {
+	if !back.BackFromSnooze(now) {
 		t.Fatal("not back")
 	}
 	back.LinkedIn.Review = "rejected"
-	if back.BackFromSnooze(now, week) {
+	if back.BackFromSnooze(now) {
 		t.Error("someone rejected is marked back")
 	}
 	back.LinkedIn.Review = "confirmed"
 	back.Connected = true
-	if back.BackFromSnooze(now, week) {
+	if back.BackFromSnooze(now) {
 		t.Error("someone connected is marked back")
 	}
 }
@@ -778,6 +753,31 @@ func TestWhereLinkedInOpensMovesOutOfTheSettings(t *testing.T) {
 		}
 		if _, ok := d.Settings["linkedin_profile"]; ok || len(d.Settings) != 1 {
 			t.Errorf("settings = %v", d.Settings)
+		}
+	})
+}
+
+// New had a setting of days until 6 December 2026, when Tim asked for it
+// to be gone, since every profile has to be found under New. Opening a
+// file that kept a value for it drops the value and keeps the rest.
+func TestTheDaysOfNewGoWhenTheFileOpens(t *testing.T) {
+	dir := t.TempDir()
+	old := `{"version":1,"settings":{
+		"new_days":{"value":3,"updated_at":"2026-11-28T10:00:00Z"},
+		"profile_search_results":{"value":30,"updated_at":"2026-11-14T10:00:00Z"}}}`
+	if err := os.WriteFile(filepath.Join(dir, FileName), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *Data) {
+		if _, ok := d.Settings["new_days"]; ok || len(d.Settings) != 1 {
+			t.Errorf("settings = %v", d.Settings)
+		}
+		if _, ok := d.Setting("new_days"); ok {
+			t.Error("new_days is a setting still")
 		}
 	})
 }

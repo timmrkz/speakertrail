@@ -27,7 +27,12 @@ import (
 //
 // Both are --bg in web/src/app.css, the page's ground, and the walk
 // "The window's own colour is the page's ground" in titlebar.mjs keeps
-// them so.
+// them so. FrameFairy gives its window the title bar's colour instead, so
+// the sliver macOS 26 leaves between the window's round top corners and
+// the page is the bar's. Here it is --bg, which Tim asked for so the
+// strips along the edges blend in, and the bar is --side, so a top corner
+// may show a hair of --bg. The theme lives only in the page, so the page
+// tells the window, which is a copy of client state, issue #191.
 var (
 	groundLight = application.NewRGB(0xe9, 0xee, 0xf2)
 	groundDark  = application.NewRGB(0x12, 0x14, 0x1f)

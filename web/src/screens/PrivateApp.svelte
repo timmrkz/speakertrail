@@ -252,9 +252,7 @@
   }
   /* Open over the page it casts no shadow: its solid ground and the line
      at its edge set it apart, the look is flat, issue #45. */
-  /* A person over the list in a narrow window stands over the rail, see
-     People.svelte. The sidebar opened stands over the person. */
-  aside.open { width: var(--side-w); z-index: 22; }
+  aside.open { width: var(--side-w); }
 
   /* What there is no room for on the rail waits until the sidebar opens.
      An icon on the rail is exactly where its row is when the sidebar

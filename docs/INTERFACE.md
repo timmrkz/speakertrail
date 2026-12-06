@@ -473,9 +473,10 @@ and only changes place, in one frame, keeping the caret, what was typed
 and how far it was scrolled. Only a click or a key moves it in or out.
 A person on People stands beside the list from 1000 px and over it below
 that, in the same place under the title bar, with the same look and
-width. Only the list goes under it, and below 600 px the person widens
-smoothly until at 390 px it takes the whole window, the sidebar's rail
-too, where the sidebar opens over it. Crossing 1000 px used to close the
+width it had beside the list. Only the list goes under it, the rail
+stays beside it and the sidebar opens over both. Where People is
+narrower than the person, the person takes all of it, and only then
+holds the keyboard as a sheet does. Crossing 1000 px used to close the
 pane and slide in a sheet over the whole window, title bar and all, and
 back (Tim, 6 December 2026). `web/walks/bridge/person.mjs` crosses it
 both ways with a person open, and checks the person stands where it did.

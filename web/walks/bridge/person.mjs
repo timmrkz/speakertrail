@@ -381,6 +381,15 @@ const walks = [
       })
       await drawn(page)
       if ((await page.evaluate(() => document.querySelector('.detail-body').scrollTop)) < 30) wrong.push('at 1100 by 520 px the person scrolls too little to tell')
+      // Where the person's name, its cross and its edge stand, down from
+      // the top of People, and how tall: the same at every width, never
+      // up over the title bar (Tim, 6 December 2026, in a recording).
+      const placed = () => page.evaluate(() => {
+        const top = document.querySelector('.people').getBoundingClientRect().top
+        return ['.detail-pane', '.detail-top .person-name', '.detail-top button[aria-label="Close"]', '.detail-body']
+          .map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return `${Math.round(r.top - top)}+${Math.round(r.height)}` }).join(' ')
+      })
+      const place = await placed()
       for (const w of [900, 1100, 390, 1280]) {
         await page.setViewportSize({ width: w, height: 520 })
         await drawn(page)
@@ -401,6 +410,8 @@ const walks = [
             top: document.querySelector('.detail-body')?.scrollTop ?? -1,
           }
         })
+        const where = await placed()
+        if (where !== place) wrong.push(`at ${w} px the person stands at ${where}, not ${place} as at 1100`)
         const at = `at ${w} px`
         if (now.path !== '/app/people/1003') wrong.push(`${at} the person closed`)
         if (now.panes !== 1) wrong.push(`${at} the person is drawn ${now.panes} times`)

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { fade } from 'svelte/transition'
   import { tick, untrack } from 'svelte'
   import { api, type LinksFound, type PeopleFilter, type PeopleSort, type Person, type PersonDetail as Detail } from '../lib/api'
   import { fmtLeft, fmtUntil, plural } from '../lib/format'
@@ -377,7 +376,7 @@
   }
 
   // Wide enough for the list and the person beside it, like Mail. Below
-  // that the person stands over the list, in a sheet from the right.
+  // that the person stands over the list, in the same place and look.
   // It is one person either way, which only changes place when the
   // window crosses 1000 px: it never closes, opens or animates then, and
   // keeps the caret, what was typed and how far it was scrolled (Tim, 6
@@ -732,7 +731,6 @@
        The next person after a reject opens in it, without opening it
        again. -->
   {#if openId !== null}
-    <div class="scrim" onclick={() => navigate('/app/people')} aria-hidden="true" in:fade={{ duration: wide || reduced ? 0 : 180 }}></div>
     <section class="detail-pane" class:sheet={!wide} in:grow out:shrink bind:this={pane}
       use:sheet={{ on: !wide, close: () => navigate('/app/people'), home: openId !== null ? `person-row-${openId}` : undefined }}
       role={wide ? undefined : 'dialog'} aria-modal={wide ? undefined : 'true'}
@@ -749,9 +747,8 @@
       <!-- The name and the cross stand in the row the list's controls
            stand in, the same height, the cross's glyph on the edge of the
            person under it. Tim asked for the name there on 21 November
-           2026, so the person starts with what he does. Over the list
-           they stand in the sheet's bar, which drags the window. -->
-      <div class="detail-top" class:bar={!wide} class:sheet-bar={!wide}>
+           2026, so the person starts with what he does. -->
+      <div class="detail-top">
         <h2 class="person-name ellipsis" data-personal title={openName}>{openName}</h2>
         <button class="btn quiet icon flush-end" type="button" onclick={() => navigate('/app/people')} aria-label="Close" title="Close (Esc)"><Icon name="close" /></button>
       </div>
@@ -785,15 +782,17 @@
   /* Its body scrolls, not the pane, so the edge can reach out over the
      list a little and still be caught. */
   .detail-pane { flex: 0 0 var(--detail-w); position: relative; overflow: visible; border-left: 1px solid var(--line); background: var(--surface); }
-  /* Over the list the same person is a sheet from the right, over a
-     scrim that dims the list, as Sheet.svelte draws one. Beside the list
-     there is no scrim. */
+  /* Below 1000 px the same person stands over the list instead of
+     beside it, and nothing else changes: the same place under the title
+     bar, the same look, the same width as just above 1000 px. Only the
+     list goes under it. It keeps 360 px, and below 600 px it widens
+     with no step until it takes the whole window at 390 (Tim, 6
+     December 2026). */
+  .people { position: relative; }
   .detail-pane.sheet {
-    position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); z-index: 41;
-    border-left-color: var(--line-strong); outline: none;
+    position: absolute; top: 0; right: 0; bottom: 0; z-index: 2; outline: none;
+    width: max(var(--detail-w), min(100%, max(360px, calc(360px + (600px - 100%) * 1.4))));
   }
-  .scrim { display: none; }
-  .people:not(.wide) .scrim { display: block; position: fixed; inset: 0; background: var(--scrim); z-index: 40; }
   /* The person stands in the body as if nothing were around it. */
   .one { display: contents; }
   .detail-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
@@ -895,8 +894,4 @@
   /* Under the last section the same inset as round the rest, so a person
      who fits never scrolls, issue #77. */
   .detail-body { padding: var(--gap-control) var(--dx) var(--gap-page); }
-  /* Over the list the name and the cross stand in a bar, as at the top
-     of every sheet, and the person a --gap-control under it. */
-  .sheet .detail-top { height: var(--bar-h); padding: 0 var(--pad); border-bottom-color: transparent; box-sizing: border-box; }
-  .sheet .detail-body { padding: var(--gap-control) var(--pad) calc(var(--gap-page) + env(safe-area-inset-bottom, 0px)); }
 </style>

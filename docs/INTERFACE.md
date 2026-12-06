@@ -465,10 +465,12 @@ Resizing never opens, closes or animates anything. Where a screen lays
 out differently at another width, what is open stays the same element
 and only changes place, in one frame, keeping the caret, what was typed
 and how far it was scrolled. Only a click or a key moves it in or out.
-A person on People stands beside the list from 1000 px and over it in a
-sheet below that: crossing 1000 px used to close the pane and slide in a
-new sheet, and back (Tim, 6 December 2026). `web/walks/bridge/person.mjs`
-crosses it both ways with a person open.
+A person on People stands beside the list from 1000 px and over it below
+that, in the same place under the title bar, with the same look and
+width. Only the list goes under it. Crossing 1000 px used to close the
+pane and slide in a sheet over the whole window, title bar and all, and
+back (Tim, 6 December 2026). `web/walks/bridge/person.mjs` crosses it
+both ways with a person open, and checks the person stands where it did.
 
 ## What to report
 

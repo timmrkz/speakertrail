@@ -546,7 +546,6 @@ walks.push({
       await page.locator('.prow').first().waitFor()
       const gap = await token('--gap-page')
       const pad = await token('--pad')
-      const control = await token('--gap-control')
       const box = (sel) => page.locator(sel).first().evaluate((e) => { const r = e.getBoundingClientRect(); const b = parseFloat(getComputedStyle(e).borderLeftWidth); return { top: r.top, bottom: r.bottom, left: r.left + b, right: r.right, height: r.height } })
       const at = `at ${size.width} px`
       const pane = await box('.list-pane')
@@ -555,33 +554,34 @@ walks.push({
       const list = await box('.rows-wrap .list')
       near(`${at}, the space over the search field`, search.top - pane.top, gap)
       near(`${at}, the space between the filter and the list`, list.top - filter.bottom, gap)
+      await page.locator('.prow').first().click()
+      await page.locator('.person .connect').waitFor()
+      await still(page)
+      // With a person open the list is narrower than its column, so
+      // it stands --pad in, as the person does. Below 1000 px the person
+      // stands over the list instead, laid out the same (Tim, 6 December
+      // 2026).
       if (size.width === 1280) {
-        await page.locator('.prow').first().click()
-        await page.locator('.person .connect').waitFor()
-        await still(page)
-        // With a person open the list is narrower than its column, so
-        // it stands --pad in, as the person does.
         const narrowed = await box('.list-pane')
         const listNow = await box('.rows-wrap .list')
         near(`${at}, the list's inset on the right with a person open`, narrowed.right - listNow.right, pad)
+      }
+      {
         const detail = await box('.detail-pane')
         const name = await box('.detail-top .person-name')
         const row = await box('.person .actions')
         const next = await box('.person > :nth-child(2)')
         near(`${at}, the person's inset on the left`, row.left - detail.left, pad)
-        near(`${at}, the name's middle against the search field's`, (name.top + name.bottom) / 2, (search.top + search.bottom) / 2)
-        near(`${at}, the top of the person's buttons against the filter's`, row.top, filter.top)
-        near(`${at}, the height of the person's buttons against the filter's`, row.height, filter.height)
-        near(`${at}, the top of what follows the buttons against the list's`, next.top, list.top)
-      } else {
-        await page.locator('.prow').first().click()
-        await page.locator('.sheet .person .connect').waitFor()
-        await still(page)
-        const sheet = await box('.sheet')
-        const bar = await box('.sheet-bar')
-        const row = await box('.sheet .person .actions')
-        near(`${at}, the space between the name and the person's buttons in the sheet`, row.top - bar.bottom, control)
-        near(`${at}, the person's inset in the sheet`, row.left - sheet.left, pad)
+        near(`${at}, the person's top against the list's`, detail.top, pane.top)
+        const field = await box('.controls .toolbar > .search')
+        near(`${at}, the name's middle against the search field's`, (name.top + name.bottom) / 2, (field.top + field.bottom) / 2)
+        // At 390 px the list's controls take three lines, under a person
+        // who stands over all of them.
+        if (size.width === 1280) {
+          near(`${at}, the top of the person's buttons against the filter's`, row.top, filter.top)
+          near(`${at}, the height of the person's buttons against the filter's`, row.height, filter.height)
+          near(`${at}, the top of what follows the buttons against the list's`, next.top, list.top)
+        }
       }
       for (const [where, ready] of [['/app/searches', 'main button.btn.primary'], ['/app/settings', '#linkedin-profile:enabled'], ['/app/updates', 'main button.act']]) {
         await page.goto(`${url}${where}`)

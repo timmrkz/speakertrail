@@ -80,6 +80,9 @@
       if (picks) filter = picks
       picks = null
     }
+    // An Enter waits only for the answer to its own words, never for
+    // those typed after.
+    if (entered !== null && v !== entered) entered = null
     query = v
   }
 
@@ -92,7 +95,15 @@
     const fresh = params.q.trim() !== '' && params.q !== movedFor
     const own = picks ?? params.filter
     const before = pickedFilters
-    const r = await api.people(fresh ? { ...params, filter: own, first: true } : params)
+    let r: Awaited<ReturnType<typeof api.people>>
+    try {
+      r = await api.people(fresh ? { ...params, filter: own, first: true } : params)
+    } catch (e) {
+      // An Enter whose words the app could not read adds nobody later
+      // by itself.
+      if (params.q === entered) entered = null
+      throw e
+    }
     if (fresh && params.q === query && before === pickedFilters && !r.links) {
       movedFor = params.q
       picks = r.filter === own ? null : own
@@ -305,7 +316,8 @@
   }
   $effect(() => {
     // Loading alone does not say the answer is in: a list read again
-    // quietly meanwhile is not loading (CI on #189, 6 December 2026).
+    // quietly meanwhile, after a run or a verdict, is not loading (CI on
+    // #189, 6 December 2026).
     if (entered === null || people.loading || query !== entered || linksFor !== entered) return
     const v = entered
     untrack(() => {

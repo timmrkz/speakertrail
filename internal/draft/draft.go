@@ -258,6 +258,9 @@ type starter struct {
 	kept time.Time
 	// link says a link started it, which marked them connected.
 	link bool
+	// step is the step of Undo the paste or the link took, which the
+	// draft becomes part of, see store.Store.Follow, or 0 when it took none.
+	step int64
 }
 
 // still says what started the draft is still there on p.
@@ -274,21 +277,23 @@ func (s starter) still(p *store.Person) bool {
 // they were here already (Tim, 2 December 2026). ok says one started, or
 // was under way. A first message there stays as it is, since Tim may
 // have changed it. Without a model none starts, and the person page
-// says why.
-func (d *Drafter) Pasted(personID int64) (j Job, ok bool) {
-	return d.missing(personID, false)
+// says why. mark is store.Store.Mark from before the paste, so the draft
+// becomes part of the step it took.
+func (d *Drafter) Pasted(personID, mark int64) (j Job, ok bool) {
+	return d.missing(personID, mark, false)
 }
 
 // Linked starts the draft of the one person a link Tim added leads to,
 // new or here already, as Pasted does for a page (Tim, 27 November and 2
-// December 2026, #115).
-func (d *Drafter) Linked(personID int64) (j Job, ok bool) {
-	return d.missing(personID, true)
+// December 2026, #115). mark is store.Store.Mark from before the links
+// were added.
+func (d *Drafter) Linked(personID, mark int64) (j Job, ok bool) {
+	return d.missing(personID, mark, true)
 }
 
 // missing starts the draft of a person who has no first message yet,
 // for Pasted, or for Linked when link is set.
-func (d *Drafter) missing(personID int64, link bool) (j Job, ok bool) {
+func (d *Drafter) missing(personID, mark int64, link bool) (j Job, ok bool) {
 	empty := false
 	var by starter
 	d.Store.Read(func(data *store.Data) {
@@ -296,6 +301,7 @@ func (d *Drafter) missing(personID int64, link bool) (j Job, ok bool) {
 			empty, by = p.Draft == "", starter{kept: p.LinkedIn.TextAt, link: link}
 		}
 	})
+	by.step = d.Store.StepAfter(mark, store.PersonThing(personID))
 	if _, _, err := d.Model(); errors.Is(err, ErrNoModel) {
 		return Job{}, false
 	}
@@ -691,14 +697,16 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 	took.WriteMS = d.now().Sub(writeStart).Milliseconds()
 	written := message.with(hook)
 	// A message a link or a pasted page started is part of what Tim did,
-	// so Undo in the Edit menu puts back the one before. One that Connect
-	// started is the app's own doing, like a run's read, and no step, so
-	// one Undo takes back the Connect and stops it, see Undone, and Undo
-	// after a reject that opened the next person takes back the reject. Store.Fill keeps the
-	// step that emptied the message able to bring the old one back
-	// (review of #167). How long it took is never a step.
+	// so it becomes part of the step the paste or the link took, and one Undo in
+	// the Edit menu takes back both, see Store.Follow (#161). One that
+	// Connect started is the app's own doing, like a run's read, and no
+	// step, so one Undo takes back the Connect and stops it, see Undone,
+	// and Undo after a reject that opened the next person takes back the
+	// reject. Store.Fill keeps the step that emptied the message able to
+	// bring the old one back (review of #167). How long it took is never
+	// a step.
 	d.mu.Lock()
-	_, his := d.started[id]
+	by, his := d.started[id]
 	d.mu.Unlock()
 	keep := func(data *store.Data) error {
 		p := data.Person(id)
@@ -710,7 +718,7 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 		return nil
 	}
 	if his {
-		err = d.Store.Edit(keep, store.PersonThing(id))
+		err = d.Store.Follow(by.step, keep, store.PersonThing(id))
 	} else {
 		err = d.Store.Fill(keep, store.PersonThing(id))
 	}

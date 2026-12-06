@@ -474,7 +474,7 @@
           oncompositionstart={dictate.compose} oncompositionend={dictate.composed}
           onkeydown={(e) => stepOut(e, `person-row-${p.id}`)}
           placeholder={dictate.listening ? '' : 'Where you met, what to ask'}></textarea>
-        <span class="mic">
+        <span class="mic" class:on={dictate.listening || dictate.hearing}>
           <DictateButton d={dictate} off={dictate.hearing} what="Say your notes." onpress={() => { if (!dictate.hearing) void dictate.press() }} onmousedown={stay} />
         </span>
         <!-- What the microphone does not hear, and why a dictation
@@ -516,11 +516,15 @@
   .box .textarea { display: block; width: 100%; }
   /* Dictate sits in the field's top right corner, where the message's
      copy mark sits, on the field's ground, and the words keep clear of
-     it (Tim, 4 December 2026). What went wrong lies over the top of the
-     field beside it. */
+     it (Tim, 4 December 2026). It shows as the copy mark does, while the
+     pointer is on the notes or the keyboard on it, and the whole time it
+     listens and writes (Tim, 6 December 2026, #185). The words keep
+     their room, so nothing moves as it comes and goes. What went wrong
+     lies over the top of the field beside it. */
   .box .notes { padding-right: calc(30px + 8px); }
   .box:has(.notes) { --problem-end: 38px; }
-  .mic { position: absolute; right: 4px; top: 4px; }
+  .mic { position: absolute; right: 4px; top: 4px; opacity: 0; pointer-events: none; }
+  .box:hover .mic, .mic:has(:global(:focus-visible)), .mic.on { opacity: 1; pointer-events: auto; }
   .mic :global(.dictate) { width: 30px; height: 30px; border-color: transparent; color: var(--ink-2); }
   .mic :global(.dictate.listening) { color: var(--accent); }
   .rejected { color: var(--ink-3); }

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"runtime/cgo"
 	"slices"
@@ -27,10 +26,11 @@ const (
 // to the recording the handle names, as samples of 32-bit floats. It
 // copies them, since the queue fills the buffer again once its callback
 // returns. A buffer may hold less than it can, above all the last one
-// when the queue stops, and bytes that make no whole sample are left
-// out. A handle that holds anything but a recording's heard is ignored.
-func handOver(mic cgo.Handle, data unsafe.Pointer, bytes int) {
-	count := bytes / 4
+// when the queue stops, never more than its capacity, and bytes that make
+// no whole sample are left out. A handle that holds anything but a
+// recording's heard is ignored.
+func handOver(mic cgo.Handle, data unsafe.Pointer, bytes, capacity int) {
+	count := min(bytes, capacity) / 4
 	if data == nil || count <= 0 {
 		return
 	}
@@ -41,9 +41,9 @@ func handOver(mic cgo.Handle, data unsafe.Pointer, bytes int) {
 	heard(slices.Clone(unsafe.Slice((*float32)(data), count)))
 }
 
-// micSteps are the calls that open the queue, by the step of
+// micSteps are the calls that make the queue, by the step of micMake in
 // microphone_darwin.c that failed, from 1.
-var micSteps = []string{"AudioQueueNewInput", "AudioQueueAllocateBuffer", "AudioQueueStart"}
+var micSteps = []string{"AudioQueueNewInput", "AudioQueueAllocateBuffer"}
 
 // micStep names the call of a step, or AudioQueue for a step it does not
 // know, so a failure always says something.
@@ -54,17 +54,29 @@ func micStep(step int) string {
 	return micSteps[step-1]
 }
 
-// osStatus says which call failed with which status. Core Audio's statuses
-// are mostly four printable letters, like 'fmt?' for a format it cannot
-// record, and the rest numbers, like -66681 for a queue that could not
-// start.
+// audioError is a call to AudioToolbox that failed, with Core Audio's
+// status.
+type audioError struct {
+	call   string
+	status int32
+}
+
+// osStatus says which call failed with which status.
 func osStatus(call string, status int32) error {
-	code := uint32(status)
+	return &audioError{call: call, status: status}
+}
+
+// Error says the status as four letters where it is four printable
+// letters, like 'fmt?' for a format Core Audio cannot record, and as a
+// number otherwise, like -66681 for a queue that could not start, so a
+// report says what the Mac refused.
+func (e *audioError) Error() string {
+	code := uint32(e.status)
 	letters := []byte{byte(code >> 24), byte(code >> 16), byte(code >> 8), byte(code)}
 	for _, b := range letters {
 		if b < ' ' || b > '~' {
-			return fmt.Errorf("%s failed with status %d", call, status)
+			return fmt.Sprintf("%s failed with status %d", e.call, e.status)
 		}
 	}
-	return errors.New(call + " failed with status '" + string(letters) + "'")
+	return e.call + " failed with status '" + string(letters) + "'"
 }

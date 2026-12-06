@@ -11,20 +11,16 @@
 #include "_cgo_export.h"
 
 // micBuffer is the callback of the queue, on one of its own threads, for
-// each buffer it has filled. What it wrote goes to Go, never more than
-// the buffer holds, and the buffer back to the queue to be filled again.
-// Once the queue stops, it refuses the buffer, which is what stopping is
-// for.
+// each buffer it has filled. What it wrote goes to Go, with what the
+// buffer holds at most, and the buffer back to the queue to be filled
+// again. Once the queue stops, it refuses the buffer, which is what
+// stopping is for.
 static void micBuffer(void *mic, AudioQueueRef queue, AudioQueueBufferRef buffer,
 		const AudioTimeStamp *when, UInt32 packets, const AudioStreamPacketDescription *described) {
 	(void)when;
 	(void)packets;
 	(void)described;
-	UInt32 bytes = buffer->mAudioDataByteSize;
-	if (bytes > buffer->mAudioDataBytesCapacity) {
-		bytes = buffer->mAudioDataBytesCapacity;
-	}
-	micHeard((uintptr_t)mic, buffer->mAudioData, bytes);
+	micHeard((uintptr_t)mic, buffer->mAudioData, buffer->mAudioDataByteSize, buffer->mAudioDataBytesCapacity);
 	AudioQueueEnqueueBuffer(queue, buffer, 0, NULL);
 }
 

@@ -101,6 +101,6 @@ func (m *systemMicrophone) stop() {
 // each buffer it filled, see handOver.
 //
 //export micHeard
-func micHeard(mic C.uintptr_t, data unsafe.Pointer, bytes C.uint32_t) {
-	handOver(cgo.Handle(mic), data, int(bytes))
+func micHeard(mic C.uintptr_t, data unsafe.Pointer, bytes, capacity C.uint32_t) {
+	handOver(cgo.Handle(mic), data, int(bytes), int(capacity))
 }

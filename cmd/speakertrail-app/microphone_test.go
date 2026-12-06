@@ -22,10 +22,11 @@ func hearing(t *testing.T) (cgo.Handle, *[][]float32) {
 	return handle, &got
 }
 
-// The queue says in bytes how much it wrote into a buffer. A buffer may
-// hold less than it can, above all the last when the queue stops, and
-// only whole samples are handed over. One with none is not handed over
-// at all, since the recording would count it as heard.
+// The queue says in bytes how much it wrote into a buffer and how much
+// the buffer holds. A buffer may hold less than it can, above all the
+// last when the queue stops, and only whole samples are handed over, and
+// never more than the buffer holds. One with none is not handed over at
+// all, since the recording would count it as heard.
 func TestABufferIsHandedOverAsWholeSamples(t *testing.T) {
 	buffer := make([]float32, micFrames)
 	for i := range buffer {
@@ -37,9 +38,11 @@ func TestABufferIsHandedOverAsWholeSamples(t *testing.T) {
 		want  int
 	}{
 		{0, 0}, {1, 0}, {3, 0}, {4, 1}, {7, 1}, {8, 2}, {4*micFrames - 1, micFrames - 1}, {4 * micFrames, micFrames}, {-4, 0},
+		// More than the buffer holds is read as all it holds, never past it.
+		{4*micFrames + 4, micFrames}, {1 << 30, micFrames},
 	} {
 		handle, got := hearing(t)
-		handOver(handle, data, c.bytes)
+		handOver(handle, data, c.bytes, 4*micFrames)
 		switch {
 		case c.want == 0 && len(*got) != 0:
 			t.Errorf("%d bytes: handed over %d samples, want nothing", c.bytes, len((*got)[0]))
@@ -48,7 +51,7 @@ func TestABufferIsHandedOverAsWholeSamples(t *testing.T) {
 		}
 	}
 	handle, got := hearing(t)
-	handOver(handle, nil, 4*micFrames)
+	handOver(handle, nil, 4*micFrames, 4*micFrames)
 	if len(*got) != 0 {
 		t.Errorf("a buffer with no data was handed over")
 	}
@@ -67,7 +70,7 @@ func TestTheRecordingKeepsACopyOfEachBuffer(t *testing.T) {
 				for j := range buffer {
 					buffer[j] = float32(q*10 + i)
 				}
-				handOver(handle, unsafe.Pointer(&buffer[0]), 4*len(buffer))
+				handOver(handle, unsafe.Pointer(&buffer[0]), 4*len(buffer), 4*len(buffer))
 			}
 			for j := range buffer {
 				buffer[j] = -1
@@ -94,7 +97,7 @@ func TestTheRecordingKeepsACopyOfEachBuffer(t *testing.T) {
 func TestSamplesArriveAsWritten(t *testing.T) {
 	buffer := []float32{1.5, -1.5, float32(math.Copysign(0, -1)), float32(math.Inf(1)), math.MaxFloat32, math.SmallestNonzeroFloat32}
 	handle, got := hearing(t)
-	handOver(handle, unsafe.Pointer(&buffer[0]), 4*len(buffer))
+	handOver(handle, unsafe.Pointer(&buffer[0]), 4*len(buffer), 4*len(buffer))
 	if len(*got) != 1 {
 		t.Fatalf("handed over %d buffers, want 1", len(*got))
 	}
@@ -111,7 +114,7 @@ func TestAHandleOfAnythingElseIsIgnored(t *testing.T) {
 	buffer := make([]float32, micFrames)
 	for _, value := range []any{"a string", func(int) {}, (func([]float32))(nil)} {
 		handle := cgo.NewHandle(value)
-		handOver(handle, unsafe.Pointer(&buffer[0]), 4*len(buffer))
+		handOver(handle, unsafe.Pointer(&buffer[0]), 4*len(buffer), 4*len(buffer))
 		handle.Delete()
 	}
 }
@@ -120,7 +123,7 @@ func TestAHandleOfAnythingElseIsIgnored(t *testing.T) {
 // reached, and never indexes past the list.
 func TestAStepNamesItsCall(t *testing.T) {
 	for step, want := range map[int]string{
-		-1: "AudioQueue", 0: "AudioQueue", 1: "AudioQueueNewInput", 2: "AudioQueueAllocateBuffer", 3: "AudioQueueStart", 4: "AudioQueue",
+		-1: "AudioQueue", 0: "AudioQueue", 1: "AudioQueueNewInput", 2: "AudioQueueAllocateBuffer", 3: "AudioQueue",
 	} {
 		if got := micStep(step); got != want {
 			t.Errorf("step %d: %q, want %q", step, got, want)
@@ -155,8 +158,9 @@ func TestAFailedCallNamesItsStatus(t *testing.T) {
 
 // What the queue is asked for rests on what the rest of Dictate assumes:
 // buffers of exactly 50 ms, shorter than the 100 ms the loudness is
-// measured in, so it moves with every word, and few enough that a
-// recording waits no longer for its first sound than for one buffer.
+// measured in, so it moves with every word, and more than one, so the
+// queue records into one while Go takes another. A change to either
+// fails here first, with what it breaks.
 func TestTheBuffersFitWhatDictateAssumes(t *testing.T) {
 	if micFrames*20 != speech.SampleRate {
 		t.Errorf("a buffer holds %d samples, not exactly 50 ms at %d Hz", micFrames, speech.SampleRate)

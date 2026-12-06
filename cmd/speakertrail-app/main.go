@@ -102,6 +102,7 @@ func main() {
 			}
 			if win := at.Load(); win != nil {
 				win.SetBackgroundColour(colour)
+				groundWebView(win, colour)
 			}
 		},
 	})

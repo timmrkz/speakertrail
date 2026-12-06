@@ -525,8 +525,6 @@ func TestAMissingListIsAnError(t *testing.T) {
 	}
 }
 
-// The channel list comes off the network, so nothing in it may crash the
-// app, and whatever is kept passes Check.
 // When the newest commit was built is kept only beside a newest commit
 // the list keeps (#162).
 func TestParseKeepsWhenTheNewestWasBuiltOnlyBesideIt(t *testing.T) {
@@ -547,6 +545,8 @@ func TestParseKeepsWhenTheNewestWasBuiltOnlyBesideIt(t *testing.T) {
 	}
 }
 
+// The channel list comes off the network, so nothing in it may crash the
+// app, and whatever is kept passes Check.
 func FuzzParse(f *testing.F) {
 	f.Add([]byte(`{"channels":[{"channel":"main","name":"main","version":"0.3.0-main.1","commit":"abc1234","url":"https://example.com/a.zip","size":10,"sha256":"` + strings.Repeat("a", 64) + `","signature":"` + b64(make([]byte, 64)) + `"}]}`))
 	f.Add([]byte(`{"channels":[{"channel":"pr-0"},{"channel":"pr-1","published":"x"}]}`))

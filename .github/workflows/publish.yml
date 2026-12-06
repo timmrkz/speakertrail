@@ -55,9 +55,10 @@
 #
 # announce, signing and list share one queue, and each writes the list
 # from what is there when it runs, so the order they run in does not
-# matter. announce and list, once the list is written, cancel a publish
-# that has waited half an hour to enter the environment, see unstick in
-# channels.go.
+# matter. Each, once the list is written, cancels a publish that has
+# waited half an hour to enter the environment, see unstick in
+# channels.go, so one that takes the place of another waiting in the
+# queue does that too.
 name: Publish builds
 # Which build a run publishes, so supersede can tell, and the list of runs
 # on GitHub says it. publishTitle in cmd/speakertrail-release reads it.
@@ -190,7 +191,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: read
-      actions: read
+      actions: write
       statuses: read
       attestations: read
     env:
@@ -201,6 +202,9 @@ jobs:
       - uses: ./.github/actions/release-tool
       - name: Write the channel list from every entry
         run: speakertrail-release channels
+      - name: Cancel a publish stuck before the environment
+        if: ${{ !cancelled() }}
+        run: speakertrail-release unstick
 
   publish:
     needs: built

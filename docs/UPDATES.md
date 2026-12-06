@@ -201,7 +201,7 @@ build on `dev` had parts to patch against. See
 
 - It reads the channel list when it starts, when a channel is picked and
   every ten minutes, every twenty seconds while a newer commit is being
-  built.
+  built or signed.
 - When the channel followed has a build that is not the one running, it
   puts it together from its own files, patches and pieces into
   `~/Library/Caches/Speaker Trail/builds`, see What an update downloads,

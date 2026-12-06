@@ -461,6 +461,15 @@ A window that jumps as a whole while its top edge is dragged is another
 thing, Wails moving it beside the resize, see `macWindow` in
 `cmd/speakertrail-app/window.go` (#168).
 
+Resizing never opens, closes or animates anything. Where a screen lays
+out differently at another width, what is open stays the same element
+and only changes place, in one frame, keeping the caret, what was typed
+and how far it was scrolled. Only a click or a key moves it in or out.
+A person on People stands beside the list from 1000 px and over it in a
+sheet below that: crossing 1000 px used to close the pane and slide in a
+new sheet, and back (Tim, 6 December 2026). `web/walks/bridge/person.mjs`
+crosses it both ways with a person open.
+
 ## What to report
 
 What changed, the screenshots before and after, the measurement that proves

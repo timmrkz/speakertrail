@@ -1,9 +1,10 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
+  import { fade } from 'svelte/transition'
   import { tick, untrack } from 'svelte'
   import { api, type LinksFound, type PeopleFilter, type PeopleSort, type Person, type PersonDetail as Detail } from '../lib/api'
   import { fmtLeft, fmtUntil, plural } from '../lib/format'
-  import { pageKey, typing } from '../lib/keys'
+  import { moveTab, pageKey, typing } from '../lib/keys'
   import { Load } from '../lib/load.svelte'
   import { PASTE_HINT, PASTE_LINE, pasting } from '../lib/paste.svelte'
   import { undoHistory } from '../lib/history.svelte'
@@ -18,7 +19,6 @@
   import SearchInput from '../lib/components/SearchInput.svelte'
   import Skeleton from '../lib/components/Skeleton.svelte'
   import PersonDetail from './PersonDetail.svelte'
-  import PersonSheet from './PersonSheet.svelte'
 
   let q = $state('')
   let query = $state('')
@@ -376,11 +376,18 @@
   }
 
   // Wide enough for the list and the person beside it, like Mail. Below
-  // that the person slides in over the list.
-  let wide = $state(false)
+  // that the person stands over the list, in a sheet from the right.
+  // It is one person either way, which only changes place when the
+  // window crosses 1000 px: it never closes, opens or animates then, and
+  // keeps the caret, what was typed and how far it was scrolled (Tim, 6
+  // December 2026). Only opening and closing it moves it in or out.
+  // Known from the first frame, so a person opened by its link at full
+  // width is never first drawn as a sheet.
+  const WIDE = '(min-width: 1000px)'
+  let wide = $state(typeof window !== 'undefined' && window.matchMedia(WIDE).matches)
   const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   $effect(() => {
-    const mq = window.matchMedia('(min-width: 1000px)')
+    const mq = window.matchMedia(WIDE)
     wide = mq.matches
     const on = () => (wide = mq.matches)
     mq.addEventListener('change', on)
@@ -390,6 +397,16 @@
   // The arrow keys go up and down the list and Escape puts the person away,
   // the way Mail and Finder do, unless a field has the keyboard.
   function keydown(e: KeyboardEvent) {
+    // Over the list, Escape closes the person from anywhere, as any
+    // sheet does, but not while text is being composed: on a Mac Escape
+    // also ends Dictation, and closing then would lose what was said. A
+    // question asked over it is a dialog of its own and takes Escape.
+    if (!wide && openId !== null && e.key === 'Escape' && !e.defaultPrevented && !e.isComposing
+      && !(e.target instanceof Element && e.target.closest('dialog'))) {
+      e.preventDefault()
+      navigate('/app/people')
+      return
+    }
     if (!pageKey(e)) return
     const t = e.target as HTMLElement | null
     if (e.key === 'Escape' && wide && openId !== null) {
@@ -460,14 +477,64 @@
     }
   }
 
-  // The person grows in from the right edge and shrinks back into it, and
-  // the list gives way beside it the whole time, so both move together
-  // and nothing jumps at either end. A row has the same lines at any
-  // width, so the list only narrows. The person's words keep their final
-  // width meanwhile and slide in rather than wrap anew on every frame.
+  // Beside the list the person grows in from the right edge and shrinks
+  // back into it, and the list gives way beside it the whole time, so
+  // both move together and nothing jumps at either end. A row has the
+  // same lines at any width, so the list only narrows. The person's words
+  // keep their final width meanwhile and slide in rather than wrap anew
+  // on every frame. Over the list the person slides in from the right
+  // and goes at once, as a sheet does. Both play only as the person opens
+  // or closes, never as the window crosses 1000 px, see wide.
   function grow(node: HTMLElement) {
+    if (!wide) return { duration: reduced ? 0 : 260, easing: cubicOut, css: (t: number) => `transform: translateX(${(1 - t) * 48}px); opacity: ${t}` }
     const w = node.getBoundingClientRect().width
     return { duration: reduced ? 0 : 220, easing: cubicOut, css: (t: number) => `flex-basis: ${t * w}px; overflow: hidden; --pane-w: ${w}px` }
+  }
+  function shrink(node: HTMLElement) {
+    return wide ? grow(node) : { duration: 0 }
+  }
+
+  // Over the list the person is a sheet that holds the keyboard: it has
+  // it as it opens and as the window narrows under it, Tab stays inside
+  // it, and the page under it neither scrolls nor takes keys. Closed, the
+  // keyboard goes back where it was before the sheet opened.
+  let pane = $state<HTMLElement>()
+  let isOpen = $derived(openId !== null)
+  let before: HTMLElement | null = null
+  $effect(() => {
+    if (!isOpen || !pane) return
+    before = untrack(() => (wide ? null : (document.activeElement as HTMLElement | null)))
+    return () => {
+      const to = before
+      before = null
+      if (to && document.contains(to) && !untrack(() => wide)) to.focus({ preventScroll: true })
+    }
+  })
+  $effect(() => {
+    if (wide || !pane) return
+    if (!pane.contains(document.activeElement)) pane.focus({ preventScroll: true })
+    const html = document.documentElement
+    const prev = html.style.overflow
+    html.style.overflow = 'hidden'
+    return () => {
+      html.style.overflow = prev
+    }
+  })
+  function paneKey(e: KeyboardEvent) {
+    if (wide || e.key !== 'Tab' || !pane || e.defaultPrevented) return
+    moveTab(pane, e)
+  }
+
+  // The next person starts at the top, as one who just opened does, and
+  // over the list with the keyboard in the sheet.
+  let first = true
+  function fresh(node: HTMLElement) {
+    if (first) {
+      first = false
+      return
+    }
+    node.closest('.detail-body')?.scrollTo({ top: 0 })
+    if (!wide && pane && !pane.contains(document.activeElement)) pane.focus({ preventScroll: true })
   }
 
   let peopleEl = $state<HTMLElement>()
@@ -604,8 +671,7 @@
         show(to, { replace: true })
         done(true)
         // Handed over once, when they open. Kept, it would come back
-        // stale when the pane and the sheet trade places at another
-        // width, without a note saved since.
+        // stale were the person drawn again, without a note saved since.
         void tick().then(() => (handed = null))
       })
     })
@@ -694,37 +760,44 @@
     </div>
   </section>
 
-  {#if wide && openId !== null}
-    <section class="detail-pane" aria-label="Person" transition:grow>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-      <div class="edge" role="separator" aria-orientation="vertical" aria-label="Width of the person"
-        aria-valuemin={Math.round(least * 100)} aria-valuemax={Math.round(most * 100)} aria-valuenow={percent} aria-valuetext="{percent} % of the window"
-        tabindex="0" title="Drag to make the person wider or narrower. It snaps to steps of 5 %. Double-click for 45 %"
-        onpointerdown={startDrag} onkeydown={edgeKey} ondblclick={() => setShare(0.45)}>
-        {#if dragging}<span class="share">{percent} %</span>{/if}
-      </div>
+  <!-- One person, open or not, beside the list in a wide window and over
+       it in a narrow one, so crossing 1000 px only moves it, see wide.
+       The next person after a reject opens in it, without opening it
+       again. -->
+  {#if openId !== null}
+    <div class="scrim" onclick={() => navigate('/app/people')} aria-hidden="true" in:fade={{ duration: wide || reduced ? 0 : 180 }}></div>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <section class="detail-pane" class:sheet={!wide} in:grow out:shrink bind:this={pane} onkeydown={paneKey}
+      role={wide ? undefined : 'dialog'} aria-modal={wide ? undefined : 'true'} tabindex={wide ? undefined : -1}
+      aria-label={wide ? 'Person' : openName || 'Person'} data-personal={wide ? undefined : ''}>
+      {#if wide}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+        <div class="edge" role="separator" aria-orientation="vertical" aria-label="Width of the person"
+          aria-valuemin={Math.round(least * 100)} aria-valuemax={Math.round(most * 100)} aria-valuenow={percent} aria-valuetext="{percent} % of the window"
+          tabindex="0" title="Drag to make the person wider or narrower. It snaps to steps of 5 %. Double-click for 45 %"
+          onpointerdown={startDrag} onkeydown={edgeKey} ondblclick={() => setShare(0.45)}>
+          {#if dragging}<span class="share">{percent} %</span>{/if}
+        </div>
+      {/if}
       <!-- The name and the cross stand in the row the list's controls
            stand in, the same height, the cross's glyph on the edge of the
            person under it. Tim asked for the name there on 21 November
-           2026, so the person starts with what he does. -->
-      <div class="detail-top">
+           2026, so the person starts with what he does. Over the list
+           they stand in the sheet's bar, which drags the window. -->
+      <div class="detail-top" class:bar={!wide} class:sheet-bar={!wide}>
         <h2 class="person-name ellipsis" data-personal title={openName}>{openName}</h2>
         <button class="btn quiet icon flush-end" type="button" onclick={() => navigate('/app/people')} aria-label="Close" title="Close (Esc)"><Icon name="close" /></button>
       </div>
       <div class="detail-body">
         {#key openId}
-          <PersonDetail id={openId} initial={handed ?? undefined} onupdate={updated} onmoved={moved} onname={(id, name) => (named = { id, name })} />
+          <div class="one" use:fresh>
+            <PersonDetail id={openId} initial={handed ?? undefined} onupdate={updated} onmoved={moved} onname={(id, name) => (named = { id, name })} />
+          </div>
         {/key}
       </div>
     </section>
   {/if}
 </div>
-
-<!-- One sheet for whoever is open, so the next person after a reject
-     opens in it rather than in a sheet that slides in again. -->
-{#if openId !== null && !wide}
-  <PersonSheet id={openId} initial={handed ?? undefined} name={people.data?.find((x) => x.id === openId)?.name ?? (gone?.id === openId ? gone.name : undefined)} onclose={() => navigate('/app/people')} onupdate={updated} onmoved={moved} />
-{/if}
 
 <style>
   /* The list on the left and the person on the right, each a pane of its
@@ -745,6 +818,17 @@
   /* Its body scrolls, not the pane, so the edge can reach out over the
      list a little and still be caught. */
   .detail-pane { flex: 0 0 var(--detail-w); position: relative; overflow: visible; border-left: 1px solid var(--line); background: var(--surface); }
+  /* Over the list the same person is a sheet from the right, over a
+     scrim that dims the list, as Sheet.svelte draws one. Beside the list
+     there is no scrim. */
+  .detail-pane.sheet {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); z-index: 41;
+    border-left-color: var(--line-strong); outline: none;
+  }
+  .scrim { display: none; }
+  .people:not(.wide) .scrim { display: block; position: fixed; inset: 0; background: var(--scrim); z-index: 40; }
+  /* The person stands in the body as if nothing were around it. */
+  .one { display: contents; }
   .detail-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
   .detail-top, .detail-body { min-width: var(--pane-w, 0); }
   .dragging, .dragging * { cursor: col-resize !important; user-select: none; }
@@ -844,4 +928,8 @@
   /* Under the last section the same inset as round the rest, so a person
      who fits never scrolls, issue #77. */
   .detail-body { padding: var(--gap-control) var(--dx) var(--gap-page); }
+  /* Over the list the name and the cross stand in a bar, as at the top
+     of every sheet, and the person a --gap-control under it. */
+  .sheet .detail-top { height: var(--bar-h); padding: 0 var(--pad); border-bottom-color: transparent; box-sizing: border-box; }
+  .sheet .detail-body { padding: var(--gap-control) var(--pad) calc(var(--gap-page) + env(safe-area-inset-bottom, 0px)); }
 </style>

@@ -116,12 +116,12 @@ for (const [size, viewport] of [['wide', WIDE], ['390 px', NARROW]]) {
         })
         const wrong = []
         // The sheet is scrolled down, as when Tim read further, and the
-        // keys are on the button.
+        // keys are on the button. Its body scrolls, under the bar.
         const scrolled = await page.evaluate(() => {
-          const sheet = document.querySelector('.sheet')
-          if (!sheet) return null
-          sheet.scrollTop = sheet.scrollHeight
-          return sheet.scrollTop
+          const body = document.querySelector('.sheet .detail-body')
+          if (!body) return null
+          body.scrollTop = body.scrollHeight
+          return body.scrollTop
         })
         if (scrolled === 0) wrong.push('the sheet does not scroll, so its scroll back to the top is not seen')
         await drawn(page)
@@ -154,7 +154,7 @@ for (const [size, viewport] of [['wide', WIDE], ['390 px', NARROW]]) {
             out.push(f)
             if (after < 0 && f.path.endsWith(`/${next}`) && f.look) after = out.length
             if (after >= 0 && out.length > after + 2) {
-              done({ out, top: sheet?.scrollTop ?? 0, keys: !sheet || sheet.contains(document.activeElement) })
+              done({ out, top: sheet?.querySelector('.detail-body').scrollTop ?? 0, keys: !sheet || sheet.contains(document.activeElement) })
             } else requestAnimationFrame(tick)
           }
           tick()

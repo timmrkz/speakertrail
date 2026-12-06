@@ -15,7 +15,8 @@ export function pageKey(e: KeyboardEvent): boolean {
 
 // A question or a sheet stands over the page and holds the keyboard, even
 // when nothing in it has the focus, so a key never reaches the page under
-// it. A sheet is Sheet.svelte, a question Confirm.svelte.
+// it. A sheet is Sheet.svelte, or a person over the list on People, a
+// question Confirm.svelte.
 export function covered(): boolean {
   return asking() || !!document.querySelector('[aria-modal="true"]')
 }

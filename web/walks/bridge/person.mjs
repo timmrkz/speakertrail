@@ -356,6 +356,73 @@ const walks = [
     },
   },
   {
+    // Tim, 6 December 2026, in a recording: with a person open, the
+    // window crossing 1000 px closed the person and opened them again,
+    // the pane shrinking away as the sheet slid in, and back. Resizing
+    // never opens, closes or animates the person. The same person moves
+    // from beside the list to over it in one frame, and back, with the
+    // caret where it was and scrolled as far as before.
+    name: 'An open person stays open, the same and where it was scrolled, as the window crosses 1000 px',
+    async run(page) {
+      const wrong = []
+      await page.setViewportSize({ width: 1100, height: 520 })
+      await page.goto(`${url}/app/people/1003`)
+      const was = await person(page, 1003)
+      await page.locator('.detail-pane .person .actions a.btn').waitFor()
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))))
+      // The caret in the notes, after what is typed there, and the
+      // person scrolled down a little.
+      await page.locator('#notes-1003').click()
+      await page.keyboard.type('Kept as the window narrows')
+      await page.evaluate(() => {
+        document.querySelector('article.person').__kept = true
+        document.querySelector('#notes-1003').setSelectionRange(2, 2)
+        document.querySelector('.detail-body').scrollTop = 60
+      })
+      await drawn(page)
+      if ((await page.evaluate(() => document.querySelector('.detail-body').scrollTop)) < 30) wrong.push('at 1100 by 520 px the person scrolls too little to tell')
+      for (const w of [900, 1100, 390, 1280]) {
+        await page.setViewportSize({ width: w, height: 520 })
+        await drawn(page)
+        const now = await page.evaluate(() => {
+          const pane = document.querySelector('.detail-pane')
+          const moving = document.getAnimations()
+            .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity && a.effect?.target?.closest?.('.detail-pane, .scrim'))
+            .map((a) => a.effect.target.className || a.effect.target.tagName)
+          const on = document.activeElement
+          return {
+            path: location.pathname,
+            panes: document.querySelectorAll('.detail-pane').length,
+            sheet: !!pane?.matches('.sheet[role="dialog"]'),
+            same: !!document.querySelector('article.person')?.__kept,
+            moving,
+            caret: on?.id === 'notes-1003' ? on.selectionStart : null,
+            typed: document.querySelector('#notes-1003')?.value.endsWith('Kept as the window narrows'),
+            top: document.querySelector('.detail-body')?.scrollTop ?? -1,
+          }
+        })
+        const at = `at ${w} px`
+        if (now.path !== '/app/people/1003') wrong.push(`${at} the person closed`)
+        if (now.panes !== 1) wrong.push(`${at} the person is drawn ${now.panes} times`)
+        if (now.sheet !== (w < 1000)) wrong.push(`${at} the person is ${now.sheet ? 'over' : 'beside'} the list`)
+        if (!now.same) wrong.push(`${at} the person was drawn anew`)
+        if (now.moving.length) wrong.push(`${at} the person animates: ${now.moving.join(', ')}`)
+        if (now.caret !== 2) wrong.push(`${at} the caret is ${now.caret === null ? 'no longer in the notes' : `at ${now.caret}`}`)
+        if (!now.typed) wrong.push(`${at} what was typed in the notes is gone`)
+        // The browser keeps what was at the top in view as lines wrap
+        // anew, so how far down that is changes with the width. Back at
+        // the top it would have been drawn anew.
+        if (now.top < 30) wrong.push(`${at} the person is back at the top`)
+      }
+      // Leaving the field saves what was typed, which then goes again.
+      const saving = page.waitForResponse((r) => r.url().endsWith('/api/people/1003') && r.request().method() === 'PATCH')
+      await page.evaluate(() => document.activeElement?.blur())
+      await saving
+      await page.evaluate((notes) => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes }) }), was.notes)
+      return wrong.join('\n\t')
+    },
+  },
+  {
     // Tim, 23 November 2026, issue #85: with the caret in the notes,
     // Escape did nothing beside the list, so he had to click to put the
     // person away, and in the narrow sheet it closed the person at once.
@@ -984,7 +1051,7 @@ const walks = [
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.sheet .person .actions a.btn').waitFor()
-      wrong.push(await scrollsOnlyWhenNeeded(page, 'the person in the sheet', '.sheet', '.sheet-body .person'))
+      wrong.push(await scrollsOnlyWhenNeeded(page, 'the person in the sheet', '.sheet .detail-body', '.sheet .detail-body .person'))
       await page.setViewportSize({ width: 1280, height: 900 })
       await page.goto(`${url}/app/people`)
       await page.locator('.list-pane .prow').first().waitFor()

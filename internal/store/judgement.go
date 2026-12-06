@@ -133,7 +133,7 @@ func (d *Data) CutLongTail(now time.Time) int {
 	hidden := d.Hidden()
 	n := 0
 	for _, p := range d.People {
-		if !openToAll(p, now, hidden) || p.LinkedIn.Text != "" && p.Judgement == nil && !cutForAge(p, now) {
+		if !isOpen(p, now, hidden) || p.LinkedIn.Text != "" && p.Judgement == nil && !cutForAge(p, now) {
 			continue
 		}
 		if d.cut(p, now) {
@@ -517,7 +517,7 @@ func (d *Data) RoundRejected(id int64) bool {
 }
 
 // Judgeable says whether the language model should judge p now: someone
-// All shows, not connected, rejected, snoozed or hidden by an exclusion,
+// open, not connected, rejected, snoozed or hidden by an exclusion,
 // with a profile text, and not judged on the brief and text there are
 // now. hidden is what Hidden gives.
 // Whom the model rejected itself is judged again on a new brief, so a
@@ -531,7 +531,7 @@ func (d *Data) Judgeable(p *Person, now time.Time, hidden map[int64]string) bool
 // judgeable is Judgeable with the brief read once for many people, since
 // reading it walks every setting.
 func judgeable(p *Person, now time.Time, hidden map[int64]string, brief string) bool {
-	return openToAll(p, now, hidden) && p.LinkedIn.Text != "" && !judgedOn(p, brief) && !cutForAge(p, now)
+	return isOpen(p, now, hidden) && p.LinkedIn.Text != "" && !judgedOn(p, brief) && !cutForAge(p, now)
 }
 
 // judgedOn says whether the person is judged on the brief and their
@@ -543,7 +543,7 @@ func judgedOn(p *Person, brief string) bool {
 // judgeAgain says whether Judge on People judges the person once more,
 // see ToJudgeAgain.
 func judgeAgain(p *Person, now time.Time, hidden map[int64]string, brief string) bool {
-	return openToAll(p, now, hidden) && !JudgingRejected(p) && p.LinkedIn.Text != "" && judgedOn(p, brief)
+	return isOpen(p, now, hidden) && !JudgingRejected(p) && p.LinkedIn.Text != "" && judgedOn(p, brief)
 }
 
 // NotJudged says the model cannot judge the person, though they are open:
@@ -551,26 +551,23 @@ func judgeAgain(p *Person, now time.Time, hidden map[int64]string, brief string)
 // rather than nothing. Tim, 4 December 2026: "Why is then there no label
 // even though the judgment process processed this profile."
 func NotJudged(p *Person, now time.Time, hidden map[int64]string) bool {
-	return openToAll(p, now, hidden) && p.LinkedIn.Text == ""
+	return isOpen(p, now, hidden) && p.LinkedIn.Text == ""
 }
 
-// openToAll says whether the person is open, whom All shows: not connected,
-// rejected, snoozed or hidden by an exclusion.
-func openToAll(p *Person, now time.Time, hidden map[int64]string) bool {
+// isOpen says whether the person is open, someone New can show: not
+// connected, rejected by Tim, snoozed or hidden by an exclusion.
+func isOpen(p *Person, now time.Time, hidden map[int64]string) bool {
 	return !p.Connected && p.LinkedIn.Review != "rejected" && !p.Snoozed(now) && hidden[p.ID] == ""
 }
 
-// InListOrder puts the ids in the order People shows them by sort, from
-// the top, the open first, then the rejected, so the model judges from
-// the top down where Tim watches it. Tim, 2 December 2026: "why does it
-// not take top to bottom". An id People does not list goes last.
-func (d *Data) InListOrder(ids []int64, sort string, now time.Time) []int64 {
+// InListOrder puts the ids in the order People shows them, from the top,
+// New first, then Rejected, so the model judges from the top down where
+// Tim watches it. Tim, 2 December 2026: "why does it not take top to
+// bottom". An id People does not list goes last.
+func (d *Data) InListOrder(ids []int64, now time.Time) []int64 {
 	at := map[int64]int{}
-	for _, filter := range []string{"all", "rejected"} {
-		list, _, err := d.ListPeople(PeopleQuery{Sort: sort, Filter: filter, Now: now})
-		if err != nil {
-			list, _, _ = d.ListPeople(PeopleQuery{Filter: filter, Now: now})
-		}
+	for _, filter := range []string{"new", "rejected"} {
+		list, _, _ := d.ListPeople(PeopleQuery{Filter: filter, Now: now})
 		for _, p := range list {
 			if _, ok := at[p.ID]; !ok {
 				at[p.ID] = len(at)
@@ -594,7 +591,7 @@ func (d *Data) InListOrder(ids []int64, sort string, now time.Time) []int64 {
 	return out
 }
 
-// ToJudgeAgain is everyone under All with a profile text judged on the
+// ToJudgeAgain is everyone open with a profile text judged on the
 // brief and text there are now, by id, whom Judge on People judges once
 // more, so their answers add up, see Together.
 func (d *Data) ToJudgeAgain(now time.Time) []int64 {
@@ -621,48 +618,44 @@ func (d *Data) ToJudge(now time.Time) []int64 {
 	return out
 }
 
-// JudgeOnPeople is whom Judge on People judges, in one pass down the
-// list Tim is on, New or else All, as sort orders it: everyone there with
-// a profile text, judged already or not, each once, see ToJudge and
-// ToJudgeAgain. Tim, 5 December 2026, of a Judge that went through whom
-// it had not judged and then started at the top again: "I would really
-// prefer if that would be deterministic in a way, so that there's just
-// one list and it goes through it and then it's done", and that evening,
-// asked whether Judge on New should judge only whom New shows, he chose
-// "Only the list I'm on". Under All, whom the model or the app rejected is
-// judged again only on a new brief or text, after All, so a looser brief
-// opens whom it no longer turns down.
-func (d *Data) JudgeOnPeople(filter, sort string, now time.Time) []int64 {
-	ids := append(d.ToJudge(now), d.ToJudgeAgain(now)...)
-	if filter != "new" {
-		return d.InListOrder(ids, sort, now)
-	}
-	list, _, err := d.ListPeople(PeopleQuery{Sort: sort, Filter: "new", Now: now})
-	if err != nil {
-		list, _, _ = d.ListPeople(PeopleQuery{Filter: "new", Now: now})
-	}
+// JudgeOnPeople is whom Judge on People judges, in one pass down New as
+// People shows it: everyone there with a profile text, judged already or
+// not, each once, see ToJudge and ToJudgeAgain. Tim, 5 December 2026, of
+// a Judge that went through whom it had not judged and then started at
+// the top again: "I would really prefer if that would be deterministic in
+// a way, so that there's just one list and it goes through it and then
+// it's done", and that evening he chose "Only the list I'm on". After
+// New, whom the model or the app rejected in the days New shows is judged
+// again, only on a new brief or text, so a looser brief opens whom it no
+// longer turns down. Since 6 December 2026 there is no list of everyone
+// open, so Judge goes down New whichever list Tim is on.
+func (d *Data) JudgeOnPeople(now time.Time) []int64 {
 	want := map[int64]bool{}
-	for _, id := range ids {
+	for _, id := range append(d.ToJudge(now), d.ToJudgeAgain(now)...) {
 		want[id] = true
 	}
+	newFor := d.Days(NewDays)
 	var out []int64
-	for _, p := range list {
-		if want[p.ID] {
-			out = append(out, p.ID)
+	for _, filter := range []string{"new", "rejected"} {
+		list, _, _ := d.ListPeople(PeopleQuery{Filter: filter, Now: now})
+		for _, p := range list {
+			if want[p.ID] && (filter == "new" || JudgingRejected(p) && inWindow(p, now, newFor)) {
+				out = append(out, p.ID)
+			}
 		}
 	}
 	return out
 }
 
-// JudgeCounts is how many people Judge on People judges on filter, as
-// JudgeOnPeople does, in one pass without sorting, since People asks
-// for it with every read: for the first time on this brief and text,
-// once more, and under Rejected after All.
-func (d *Data) JudgeCounts(filter string, now time.Time) (first, again, rejected int) {
+// JudgeCounts is how many people Judge on People judges, as
+// JudgeOnPeople does, in one pass without sorting, since People asks for
+// it with every read: for the first time on this brief and text, once
+// more, and under Rejected after New.
+func (d *Data) JudgeCounts(now time.Time) (first, again, rejected int) {
 	hidden, brief := d.Hidden(), d.Brief()
 	newFor := d.Days(NewDays)
 	for _, p := range d.People {
-		if filter == "new" && !(hidden[p.ID] == "" && isNew(p, now, newFor)) {
+		if hidden[p.ID] != "" || !inWindow(p, now, newFor) {
 			continue
 		}
 		switch {

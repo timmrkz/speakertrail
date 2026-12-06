@@ -75,6 +75,10 @@ type personJSON struct {
 	// or a fit of 15 or less, like "Likely 45, over 40", empty unless it
 	// holds, see store.Data.CutLongTail.
 	RejectedBecause string `json:"rejected_because,omitempty"`
+	// Day is how many whole days of 24 hours ago they came in, 0 for the
+	// last 24 hours, see store.Day. It is set under New without words
+	// alone, where People draws a line between one day and the next.
+	Day *int `json:"day,omitempty"`
 	// Match is the passage of Tim's notes or the profile where a word of
 	// the search was found, when name, work and city do not show it, see
 	// store.MatchOf. Only in the list, and only with words.
@@ -384,14 +388,14 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		// NewDays is how many days someone stays under New, the setting
 		// new_days, for the words that say so.
 		NewDays int `json:"new_days"`
-		// ToJudge is how many people on the list asked for, New or else
-		// All, Judge on People judges for the first time on this brief
-		// and text, see store.Data.JudgeCounts.
+		// ToJudge is how many people under New Judge on People judges for
+		// the first time on this brief and text, see
+		// store.Data.JudgeCounts.
 		ToJudge int `json:"to_judge"`
 		// JudgeAgain is how many there it judges once more, so Judge
 		// works whenever someone is open.
 		JudgeAgain int `json:"judge_again"`
-		// JudgeRejected is how many under Rejected it judges after All,
+		// JudgeRejected is how many under Rejected it judges after New,
 		// on a new brief or text, see store.Data.JudgeOnPeople.
 		JudgeRejected int `json:"judge_rejected"`
 		// Filter is the filter the people are of: the one asked for, or
@@ -409,10 +413,9 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 			words = ""
 		}
 		out.NewDays = d.Int(store.NewDays)
-		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Sort: q.Get("sort"), Filter: q.Get("filter"), Now: now,
+		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Filter: q.Get("filter"), Now: now,
 			First: q.Get("first") == "true"})
-		// For the list shown, which words can turn to another.
-		out.ToJudge, out.JudgeAgain, out.JudgeRejected = d.JudgeCounts(out.Filter, now)
+		out.ToJudge, out.JudgeAgain, out.JudgeRejected = d.JudgeCounts(now)
 		if len(profiles) > 0 || other > 0 {
 			out.Links = &linksJSON{Here: []int64{}, Other: other}
 			people = people[:0]
@@ -438,6 +441,9 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 			pj.snooze(p, now, newFor)
 			if words != "" {
 				pj.Match = store.MatchOf(p, words)
+			} else if out.Filter == "new" && out.Links == nil {
+				day := store.Day(p, now)
+				pj.Day = &day
 			}
 			out.People = append(out.People, pj)
 		}

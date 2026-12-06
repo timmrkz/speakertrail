@@ -123,15 +123,14 @@ func (j *Judger) Now() *Job {
 	return &out
 }
 
-// Open is Judge on People: one pass down the list Tim is on, New or
-// else All, as sort orders it, each person with a profile text once,
-// judged already or not, see store.Data.JudgeOnPeople. So Judge works
-// whenever someone is open, and each judgement adds to the ones before
-// (Tim, 5 December 2026).
-func (j *Judger) Open(filter, sort string) (Job, error) {
+// Open is Judge on People: one pass down New as People shows it, each
+// person with a profile text once, judged already or not, see
+// store.Data.JudgeOnPeople. So Judge works whenever someone is new, and
+// each judgement adds to the ones before (Tim, 5 December 2026).
+func (j *Judger) Open() (Job, error) {
 	var ids []int64
 	j.Store.Read(func(d *store.Data) {
-		ids = d.JudgeOnPeople(filter, sort, j.now())
+		ids = d.JudgeOnPeople(j.now())
 	})
 	return j.Start("open", ids)
 }
@@ -157,7 +156,7 @@ func (j *Judger) Run(runID int64) {
 				ids = append(ids, p.ID)
 			}
 		}
-		ids = d.InListOrder(ids, "fit", now)
+		ids = d.InListOrder(ids, now)
 	})
 	if len(ids) > 0 {
 		_, _ = j.Start("run", ids)

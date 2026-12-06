@@ -655,10 +655,10 @@ func TestJudgingRejectsTheLongTail(t *testing.T) {
 	}
 }
 
-// Judge on People goes once down All, whom it judged already among the
+// Judge on People goes once down New, whom it judged already among the
 // rest, and leaves whom judging rejected under Rejected until a new brief
 // or text. Whom the age cuts it does not judge at all.
-func TestJudgeOnPeopleGoesOnceDownAll(t *testing.T) {
+func TestJudgeOnPeopleGoesOnceDownNew(t *testing.T) {
 	d := &Data{}
 	d.fill()
 	s, _ := d.AddSearch("Keramik Köln", 0, t0)
@@ -678,11 +678,11 @@ func TestJudgeOnPeopleGoesOnceDownAll(t *testing.T) {
 	if !judge(rejected, stray) {
 		t.Fatal("a no did not reject")
 	}
-	if first, again, under := d.JudgeCounts("all", t0); first != 1 || again != 1 || under != 0 {
+	if first, again, under := d.JudgeCounts(t0); first != 1 || again != 1 || under != 0 {
 		t.Errorf("counts: %d, %d, %d", first, again, under)
 	}
-	got := d.JudgeOnPeople("all", "fit", t0)
-	want, _, _ := d.ListPeople(PeopleQuery{Sort: "fit", Filter: "all", Now: t0})
+	got := d.JudgeOnPeople(t0)
+	want, _, _ := d.ListPeople(PeopleQuery{Filter: "new", Now: t0})
 	var order []int64
 	for _, p := range want {
 		if p.ID == judged.ID || p.ID == fresh.ID {
@@ -690,20 +690,20 @@ func TestJudgeOnPeopleGoesOnceDownAll(t *testing.T) {
 		}
 	}
 	if !slices.Equal(got, order) {
-		t.Errorf("judges %v, want %v, the order of All", got, order)
+		t.Errorf("judges %v, want %v, the order of New", got, order)
 	}
 	if slices.Contains(got, rejected.ID) || slices.Contains(got, older.ID) {
 		t.Errorf("judges %v, with whom the model or the age rejected", got)
 	}
-	// A new brief judges whom the model rejected again, after All, so a
+	// A new brief judges whom the model rejected again, after New, so a
 	// looser one opens them.
 	if err := d.SetSetting(JudgeBrief, json.RawMessage(`"Makers only."`), t0); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.JudgeOnPeople("all", "fit", t0); len(got) != 3 || got[2] != rejected.ID {
+	if got := d.JudgeOnPeople(t0); len(got) != 3 || got[2] != rejected.ID {
 		t.Errorf("on a new brief: %v, want %d last", got, rejected.ID)
 	}
-	if first, again, under := d.JudgeCounts("all", t0); first != 2 || again != 0 || under != 1 {
+	if first, again, under := d.JudgeCounts(t0); first != 2 || again != 0 || under != 1 {
 		t.Errorf("counts on a new brief: %d, %d, %d", first, again, under)
 	}
 }

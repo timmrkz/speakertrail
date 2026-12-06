@@ -29,7 +29,7 @@ func TestWordsFindProfileAndNotes(t *testing.T) {
 
 	list := func(q string) []*Person {
 		t.Helper()
-		out, _, err := d.ListPeople(PeopleQuery{Q: q, Sort: "name", Now: t0})
+		out, _, err := d.ListPeople(PeopleQuery{Q: q, Now: t0})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -51,13 +51,13 @@ func TestWordsFindProfileAndNotes(t *testing.T) {
 			}
 		}
 	}
-	// Work first, then profile and notes in the order picked, by name,
-	// then the slip.
+	// Work first, then profile and notes in New's order, the best fit
+	// first, then whom a run found last, then the slip.
 	same("a word of the profile and the notes", list("keramik"), jonas, ida, mara, ole)
 	same("without its accent", list("topfer"), jonas)
 	// Two letters swapped is a slip, so all three are found with one,
-	// in the order picked. Keranik is a second slip away.
-	same("with a slip", list("kreamik"), ida, jonas, mara)
+	// in New's order. Keranik is a second slip away.
+	same("with a slip", list("kreamik"), ida, mara, jonas)
 	// Every word has to be found, in any field.
 	same("a name and a word of the profile", list("mara keramik"), mara)
 	same("a word of the notes and the city", list("atelier bonn"), ole, ida)
@@ -190,12 +190,12 @@ func TestNewWordsShowTheFirstFilterWithSomeone(t *testing.T) {
 		want            string
 		who             *Person
 	}{
-		{"All has someone, so it stays", "cafe", "all", true, "all", open},
-		{"Rejected has someone, so it stays though All does too", "cafe", "rejected", true, "rejected", rejected},
-		{"All has nobody, Connected is the first with someone", "park", "all", true, "connected", connected},
+		{"New has someone, so it stays", "cafe", "new", true, "new", open},
+		{"Rejected has someone, so it stays though New does too", "cafe", "rejected", true, "rejected", rejected},
+		{"New has nobody, Connected is the first with someone", "park", "new", true, "connected", connected},
 		{"Connected has nobody, Rejected is the first with someone", "keramik", "connected", true, "rejected", rejected},
-		{"Only Snoozed has someone", "atelier", "all", true, "snoozed", snoozed},
-		{"Without First the filter asked for stays, empty", "park", "all", false, "all", nil},
+		{"Only Snoozed has someone", "atelier", "new", true, "snoozed", snoozed},
+		{"Without First the filter asked for stays, empty", "park", "new", false, "new", nil},
 		{"Nobody anywhere, so it stays", "glas", "new", true, "new", nil},
 		{"Without words it stays", "", "snoozed", true, "snoozed", snoozed},
 	} {

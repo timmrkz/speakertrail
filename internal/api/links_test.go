@@ -45,7 +45,7 @@ func TestAddPeopleFromLinks(t *testing.T) {
 	e.Wait()
 
 	var after linksPeople
-	call(t, a, "GET", "/api/people?q="+url.QueryEscape(text)+"&filter=all", "", &after)
+	call(t, a, "GET", "/api/people?q="+url.QueryEscape(text)+"&filter=new", "", &after)
 	if after.Links == nil || after.Links.New != 0 || len(after.Links.Here) != 2 || after.Links.Act != "none" || len(after.People) != 2 {
 		t.Fatalf("after = %+v", after)
 	}
@@ -62,7 +62,7 @@ func TestAddPeopleFromLinks(t *testing.T) {
 	// Added, they are connected, so they are under Connected and never
 	// under New, which holds whom Tim has still to go through.
 	var newOnes linksPeople
-	call(t, a, "GET", "/api/people?filter=connected&sort=new", "", &newOnes)
+	call(t, a, "GET", "/api/people?filter=connected", "", &newOnes)
 	if len(newOnes.People) != 2 || newOnes.Counts["new"] != 0 || newOnes.Counts["connected"] != 2 {
 		t.Fatalf("connected = %+v", newOnes)
 	}

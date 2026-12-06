@@ -75,7 +75,7 @@ func BenchmarkListPeople(b *testing.B) {
 	_ = d.SetSetting(HomeCity, []byte(`"Köln"`), t0)
 	b.ResetTimer()
 	for range b.N {
-		if _, _, err := d.ListPeople(PeopleQuery{Sort: "", Now: t0}); err != nil {
+		if _, _, err := d.ListPeople(PeopleQuery{Now: t0}); err != nil {
 			b.Fatal(err)
 		}
 	}

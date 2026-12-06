@@ -287,26 +287,20 @@ func TestListPeople(t *testing.T) {
 			}
 		}
 	}
-	// Someone Tim connected with is only under Connected, so All holds
-	// whom he can still reach out to. New holds whoever of them came in
-	// during the last week, never someone connected, so it shrinks as he
-	// goes through it (Tim, 29 November 2026), in the order asked for
-	// like every filter (Tim, 27 November 2026: Best fit did nothing
-	// under New).
-	// The best fit first: with nothing else known, the youngest, then
-	// whose age is not known.
-	same("best fit first", list(PeopleQuery{}), dana, unknown, old)
-	same("young", list(PeopleQuery{Sort: "young"}), dana, old, unknown)
-	same("new", list(PeopleQuery{Sort: "new"}), unknown, dana, old)
-	same("name", list(PeopleQuery{Sort: "name"}), unknown, old, dana)
-	same("fit", list(PeopleQuery{Sort: "fit"}), dana, unknown, old)
-	same("new, the best fit first", list(PeopleQuery{Filter: "new"}), dana, unknown)
-	same("new, the newest first", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana)
-	same("new, by name", list(PeopleQuery{Filter: "new", Sort: "name"}), unknown, dana)
+	// Someone Tim connected with is only under Connected. New holds
+	// whoever open came in during the last week, never someone
+	// connected, so it shrinks as he goes through it (Tim, 29 November
+	// 2026). It is the list People opens on. Within a day the best fit
+	// goes first: with nothing else known, the youngest, then whose age
+	// is not known.
+	same("new, the best fit first", list(PeopleQuery{}), dana, unknown)
+	same("new", list(PeopleQuery{Filter: "new"}), dana, unknown)
 	same("connected", list(PeopleQuery{Filter: "connected"}), young)
 	same("words", list(PeopleQuery{Q: "dana"}), dana)
 	same("words of someone connected", list(PeopleQuery{Q: "cem"}))
 	same("words of someone connected, under Connected", list(PeopleQuery{Q: "cem", Filter: "connected"}), young)
+	// Words look through everyone open, also whom New no longer shows.
+	same("words of someone found long ago", list(PeopleQuery{Q: "bea"}), old)
 
 	// How long someone counts as new is the setting new_days, a week
 	// until Tim changes it.
@@ -317,25 +311,25 @@ func TestListPeople(t *testing.T) {
 		}
 	}
 	days("30")
-	same("new for 30 days", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana, old)
+	same("new for 30 days", list(PeopleQuery{Filter: "new"}), dana, unknown, old)
 	days("1")
-	same("new for a day", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana)
+	same("new for a day", list(PeopleQuery{Filter: "new"}), dana, unknown)
 	// A number of days too large for a duration keeps everyone new,
 	// rather than turning negative and nobody.
 	days("1000000")
-	same("new for a million days", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana, old)
+	same("new for a million days", list(PeopleQuery{Filter: "new"}), dana, unknown, old)
 	days("1e30")
-	same("new for 1e30 days", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana, old)
+	same("new for 1e30 days", list(PeopleQuery{Filter: "new"}), dana, unknown, old)
 	if err := d.SetSetting(NewDays, json.RawMessage(`0`), t0); err == nil {
 		t.Error("new for no day was taken, which leaves New always empty")
 	}
 	days("7")
 
 	_, counts, _ := d.ListPeople(PeopleQuery{Filter: "connected", Now: now})
-	if counts["all"] != 3 || counts["new"] != 2 || counts["connected"] != 1 {
+	if counts["new"] != 2 || counts["connected"] != 1 || len(counts) != 2 {
 		t.Errorf("counts = %v", counts)
 	}
-	for _, f := range []string{"founder", "kept", "skipped", "young"} {
+	for _, f := range []string{"founder", "kept", "skipped", "young", "all"} {
 		if _, _, err := d.ListPeople(PeopleQuery{Filter: f}); err == nil {
 			t.Errorf("the filter %s was taken", f)
 		}
@@ -349,25 +343,24 @@ func TestListPeople(t *testing.T) {
 	if err != nil || x.Phrase != "online marketing" {
 		t.Fatalf("added %+v, %v", x, err)
 	}
-	same("with an exclusion", list(PeopleQuery{}), unknown, old)
+	same("with an exclusion", list(PeopleQuery{}), unknown)
 	same("with an exclusion, connected", list(PeopleQuery{Filter: "connected"}), young)
 	if h := d.Hidden(); len(h) != 1 || h[dana.ID] != "online marketing" {
 		t.Errorf("hidden = %v", h)
 	}
 	_, counts, _ = d.ListPeople(PeopleQuery{Now: now})
-	if counts["all"] != 2 || counts["new"] != 1 || counts["connected"] != 1 {
+	if counts["new"] != 1 || counts["connected"] != 1 {
 		t.Errorf("counts with an exclusion = %v", counts)
 	}
 	if !d.DeleteExclusion(x.ID) || d.DeleteExclusion(x.ID) {
 		t.Error("an exclusion should be removed once")
 	}
-	same("without it", list(PeopleQuery{}), dana, unknown, old)
+	same("without it", list(PeopleQuery{}), dana, unknown)
 
 	// Someone whose profile Tim rejected is only under Rejected, and
 	// comes back on Undo. Someone connected stays under Connected.
 	dana.LinkedIn.Review = "rejected"
-	same("rejected leaves all", list(PeopleQuery{}), unknown, old)
-	same("rejected leaves new", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown)
+	same("rejected leaves new", list(PeopleQuery{Filter: "new"}), unknown)
 	same("rejected", list(PeopleQuery{Filter: "rejected"}), dana)
 	same("words of someone rejected", list(PeopleQuery{Q: "dana"}))
 	same("words of someone rejected, under Rejected", list(PeopleQuery{Q: "dana", Filter: "rejected"}), dana)
@@ -375,19 +368,18 @@ func TestListPeople(t *testing.T) {
 	same("connected and rejected", list(PeopleQuery{Filter: "connected"}), young)
 	same("connected and rejected, not under Rejected", list(PeopleQuery{Filter: "rejected"}), dana)
 	_, counts, _ = d.ListPeople(PeopleQuery{Now: now})
-	if counts["all"] != 2 || counts["new"] != 1 || counts["connected"] != 1 || counts["rejected"] != 1 {
+	if counts["new"] != 1 || counts["connected"] != 1 || counts["rejected"] != 1 {
 		t.Errorf("counts with someone rejected = %v", counts)
 	}
 	dana.LinkedIn.Review = "open"
-	same("undone", list(PeopleQuery{}), dana, unknown, old)
-	same("undone, new again", list(PeopleQuery{Filter: "new", Sort: "new"}), unknown, dana)
+	same("undone, new again", list(PeopleQuery{Filter: "new"}), dana, unknown)
 	same("undone, not under Rejected", list(PeopleQuery{Filter: "rejected"}))
 }
 
-// Someone Tim snoozed waits only under Snoozed, out of All and New, until
-// the months he chose are over. Then they are back in All, and under New
-// for the days new_days gives, as is someone he brought back by hand
-// (Tim, 29 November 2026).
+// Someone Tim snoozed waits only under Snoozed, out of New, until the
+// months he chose are over. Then they are back under New for the days
+// new_days gives, as is someone he brought back by hand (Tim, 29
+// November 2026).
 func TestSnooze(t *testing.T) {
 	d := &Data{}
 	d.fill()
@@ -399,7 +391,7 @@ func TestSnooze(t *testing.T) {
 	star, other := add("Stella", 2000), add("Olga", 1999)
 	names := func(f string, now time.Time) (string, map[string]int) {
 		t.Helper()
-		out, counts, err := d.ListPeople(PeopleQuery{Filter: f, Sort: "name", Now: now})
+		out, counts, err := d.ListPeople(PeopleQuery{Filter: f, Now: now})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -432,10 +424,12 @@ func TestSnooze(t *testing.T) {
 		t.Fatalf("snoozed until %v, want %v, six months on", star.SnoozedUntil, back)
 	}
 	soon := snoozedAt.Add(time.Minute)
-	want("snoozed", "all", soon, "Olga")
 	want("snoozed", "new", soon, "Olga")
 	want("snoozed", "snoozed", soon, "Stella")
-	if _, c := names("all", soon); c["all"] != 1 || c["new"] != 1 || c["snoozed"] != 1 {
+	if !star.SnoozedAt.Equal(snoozedAt) {
+		t.Errorf("snoozed at %v, want %v", star.SnoozedAt, snoozedAt)
+	}
+	if _, c := names("new", soon); c["new"] != 1 || c["snoozed"] != 1 {
 		t.Errorf("counts while snoozed = %v", c)
 	}
 	if star.BackFromSnooze(soon, 7*24*time.Hour) {
@@ -445,23 +439,17 @@ func TestSnooze(t *testing.T) {
 	// The day the snooze ends they are back, and new for a week.
 	week := 7 * 24 * time.Hour
 	back := star.SnoozedUntil
-	want("back", "all", back, "Olga Stella")
 	want("back", "new", back, "Stella")
 	want("back", "snoozed", back, "")
-	// Back, they are treated as if just found: on top of the newest
-	// first, where Olga, found at the same time and added later, stood
-	// above her before.
-	if out, _, _ := d.ListPeople(PeopleQuery{Sort: "new", Now: back}); len(out) != 2 || out[0] != star {
-		t.Error("someone back from a snooze is not on top of the newest first")
-	}
-	if out, _, _ := d.ListPeople(PeopleQuery{Sort: "new", Now: soon}); len(out) != 1 || out[0] != other {
-		t.Error("Olga is not the newest while Stella is snoozed")
+	// Back, they are treated as if just found, under New on the day
+	// they came back.
+	if out, _, _ := d.ListPeople(PeopleQuery{Now: back}); len(out) != 1 || out[0] != star || Day(star, back.Add(25*time.Hour)) != 1 {
+		t.Error("someone back from a snooze is not new from the day they came back")
 	}
 	if !star.BackFromSnooze(back.Add(week-time.Second), week) || star.BackFromSnooze(back.Add(week), week) {
 		t.Error("back from a snooze for other than the days of new_days")
 	}
 	want("a week after", "new", back.Add(week), "")
-	want("a week after", "all", back.Add(week), "Olga Stella")
 
 	// Snoozed again, then brought back by hand, the same button: back
 	// now, and new for a week. Bringing back someone not snoozed changes
@@ -473,7 +461,8 @@ func TestSnooze(t *testing.T) {
 	if err := star.Snooze(0, later); err != nil || !star.SnoozedUntil.Equal(later) {
 		t.Fatalf("brought back until %v, %v", star.SnoozedUntil, err)
 	}
-	want("brought back", "new", later, "Olga Stella")
+	// Back today, above Olga, found days ago.
+	want("brought back", "new", later, "Stella Olga")
 	if err := other.Snooze(0, later); err != nil || !other.SnoozedUntil.IsZero() {
 		t.Error("bringing back someone never snoozed marked them")
 	}
@@ -494,7 +483,7 @@ func TestSnooze(t *testing.T) {
 		t.Error("connecting kept the snooze")
 	}
 	star.Connect(false, later)
-	want("connection taken back", "all", later, "Olga Stella")
+	want("connection taken back", "new", later, "Olga Stella")
 
 	// Someone snoozed is in no order of open people: connecting with
 	// them keeps no place, and they take no place above anyone else.
@@ -512,7 +501,7 @@ func TestSnooze(t *testing.T) {
 }
 
 // Someone back from a snooze is seen anew the day they came back: above
-// someone of the same fit found at the same time under Best fit, and
+// someone of the same fit found at the same time under New, and
 // above them for the place of whom Tim connects with. Someone connected
 // or rejected is never marked back.
 func TestBackFromSnoozeIsSeenAnew(t *testing.T) {
@@ -531,9 +520,11 @@ func TestBackFromSnoozeIsSeenAnew(t *testing.T) {
 	if fit := d.Fitter(now); fit(back) != fit(same) {
 		t.Fatalf("fits %d and %d differ, so the order says nothing of when they were seen", fit(back), fit(same))
 	}
-	out, _, _ := d.ListPeople(PeopleQuery{Sort: "fit", Now: now})
+	// A search under New finds both, and whom it finds equally close
+	// stand in New's order, the one back on top.
+	out, _, _ := d.ListPeople(PeopleQuery{Q: "gründerin", Now: now})
 	if len(out) != 2 || out[0] != back {
-		t.Error("under Best fit, someone back stands below whom the same fit and an older day put there")
+		t.Error("under New, someone back stands below whom the same fit and an older day put there")
 	}
 	d.Connect(same, true, now)
 	if same.ConnectedPlace != 2 {

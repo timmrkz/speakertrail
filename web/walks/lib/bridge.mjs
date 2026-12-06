@@ -154,7 +154,8 @@ export const bridge = {
     return (await fetch(`${url}/bridge/log`)).json()
   },
   // made is what the app made: the reports on the Desktop, what it
-  // showed in Finder and the links it opened in Chrome.
+  // showed in Finder, the links it opened in Chrome and the colours it
+  // gave its windows, see ground.go.
   async made() {
     return (await fetch(`${url}/bridge/made`)).json()
   },

@@ -472,7 +472,7 @@ The two the window says the log with are sent as they are, never timed
 or said themselves. Every other request the window makes is timed, see
 What the window says in LOGGING.md.
 
-## The title bar
+## The title bar and the window's colour
 
 `GET /api/chrome` is answered by the app itself, not by `internal/api`.
 It says how tall the title bar macOS laid out is and where its three
@@ -482,6 +482,14 @@ when it starts and hears every change after on the Wails event called
 `chrome`. `GET /api/chrome?window=report` answers the same for the
 report window, whose changes come as `chrome-report`. See
 `cmd/speakertrail-app/chrome.go`.
+
+`PUT /api/ground`, `{"dark": true}`, is answered by the app itself too.
+The page says whether it shows dark, when it starts and whenever that
+changes, the Mac's own or a theme picked in Settings, and the window
+takes the page's ground, `--bg` in `app.css`, as its own colour. That
+colour shows wherever the page has not painted yet, a strip along an
+edge while it is dragged. `?window=report` is the report window's page.
+It answers 204. See `cmd/speakertrail-app/ground.go`.
 
 ## Copy
 

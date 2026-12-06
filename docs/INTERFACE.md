@@ -457,6 +457,12 @@ is every WKWebView, FrameFairy's and Tauri's apps too, WebKit bug
 the page can make the frame come sooner. Measure a shake against one
 frame of the edge's movement before looking for its cause in the page.
 
+The strip along the edge that the page has not painted yet shows the
+window's own colour, which is the page's ground, `--bg`, in the light or
+dark the page shows, so it blends in. Clear, it showed what was behind
+the window, brown in Tim's recording of 6 December 2026. See
+`cmd/speakertrail-app/ground.go`.
+
 A window that jumps as a whole while its top edge is dragged is another
 thing, Wails moving it beside the resize, see `macWindow` in
 `cmd/speakertrail-app/window.go` (#168).
@@ -467,7 +473,9 @@ and only changes place, in one frame, keeping the caret, what was typed
 and how far it was scrolled. Only a click or a key moves it in or out.
 A person on People stands beside the list from 1000 px and over it below
 that, in the same place under the title bar, with the same look and
-width. Only the list goes under it. Crossing 1000 px used to close the
+width. Only the list goes under it, and below 600 px the person widens
+smoothly until at 390 px it takes the whole window, the sidebar's rail
+too, where the sidebar opens over it. Crossing 1000 px used to close the
 pane and slide in a sheet over the whole window, title bar and all, and
 back (Tim, 6 December 2026). `web/walks/bridge/person.mjs` crosses it
 both ways with a person open, and checks the person stands where it did.

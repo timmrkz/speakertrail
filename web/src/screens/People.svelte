@@ -9,6 +9,7 @@
   import { PASTE_HINT, PASTE_LINE, pasting } from '../lib/paste.svelte'
   import { undoHistory } from '../lib/history.svelte'
   import { navigate, router } from '../lib/router.svelte'
+  import { titleBar } from '../lib/chrome.svelte'
   import { runCount, runSays, runShare, runWatch } from '../lib/run.svelte'
   import { judging, judgeWatch, verdictTitle } from '../lib/judging.svelte'
   import Busy from '../lib/components/Busy.svelte'
@@ -504,6 +505,17 @@
   }
 
   let peopleEl = $state<HTMLElement>()
+  // Where People starts, under the title bar, which the person over the
+  // list starts at too. Read again whenever the title bar changes, as
+  // macOS measures it or the window goes full screen, see
+  // lib/chrome.svelte.ts, and as the window changes width.
+  let peopleTop = $state(0)
+  $effect(() => {
+    void titleBar.chrome
+    void width
+    void wide
+    if (peopleEl) peopleTop = peopleEl.getBoundingClientRect().top
+  })
   function startDrag(e: PointerEvent) {
     if (e.button !== 0) return
     e.preventDefault()
@@ -656,7 +668,7 @@
 <svelte:document onpaste={paste} />
 
 <div class="people" class:wide class:open={wide && openId !== null} class:dragging bind:this={peopleEl} bind:clientWidth={width}
-  style:--detail-w="{percent}%">
+  style:--detail-w="{percent}%" style:--detail-px="{Math.round(shown * width)}px" style:--people-top="{peopleTop}px">
   <section class="list-pane" aria-label="People">
     <div class="controls">
       <div class="toolbar tight">
@@ -785,13 +797,13 @@
   /* Below 1000 px the same person stands over the list instead of
      beside it, and nothing else changes: the same place under the title
      bar, the same look, the same width as just above 1000 px. Only the
-     list goes under it. It keeps 360 px, and below 600 px it widens
-     with no step until it takes the whole window at 390 (Tim, 6
-     December 2026). */
-  .people { position: relative; }
+     list goes under it (Tim, 6 December 2026). It keeps 360 px, and
+     below 600 px it widens with no step until it takes the whole window
+     at 390, over the sidebar's rail too, so the person has the room it
+     had in the sheet. The sidebar opens over it, see PrivateApp. */
   .detail-pane.sheet {
-    position: absolute; top: 0; right: 0; bottom: 0; z-index: 2; outline: none;
-    width: max(var(--detail-w), min(100%, max(360px, calc(360px + (600px - 100%) * 1.4))));
+    position: fixed; top: var(--people-top); right: 0; bottom: 0; height: auto; z-index: 21; outline: none;
+    width: max(var(--detail-px), min(100vw, max(360px, calc(360px + (600px - 100vw) * 1.4))));
   }
   /* The person stands in the body as if nothing were around it. */
   .one { display: contents; }

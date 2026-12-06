@@ -504,6 +504,36 @@ const walks = [
     },
   },
   {
+    // Below 1000 px the person stands over the list under the title bar,
+    // and at 390 px over the sidebar's rail too, so it has the room the
+    // sheet had. Where the rail still shows, the sidebar opens over the
+    // person, never under it.
+    name: 'In a narrow window the sidebar opens over a person over the list, and at 390 px the person takes the rail',
+    async run(page) {
+      const wrong = []
+      const at = (x, y) => page.evaluate(([x, y]) => {
+        const el = document.elementFromPoint(x, y)
+        return el?.closest('aside') ? 'the sidebar' : el?.closest('.detail-pane') ? 'the person' : el?.tagName.toLowerCase() ?? 'nothing'
+      }, [x, y])
+      const settled = () => page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))))
+      await page.setViewportSize({ width: 560, height: 800 })
+      await page.goto(`${url}/app/people/1003`)
+      await page.locator('.detail-pane .person .actions a.btn').waitFor()
+      await settled()
+      if ((await at(22, 400)) !== 'the sidebar') wrong.push(`at 560 px the rail is under ${await at(22, 400)}`)
+      await page.mouse.move(22, 400)
+      await page.locator('aside.open').waitFor()
+      await settled()
+      if ((await at(200, 400)) !== 'the sidebar') wrong.push(`at 560 px the sidebar opened under ${await at(200, 400)}`)
+      await page.mouse.move(500, 400)
+      await page.locator('aside:not(.open)').waitFor()
+      await page.setViewportSize({ width: 390, height: 800 })
+      await settled()
+      if ((await at(22, 400)) !== 'the person') wrong.push(`at 390 px ${await at(22, 400)} stands where the rail is, not the person`)
+      return wrong.join('\n\t')
+    },
+  },
+  {
     // Tim, 23 November 2026, issue #85: with the caret in the notes,
     // Escape did nothing beside the list, so he had to click to put the
     // person away, and in the narrow sheet it closed the person at once.

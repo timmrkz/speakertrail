@@ -10,7 +10,7 @@ import { drawn, reads } from '../lib/settled.mjs'
 
 // The template the walks draft with, one variation each, so a message is
 // known before it is written. The first is what most walks draft, the
-// second what Draft again writes.
+// second what a message emptied is drafted from the next time.
 const firstOrigin = 'Hallo #first_name#, danke fürs Vernetzen! Du bist mir aufgefallen, weil #reason#. Hättest du als #portrait# Lust auf ein Gespräch? Tim'
 const secondOrigin = 'Hallo #first_name#, schön, dass wir jetzt vernetzt sind. Weil #reason#, frage ich dich als #portrait#: Magst du mein Gast sein? Tim'
 // What the invented model writes, see inventedPortrait and inventedReason.
@@ -37,23 +37,57 @@ const kept = (id) => api('GET', `/api/people/${id}`).then((p) => p.draft)
 const job = async (id) => (await api('GET', '/api/drafts')).find((j) => j.person_id === id)
 
 const box = (page) => page.locator('.first-message textarea')
-const act = (page) => page.locator('.person button.act').first()
+// Connect while a draft is written: it carries the beam and the fill, and
+// a click stops the draft. There is no button to draft, and no Cancel of
+// its own (Tim, 4 December 2026).
+const act = (page) => page.locator('.person button.connect[aria-busy="true"]')
+// Where everything above and at the top of the message stands: each
+// button of the row, the line over the message, and the box's top.
+// Whether what the message says lies over its box, moving nothing, as
+// a save that failed does (Tim, 4 December 2026).
+const overBox = (page) => page.evaluate(() => {
+  const note = document.querySelector('.first-message .box .problem')?.getBoundingClientRect()
+  const box = document.querySelector('.first-message .box')?.getBoundingClientRect()
+  return !!note && !!box && note.top >= box.top && note.bottom <= box.bottom
+})
+const places = (page) => page.evaluate(() => {
+  const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)].join(' ') }
+  return [...document.querySelectorAll('.person .actions > *'), document.querySelector('.first-message .field-head'), document.querySelector('.first-message textarea')]
+    .map((e) => (e === document.querySelector('.first-message textarea') ? r(e).split(' ').slice(0, 3).join(' ') : r(e))).join(' | ')
+})
 const step = (page) => page.locator('.first-message .step')
+// Empties their message, so the next time they open it is drafted anew.
+const fresh = (id) => api('PATCH', `/api/people/${id}`, { draft: '' })
+// Connects with them from the app's side, which drafts their message
+// when they have none, as the Connect button does.
+const connect = (id) => api('PATCH', `/api/people/${id}`, { connected: true })
 
+// Opens a person and connects with them, as Tim does once he connected
+// on LinkedIn, which drafts their message when they have none. Opening
+// alone drafts nothing (Tim, 4 December 2026). Someone connected already
+// with no message is taken back and connected again, as Tim can.
 async function open(page, id) {
   await page.goto(`${url}/app/people/${id}`)
-  await act(page).waitFor()
+  await box(page).waitFor()
   await page.evaluate(() => window.__listening)
+  const connect = page.locator('.person button.connect')
+  if ((await connect.getAttribute('aria-pressed')) === 'true') {
+    if (await box(page).inputValue()) return
+    await connect.click()
+    await page.locator('.person button.connect[aria-pressed="false"]:not([disabled])').waitFor()
+  }
+  await connect.click()
 }
 
-// A draft written from start to end with Draft, the whole message,
-// Tim's to change.
+// A draft written from start to end, the whole message, Tim's to change.
 async function drafted(page, text) {
-  await act(page).click()
   await page.waitForFunction((text) => {
     const t = document.querySelector('.first-message textarea')
     return t && !t.readOnly && t.value === text
   }, text)
+  // The pane slides in as the person opens, and the model may be quicker,
+  // so the walk goes on once it stands where it stays.
+  await page.waitForFunction(() => !document.querySelector('.detail-pane')?.getAnimations({ subtree: true }).length)
 }
 
 // The page took the event that the draft of id is in state.
@@ -64,7 +98,9 @@ const told = (page, id, state) => page.waitForFunction(([id, state]) => {
 
 const walks = [
   {
-    name: 'Draft writes the message where it can be read as it is written',
+    // Tim, 4 December 2026: connecting with someone who has no message
+    // drafts it, with no button to press.
+    name: 'Connecting with a person drafts the message where it can be read as it is written',
     async run(page) {
       // The profile is read from Exa first, and the model loaded, since
       // the app has just started. Both wait for the walk.
@@ -72,14 +108,17 @@ const walks = [
       await bridge.language('hold')
       await bridge.language('unload')
       await open(page, 1003)
-      const button = act(page)
-      if ((await button.innerText()).trim() !== 'Draft') return `the button reads ${JSON.stringify(await button.innerText())}`
-      // The box is there before anything was drafted, empty, so Tim can
-      // write one himself (Tim, 22 November 2026).
-      if ((await box(page).count()) !== 1 || (await box(page).inputValue()) !== '') return 'no empty box stands ready before anything was drafted'
-      await button.click()
       await step(page).filter({ hasText: 'Reading their profile from Exa' }).waitFor()
-      if ((await act(page).innerText()).trim() !== 'Cancel') return `while it runs the button reads ${await act(page).innerText()}`
+      if (await page.locator('.person button', { hasText: /^Draft/ }).count()) return 'a Draft button stands in the row'
+      if ((await act(page).count()) !== 1) return 'Connect carries no beam while the draft is written'
+      if ((await act(page).innerText()).trim() !== 'Connected') return `while it runs Connect reads ${await act(page).innerText()}`
+      if (await page.locator('.person button.act').count()) return 'a Cancel of its own shows'
+      // Nothing moves as the draft starts, goes on and ends: what it does
+      // stands on the message's line, and the beam is on Connect. Measured
+      // once the pane stands where it stays, as it slides in when the
+      // person opens.
+      await page.waitForFunction(() => !document.querySelector('.detail-pane')?.getAnimations().length)
+      const where = await places(page)
       await bridge.releaseExa()
       await step(page).filter({ hasText: 'Loading Gemma 4 26B A4B' }).waitFor()
       await bridge.language('pass')
@@ -90,18 +129,76 @@ const walks = [
       if (!(await box(page).evaluate((t) => t.readOnly))) return 'the box can be typed in while the model writes'
       // Earlier drafts say how long one takes, so the time left is known.
       await page.waitForFunction(() => /^\d+ s so far, about \d+ s left$/.test(document.querySelector('.first-message .meta')?.textContent.trim() ?? ''))
-      // One progress, the fill in Cancel, and no second bar beside it.
-      if (await page.locator('.first-message .progress').count()) return 'a bar of its own shows beside Cancel'
+      // One progress, the fill in Connect, and no second bar.
+      if (await page.locator('.first-message .progress').count()) return 'a bar of its own shows'
       const fill = await act(page).locator('.fill i').evaluate((i) => i.style.transform)
       const at = /^translateX\(-([\d.]+)%\)$/.exec(fill)
-      if (!at || !(Number(at[1]) > 0 && Number(at[1]) < 100)) return `Cancel is filled ${JSON.stringify(fill)}`
+      if (!at || !(Number(at[1]) > 0 && Number(at[1]) < 100)) return `Connect is filled ${JSON.stringify(fill)}`
+      if ((await places(page)) !== where) return `while it writes the page moved:\n\t${await places(page)}\n\twas ${where}`
       await bridge.language('release')
       await page.waitForFunction((want) => {
         const t = document.querySelector('.first-message textarea')
         return t && !t.readOnly && t.value === want
       }, message(firstOrigin, 'Mia'))
       if ((await kept(1003)) !== message(firstOrigin, 'Mia')) return 'the app did not keep the message'
+      await drawn(page)
+      if ((await places(page)) !== where) return `as the draft ended the page moved:\n\t${await places(page)}\n\twas ${where}`
       return ''
+    },
+  },
+  {
+    // Tim, 4 December 2026: Connect started the draft, so while it is
+    // written a click on it stops the draft, and they stay connected.
+    // Once it is written, a click takes the Connect back.
+    name: 'Connect pressed while the message is written stops the draft, and they stay connected',
+    async run(page) {
+      await bridge.language('hold')
+      try {
+        await fresh(1009)
+        await open(page, 1009)
+        await step(page).waitFor()
+        const title = await act(page).getAttribute('title')
+        if (!/stop/i.test(title ?? '')) return `while it writes Connect says ${JSON.stringify(title)}`
+        await act(page).click()
+        await told(page, 1009, 'cancelled')
+        await page.locator('.person button.connect[aria-busy="false"]').waitFor()
+        if (!(await api('GET', '/api/people/1009')).connected) return 'stopping the draft took the Connect back'
+        if (await step(page).count()) return 'the message still says it is written'
+        return ''
+      } finally {
+        await bridge.language('release')
+      }
+    },
+  },
+  {
+    // Review of #167, round 3: a pasted page drafts for someone not
+    // connected too, and Connect then still connects them, rather than
+    // stop that draft.
+    name: 'Connect on someone not connected whose pasted page drafts connects them',
+    async run(page) {
+      await bridge.language('hold')
+      try {
+        // Emil, not connected, with no message and no draft so far.
+        await page.goto(`${url}/app/people/1006`)
+        await box(page).waitFor()
+        await page.evaluate(() => window.__listening)
+        if ((await page.locator('.person button.connect').getAttribute('aria-pressed')) === 'true') return 'Emil is connected already'
+        await page.evaluate(() => {
+          document.activeElement?.blur()
+          const data = new DataTransfer()
+          data.setData('text/plain', 'Emil Beispiel\n· 1st\nInhaber\nAbout\nIch unterrichte Kampfsport.')
+          document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }))
+        })
+        await step(page).waitFor()
+        if (await act(page).count()) return 'Connect carries the beam of a draft for someone not connected'
+        await page.locator('.person button.connect').click()
+        await page.locator('.person button.connect[aria-pressed="true"]').waitFor()
+        if (!(await api('GET', '/api/people/1006')).connected) return 'Connect did not connect them'
+        if (['cancelled', 'failed'].includes((await job(1006))?.state)) return `Connect stopped the draft, ${(await job(1006))?.state}`
+        return ''
+      } finally {
+        await bridge.language('release')
+      }
     },
   },
   {
@@ -114,8 +211,8 @@ const walks = [
       await page.keyboard.press('Control+A')
       await page.keyboard.press('Control+C')
       await bridge.language('hold')
+      await fresh(1003)
       await open(page, 1003)
-      await act(page).click()
       const want = message(firstOrigin, 'Mia', writing)
       await page.waitForFunction((want) => document.querySelector('.first-message textarea')?.value === want, want)
       await box(page).click()
@@ -229,8 +326,8 @@ const walks = [
       await origin(long.trim())
       try {
         await bridge.language('hold')
+        await fresh(1000)
         await open(page, 1000)
-        await act(page).click()
         const fits = (want) => page.waitForFunction((want) => {
           const t = document.querySelector('.first-message textarea')
           return t && t.value === want && { over: t.scrollHeight - t.clientHeight, h: t.clientHeight }
@@ -268,28 +365,24 @@ const walks = [
     },
   },
   {
-    // A message the app could not save says so over the box, and Draft
-    // writes nothing over it. Typing takes the words away, since they
-    // cover the first line of the message (the review of #124). The app
-    // refuses the save the way it does when it cannot write its file.
-    name: 'Draft after a save the app refused says so over the message and starts no draft, and typing takes it away',
+    // A message the app could not save says so over the box. Typing
+    // takes the words away, since they cover the first line of the
+    // message (the review of #124). The app refuses the save the way it
+    // does when it cannot write its file.
+    name: 'A message the app refused to save says so over it, and typing takes it away',
     async run(page) {
       await open(page, 1001)
-      let started = 0
-      await page.route(/\/api\/people\/1001\/draft$/, (route) => { started++; return route.fallback() })
+      await drafted(page, message(firstOrigin, 'Tom'))
       await page.route('**/api/people/1001', (route) => route.request().method() === 'PATCH'
         ? route.fulfill({ status: 500, json: { error: 'The file could not be written.' } })
         : route.fallback())
       await box(page).fill('Hallo Tom')
-      await act(page).click()
+      await box(page).blur()
       const line = page.locator('.first-message .box .problem')
       await line.waitFor()
       const said = (await line.innerText()).trim()
       if (said !== 'The file could not be written. Report') return `the line says ${JSON.stringify(said)}`
       if (await page.locator('.toast').count()) return 'a toast shows too'
-      await drawn(page)
-      if (started) return 'Draft started over the message it could not save'
-      if (await job(1001)) return 'the app has a draft for them'
       await box(page).press('End')
       await page.keyboard.type('!')
       await line.waitFor({ state: 'detached' })
@@ -297,27 +390,29 @@ const walks = [
     },
   },
   {
-    name: 'Draft again writes a new message, and Undo in the Edit menu brings the one before back',
+    // Tim needs no Draft again: a message he empties stays empty, also
+    // when he opens them again, since opening drafts nothing. Connect
+    // taken back and pressed again drafts it anew, from the template as
+    // it is then.
+    name: 'A message emptied stays empty when the person opens again, and Connect again drafts it anew',
     async run(page) {
       const first = message(firstOrigin, 'Nora')
       const second = message(secondOrigin, 'Nora')
       await open(page, 1005)
       await drafted(page, first)
-      if ((await act(page).innerText()).trim() !== 'Draft again') return `after a draft the button reads ${await act(page).innerText()}`
-      // Tim changes the template, and drafts again.
+      if (await act(page).count()) return `once drafted the row holds ${await act(page).innerText()}`
       await origin(secondOrigin)
       try {
+        await box(page).fill('')
+        await box(page).blur()
+        await page.locator('.first-message .state').filter({ hasText: 'Saved' }).waitFor()
+        await page.reload()
+        await box(page).waitFor()
+        await drawn(page)
+        if ((await box(page).inputValue()) !== '' || (await job(1005))?.state !== 'done') return `opened again, the emptied message was drafted again: ${(await job(1005))?.state}`
+        await open(page, 1005)
         await drafted(page, second)
-        await page.evaluate(() => document.activeElement?.blur())
-        await bridge.menu(page, 'undo')
-        await page.waitForFunction((text) => document.querySelector('.first-message textarea')?.value === text, first)
-        if ((await kept(1005)) !== first) return 'Undo did not save the message before'
-        // Cmd+Y in the box, with nothing typed in it, does again what Cmd+Z
-        // took back, and the caret stays in the box.
-        await box(page).click()
-        await bridge.menu(page, 'redo')
-        await page.waitForFunction((text) => document.querySelector('.first-message textarea')?.value === text, second)
-        if (!(await page.evaluate(() => document.activeElement?.matches('.first-message textarea')))) return 'Cmd+Y took the caret out of the message'
+        if ((await kept(1005)) !== second) return 'the app did not keep the new message'
       } finally {
         await origin(firstOrigin)
       }
@@ -325,23 +420,48 @@ const walks = [
     },
   },
   {
-    name: 'Draft’s answer arriving after the event that the draft failed leaves it failed',
+    // Review of #167, round 2: leaving a person stopped the draft Connect
+    // started, so Connect and then the next person left no message. The
+    // draft goes on, and its message is there when Tim comes back.
+    name: 'Leaving a person lets the draft Connect started finish',
     async run(page) {
-      // The app tells that it failed before its answer to Draft reaches
-      // the window, as it did on Tim’s Mac on 20 November 2026. The model
-      // fails to load, and the walk holds the app's answer until the page
-      // took the event.
+      await bridge.language('hold')
+      await fresh(1001)
+      await open(page, 1001)
+      await step(page).waitFor()
+      await page.locator('.detail-top button[aria-label="Close"]').click()
+      await page.locator('.first-message').waitFor({ state: 'detached' })
+      await bridge.language('release')
+      // The app tells how it ended, whoever looks.
+      await page.waitForFunction(() => {
+        const j = window.__said.draft
+        return j && j.person_id === 1001 && ['done', 'failed', 'cancelled'].includes(j.state)
+      })
+      const state = await page.evaluate(() => window.__said.draft.state)
+      if (state !== 'done') return `the draft of the one left is ${state}`
+      if (!(await kept(1001))) return 'the one left has no message'
+      return ''
+    },
+  },
+  {
+    name: 'The drafts read after Connect arriving after the event that the draft failed leave it failed',
+    async run(page) {
+      // The app tells that it failed before its answer to reading the
+      // drafts reaches the window, as an answer did on Tim’s Mac on 20
+      // November 2026. The model fails to load, and the walk holds the
+      // app's answers until the page took the event.
       await bridge.language('unload')
       await bridge.language('fails', 'The language model stopped answering')
-      await open(page, 1008)
-      await page.route(/\/api\/people\/1008\/draft$/, async (route) => {
+      await page.route(/\/api\/drafts$/, async (route) => {
         const answer = await route.fetch()
         await told(page, 1008, 'failed')
         await route.fulfill({ response: answer })
       })
-      await act(page).click()
+      await open(page, 1008)
       await page.locator('.first-message .failed').filter({ hasText: 'The language model stopped answering' }).waitFor()
-      await page.locator('.person button.act', { hasText: /^Draft$/ }).waitFor()
+      await drawn(page)
+      if (!(await overBox(page))) return 'the failure does not lie over the message box'
+      if (await act(page).count()) return 'Connect still carries the beam after it failed'
       if (await step(page).count()) return 'the draft still waits after it failed'
       return ''
     },
@@ -354,7 +474,6 @@ const walks = [
       // copy of Ben's profile.
       await bridge.exaLacks('example-1011')
       await open(page, 1011)
-      await act(page).click()
       const line = page.locator('.first-message .failed')
       await line.filter({ hasText: 'Exa has no copy' }).waitFor()
       await page.evaluate(() => {
@@ -375,7 +494,8 @@ const walks = [
       // tells that the draft is done before that answer arrives, an
       // answer that still says it writes. The newer end stays.
       await bridge.language('hold')
-      await api('POST', '/api/people/1007/draft', {})
+      await fresh(1007)
+      await connect(1007)
       // The answer the page gets is the one of while it wrote, held until
       // the draft is done.
       let release
@@ -404,7 +524,7 @@ const walks = [
       const answered = Promise.all([page.waitForResponse('**/api/keys'), page.waitForResponse('**/api/language')])
       await page.goto(`${url}/app/people/1000`)
       await answered
-      await act(page).waitFor()
+      await box(page).waitFor()
       if (await page.locator('a.nav[href="/app/settings"] .dot').count()) return 'Settings wears a dot with the key saved and the model here'
       return ''
     },
@@ -426,29 +546,33 @@ const walks = [
     },
   },
   {
-    name: 'Draft without a language model goes to the model in Settings',
+    name: 'Without a language model connecting drafts nothing, and says so with the way to the model in Settings',
     async run(page) {
       // The model picked is one not downloaded yet.
       await use(qwen)
       try {
-        let asked = 0
-        await page.route(/\/api\/people\/\d+\/draft$/, (route) => { asked++; return route.fallback() })
-        await page.goto(`${url}/app/people/1000`)
-        await act(page).waitFor()
-        await page.waitForFunction(() => /Download it in Settings/.test(document.querySelector('.person button.act')?.title ?? ''))
-        await act(page).click()
-        await page.locator('#language').waitFor()
-        await page.waitForFunction(() => {
-          const r = document.querySelector('#language').getBoundingClientRect()
-          return r.top >= 0 && r.bottom <= innerHeight
-        })
-        if (asked) return 'Draft was asked for with no model'
+        await fresh(1000)
+        await open(page, 1000)
+        const why = page.locator('.first-message .why')
+        await why.waitFor()
+        if (!(await overBox(page))) return 'why no draft is written does not lie over the message box'
+        const was = await job(1000)
+        if (was && !['done', 'failed', 'cancelled'].includes(was.state)) return 'the app started a draft with no model'
+        const said = (await why.innerText()).trim()
+        if (said !== 'Drafts need Qwen3 14B. Download it in Settings. Open Settings') return `the box says ${JSON.stringify(said)}`
+        if (await act(page).count()) return 'a button stands in the row with no draft to stop'
         // And Settings in the sidebar says why it is the way, the way
         // Updates wears its own dot.
         const settings = page.locator('a.nav[href="/app/settings"]')
         if (!(await settings.locator('.dot.warn').count())) return 'Settings in the sidebar wears no dot without a model'
         const title = await settings.getAttribute('title')
         if (title !== 'Settings. Drafts need Qwen3 14B. Download it in Settings') return `Settings in the sidebar says ${JSON.stringify(title)}`
+        await why.getByRole('link', { name: 'Open Settings' }).click()
+        await page.locator('#language').waitFor()
+        await page.waitForFunction(() => {
+          const r = document.querySelector('#language').getBoundingClientRect()
+          return r.top >= 0 && r.bottom <= innerHeight
+        })
         return ''
       } finally {
         await use(gemma)
@@ -463,7 +587,6 @@ const walks = [
       try {
         // Sara's profile was never read, so the draft reads it first.
         await open(page, 1002)
-        await act(page).click()
         const link = page.locator('.first-message .failed').getByRole('link', { name: 'Open Settings' })
         await link.click()
         await page.locator('#exa-key').waitFor()
@@ -482,16 +605,19 @@ const walks = [
     name: 'A draft that failed for want of something in Settings leads there',
     async run(page) {
       await bridge.language('hold')
-      await api('POST', '/api/people/1005/draft', {})
+      await fresh(1005)
+      await connect(1005)
+      // Emil has the message his pasted page drafted, walk above.
+      await fresh(1006)
       await open(page, 1006)
-      await act(page).click()
       await step(page).filter({ hasText: 'Waiting for the draft before it' }).waitFor()
       await use(qwen)
       try {
         await bridge.language('release')
         const alert = page.locator('.first-message .failed')
         await alert.waitFor()
-        if ((await act(page).innerText()).trim() !== 'Draft') return `after it failed the button reads ${await act(page).innerText()}`
+        await drawn(page)
+        if (await act(page).count()) return `after it failed the row holds ${await act(page).innerText()}`
         // Tim saw "Settings.Open Settings", the link stuck to the full stop.
         const said = (await alert.innerText()).trim()
         if (!said.endsWith('Mac. Open Settings')) return `the line reads ${JSON.stringify(said)}`
@@ -547,10 +673,10 @@ const walks = [
     name: 'A draft whose hook did not fit has … in its place, and says why until the next',
     async run(page) {
       await bridge.language('misfit')
-      await open(page, 1004)
+      await fresh(1004)
       const text = message(firstOrigin, 'Jan', writing)
       try {
-        await act(page).click()
+        await open(page, 1004)
         await page.waitForFunction((text) => {
           const t = document.querySelector('.first-message textarea')
           return t && !t.readOnly && t.value === text
@@ -560,9 +686,15 @@ const walks = [
       }
       const line = page.locator('.first-message .failed')
       await line.filter({ hasText: 'it left out portrait' }).waitFor()
-      if ((await line.getAttribute('role')) !== 'alert') return 'the line is not read out'
+      if ((await line.locator('xpath=ancestor::p[1]').getAttribute('role')) !== 'alert') return 'the line is not read out'
+      if (!(await overBox(page))) return 'the line does not lie over the message box'
       if (await box(page).evaluate((t) => t.readOnly)) return 'the message cannot be changed'
-      // The next draft that fits says nothing of it.
+      // The next draft that fits says nothing of it: the message emptied
+      // and the person opened again.
+      await box(page).fill('')
+      await box(page).blur()
+      await page.locator('.first-message .state').filter({ hasText: 'Saved' }).waitFor()
+      await open(page, 1004)
       await drafted(page, message(firstOrigin, 'Jan'))
       if (await line.count()) return `after the next draft it still says ${await line.innerText()}`
       return ''
@@ -572,7 +704,22 @@ const walks = [
     name: 'At 390 px the message fits with nothing to scroll sideways',
     viewport: { width: 390, height: 844 },
     async run(page) {
-      await open(page, 1010)
+      // While it is written, the times stand whole on the message's line,
+      // and only the step may be cut.
+      await bridge.language('hold')
+      try {
+        await open(page, 1010)
+        await page.locator('.first-message .meta').waitFor()
+        await drawn(page)
+        const cut = await page.evaluate(() => {
+          const line = document.querySelector('.first-message .draft-progress').getBoundingClientRect()
+          const meta = document.querySelector('.first-message .meta').getBoundingClientRect()
+          return meta.left >= line.left && meta.right <= line.right ? '' : `the times run from ${meta.left} to ${meta.right} on a line from ${line.left} to ${line.right}`
+        })
+        if (cut) return cut
+      } finally {
+        await bridge.language('release')
+      }
       await drafted(page, message(firstOrigin, 'Ida'))
       const wide = await page.evaluate(() => [document.scrollingElement.scrollWidth, innerWidth])
       if (wide[0] > wide[1]) return `the page is ${wide[0]} px wide in a window of ${wide[1]}`

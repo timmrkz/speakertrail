@@ -1,4 +1,5 @@
 import { edit } from './dictating'
+import type { DictateSteps } from './dictate.svelte'
 import { Undo } from './undo'
 
 // Undo and Redo of every text field, kept by the page. The browser's own
@@ -80,6 +81,26 @@ class Kept {
     return true
   }
 
+  // A dictation in the field, see lib/dictate.svelte.ts: the words it
+  // writes in are no step, and move the steps they come before, and once
+  // it ends all it wrote, with what was typed meanwhile, is one step.
+  // What it wrote is the person's own, so the field keeps Cmd+Z for it.
+  begin() {
+    this.fresh()
+    this.handed = 0
+    this.steps.begin()
+  }
+  moved(at: number, to: number, length: number) {
+    this.steps.moved(at, to, length)
+  }
+  end(before: string, now: string) {
+    this.steps.end(before, now)
+    this.seen = this.field.value
+  }
+  wrote() {
+    this.seen = this.field.value
+  }
+
   // passed hears what came of a key the field handed on to the app.
   passed(how: 'undo' | 'redo', done: boolean) {
     if (how === 'undo') this.handed += done ? 1 : 0
@@ -140,6 +161,12 @@ export function keepUndo(onkey: (how: 'undo' | 'redo') => void): () => void {
     document.removeEventListener('input', input, true)
     document.removeEventListener('paste', paste, true)
   }
+}
+
+// dictated gives the steps of a field for a dictation in it, see
+// lib/dictate.svelte.ts.
+export function dictated(field: Field): DictateSteps {
+  return keeper(field)
 }
 
 // fieldStep takes Undo or Redo in the field being typed in, and says

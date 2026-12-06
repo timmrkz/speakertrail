@@ -39,7 +39,7 @@ The engine never requests LinkedIn itself. Profiles come from Exa's index.
 
 | Path | Contents |
 | --- | --- |
-| `cmd/speakertrail-app` | The app: the window, its updates, its log, Report a Problem with Dictate and screen recordings |
+| `cmd/speakertrail-app` | The app: the window, its updates, its log, Report a Problem with Dictate and screen recordings, Dictate in the notes on a person |
 | `cmd/speakertrail-release` | Checks what a build needs, carries the speech library and bundles the app, makes the update key, packs builds in pieces and patches, signs them, writes the channel list, and comments on a pull request that no longer merges into main |
 | `internal/store` | The file: people, searches, runs, settings, the monthly budget |
 | `internal/engine` | Runs: which searches are due, asking them side by side, stopping |
@@ -49,6 +49,7 @@ The engine never requests LinkedIn itself. Profiles come from Exa's index.
 | `internal/search` | Exa's index of LinkedIn profiles |
 | `internal/linkedin` | Whose LinkedIn profile a link is, whatever its spelling |
 | `internal/place` | Whether a place lies in NRW, and which city it names |
+| `internal/find` | How the words of the search on People are found in a text, without case or accents and with a slip |
 | `internal/browser` | Opening LinkedIn in the Chrome profile chosen in Settings, see [docs/open-in-profile.md](docs/open-in-profile.md) |
 | `internal/rubric` | The fit rubric: signals for and against a person, each with its passage |
 | `internal/speech` | The speech models in Settings and hearing with them on this Mac, for Dictate |

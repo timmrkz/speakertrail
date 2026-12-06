@@ -1,0 +1,148 @@
+# Dependabot opens a pull request when a Go module, a package of the
+# interface, an action or an image the CI image starts from has a newer
+# version, once a week. Ported from FrameFairy's, Tim,
+# 4 December 2026, without its entry for Python, which Speaker Trail has
+# none of. See Keeping up in docs/BUILD.md.
+#
+# A new version waits a week before it is taken, see cooldown below each
+# ecosystem, so a hijacked release is caught by the people who watch for
+# that before it reaches a pull request here. GitHub's own wait, when none
+# is set, is three days. Dependabot security updates, which would skip
+# the week, stay off in the settings, where FrameFairy has them on: the
+# app runs only on Tim's Mac, so a fix waits the week too. Dependabot
+# alerts are on, and only tell of a known flaw (Tim, 4 December 2026). internal/workflows fails on an ecosystem without the
+# week.
+#
+# Wails comes in a pull request of its own, the Go module and
+# @wailsio/runtime together, because the two must be the same version,
+# and only the window on the Mac would show it when they are not.
+# TestWailsIsOneVersion in internal/workflows holds them together. Both
+# stay on releases: a nightly is never taken. The group wails below spans Go and
+# npm for that, and the go and interface entries leave both out, so
+# neither ever comes alone.
+#
+# Left out, because it moves with something Dependabot cannot change: the
+# speech library, whose native libraries the release tool pins by
+# checksum beside the Go module's version, see carry.go in
+# cmd/speakertrail-release.
+#
+# Left out for now: malgo, the sound library Dictate records with, while
+# issue #177 decides whether code of our own replaces it.
+#
+# The CI image, docker/ci/Dockerfile, starts from images pinned to a
+# digest. Dependabot moves Ubuntu's digest when the tag gets a new build,
+# with the security fixes in it, in one pull request a week, which builds
+# the image anew. Ubuntu stays on 24.04, the system the runners run: a
+# newer Ubuntu is a change to the runners too, made by hand. Go's image
+# moves only within the Go go.mod names: a newer Go is taken in go.mod
+# first, by hand, and internal/workflows fails when the two part. The
+# image's Node is the one .node-version pins, which Dependabot cannot
+# move, so both move by hand together.
+#
+# Nothing Dependabot moves, but for the actions, lies under .github/.
+# GitHub refuses a pull request that changes a file there from every other
+# ecosystem, "invalid or unauthorized changes", which is how FrameFairy's
+# CI image, under .github/ until then, got no update for a month.
+# internal/workflows fails on such a directory.
+#
+# Minor and patch versions come together, one pull request a week for the
+# Go modules and one for the interface. A new major version comes alone,
+# because a major can break the build, and a broken one in the group holds
+# back every patch beside it. The actions stay in one pull request with
+# their majors: an action's major is mostly the Node it runs on, and CI
+# runs every one of them. Each action is pinned to a commit with its full
+# version in the comment beside it, # v7.0.2 and never # v7, and
+# Dependabot moves the two together. internal/workflows checks it.
+version: 2
+multi-ecosystem-groups:
+  wails:
+    schedule:
+      interval: weekly
+updates:
+  - package-ecosystem: gomod
+    cooldown:
+      default-days: 7
+    directory: /
+    patterns: ["github.com/wailsapp/wails/v3"]
+    multi-ecosystem-group: wails
+  - package-ecosystem: npm
+    cooldown:
+      default-days: 7
+    directory: /web
+    patterns: ["@wailsio/runtime"]
+    multi-ecosystem-group: wails
+  - package-ecosystem: gomod
+    cooldown:
+      default-days: 7
+    directory: /
+    schedule:
+      interval: weekly
+    # Every module go.sum holds, the ones marked indirect too. Left to
+    # itself Dependabot moves only the modules go.mod requires by name, so
+    # golang.org/x/text stayed on a version with a known flaw for months
+    # in FrameFairy.
+    allow:
+      - dependency-type: all
+    ignore:
+      # In the group wails, with its runtime, see the head of this file.
+      - dependency-name: github.com/wailsapp/wails/v3
+      - dependency-name: github.com/k2-fsa/sherpa-onnx-go*
+      # The sound library Dictate records with. Issue #177 asks whether
+      # code of our own replaces it, and until that is decided it stays on
+      # the version the app has now. Take this out once #177 is decided.
+      - dependency-name: github.com/gen2brain/malgo
+    groups:
+      go:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    cooldown:
+      default-days: 7
+    directory: /web
+    schedule:
+      interval: weekly
+    ignore:
+      # In the group wails, with the Go module, see the head of this file.
+      - dependency-name: "@wailsio/runtime"
+      # svelte-check, which checks the interface's types, takes TypeScript
+      # 5 or 6 and npm will not install it beside 7. Take this out once a
+      # svelte-check release accepts 7.
+      - dependency-name: typescript
+        versions: [">=7"]
+      # Playwright drives the walks in Chromium, and each release wants a
+      # Chromium of its own. Cloud sessions carry the one for 1.63 in
+      # /opt/pw-browsers and cannot download another, so a newer
+      # Playwright stops the walks there. It moves by hand, with
+      # scripts/cloud-setup.sh, once the sessions carry its Chromium.
+      - dependency-name: playwright
+    groups:
+      interface:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    cooldown:
+      default-days: 7
+    # The workflows, and the actions of our own every CI job shares.
+    directories: [/, /.github/actions/prepare, /.github/actions/save, /.github/actions/release-tool]
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    cooldown:
+      default-days: 7
+    directory: /docker/ci
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: node
+      - dependency-name: golang
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      # Its digest still moves, see the head of this file. Dependabot
+      # cannot tell what kind of update 24.04 to 26.04 is, so a range.
+      - dependency-name: ubuntu
+        versions: [">24.04"]
+    groups:
+      ci-image:
+        patterns: ["*"]

@@ -119,7 +119,7 @@ func TestJoinNamesEveryField(t *testing.T) {
 	joined := []string{"ID", "Name", "Headline", "City", "Connected", "ConnectedAt", "ConnectedFit", "ConnectedPlace", "SnoozedUntil",
 		// Read and dropped when the file opens, before the join.
 		"Decision", "DecidedAt",
-		"Notes", "Evidence", "FirstSeen", "UpdatedAt", "FirstRunID", "LinkedIn", "Draft", "DraftedAt",
+		"Notes", "Evidence", "FirstSeen", "UpdatedAt", "FirstRunID", "LinkedIn", "Draft", "DraftedAt", "Judgement", "AutoRejected",
 		"Signals", "Score", "Rubric", "FoundBy", "ToRead", "ReadError"}
 	for f := range reflect.TypeFor[Person]().Fields() {
 		if !slices.Contains(joined, f.Name) {
@@ -370,4 +370,27 @@ func TestUndoOfANewLinkKeepsTheText(t *testing.T) {
 			t.Errorf("after the undo, opened again: %q, %q", l.URL, l.Text)
 		}
 	})
+}
+
+// Two copies of one person joined keep Tim taking back the app's cut of
+// either, and otherwise whichever cut there is.
+func TestJoinKeepsTheCutTakenBack(t *testing.T) {
+	cut := &AutoRejection{Because: "Likely 46, over 40", At: t0}
+	back := &AutoRejection{Because: "Likely 46, over 40", At: t0, TakenBack: true}
+	for _, c := range []struct {
+		name string
+		p, o *AutoRejection
+		want *AutoRejection
+	}{
+		{"taken back on the other", cut, back, back},
+		{"taken back on this one", back, cut, back},
+		{"cut on the other only", nil, cut, cut},
+		{"cut on neither", nil, nil, nil},
+	} {
+		p, o := &Person{AutoRejected: c.p}, &Person{AutoRejected: c.o}
+		p.join(o)
+		if (p.AutoRejected == nil) != (c.want == nil) || p.AutoRejected != nil && *p.AutoRejected != *c.want {
+			t.Errorf("%s: %+v, want %+v", c.name, p.AutoRejected, c.want)
+		}
+	}
 }

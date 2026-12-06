@@ -27,6 +27,8 @@ func part(t *testing.T, parts []Part, key string) Part {
 
 // Tim, 21 November 2026: a person who posted 5 days ago comes before one
 // who posted 5 months ago, and a person near him before one far away.
+// Only a post of their own counts. Tim, 3 December 2026: "I don't need
+// somebody who's writing comments."
 func TestFitActiveLately(t *testing.T) {
 	now := day("2026-11-21")
 	for _, tc := range []struct {
@@ -36,13 +38,13 @@ func TestFitActiveLately(t *testing.T) {
 		points        int
 		why           string
 	}{
-		{"5 days ago", day("2026-11-16"), day("2026-11-16"), true, 27, "Wrote on 16 November 2026"},
-		{"30 days ago", day("2026-10-22"), day("2026-10-22"), true, 15, "Wrote on 22 October 2026"},
-		{"5 months ago", day("2026-06-24"), day("2026-06-24"), true, 1, "Wrote on 24 June 2026"},
-		{"kinds not known", day("2026-11-16"), time.Time{}, false, 13, "Last active on 16 November 2026, not known whether they wrote"},
-		{"only a like", day("2026-11-16"), time.Time{}, true, 13, "Reacted on 16 November 2026, wrote nothing"},
-		{"a like after a comment", day("2026-11-20"), day("2026-11-14"), true, 26, "Wrote on 14 November 2026, reacted since"},
-		{"a like after an old comment", day("2026-11-20"), day("2026-07-01"), true, 15, "Reacted on 20 November 2026, wrote last on 1 July 2026"},
+		{"5 days ago", day("2026-11-16"), day("2026-11-16"), true, 27, "Posted on 16 November 2026"},
+		{"30 days ago", day("2026-10-22"), day("2026-10-22"), true, 15, "Posted on 22 October 2026"},
+		{"5 months ago", day("2026-06-24"), day("2026-06-24"), true, 1, "Posted on 24 June 2026"},
+		{"kinds not known", day("2026-11-16"), time.Time{}, false, 0, "Last active on 16 November 2026, not known whether they posted"},
+		{"only a like", day("2026-11-16"), time.Time{}, true, 0, "Commented or reacted on 16 November 2026, posted nothing"},
+		{"a like after a post", day("2026-11-20"), day("2026-11-14"), true, 26, "Posted on 14 November 2026, commented or reacted since"},
+		{"a comment after an old post", day("2026-11-20"), day("2026-07-01"), true, 1, "Posted on 1 July 2026, commented or reacted since"},
 		{"nothing", time.Time{}, time.Time{}, false, 0, "No activity on LinkedIn known"},
 	} {
 		_, parts := Fit(FitPerson{LastActive: tc.active, LastWrote: tc.wrote, Wrote: tc.known, Now: now})
@@ -51,8 +53,8 @@ func TestFitActiveLately(t *testing.T) {
 			t.Errorf("%s: %d %q, want %d %q", tc.name, got.Points, got.Why, tc.points, tc.why)
 		}
 	}
-	_, recent := Fit(FitPerson{LastActive: day("2026-11-16"), Now: now})
-	_, older := Fit(FitPerson{LastActive: day("2026-06-24"), Now: now})
+	_, recent := Fit(FitPerson{LastActive: day("2026-11-16"), LastWrote: day("2026-11-16"), Wrote: true, Now: now})
+	_, older := Fit(FitPerson{LastActive: day("2026-06-24"), LastWrote: day("2026-06-24"), Wrote: true, Now: now})
 	if part(t, recent, "active").Points <= part(t, older, "active").Points {
 		t.Error("5 days ago does not count for more than 5 months ago")
 	}
@@ -86,10 +88,10 @@ func TestFitYounger(t *testing.T) {
 		born   int
 		points int
 	}{
-		// Past 40 it goes below none, a point a year, down to -20 at 60
-		// (Tim, 27 November 2026: people around 50 should not make it to
-		// the top).
-		{2002, 10}, {1996, 10}, {1991, 5}, {1987, 1}, {1986, 0}, {1976, -10}, {1970, -16}, {1966, -20}, {1950, -20}, {0, 0},
+		// Two points a year from 30, none at 35, and below none past
+		// it, down to -20 at 45 (Tim, 4 December 2026, picking none from
+		// 35 after rejecting people of about 39 and 58 as too old).
+		{2002, 10}, {1996, 10}, {1994, 6}, {1991, 0}, {1987, -8}, {1986, -10}, {1982, -18}, {1981, -20}, {1966, -20}, {1950, -20}, {0, 0},
 	} {
 		// Someone who wrote today, so the other parts have enough to give.
 		p := FitPerson{BornAbout: tc.born, LastActive: now, LastWrote: now, Wrote: true, Now: now}
@@ -164,6 +166,126 @@ func TestFitWhoTheyAre(t *testing.T) {
 	}
 }
 
+// The model's verdict decides Who they are, and with its answers to the
+// five questions the people worth asking are told apart too. Tim,
+// 3 December 2026: "all of the top twenty, thirty people here just have
+// plus forty".
+func TestFitWhoTheyAreFromTheModel(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	y, n, u := "yes", "no", "unclear"
+	for _, tc := range []struct {
+		verdict string
+		answers [5]string
+		points  int
+		mark    int
+	}{
+		{"ask", [5]string{y, y, y, y, y}, 40, 1},
+		// A judgement from before the fifth question keeps its points
+		// until it is judged again.
+		{"ask", [5]string{y, y, y, y, ""}, 40, 1},
+		{"ask", [5]string{y, y, y, u, ""}, 35, 1},
+		// A maybe gives at most half, so never more than an ask.
+		{"maybe", [5]string{y, y, y, y, n}, 16, 0},
+		{"maybe", [5]string{y, y, u, y, y}, 18, 0},
+		{"maybe", [5]string{y, n, y, y, y}, 16, 0},
+		{"maybe", [5]string{u, u, u, u, u}, 10, 0},
+		{"maybe", [5]string{u, n, n, n, n}, 2, 0},
+		{"no", [5]string{y, y, y, y, y}, -40, -1},
+		// A verdict from before the questions.
+		{"ask", [5]string{}, 40, 1},
+		{"maybe", [5]string{}, 20, 0},
+	} {
+		_, parts := Fit(FitPerson{Verdict: tc.verdict, Answers: tc.answers, VerdictWhy: "Töpfert in Köln.", Home: "Köln", City: "Köln", Near: true, Now: now, LastActive: now.Add(-48 * time.Hour), LastWrote: now.Add(-48 * time.Hour), Wrote: true})
+		got := part(t, parts, "who")
+		if got.Points != tc.points || got.Mark != tc.mark || got.Why != "Töpfert in Köln." {
+			t.Errorf("%s with %v: %d, mark %d, %q, want %d, mark %d", tc.verdict, tc.answers, got.Points, got.Mark, got.Why, tc.points, tc.mark)
+		}
+	}
+}
+
+// Worth asking needs a yes to all five questions: no post of their own
+// makes a maybe, and no business of their own, a profile that does not
+// show what they built, or an exclusion a no. Tim, 5 December 2026:
+// "People that have an empty profile don't make the cut."
+func TestVerdictNeedsAllFive(t *testing.T) {
+	y, n, u := "yes", "no", "unclear"
+	for _, tc := range []struct {
+		answers  [5]string
+		excluded bool
+		want     string
+	}{
+		{[5]string{y, y, y, y, y}, false, "ask"},
+		{[5]string{y, y, y, y, y}, true, "no"},
+		{[5]string{n, y, y, y, y}, false, "no"},
+		{[5]string{y, y, y, n, y}, false, "maybe"},
+		{[5]string{y, y, y, y, n}, false, "no"},
+		{[5]string{y, y, y, y, u}, false, "maybe"},
+		{[5]string{u, u, u, u, n}, false, "no"},
+		{[5]string{u, y, y, y, y}, false, "maybe"},
+		{[5]string{y, n, n, n, u}, false, "maybe"},
+	} {
+		if got := Verdict(tc.answers, tc.excluded); got != tc.want {
+			t.Errorf("%v, excluded %v: %s, want %s", tc.answers, tc.excluded, got, tc.want)
+		}
+	}
+}
+
+// Talks about what they built counts as no, whatever the model answered,
+// while Active lately gives no points, with the points it really gives,
+// also when a round set them, and Worth asking becomes Maybe. Tim, 4
+// December 2026, on a tick there beside no points for Active lately, for
+// a last post 19 months old: "a little bit of a contradiction".
+func TestTalksAboutItCountsOnlyWithActiveLately(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	for _, tc := range []struct {
+		name    string
+		tells   string
+		posted  time.Duration // 0 is no post known
+		wrote   bool
+		active  int
+		who     int
+		verdict string
+	}{
+		{"a post 19 months old, the model says yes", "yes", 580 * day, true, 0, 16, "maybe"},
+		{"a post 19 months old, the model says unclear", "unclear", 580 * day, true, 0, 16, "maybe"},
+		{"no post known, only reactions", "yes", 0, true, 0, 16, "maybe"},
+		{"activity of a kind not known", "yes", 0, false, 0, 16, "maybe"},
+		{"a post 10 days old", "yes", 10 * day, true, 30, 40, "ask"},
+		{"a post 10 days old, the model says unclear", "unclear", 10 * day, true, 30, 18, "maybe"},
+		// A round set Active lately to 24: a post of 170 days gives it
+		// nothing, so Talks about it is no too.
+		{"a post 170 days old, Active lately at 24", "yes", 170 * day, true, 24, 16, "maybe"},
+		// At 35 a post of 180 days still gives a point, so it counts.
+		{"a post 180 days old, Active lately at 35", "yes", 180 * day, true, 35, 40, "ask"},
+	} {
+		answers := [5]string{"yes", "yes", "yes", tc.tells, "yes"}
+		p := FitPerson{Verdict: Verdict(answers, false), Answers: answers, VerdictWhy: "Töpfert.", Now: now, Wrote: tc.wrote, LastActive: now.Add(-2 * day)}
+		if tc.posted > 0 {
+			p.LastWrote = now.Add(-tc.posted)
+		}
+		if tc.active != 30 && tc.active != 0 {
+			pts := StartPoints()
+			pts.Active = tc.active
+			p.Points = &pts
+		}
+		_, parts := Fit(p)
+		who, active := part(t, parts, "who"), part(t, parts, "active")
+		overruled := NoPostLately(tc.tells, active.Points)
+		if who.Points != tc.who || VerdictOf(p) != tc.verdict || overruled != (tc.who == 16) || FitPoints(p) != sumOf(parts) {
+			t.Errorf("%s: Who they are %d, %s, Active lately %d, want %d, %s", tc.name, who.Points, VerdictOf(p), active.Points, tc.who, tc.verdict)
+		}
+	}
+}
+
+func sumOf(parts []Part) int {
+	n := 0
+	for _, p := range parts {
+		n += p.Points
+	}
+	return n
+}
+
 // The worked example in docs/fit-score.md, without the part that learns:
 // a coach in Bonn, about 26, who commented 4 days ago.
 func TestFitAddsUp(t *testing.T) {
@@ -190,14 +312,34 @@ func TestWriting(t *testing.T) {
 		"- [2026-11-05 · Likes: A post](https://www.linkedin.com/posts/z)\n" +
 		"- [2026-09-01 · Mein erstes Jahr als Trainerin](https://www.linkedin.com/posts/w)\n"
 	got, known := Writing(text)
-	if !known || !got.Equal(day("2026-10-30")) {
-		t.Errorf("Writing = %v, %v, want 30 October", got, known)
+	if !known || !got.Equal(day("2026-09-01")) {
+		t.Errorf("Writing = %v, %v, want 1 September, the post, not the comment", got, known)
 	}
 	if got, known := Writing("- [2026-11-02 · Gefällt mir: Ein Beitrag](x)"); !known || !got.IsZero() {
 		t.Errorf("only a like: %v, %v", got, known)
 	}
 	if _, known := Writing("# Lea Probe\n\nPersonal Trainerin"); known {
 		t.Error("a profile without activity says what kind its activity is")
+	}
+}
+
+// Tim, 2 December 2026: people high up "were just commenting one-liners
+// without actually posting themselves". Only a post of their own is
+// writing, never a comment, a reply or a repost.
+func TestOnlyTheirOwnPostIsWriting(t *testing.T) {
+	text := "## Social\n\n### Linkedin\n\n" +
+		"- [2026-11-20 · Erika Beispiel commented on a post] [Super!](https://www.linkedin.com/posts/a)\n" +
+		"- [2026-11-18 · Erika Beispiel reposted this] [Ein Beitrag...](https://www.linkedin.com/posts/b)\n" +
+		"- [2026-11-15 · Reshared · 4 reactions] [Ein Beitrag...](https://www.linkedin.com/posts/c)\n" +
+		"- [2026-11-12 · Erika Beispiel liked this] [Ein Beitrag...](https://www.linkedin.com/posts/d)\n" +
+		"- [2026-10-01 · Posted · 12 reactions] [Unsere Werkstatt ist offen](https://www.linkedin.com/posts/e)\n"
+	got, known := Writing(text)
+	if !known || !got.Equal(day("2026-10-01")) {
+		t.Errorf("Writing = %v, %v, want 1 October, their own post", got, known)
+	}
+	only := "## Social\n\n### Linkedin\n\n- [2026-11-20 · Erika Beispiel commented on a post] [Super!](https://www.linkedin.com/posts/a)\n"
+	if got, known := Writing(only); !known || !got.IsZero() {
+		t.Errorf("only a comment: %v, %v, want no post", got, known)
 	}
 }
 
@@ -211,13 +353,13 @@ func TestWritingAsExaWritesIt(t *testing.T) {
 		"Erika Beispiel liked this":            false,
 		"Erika Beispiel reacted on this":       false,
 		"Dr. med. Erika Beispiel liked this":   false,
-		"Erika Beispiel commented on a post":   true,
-		"Erika Beispiel replied to a comment":  true,
+		"Erika Beispiel commented on a post":   false,
+		"Erika Beispiel replied to a comment":  false,
 		"Erika Beispiel posted this":           true,
 		"Erika Beispiel shared this":           true,
-		"Erika Beispiel reposted this":         true,
+		"Erika Beispiel reposted this":         false,
 		"Posted · 3 reactions, 2 comments":     true,
-		"Reshared · 4 reactions":               true,
+		"Reshared · 4 reactions":               false,
 		"Erika Beispiel loves this":            false,
 		"Erika Beispiel finds this insightful": false,
 		"Erika Beispiel gefällt das":           false,
@@ -300,7 +442,8 @@ func TestFitMarks(t *testing.T) {
 		{"city not known", FitPerson{Home: "Köln"}, "near", 0},
 		{"where you are not set", FitPerson{City: "Bonn"}, "near", 0},
 		{"about 26", FitPerson{BornAbout: 2000, Now: now}, "younger", 1},
-		{"about 37", FitPerson{BornAbout: 1989, Now: now}, "younger", 0},
+		{"about 33", FitPerson{BornAbout: 1993, Now: now}, "younger", 0},
+		{"about 37", FitPerson{BornAbout: 1989, Now: now}, "younger", -1},
 		{"about 45", FitPerson{BornAbout: 1981, Now: now}, "younger", -1},
 		{"age not known", FitPerson{Now: now}, "younger", 0},
 	} {

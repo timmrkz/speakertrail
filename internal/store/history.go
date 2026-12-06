@@ -101,6 +101,9 @@ type fields map[string]json.RawMessage
 type change struct {
 	thing         Thing
 	before, after fields
+	// filled are fields Fill wrote over after since, which an undo finds
+	// as well as after, see Fill.
+	filled fields
 }
 
 // step is one change Tim made, or a run.
@@ -245,6 +248,54 @@ func (s *Store) Add(fn func(d *Data) (Thing, error)) error {
 	return nil
 }
 
+// Fill is Update for what the app writes by itself into fields of what,
+// a draft of a person's first message above all. It is no step, so Undo
+// still takes back what Tim did last, not what the app did after it. But
+// the newest step that changed one of the same fields keeps what Fill
+// wrote, and its undo takes that as readily as what the step left, and
+// puts back what was there before it. Tim empties a message, opening the
+// person drafts it again, and Undo brings back his old one instead of
+// finding the field changed since and losing every step (review of #167).
+// Redo still does what Tim did, and empties it again.
+func (s *Store) Fill(fn func(d *Data) error, what Thing) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	before, err := s.data.fieldsOf(what)
+	if err != nil {
+		return err
+	}
+	if err := s.update(fn); err != nil {
+		return err
+	}
+	after, err := s.data.fieldsOf(what)
+	if err != nil || before == nil || after == nil {
+		return err
+	}
+	_, wrote := differ(before, after)
+	for i := len(s.hist.undo) - 1; i >= 0; i-- {
+		found := false
+		for j := range s.hist.undo[i].changes {
+			c := &s.hist.undo[i].changes[j]
+			if c.thing != what || c.after == nil {
+				continue
+			}
+			for k, v := range wrote {
+				if _, ok := c.after[k]; !ok {
+					continue
+				}
+				if c.filled == nil {
+					c.filled = fields{}
+				}
+				c.filled[k], found = v, true
+			}
+		}
+		if found {
+			break
+		}
+	}
+	return nil
+}
+
 // record keeps a step, unless it changed nothing. A new step clears Redo.
 func (s *Store) record(st step) {
 	if len(st.changes) == 0 && st.people == nil {
@@ -315,6 +366,9 @@ func (s *Store) step(back bool) (Undone, error) {
 				if derived[k] {
 					continue
 				}
+				if f, ok := c.filled[k]; ok && back && bytes.Equal(now[k], f) {
+					continue
+				}
 				if !bytes.Equal(now[k], v) {
 					return ErrChangedSince
 				}
@@ -363,6 +417,11 @@ func (s *Store) step(back bool) (Undone, error) {
 		st.people.gone = gone
 	}
 	*from = (*from)[:len(*from)-1]
+	// Redone, the fields are as the step left them again, and what Fill
+	// wrote before is gone from them.
+	for i := range st.changes {
+		st.changes[i].filled = nil
+	}
 	*to = append(*to, st)
 	out.Done = true
 	shows := PeopleThing()
@@ -842,7 +901,7 @@ func (d *Data) setPersonFields(p *Person, put fields, now time.Time) error {
 	// The text goes through SetProfileText, which writes it to its own
 	// file, so it starts as it is now.
 	np.LinkedIn.Text, np.LinkedIn.TextAt = p.LinkedIn.Text, p.LinkedIn.TextAt
-	np.LinkedIn.LastWrote, np.LinkedIn.Wrote = p.LinkedIn.LastWrote, p.LinkedIn.Wrote
+	np.LinkedIn.readText()
 	// The texts are kept by link, so a link put back writes them again.
 	if np.LinkedIn.URL != p.LinkedIn.URL {
 		d.textsChanged = true

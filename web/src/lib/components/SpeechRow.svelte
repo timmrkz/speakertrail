@@ -31,7 +31,7 @@
     : 'Stop the download. What has arrived stays, and Download carries on from it')}
   downloadTitle={(m) => `Fetch ${m.title}, ${size(m.download)}. Dictate hears with it once it is here`}>
   {#snippet about()}
-    What you dictate in Report a Problem is heard on this Mac, and nothing of it is sent anywhere. The
+    What you dictate in Report a Problem and in the notes on a person is heard on this Mac, and nothing of it is sent anywhere. The
     model is downloaded once from whoever published it, into <b>{speechWatch.state.folder || 'the app’s folder'}</b>.
   {/snippet}
   {#snippet gives(m)}

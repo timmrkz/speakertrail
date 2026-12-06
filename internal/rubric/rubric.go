@@ -21,7 +21,7 @@ import (
 
 // Version changes whenever the rubric does, its words or its labels, so
 // everyone is scored again.
-const Version = 7
+const Version = 9
 
 // Where a passage comes from.
 const (
@@ -53,7 +53,11 @@ type Def struct {
 	pattern, unless *regexp.Regexp
 }
 
+// words matches whole words of expr, in any case. Go's \w knows only
+// ASCII letters, so it stands for any letter or digit here, and
+// "tanz\w*" finds "Tanzpädagoge" too.
 func words(expr string) *regexp.Regexp {
+	expr = strings.ReplaceAll(expr, `\w`, `[\pL\pN]`)
 	return regexp.MustCompile(`(?i)(?:^|[^\pL\pN])(?:` + expr + `)(?:$|[^\pL\pN])`)
 }
 
@@ -70,6 +74,18 @@ var Defs = []Def{
 		Means:   "owns and runs a small business, studio, gym or practice themselves, with a small team",
 		pattern: words(`inhaber(?:in)?|unternehmensinhaber(?:in)?|owner|besitzer(?:in)?|einzelunternehmer(?:in)?|e\.\s?k\.|selbstständig\w*|selbständig\w*|freiberuflich\w*|freiberufler(?:in)?|freelance\w*|self[- ]employed|in eigener praxis|eigene[nrs]? (?:praxis|studio|schule|gym|laden|betrieb|café|cafe)|(?:co-?)?founder|(?:mit)?gründer(?:in|:in|\*in)?|co-?gründer(?:in)?|geschäftsführende[rn]? gesellschafter(?:in)?|gesellschafter(?:in)?|geschäftsführer(?:in)?|geschäftsführung`),
 		unless:  words(`product owner|process owner|business owner at|(?:former|ex-?) (?:co-?)?founder|ex-(?:co-?)?founder|ehemalige[rn]? (?:mit)?gründer(?:in)?`)},
+	// Tim, 1 December 2026: "I'm looking for people who bring people
+	// together. And I'm looking for people who actually build real
+	// products that you can touch, that you can wear, that you can
+	// experience, that you can enjoy." Of the top 50 of his report by
+	// fit, 6 did either, and nothing in the fit said so.
+	{Key: "makes_things", For: true, Label: "Makes things",
+		Means:   "makes something people can touch, wear, taste or play: food, drinks, fashion, jewellery, cosmetics, furniture, crafts, art, games or a physical product",
+		pattern: words(`manufaktur\w*|(?:schokoladen|zigarren|keramik|seifen|kaffee|möbel|schmuck|leder|papier|glas|eis|wein|gin|kosmetik)manufaktur\w*|manufactur\w*|mode(?:label|marke|design\w*)|fashion\w*|streetwear|bekleidung\w*|apparel|sleepwear|footwear|sneaker\w*|schuh\w*|taschen|bags|schmuck\w*|jewel\w*|goldschmied\w*|keramik\w*|ceramics?|töpfer\w*|bildhauer\w*|sculpt\w*|künstler(?:in)?|artist|handwerk\w*|handmade|handgemacht\w*|möbel\w*|furniture|café|cafe|kaffee\w*|coffee|\w*rösterei|bäckerei|bakery|konditor\w*|patisserie|schokolade\w*|chocolat\w*|brauerei|brewery|craft beer|winemaker|winery|weingut|gastronom\w*|restaurant\w*|food[- ]?(?:truck|brand|startup|marke)|catering|snacks?|getränk\w*|drinks?|lebensmittel\w*|imker\w*|beekeep\w*|honig|kosmetik\w*|naturkosmetik|cosmetics?|skincare|hautpflege|seife\w*|soap|parfum\w*|perfume|hardware|3d[- ]?(?:druck|print)\w*|erfinder(?:in)?|inventor|equipment|sportprodukt\w*|sportartikel|sporting goods|produktdesign\w*|product design\w*|industriedesign\w*|industrial design\w*|spielzeug|toys?|brettspiel\w*|board ?games?|game developer|spieleentwickl\w*|vinyl|innenarchitekt\w*|interior design\w*|farm\w*|indoor farming|landwirt\w*|fliesen\w*|tischlerei|schreinerei|zimmerei`)},
+	{Key: "brings_together", For: true, Label: "Brings people together",
+		Means:   "runs a place, a community, a club, a school or events where people meet, like a dance school, a martial arts school, a festival or a coworking space",
+		pattern: words(`communit(?:y|ies)|gemeinschaft|events?|eventkurator\w*|eventveranstalt\w*|teamevents?|veranstaltung\w*|festival\w*|meetups?|stammtisch|treffpunkt|begegnung\w*|coworking\w*|co-working|club|klub|tanzschule\w*|tanzstudio\w*|ballettschule\w*|ballet(?:t)?[- ]?studio\w*|kampfsportschule\w*|kampfkunstschule\w*|sportschule\w*|dojo|yogastudio\w*|yoga[- ]studio\w*|pilates[- ]?studio\w*|musikschule\w*|music school|tanz\w*|ballett\w*|salsa|martial arts|kampfkunst\w*|kampfsport\w*|selbstverteidigung|taekwondo|wing ?(?:chun|tzun)|judo|karate|budo\w*|bjj|jiu[- ]?jitsu|fußballschule\w*|football academy|academy of football|open[- ]air|schnitzeljagd|championship|combat series|fight night|fuckup night|bringt menschen zusammen|brings people together|menschen zusammen\w*|connecting (?:people|generations)|verbindet menschen|spaces? (?:for|in|where)|räume für|orte? für`),
+		unless:  words(`community[- ]?manager(?:in)?|community member|mitglied|member|event[- ]?marketing`)},
 	{Key: "bootstrapped", For: true, Label: "Built it from own means",
 		Means:   "built the business from their own means, without investors",
 		pattern: words(`bootstrapp\w*|ohne investor(?:en)?|ohne fremdkapital|eigenfinanziert|aus eigene[rn] (?:kraft|mitteln|tasche)|self[- ]funded|selbst finanziert`)},
@@ -131,6 +147,14 @@ var Defs = []Def{
 	{Key: "ai", For: false, Label: "Builds on AI",
 		Means:   "builds or sells AI, a platform or a service around it",
 		pattern: words(`ai|ki|künstliche[rn]? intelligenz|artificial intelligence|machine learning|gen ?ai|llms?|chatgpt`)},
+	// Tim, 1 December 2026, on 400 people in his report: "a bunch of
+	// personal trainers … social media influencer, consultant type of
+	// things. This is all meaningless." Of the top 50 by fit, 30 coached,
+	// trained or treated one person at a time, all of them carried by
+	// Works with people. This takes the head start back.
+	{Key: "coaching", For: false, Label: "Coaching or treatment",
+		Means:   "coaches, trains or treats one person at a time: personal training, life or business coaching, nutrition advice, physiotherapy or healing",
+		pattern: words(`personal[- ]?train\w*|personaltrain\w*|\w*coach(?:in|es|ing)?|ernährungsber\w*|ernährungstherap\w*|ernährungsexpert\w*|diätassist\w*|oecotropholog\w*|heilpraktiker\w*|physiotherap\w*|physio|osteopath\w*|massage\w*|lebensberat\w*|healer\w*|heiler(?:in)?|hypnose\w*|psychologische[rn]? bera\w*|systemische[rn]? bera\w*`)},
 	{Key: "advisor", For: false, Label: "Consultant, agency or office",
 		Means:   "works as a consultant, in an agency, a law or tax office, in sales or recruiting, or in politics, rather than with people face to face",
 		pattern: words(`(?:unternehmens|management|strategie|it-?|steuer|finanz|vermögens|versicherungs|personal|immobilien|business-?|digital-?)berater(?:in)?|unternehmensberatung|consultant|consulting|beratungsunternehmen|agentur\w*|agency|kanzlei|rechtsanwält\w*|rechtsanwalt|anwält\w*|steuerberat\w*|wirtschaftsprüf\w*|recruit\w*|headhunt\w*|personalvermittl\w*|makler(?:in)?|vertrieb\w*|account executive|sales|politiker(?:in)?|landtag\w*|bundestag\w*|abgeordnete[rn]?|kandidat(?:in)?|bürgermeister(?:in)?|ratsmitglied|fraktion\w*`),

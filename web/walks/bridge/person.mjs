@@ -10,6 +10,11 @@ const review = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).th
 // event undo, see menu.go.
 const menu = (page, how) => bridge.menu(page, how)
 const person = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).then((r) => r.json()), id)
+// The message connecting with a person drafted, in once the draft is over.
+const drafted = (page) => page.waitForFunction(() => {
+  const t = document.querySelector('.first-message textarea')
+  return t && !t.readOnly && t.value.startsWith('Hallo') && !document.querySelector('.person button.connect[aria-busy="true"]')
+})
 const keepDraft = (page, id, draft) =>
   page.evaluate(([id, draft]) => fetch(`/api/people/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft }) }), [id, draft])
 // A first message as long as the ones the app drafts, invented.
@@ -48,9 +53,9 @@ async function scrollsOnlyWhenNeeded(page, where, scroller, content) {
 const walks = [
   {
     // Tim, 21 November 2026: no empty avatar, the name on the row of the
-    // cross, and then one row of what he does, Draft between Connect and
-    // LinkedIn.
-    name: 'A person starts with the name beside the cross, then Connect, Draft, LinkedIn and Snooze in one row',
+    // cross, and then one row of what he does. Draft went on 4 December
+    // 2026: connecting with the person drafts the message.
+    name: 'A person starts with the name beside the cross, then Connect, LinkedIn and Snooze in one row',
     async run(page) {
       await page.goto(`${url}/app/people/1003`)
       const name = page.locator('.detail-top .person-name')
@@ -63,7 +68,7 @@ const walks = [
       if (await page.locator('.person .avatar').count()) return 'the avatar is still there'
       const row = await page.locator('.person .actions > *').evaluateAll((all) => all.map((e) => [e.getAttribute('aria-label') ?? e.textContent.trim(), Math.round(e.getBoundingClientRect().top)]))
       const order = row.map(([what]) => what).join(', ')
-      if (order !== 'Connect, Draft, LinkedIn, Snooze, Not this person') return `the row reads ${order}`
+      if (order !== 'Connect, LinkedIn, Snooze, Not this person') return `the row reads ${order}`
       if (new Set(row.map(([, top]) => top)).size !== 1) return 'the buttons are not in one row'
       return ''
     },
@@ -103,12 +108,18 @@ const walks = [
     // himself.
     name: 'The first message box stays when it is emptied, and what is written in it is kept',
     async run(page) {
+      // The walk before wrote a message of its own.
+      await fetch(`${url}/api/people/1003`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft: '' }) })
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.person .actions a.btn').waitFor()
-      // The language model drafts the message, see bridge_language_test.go.
-      await page.locator('.person button.act', { hasText: /^Draft/ }).click()
+      // Opening them drafts nothing, only Connect does.
+      const none = await page.evaluate(() => fetch('/api/drafts').then((r) => r.json()).then((all) => !all.some((j) => j.person_id === 1003)))
+      if (!none) return 'opening them started a draft'
+      // Connecting drafts the message with the language model, see
+      // bridge_language_test.go.
+      await page.locator('.person button.connect').click()
       const box = page.locator('.first-message textarea')
-      await page.waitForFunction(() => { const t = document.querySelector('.first-message textarea'); return t && !t.readOnly && t.value.startsWith('Hallo') })
+      await drafted(page)
       await page.locator('.first-message .state').filter({ hasText: 'Drafted' }).waitFor()
       await box.fill('')
       if (!(await box.count())) return 'the box went away once it was emptied'
@@ -124,6 +135,7 @@ const walks = [
       await page.waitForFunction(() => document.querySelector('.first-message .state')?.textContent === 'Saved')
       if ((await person(page, 1003)).draft !== 'Hallo Mara, ich schreibe selbst.') return 'what was written in the empty box was not kept'
       await keepDraft(page, 1003, '')
+      await page.evaluate(() => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connected: false }) }))
       await page.goto(`${url}/app/people/1002`)
       await page.locator('.person .actions a.btn').waitFor()
       await keepDraft(page, 1002, '')
@@ -417,6 +429,103 @@ const walks = [
     },
   },
   {
+    // Tim, 4 December 2026: Saved came in a line of another height and
+    // moved the page as it came and went. The line over a field is one
+    // height, empty or not.
+    name: 'Saved over the notes and the first message moves nothing',
+    async run(page) {
+      await page.goto(`${url}/app/people/1008`)
+      await page.locator('#notes-1008').waitFor()
+      await page.waitForFunction(() => !document.querySelector('.detail-pane')?.getAnimations().length)
+      const tops = () => page.evaluate(() => ['#notes-1008', '#message-text-1008', '.first-message > div:first-of-type', '.section:has(#notes-1008) > div:first-of-type']
+        .map((q) => {
+          // Where it sits on the page, not on screen: a click in a field
+          // low in the window scrolls it into view, which is no move.
+          const el = document.querySelector(q)
+          const r = el.getBoundingClientRect()
+          let y = r.y
+          for (let a = el.parentElement; a; a = a.parentElement) y += a.scrollTop
+          return `${Math.round(y)} ${Math.round(r.height)}`
+        }).join(' | '))
+      const before = await tops()
+      const was = await person(page, 1008)
+      const wrong = []
+      for (const [field, state] of [['#notes-1008', '.section:has(#notes-1008) .note-state'], ['#message-text-1008', '.first-message .state']]) {
+        await page.locator(field).click()
+        await page.keyboard.press('ControlOrMeta+End')
+        await page.keyboard.type(' x')
+        await page.locator(field).blur()
+        await page.locator(state).filter({ hasText: /^Saved$/ }).waitFor()
+        if ((await tops()) !== before) wrong.push(`with Saved over ${field} the page moved:\n\t${await tops()}\n\twas ${before}`)
+      }
+      await page.evaluate(([notes, draft]) => fetch('/api/people/1008', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes, draft }) }), [was.notes, was.draft])
+      return wrong.join('\n\t')
+    },
+  },
+  {
+    // Tim, 4 December 2026: the notes take Dictate, as Report a Problem
+    // does. What is said goes where the caret is, Enter or Escape keeps
+    // it and saves it, and Cmd+Z takes it back as one step. Escape in
+    // the narrow sheet keeps the words and leaves the sheet open.
+    name: 'Dictate in the notes writes what was said, keeps and saves it, and Cmd+Z takes it back as one',
+    async run(page) {
+      await bridge.speech()
+      const wrong = []
+      const said = 'The run stopped at the third search.'
+      for (const [w, h, key] of [[1280, 900, 'Enter'], [390, 844, 'Escape']]) {
+        await page.setViewportSize({ width: w, height: h })
+        await page.goto(`${url}/app/people/1006`)
+        await page.evaluate(() => window.__listening)
+        const notes = page.locator('#notes-1006')
+        const was = (await person(page, 1006)).notes
+        // The microphone shows only with the pointer on the notes, the
+        // keyboard on it, or while it dictates (Tim, 6 December 2026, #185).
+        const shown = () => page.locator('.person .mic').evaluate((m) => getComputedStyle(m).opacity === '1' && getComputedStyle(m).pointerEvents !== 'none')
+        const away = () => page.locator('label[for="notes-1006"]').hover()
+        await away()
+        if (await shown()) wrong.push(`at ${w} px the microphone shows with the pointer away from the notes`)
+        await notes.focus()
+        await page.keyboard.press('Tab')
+        if (!(await page.evaluate(() => document.activeElement?.matches('.person .mic button.dictate'))) || !(await shown())) wrong.push(`at ${w} px Tab from the notes does not show the microphone`)
+        await notes.click()
+        // A hidden microphone cannot be pressed, so the walk stops here.
+        if (!(await shown())) return [...wrong, `at ${w} px the microphone does not show with the pointer on the notes`].join('\n\t')
+        await page.keyboard.press('ControlOrMeta+End')
+        await page.keyboard.type(' Met at the fair.')
+        const typed = await notes.inputValue()
+        const mic = page.locator('.person .mic button.dictate')
+        // The microphone sits inside the field, and the words keep clear of it.
+        const [f, m] = await Promise.all([notes.boundingBox(), mic.boundingBox()])
+        if (m.x < f.x || m.x + m.width > f.x + f.width || m.y < f.y || m.y + m.height > f.y + f.height) wrong.push(`at ${w} px the microphone is not inside the notes`)
+        const pad = await notes.evaluate((t) => parseFloat(getComputedStyle(t).paddingRight))
+        if (f.x + f.width - pad > m.x) wrong.push(`at ${w} px the words run under the microphone`)
+        const listening = page.waitForResponse((r) => r.url().endsWith('/api/listen'))
+        await mic.click()
+        if ((await mic.getAttribute('aria-label')) !== 'Stop') wrong.push(`at ${w} px Dictate says ${await mic.getAttribute('aria-label')} while it listens`)
+        await listening
+        await away()
+        if (!(await shown())) wrong.push(`at ${w} px the microphone hides while it listens`)
+        const saved = page.waitForResponse((r) => r.url().endsWith('/api/people/1006') && r.request().method() === 'PATCH')
+        await page.keyboard.press(key)
+        await page.waitForFunction(() => document.querySelector('.person .mic button.dictate')?.getAttribute('aria-label') === 'Dictate')
+        if (await shown()) wrong.push(`at ${w} px the microphone stays with the pointer away once the dictation ended`)
+        const text = await notes.inputValue()
+        if (text !== `${typed} ${said}`) wrong.push(`at ${w} px after ${key} the notes read ${JSON.stringify(text)}`)
+        await saved
+        if ((await person(page, 1006)).notes !== `${typed} ${said}`) wrong.push(`at ${w} px what was said was not saved`)
+        if (await page.evaluate(() => location.pathname) !== '/app/people/1006') wrong.push(`at ${w} px ${key} put the person away`)
+        if (!(await page.evaluate(() => document.activeElement?.id === 'notes-1006'))) wrong.push(`at ${w} px the caret left the notes`)
+        await bridge.menu(page, 'undo')
+        await page.waitForFunction((typed) => document.querySelector('#notes-1006')?.value === typed, typed).catch(() => wrong.push(`at ${w} px Cmd+Z did not take back what was said as one`))
+        const wide = await page.evaluate(() => document.scrollingElement.scrollWidth - innerWidth)
+        if (wide > 0) wrong.push(`at ${w} px the page is ${wide} px wider than the window`)
+        await page.evaluate(() => document.activeElement?.blur())
+        await page.evaluate((notes) => fetch('/api/people/1006', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes }) }), was)
+      }
+      return wrong.join('\n\t')
+    },
+  },
+  {
     // A search can find someone else's LinkedIn profile. Not this person
     // rejects it, and Undo in the Edit menu brings it back as it was. A
     // person who is not in the list shown, like this one, connected and so
@@ -550,9 +659,10 @@ const walks = [
   },
   {
     // Someone connected is only under Connected, so a search for their
-    // name under All finds nobody there. The empty list says where they
-    // are and leads there with the search kept.
-    name: 'Searching All for someone connected leads to them under Connected',
+    // name under All finds nobody there. The search shows Connected, the
+    // first filter with someone, with the search kept (Tim, 4 December
+    // 2026, where the empty list said where they are and led there).
+    name: 'Searching All for someone connected shows them under Connected',
     async run(page) {
       await page.goto(`${url}/app/people`)
       await page.locator('main .filters button', { hasText: 'Connected' }).click()
@@ -561,9 +671,7 @@ const walks = [
       const name = await page.locator('.prow', { has: page.locator('.connected') }).first().locator('b').innerText()
       await page.locator('main .filters button', { hasText: 'All' }).click()
       await page.getByRole('searchbox', { name: 'Search people' }).or(page.getByLabel('Search people')).first().fill(name)
-      const empty = page.locator('.rows-wrap', { hasText: 'Only under Connected' })
-      await empty.waitFor()
-      await empty.getByRole('button', { name: 'Show under Connected' }).click()
+      await page.locator('main .filters button[aria-pressed="true"]', { hasText: 'Connected' }).waitFor()
       await page.locator('.prow', { hasText: name }).waitFor()
       const pressed = await page.locator('main .filters button[aria-pressed="true"]').innerText()
       if (!pressed.startsWith('Connected')) return `the filter shown is ${pressed}`
@@ -586,6 +694,10 @@ const walks = [
       if (await page.locator('.prow', { hasText: 'Connected' }).count()) return 'someone connected is listed under All'
       const all = await count('All')
       const connected = await count('Connected')
+      // Connecting drafts their message, which reads their profile from
+      // Exa and so may change their fit. Exa waits, and Connect pressed
+      // again stops the draft before it read anything.
+      await bridge.holdExa()
       const row = page.locator('.prow').nth(1)
       const id = await row.getAttribute('id')
       await row.click()
@@ -602,6 +714,10 @@ const walks = [
       await page.locator('main .filters button', { hasText: 'Connected' }).click()
       await page.locator(`#${id}`).waitFor()
       await page.locator(`#${id}`).click()
+      // The first click stops the draft Connect started, and the next
+      // takes the Connect back.
+      await page.locator('.detail-pane button.connect[aria-busy="true"]').click()
+      await page.locator('.detail-pane button.connect[aria-busy="false"]:not([disabled])').waitFor()
       await page.locator('.detail-pane button.connect[aria-pressed="true"]').click()
       await page.locator(`#${id}`).waitFor({ state: 'detached' })
       await page.locator('main .filters button', { hasText: 'All' }).click()
@@ -612,6 +728,7 @@ const walks = [
       await page.locator('.prow').nth(before.length - 1).waitFor()
       if (JSON.stringify(await rows()) !== JSON.stringify(before)) wrong.push(`taken back, the list is ${await rows()}, was ${before}`)
       if ((await count('All')) !== all) wrong.push(`taken back, All counts ${await count('All')}, want ${all}`)
+      await bridge.releaseExa()
       return wrong.join('\n\t')
     },
   },
@@ -835,10 +952,9 @@ const walks = [
       const next = before[2].replace('person-row-', '')
       await page.waitForURL(`**/app/people/${next}`)
       await page.keyboard.press('Escape')
+      // The search shows Rejected, the first filter with them.
       await page.getByLabel('Search people').first().fill(name)
-      const empty = page.locator('.rows-wrap', { hasText: 'Only under Rejected' })
-      await empty.waitFor()
-      await empty.getByRole('button', { name: 'Show under Rejected' }).click()
+      await page.locator('main .filters button[aria-pressed="true"]', { hasText: 'Rejected' }).waitFor()
       await page.locator(`#${id}`).click()
       await page.locator('.detail-pane').getByRole('button', { name: 'Not this person' }).click()
       await page.locator(`#${id}`).waitFor({ state: 'detached' })

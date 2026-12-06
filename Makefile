@@ -73,6 +73,16 @@ export CGO_CFLAGS := -O2 -g -mmacosx-version-min=$(MACOS_MIN)
 # FrameFairy found.
 export CGO_LDFLAGS := -O2 -g -mmacosx-version-min=$(MACOS_MIN) -Wl,-headerpad_max_install_names
 APP_LDFLAGS += -extldflags=-mmacosx-version-min=$(MACOS_MIN)
+# The app is for Apple silicon, wherever it is built. The build workflow
+# makes it on GitHub's Intel Mac, which comes in seconds, while its Apple
+# silicon Macs kept a build waiting 5 to 15 minutes from 30 November 2026.
+# Go builds for it with cgo on, which a build for a processor other than
+# the Mac's own would turn off by itself, and CMake reads the processor
+# for llama-server from the environment. On an Apple silicon Mac, Tim's,
+# both are what they would be anyway. See docs/BUILD.md.
+MAC_ARCH := arm64
+APP_GOENV := GOARCH=$(MAC_ARCH) CGO_ENABLED=1
+export CMAKE_OSX_ARCHITECTURES := $(MAC_ARCH)
 endif
 # The app's version, in its Info.plist. The build's own, with its channel
 # and commit, is BUILD_VERSION.
@@ -121,7 +131,7 @@ $(UI_BUILT): $(UI_SOURCES) web/node_modules/.package-lock.json
 # it. See carry.go in cmd/speakertrail-release and docs/BUILD.md.
 $(EXE): $(GO_SOURCES) $(UI_BUILT)
 	@echo "Building the app"
-	@$(GO) build $(SHIP_FLAGS) -ldflags "$(APP_LDFLAGS)" -o $@ ./cmd/speakertrail-app
+	@$(APP_GOENV) $(GO) build $(SHIP_FLAGS) -ldflags "$(APP_LDFLAGS)" -o $@ ./cmd/speakertrail-app
 ifeq ($(UNAME),Darwin)
 	@$(GO) run ./cmd/speakertrail-release carry-libs $@ $(BIN)/lib
 endif
@@ -185,7 +195,12 @@ test: lint unit interface bridge-walks
 # Everything that reads the Go code without running it, the same here and
 # in CI: gofmt, go vet and the rules in .golangci.yml.
 GOLANGCI_LINT_VERSION := 2.14.0
-GOLANGCI_LINT := $(BIN)/tools/golangci-lint-$(GOLANGCI_LINT_VERSION)/golangci-lint
+# In the CI image golangci-lint is there already, see docker/ci/Dockerfile
+# and SPEAKERTRAIL_CI_TOOLS there. CI fetches none and fails on a version
+# the image lacks, or on a job that runs outside the image, rather than
+# fetch it. As in FrameFairy.
+CITOOLS := $(SPEAKERTRAIL_CI_TOOLS)
+GOLANGCI_LINT := $(or $(CITOOLS),$(BIN)/tools)/golangci-lint-$(GOLANGCI_LINT_VERSION)/golangci-lint
 lint: toolchain golangci-lint
 	@out=$$(gofmt -l $$(git ls-files '*.go')); [ -z "$$out" ] || { echo "gofmt -w these:"; echo "$$out"; exit 1; }
 	@printf 'ok  \tgofmt\n'
@@ -197,10 +212,11 @@ lint: toolchain golangci-lint
 # The release golangci-lint builds and checks against its own checksums,
 # as its install.sh does. Not install.sh itself, which asks github.com's
 # release page for the tag, a page a cloud session cannot reach. Fetched
-# into bin/, in CI too, the way Go fetches a module: it installs nothing
-# on the machine. As in FrameFairy.
+# into bin/, the way Go fetches a module: it installs nothing on the
+# machine. As in FrameFairy.
 golangci-lint: $(GOLANGCI_LINT)
 $(GOLANGCI_LINT):
+	@if [ -n '$(CITOOLS)$(CI)' ]; then echo "golangci-lint $(GOLANGCI_LINT_VERSION) is not in the CI image, raise it in docker/ci/Dockerfile"; exit 1; fi
 	@echo "Fetching golangci-lint $(GOLANGCI_LINT_VERSION)"
 	@name=golangci-lint-$(GOLANGCI_LINT_VERSION)-$$(uname -s | tr A-Z a-z)-$$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/'); \
 		url=https://github.com/golangci/golangci-lint/releases/download/v$(GOLANGCI_LINT_VERSION); \

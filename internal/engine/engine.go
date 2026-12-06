@@ -106,6 +106,10 @@ type Engine struct {
 	// writes, however long it goes, the way a job keeps it in
 	// FrameFairy. See docs/LOGGING.md.
 	Act func() string
+	// Ended hears that a run ended, by its id, once its end is saved,
+	// so the language model judges whom it found, see judge.Judger.Run.
+	// Nil hears nothing. It is set before the first run starts.
+	Ended func(runID int64)
 
 	mu    sync.Mutex
 	going *going
@@ -152,14 +156,24 @@ func (e *Engine) log() *slog.Logger {
 	return e.Log
 }
 
-// Recover ends the runs the app closed under, once, when it starts, and
+// Recover ends the runs the app closed under, once, when it starts,
 // scores again everyone a rubric older than this one scored, so a change
-// to it reaches the people found before.
+// to it reaches the people found before, and cuts the long tail, see
+// store.Data.CutLongTail.
 func (e *Engine) Recover() error {
 	if err := e.rescore(); err != nil {
 		return err
 	}
+	cut := 0
+	defer func() {
+		if cut > 0 {
+			e.log().Info("the long tail was cut", "people", cut)
+		}
+	}()
 	return e.Store.Update(func(d *store.Data) error {
+		// Whom the age, the fit or a newer rubric puts in the long tail
+		// since the app last ran, see store.Data.CutLongTail.
+		cut = d.CutLongTail(e.Store.Now())
 		for _, r := range d.Runs {
 			if r.FinishedAt.IsZero() {
 				r.Ended, r.FinishedAt = "interrupted", r.StartedAt
@@ -839,18 +853,27 @@ func (e *Engine) run(g *going) {
 		ended = "stopped"
 	}
 	// The people it found new are one step, which Undo takes out again.
+	// The long tail is cut with it, see store.Data.CutLongTail.
+	cut := 0
 	if err := e.Store.EndRun(g.id, func(d *store.Data) error {
 		if r := d.Run(g.id); r != nil {
 			r.FinishedAt, r.Ended = e.Store.Now(), ended
 		}
+		cut = d.CutLongTail(e.Store.Now())
 		return nil
 	}); err != nil {
 		g.log.Error("the end of a run was not saved", "run", g.id, "error", err)
+	}
+	if cut > 0 {
+		g.log.Info("the long tail was cut", "run", g.id, "people", cut)
 	}
 	e.mu.Lock()
 	e.going = nil
 	e.mu.Unlock()
 	g.log.Info("a run ended", "run", g.id, "ended", cmpOr(ended, "finished"))
+	if e.Ended != nil {
+		e.Ended(g.id)
+	}
 }
 
 // check asks one search and keeps whom it finds.
@@ -1094,17 +1117,21 @@ func careerOf(prof search.Profile, now time.Time) (born int, reason, roles strin
 	return born, reason, roles
 }
 
-// older is the year of birth the years of work in a profile text point
-// to, see rubric.WorkedSince, when it makes the person older than born,
-// or born as it is. An age the headline states is never changed. An age
-// the years of work gave before is read again, so it can also get younger
-// or not known, when a newer rubric reads the text better.
+// older is the year of birth the jobs, the education and the years of
+// work in a profile text point to, see rubric.StepsOf and
+// rubric.WorkedSince, when it makes the person older than born, or born
+// as it is. An age the headline states is never changed. An age the
+// years of work gave before is read again, so it can also get younger or
+// not known, when a newer rubric reads the text better.
 func older(born int, reason, text string, year int) (int, string) {
 	if strings.HasPrefix(reason, "Headline says") {
 		return born, reason
 	}
 	if rubric.FromWork(reason) {
 		born, reason = 0, ""
+	}
+	if b, why := rubric.BornAbout(rubric.StepsOf(text)); b > 0 && (born == 0 || b < born) {
+		born, reason = b, why
 	}
 	if b, why := rubric.WorkedSince(text, year); b > 0 && (born == 0 || b < born) {
 		return b, why

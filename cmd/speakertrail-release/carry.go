@@ -416,6 +416,48 @@ func speechModuleDir() (dir, version string, err error) {
 	return m.Dir, m.Version, nil
 }
 
+// programArch is the processor a program is built for, as GOARCH names
+// it, read from the program itself. The build runs on GitHub's Intel Mac
+// and makes the app for Apple silicon, so the speech library carried has
+// to be the program's, never the one of the Mac doing the build, which is
+// what this tool's own runtime.GOARCH would say. See docs/BUILD.md.
+func programArch(program string) (string, error) {
+	f, err := macho.Open(program)
+	if err != nil {
+		return "", fmt.Errorf("%s is no program for a Mac: %w", program, err)
+	}
+	defer f.Close()
+	switch f.Cpu {
+	case macho.CpuArm64:
+		return "arm64", nil
+	case macho.CpuAmd64:
+		return "amd64", nil
+	}
+	return "", fmt.Errorf("%s is built for %v, which is no Mac's processor", program, f.Cpu)
+}
+
+// speechTriple is the folder of the speech module's libraries for a
+// processor, as GOARCH names it.
+func speechTriple(arch string) string {
+	if arch == "arm64" {
+		return "aarch64-apple-darwin"
+	}
+	return "x86_64-apple-darwin"
+}
+
+// speechFrom is the folder of the speech module's libraries that fit the
+// program, and the program's processor.
+func speechFrom(program, module string) (from, arch string, err error) {
+	if arch, err = programArch(program); err != nil {
+		return "", "", err
+	}
+	from = filepath.Join(module, "lib", speechTriple(arch))
+	if _, err := os.Stat(from); err != nil {
+		return "", "", fmt.Errorf("no speech library at %s", from)
+	}
+	return from, arch, nil
+}
+
 // carryLibsCommand is make's step after it builds the program on a Mac.
 func carryLibsCommand(args []string) error {
 	if len(args) != 2 {
@@ -437,26 +479,22 @@ func carryLibsCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	triple := "x86_64-apple-darwin"
-	if runtime.GOARCH == "arm64" {
-		triple = "aarch64-apple-darwin"
-	}
-	from := filepath.Join(module, "lib", triple)
-	if _, err := os.Stat(from); err != nil {
-		return fmt.Errorf("no speech library at %s", from)
+	from, arch, err := speechFrom(program, module)
+	if err != nil {
+		return err
 	}
 	// The script carried the module's libraries whenever fetching these
 	// failed, and the bundle then refused them for espeak-ng. Now only a
 	// system with no pin carries them, and a failed fetch stops here.
 	ship := from
-	if pin, ok := speechPins[runtime.GOOS+"/"+runtime.GOARCH]; ok {
+	if pin, ok := speechPins["darwin/"+arch]; ok {
 		if ship, err = speechLibs(filepath.Join(".build", "speech"), version, pin, getHTTP, os.Stderr); err != nil {
 			return err
 		}
 	} else {
 		// Nothing ships from here yet. The module's own libraries do for
 		// running on this machine, and the bundle refuses them.
-		fmt.Fprintf(os.Stderr, "carry-libs: no speech library without espeak-ng is pinned for %s/%s, so this build carries the module's, which is not fit to ship. See docs/BUILD.md.\n", runtime.GOOS, runtime.GOARCH)
+		fmt.Fprintf(os.Stderr, "carry-libs: no speech library without espeak-ng is pinned for darwin/%s, so this build carries the module's, which is not fit to ship. See docs/BUILD.md.\n", arch)
 	}
 	if err := carryLibs(program, libdir, from, ship, buildTools); err != nil {
 		return err

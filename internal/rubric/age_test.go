@@ -36,7 +36,41 @@ func TestBornAbout(t *testing.T) {
 			{Title: "Sales Manager", Org: "Muster GmbH", From: 2012, To: 2015},
 		}, 1990, "First job from 2012"},
 		{"a course says nothing", []rubric.Step{{Education: true, Title: "Ausbildung zur Yogalehrerin", From: 2022, To: 2023}}, 0, ""},
-		{"a Diplom-Kauffrau studied", []rubric.Step{{Education: true, Title: "Diplom-Kauffrau", From: 2001, To: 2006}}, 1978, "Master from 2001"},
+		// A Diplom is a first degree, begun at about 20, as a Magister or
+		// a Staatsexamen is, not after one like a master's.
+		{"a Diplom-Kauffrau studied", []rubric.Step{{Education: true, Title: "Diplom-Kauffrau", From: 2001, To: 2006}}, 1981, "Diplom from 2001"},
+		{"a Magister for teaching", []rubric.Step{{Education: true, Title: "Magister, Lehramt", Org: "Universität Beispiel", From: 2001, To: 2006}}, 1981, "Diplom from 2001"},
+		{"a Diplom with its end alone", []rubric.Step{{Education: true, Title: "Dipl.-Ing. Maschinenbau", To: 2009}}, 1984, "Diplom until 2009"},
+		{"a Staatsexamen", []rubric.Step{{Education: true, Title: "Erstes Staatsexamen, Rechtswissenschaft", From: 2004, To: 2009}}, 1984, "Diplom from 2004"},
+		{"a master's still begins at 23", []rubric.Step{{Education: true, Title: "Master of Arts, Design", From: 2001, To: 2003}}, 1978, "Master from 2001"},
+		{"a Kommunikationswirtin trained after school", []rubric.Step{{Education: true, Title: "Kommunikationswirtin Internationales Marketing", Org: "Muster Akademie", From: 2000, To: 2004}}, 1981, "Bachelor from 2000"},
+		{"a Meisterin", []rubric.Step{{Education: true, Title: "Friseurmeisterin", From: 2012, To: 2013}}, 1990, "Meister from 2012"},
+		{"a merchant's apprenticeship in English", []rubric.Step{{Education: true, Title: "Logistic Expert, Professional Merchant", Org: "Muster Kolleg", From: 1993, To: 1996}}, 1976, "Apprenticeship from 1993"},
+		// A business of their own as the first job, with no school or
+		// degree before it, began at 25 rather than 22: few start one at
+		// 20, and whoever did shows a school or a student job beside it.
+		{"an own studio first", []rubric.Step{
+			{Title: "Inhaberin", Org: "Pilates Studio Beispiel", From: 2013},
+			{Title: "Trainerin", Org: "Muster Fitness", From: 2016, To: 2018},
+		}, 1988, "Own business from 2013"},
+		{"an own studio first, with its degree", []rubric.Step{
+			{Title: "Inhaberin", Org: "Pilates Studio Beispiel", From: 2013},
+			{Title: "Trainerin", Org: "Muster Fitness", From: 2016, To: 2018},
+			{Education: true, Title: "Bachelor of Arts, Sport", From: 2010, To: 2013},
+		}, 1991, "Bachelor from 2010"},
+		{"a student job before the own business", []rubric.Step{
+			{Title: "Gründer", Org: "Probe Labs", From: 2023},
+			{Title: "Werkstudent", Org: "Muster AG", From: 2021, To: 2023},
+		}, 2001, "First job from 2023"},
+		{"a job first, then the own business", []rubric.Step{
+			{Title: "Gründerin", Org: "Probe Keramik", From: 2020},
+			{Title: "Verkäuferin", Org: "Muster Mode", From: 2015, To: 2020},
+		}, 1993, "First job from 2015"},
+		{"a degree without years says nothing of the start", []rubric.Step{
+			{Title: "Selbstständig", Org: "Probe Design", From: 2010},
+			{Title: "Designerin", Org: "Muster Studio", From: 2012, To: 2014},
+			{Education: true, Title: "Kurs Modedesign"},
+		}, 1985, "Own business from 2010"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			year, reason := rubric.BornAbout(c.steps)
@@ -82,7 +116,7 @@ func TestCurrentRoles(t *testing.T) {
 	}{
 		{"an owner", "Inhaberin, Studio Beispiel", "+owner_operator: Inhaberin, Studio Beispiel"},
 		{"a founder", "Gründerin, Probe Labs", "+owner_operator: Gründerin, Probe Labs"},
-		{"a company named after her", "Systemischer Coach, Erika Beispiel Coaching", "+works_with_people: Systemischer Coach, Erika Beispiel Coaching | +owner_operator: Systemischer Coach, Erika Beispiel Coaching"},
+		{"a company named after her", "Systemischer Coach, Erika Beispiel Coaching", "+works_with_people: Systemischer Coach, Erika Beispiel Coaching | +owner_operator: Systemischer Coach, Erika Beispiel Coaching | -coaching: Systemischer Coach, Erika Beispiel Coaching"},
 		{"a freelancer", "Freelance Designerin", "+owner_operator: Freelance Designerin"},
 		{"a corporate title, at a company that shares her name", "Head of Marketing, Beispiel AG", "-corporate: Head of Marketing, Beispiel AG"},
 		{"a product owner", "Product Owner, Muster GmbH", ""},
@@ -213,10 +247,53 @@ func TestWorkedSinceReadsYearsOfWork(t *testing.T) {
 		{"children from 10", "## About\nKurse ab 10 Jahren bei mir im Studio.\n## Experience", 0, ""},
 		{"a firm in the next sentence", "## About\nIch bin Coach. Wir sind seit 25 Jahren am Markt.\n## Experience", 0, ""},
 		{"mine beside a firm's", "## About\n18 Jahre war ich bei Muster Möbel. Unser Studio gibt es seit 30 Jahren im Viertel.\n## Experience", 1988, "About says 18 years of work"},
+		// Tim's report of 5 December 2026: years said with a verb and
+		// ich, or as being on their own.
+		{"with a verb and ich", "## About\nSeit über 30 Jahren stehe ich mit Leidenschaft auf der Matte.\n## Experience", 1976, "About says 30 years of work"},
+		{"on their own", "## About\nSeit 15 Jahren selbstständig als Goldschmiedin.\n## Experience", 1991, "About says 15 years of work"},
+		{"to come, not done", "## About\nIn 15 Jahren möchte ich ein eigenes Café haben.\n## Experience", 0, ""},
+		{"a business's years in the third person", "## About\nSeit über 20 Jahren steht Probe Kaffee für guten Espresso.\n## Experience", 0, ""},
+		// The years Exa sums, of a profile whose first job is a business
+		// of their own, with no school or degree before it, count from 25.
+		{"summed, from an own business", "# Probe\n\n## About\n\nTotal Experience: 13 years\n\n## Experience\n\n### Selbständig - Pilates Studio Beispiel (Current)\n\nOct 2013 - Present (12 years and 11 months) in Essen\n\n## Education\n\n### Pilatestrainerin at Muster Akademie\n\n## Social", 1988, "13 years of jobs on the profile, from a business of their own"},
+		{"summed, more than the own business shows", "# Probe\n\n## About\n\nTotal Experience: 11 years\n\n## Experience\n\n### Gründerin - Probe Keramik (Current)\n\nMar 2025 - Present\n\n## Social", 1995, "11 years of jobs on the profile"},
+		{"summed, from an own business after a degree", "# Probe\n\n## About\n\nTotal Experience: 13 years\n\n## Experience\n\n### Inhaberin - Pilates Studio Beispiel (Current)\n\nOct 2013 - Present\n\n## Education\n\n### Bachelor of Arts at Muster Hochschule\n\n2009 - 2012 (3 years)", 1993, "13 years of jobs on the profile"},
 	} {
 		born, why := rubric.WorkedSince(c.text, 2026)
 		if born != c.born || why != c.why {
 			t.Errorf("%s: %d %q, want %d %q", c.name, born, why, c.born, c.why)
 		}
+	}
+}
+
+// The jobs and the education are read from a profile text as Exa's index
+// writes it, so the age is guessed from the text whenever a newer rubric
+// reads it again. Invented.
+func TestStepsOf(t *testing.T) {
+	text := "# Erika Beispiel\n\nKeramikerin\n\n## About\n\nIch töpfere.\n\n## Experience\n\n" +
+		"### Inhaberin - [Probe Keramik](https://www.linkedin.com/company/probe-keramik) (Current)\n\nJan 2019 - Present (7 years and 9 months) in Köln\n\nDepartment: Other • Level: Owner\n\n" +
+		"### Assistentin der Geschäftsführung - Muster GmbH\n\nMar 2014 - Dec 2018 (4 years and 9 months)\n\n" +
+		"### Bekleidungstechnikerin - Selbstständig (Current)\n\nDepartment: Engineering\n\n" +
+		"### [Muster Werkstatt](https://www.linkedin.com/company/muster-werkstatt)\n\n2012 - 2014 (2 years)\n\n" +
+		"## Education\n\n### Diplom-Designerin at [Hochschule Beispiel](https://www.linkedin.com/school/beispiel)\n\n2006 - 2011 (5 years) in Köln\n\n" +
+		"### [Beispiel-Gymnasium](https://example.org)\n\n1997 - 2006\n\n" +
+		"## Social\n\n### Linkedin\n\n- [2026-10-01 · Erika Beispiel posted this] [Neue Tassen](https://example.org)"
+	got := rubric.StepsOf(text)
+	want := []rubric.Step{
+		{Title: "Inhaberin", Org: "Probe Keramik", From: 2019},
+		{Title: "Assistentin der Geschäftsführung", Org: "Muster GmbH", From: 2014, To: 2018},
+		{Title: "Bekleidungstechnikerin", Org: "Selbstständig"},
+		{Org: "Muster Werkstatt", From: 2012, To: 2014},
+		{Education: true, Title: "Diplom-Designerin", Org: "Hochschule Beispiel", From: 2006, To: 2011},
+		{Education: true, Org: "Beispiel-Gymnasium", From: 1997, To: 2006},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("steps\n%+v\nwant\n%+v", got, want)
+	}
+	if year, why := rubric.BornAbout(got); year != 1986 || why != "Diplom from 2006" {
+		t.Errorf("born about %d (%q)", year, why)
+	}
+	if s := rubric.StepsOf("Erika Beispiel\nKeramikerin in Köln\nAktivität\nBeitrag vor 3 Tagen"); len(s) != 0 {
+		t.Errorf("a pasted page gave %+v", s)
 	}
 }

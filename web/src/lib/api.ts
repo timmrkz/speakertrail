@@ -184,6 +184,76 @@ export interface Person {
   // are snoozed now. back says their snooze ended within new_days.
   snoozed_until: string | null
   back: boolean
+  // What the language model made of them, null until it judged them. See
+  // docs/api.md, Judging.
+  judgement: Judgement | null
+  // Why the app rejected them, like "Likely 45, over 40" or "A fit of
+  // 12, 15 or less", unless Tim took it back.
+  rejected_because?: string
+  // Open, but the language model cannot judge them, since the app has no
+  // profile text of them, so the row says Not judged.
+  not_judged: boolean
+  // Where the roles, Tim's notes or the profile hold a word of the search
+  // on People that name, headline and city do not show, so the row can
+  // say why the person is there. Only in the list, and only with words.
+  match?: PersonMatch
+}
+
+export interface PersonMatch {
+  in: 'roles' | 'notes' | 'profile'
+  before: string
+  hit: string
+  after: string
+}
+
+// The language model's verdict on a person: ask them onto the podcast,
+// maybe, or not for the podcast, with the label the window shows and one
+// line on why. The why is the model's, untrusted, and shown as text.
+export interface Judgement {
+  verdict: 'ask' | 'maybe' | 'no'
+  label: string
+  why: string
+  // Whether the language model or the app rejected them, not taken back
+  // by Tim. Why the app did is the person's rejected_because.
+  rejected: boolean
+  // How many judgements the verdict comes from.
+  times: number
+}
+
+// The judging under way, or the last, see docs/api.md, Judging. It comes
+// as the event judge each time it moves on.
+export interface JudgeJob {
+  state: 'loading' | 'judging' | 'done' | 'failed' | 'cancelled'
+  // What started it: Judge on People, a run, or Compare in Settings.
+  from: 'open' | 'run' | 'paste' | 'decided'
+  // Whom it judges now, missing between two.
+  person_id?: number
+  done: number
+  total: number
+  failed: number
+  model?: string
+  started_at: string
+  fraction: number
+  seconds_left: number | null
+  error?: string
+  seq: number
+}
+
+// What the model made of the people Tim decided on himself.
+export interface Verdicts {
+  ask: number
+  maybe: number
+  no: number
+}
+export interface Judging {
+  job: JudgeJob | null
+  agreement: { connected: Verdicts; rejected: Verdicts; unjudged: number }
+  // How many people the model's no rejected, not taken back.
+  rejected: number
+}
+
+export function onJudge(fn: (j: JudgeJob) => void): () => void {
+  return Events.On('judge', (ev) => fn(ev.data as JudgeJob))
 }
 
 // What a search that holds links would add: profiles new to the app, the
@@ -310,6 +380,9 @@ export interface PeopleQuery {
   q?: string
   sort?: PeopleSort
   filter?: PeopleFilter
+  // With words, the first filter that has someone when filter has
+  // nobody. The answer's filter says which, see docs/api.md.
+  first?: boolean
 }
 
 export interface LastCheck {
@@ -377,6 +450,9 @@ export interface Round {
   adds: string[]
   pauses: string[]
   paused: number
+  // How many people it rejected, and their names, which are personal.
+  rejected: number
+  rejected_names: string[]
   points: PointsOf[]
   taken_back?: string
   newest: boolean
@@ -420,12 +496,14 @@ export interface Rounds {
   points_now: { parts: PointsOf[]; signals: PointsOf[]; start: boolean }
 }
 
-// What taking a round back did, with every round after it. Points says
+// What taking a round back did, with every round after it. Unrejected is
+// how many people it rejected are open again. Points says
 // the points of the fit are back as they were before the round.
 export interface TakenBack extends Rounds {
   Removed: number
   Paused: number
   Resumed: number
+  Unrejected: number
   Points: boolean
 }
 
@@ -895,7 +973,7 @@ export const api = {
   // Every file of the log goes, after Settings asked. It gives the log as
   // it is then: the one line that says so.
   removeAppLog: () => request<LogStatus>('DELETE', '/api/log'),
-  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number }>('GET', `/api/people${qs(q)}`),
+  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number; to_judge: number; judge_again: number; judge_rejected: number; filter: PeopleFilter }>('GET', `/api/people${qs(q)}`),
   addPeople: (text: string) => request<Added>('POST', '/api/people', { text }),
   person: (id: number) => request<PersonDetail>('GET', `/api/people/${id}`),
   // Keeps a LinkedIn page Tim copied in Chrome as a person's profile.
@@ -996,6 +1074,13 @@ export const api = {
   // First messages: the drafts under way and the latest of each person,
   // one started for a person, and stopped again.
   drafts: () => request<DraftJob[]>('GET', '/api/drafts'),
+  judging: () => request<Judging>('GET', '/api/judge'),
+  // Judge the open people not judged yet, or everyone Tim decided on.
+  // Judge on People works down the list in the order sort gives it.
+  judge: (from: 'open' | 'decided', sort?: PeopleSort, filter?: PeopleFilter) => request<JudgeJob>('POST', '/api/judge', { from, sort, filter }),
+  stopJudging: () => request<void>('POST', '/api/judge/cancel', {}),
+  // Open again everyone the model rejected. It never rejects them again.
+  takeBackJudged: () => request<{ taken_back: number }>('POST', '/api/judge/take-back', {}),
   template: () => request<FirstMessageTemplate>('GET', '/api/template'),
   // Gives a part its variations, or adds it at a place.
   putTemplatePart: (name: string, variations: string[], at?: number) =>
@@ -1005,7 +1090,8 @@ export const api = {
   resetTemplate: () => request<FirstMessageTemplate>('DELETE', '/api/template', {}),
   // The same seed makes the same picks.
   templateExample: (seed: number) => request<{ text: string }>('GET', `/api/template/example?seed=${seed}`).then((r) => r.text),
-  startDraft: (id: number) => request<DraftJob>('POST', `/api/people/${id}/draft`, {}),
+  // Drafts the first message of a person just opened when they have none,
+  // and gives the draft under way, or nothing when none is needed.
   cancelDraft: (id: number) => request<void>('POST', `/api/people/${id}/draft/cancel`, {}),
   updates: () => request<UpdateState>('GET', '/api/updates'),
   checkForUpdates: () => request<void>('POST', '/api/updates/check', {}),

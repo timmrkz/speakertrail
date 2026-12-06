@@ -32,10 +32,18 @@ import (
 //	add search: Jungunternehmerin Köln
 //	pause: Fitnessstudio Inhaber
 //	points: Works with people 5
+//	reject: 285 286 302
 //
 // A points line sets what a part of the fit gives at most, or what a
 // signal of Who they are gives, by its name as Why shows it. The points
 // live in the file, Data.Points, so a round changes them without a build.
+//
+// A reject line names people by their id in the report, and rejects each
+// who is open, as Not this person on the person would. Tim, 1 December
+// 2026, with almost 400 people: "How can we automate this, or how can we
+// just remove the rather weak profiles". Claude sorts the report's people
+// into groups, Tim says which groups go, and one paste rejects them all.
+// Whom Tim connected with, rejected or snoozed stays as it is.
 //
 // The text comes from Claude, who read profile texts anyone can write, so
 // the app takes only the lines it knows, within limits, and refuses the
@@ -58,6 +66,13 @@ type Round struct {
 	// by id, so Take back knows what to undo.
 	Added  []int64 `json:"added,omitempty"`
 	Paused []int64 `json:"paused,omitempty"`
+	// Rejected are the people it rejected, by id, those that were open.
+	Rejected []int64 `json:"rejected,omitempty"`
+	// Recorded says Rejected was kept by a build that knows it, so an
+	// empty one means the round rejected nobody. A build that drops
+	// Rejected drops this too, and Data.fill then rebuilds Rejected once
+	// from the round's reject lines.
+	Recorded bool `json:"recorded,omitempty"`
 	// Points are the points lines it set, in its order, and PointsBefore
 	// and PointsAfter the points of the fit before and after, nil where
 	// they start, so Take back puts them back.
@@ -77,6 +92,8 @@ type RoundText struct {
 	Pause []string
 	// Points are the points lines, in their order.
 	Points []PointsLine
+	// Reject are the ids of the people to reject, each once.
+	Reject []int64
 }
 
 // PointsLine is one points line of a round: the key of a part of the fit
@@ -95,6 +112,8 @@ const (
 	// RoundMaxAdd is how many searches one round adds at most. Each
 	// costs a call to Exa when it runs.
 	RoundMaxAdd = 10
+	// RoundMaxReject is how many people one round rejects at most.
+	RoundMaxReject = 1000
 )
 
 // ErrNoRound says the text is not a round at all.
@@ -171,6 +190,16 @@ func ReadRound(text string) (RoundText, error) {
 				return out, &LineError{n, msg}
 			}
 			out.Points = append(out.Points, pl)
+		case "reject":
+			for _, f := range strings.FieldsFunc(value, func(r rune) bool { return r == ' ' || r == ',' }) {
+				id, err := strconv.ParseInt(f, 10, 64)
+				if err != nil || id <= 0 {
+					return out, &LineError{n, "a reject line holds the ids of people, like reject: 285 286"}
+				}
+				if !slices.Contains(out.Reject, id) {
+					out.Reject = append(out.Reject, id)
+				}
+			}
 		default:
 			return out, &LineError{n, "the app does not know this line"}
 		}
@@ -178,7 +207,10 @@ func ReadRound(text string) (RoundText, error) {
 	if len(out.Add) > RoundMaxAdd {
 		return out, fmt.Errorf("a round adds at most %d searches", RoundMaxAdd)
 	}
-	if len(out.Add)+len(out.Pause)+len(out.Points) == 0 {
+	if len(out.Reject) > RoundMaxReject {
+		return out, fmt.Errorf("a round rejects at most %d people", RoundMaxReject)
+	}
+	if len(out.Add)+len(out.Pause)+len(out.Points)+len(out.Reject) == 0 {
 		return out, errors.New("this round changes nothing")
 	}
 	return out, nil
@@ -279,7 +311,7 @@ func (d *Data) ApplyRound(text string, at time.Time) (*Round, error) {
 			return nil, fmt.Errorf("no search asks for %s", k)
 		}
 	}
-	r := &Round{N: rt.N, At: at, Text: strings.TrimSpace(text), Points: rt.Points}
+	r := &Round{Recorded: true, N: rt.N, At: at, Text: strings.TrimSpace(text), Points: rt.Points}
 	if len(rt.Points) > 0 {
 		before := d.pointsNow()
 		next := before.Copy()
@@ -317,6 +349,16 @@ func (d *Data) ApplyRound(text string, at time.Time) (*Round, error) {
 			}
 		}
 	}
+	// Only who is open: whom Tim connected with, rejected or snoozed is
+	// his. Take back sets confirmed again, so only a confirmed profile.
+	for _, id := range rt.Reject {
+		p := d.Person(id)
+		if p == nil || p.Connected || p.LinkedIn.Review != "confirmed" || JudgingRejected(p) || p.LinkedIn.URL == "" || p.Snoozed(at) {
+			continue
+		}
+		p.LinkedIn.Review, p.UpdatedAt = "rejected", at
+		r.Rejected = append(r.Rejected, id)
+	}
 	d.Rounds = append(d.Rounds, r)
 	return r, nil
 }
@@ -348,6 +390,8 @@ type TakenBack struct {
 	// Removed are the searches it added that had not run, Paused those
 	// that had found people, which stay, and Resumed those it paused.
 	Removed, Paused, Resumed int
+	// Unrejected are the people it rejected who are open again.
+	Unrejected int
 	// Points says the points of the fit are back as they were before
 	// the round.
 	Points bool
@@ -359,7 +403,9 @@ var ErrNotNewest = errors.New("only the newest round can be taken back")
 // TakeBackRound undoes the newest round. A search it added goes, unless a
 // run found people with it or is taking it now, and then it is paused,
 // and so does every search Spread made from it since, in other cities. A
-// search it paused runs again, unless Tim changed it since.
+// search it paused runs again, unless Tim changed it since. Whom it
+// rejected is open again, unless Tim connected with them since, or took
+// the rejection back himself.
 func (d *Data) TakeBackRound(n int, at time.Time) (TakenBack, error) {
 	var out TakenBack
 	r := d.NewestRound()
@@ -401,6 +447,12 @@ func (d *Data) TakeBackRound(n int, at time.Time) (TakenBack, error) {
 		if s != nil && s.Status == "retired" && s.StatusChanged.Equal(r.At) {
 			s.Resume(at)
 			out.Resumed++
+		}
+	}
+	for _, id := range r.Rejected {
+		if p := d.Person(id); p != nil && p.Rejected() && !p.Connected {
+			p.LinkedIn.Review, p.UpdatedAt = "confirmed", at
+			out.Unrejected++
 		}
 	}
 	// The points go back unless Tim changed them since, with Back to the

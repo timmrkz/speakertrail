@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -378,5 +379,197 @@ func TestTakeBackLeavesWhatTimChangedSince(t *testing.T) {
 	tb, err := d.TakeBackRound(1, t0.Add(3*time.Hour))
 	if err != nil || tb.Resumed != 0 || s.Status != "retired" {
 		t.Errorf("took back %+v, %v, the search is %s", tb, err, s.Status)
+	}
+}
+
+// A reject line lists people by their id in the report, by spaces or
+// commas, over as many lines as it takes.
+func TestReadRoundReadsRejectLines(t *testing.T) {
+	rt, err := ReadRound("Speaker Trail round 4\nreject: 3 4, 5\nREJECT: 4,6")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(rt.Reject) != "[3 4 5 6]" {
+		t.Errorf("read %v", rt.Reject)
+	}
+	for _, bad := range []string{"reject: 3 Mara", "reject: 0", "reject: -4", "reject: 3.5"} {
+		if _, err := ReadRound("Speaker Trail round 4\n" + bad); err == nil || !strings.Contains(err.Error(), "line 2: a reject line holds the ids") {
+			t.Errorf("%q gave %v", bad, err)
+		}
+	}
+}
+
+// A round rejects whom it names who is open, and leaves whom Tim
+// connected with or rejected himself as they are. Take back opens again
+// whom it rejected, unless Tim took a rejection back himself since.
+func TestARoundRejectsOpenPeopleAndTakeBackOpensThem(t *testing.T) {
+	d := roundData(t)
+	s := d.Searches[0]
+	add := func(handle string) *Person {
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/" + handle, Name: "Probe " + handle, City: "Köln"}, s, 0, t0)
+		return p
+	}
+	open1, open2, open3, met, no, later := add("open-eins"), add("open-zwei"), add("open-drei"), add("kontakt"), add("nein"), add("spaeter")
+	met.Connected = true
+	later.SnoozedUntil = t0.AddDate(0, 3, 0)
+	no.LinkedIn.Review = "rejected"
+	text := fmt.Sprintf("Speaker Trail round 5\nreject: %d %d %d %d %d %d 99999", open1.ID, open2.ID, open3.ID, met.ID, no.ID, later.ID)
+	r, err := d.ApplyRound(text, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(r.Rejected) != fmt.Sprint([]int64{open1.ID, open2.ID, open3.ID}) {
+		t.Errorf("rejected %v", r.Rejected)
+	}
+	if !open1.Rejected() || !open2.Rejected() || !open3.Rejected() || met.Rejected() || !no.Rejected() || later.Rejected() {
+		t.Errorf("reviews: %s %s %s %s %s", open1.LinkedIn.Review, open2.LinkedIn.Review, open3.LinkedIn.Review, met.LinkedIn.Review, no.LinkedIn.Review)
+	}
+	// Since, Tim brought one back himself and connected with another.
+	open2.LinkedIn.Review = "confirmed"
+	open3.Connected = true
+	tb, err := d.TakeBackRound(5, t0.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tb != (TakenBack{Unrejected: 1}) {
+		t.Errorf("took back %+v", tb)
+	}
+	if open1.Rejected() || open2.Rejected() || !open3.Rejected() || !no.Rejected() {
+		t.Errorf("after take back: %s %s %s %s", open1.LinkedIn.Review, open2.LinkedIn.Review, open3.LinkedIn.Review, no.LinkedIn.Review)
+	}
+}
+
+// Rounds that reject people, applied from several goroutines, each
+// reject whom they name, once.
+func TestRejectingRoundsFromSeveralGoroutines(t *testing.T) {
+	dir := t.TempDir()
+	st := open(t, dir)
+	var ids []int64
+	if err := st.Update(func(d *Data) error {
+		if err := d.Start(t0); err != nil {
+			return err
+		}
+		s, err := d.AddSearch("Gründerin Köln", 0, t0)
+		if err != nil {
+			return err
+		}
+		for i := range 8 {
+			p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-%d", i), Name: fmt.Sprintf("Probe %d", i), City: "Köln"}, s, 0, t0)
+			ids = append(ids, p.ID)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		wg.Go(func() {
+			text := fmt.Sprintf("Speaker Trail round %d\nreject: %d %d", i+1, id, ids[0])
+			if err := st.Update(func(d *Data) error { _, err := d.ApplyRound(text, t0); return err }); err != nil {
+				t.Error(err)
+			}
+			st.Read(func(d *Data) { _ = d.Person(id).Rejected() })
+		})
+	}
+	wg.Wait()
+	again := open(t, dir)
+	again.Read(func(d *Data) {
+		n := 0
+		for _, r := range d.Rounds {
+			n += len(r.Rejected)
+		}
+		if n != 8 {
+			t.Errorf("the rounds rejected %d people, want each of the 8 once", n)
+		}
+		for _, id := range ids {
+			if !d.Person(id).Rejected() {
+				t.Errorf("person %d is open", id)
+			}
+		}
+	})
+}
+
+// A build without Round.Rejected saves the file without it, as pull
+// request 150 did on 2 December 2026. Whom the round rejected stays the
+// round's, not Tim's own, and Take back still opens them.
+func TestARoundsRejectionsSurviveABuildThatDropsThem(t *testing.T) {
+	d := roundData(t)
+	s := d.Searches[0]
+	add := func(handle string) *Person {
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/" + handle, Name: "Probe " + handle, City: "Köln"}, s, 0, t0)
+		return p
+	}
+	open1, open2, byTim := add("open-eins"), add("open-zwei"), add("eigen")
+	text := fmt.Sprintf("Speaker Trail round 5\nreject: %d %d", open1.ID, open2.ID)
+	if _, err := d.ApplyRound(text, t0); err != nil {
+		t.Fatal(err)
+	}
+	byTim.LinkedIn.Review = "rejected"
+	// Since, Tim connected with one of them.
+	open2.Connected = true
+	// What the older build saved: everything but the round's rejected.
+	b, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved Data
+	if err := json.Unmarshal(b, &saved); err != nil {
+		t.Fatal(err)
+	}
+	saved.Rounds[0].Rejected, saved.Rounds[0].Recorded = nil, false
+	saved.fill()
+	if r := saved.Rounds[0].Rejected; fmt.Sprint(r) != fmt.Sprint([]int64{open1.ID}) {
+		t.Errorf("rejected %v, want %v", r, []int64{open1.ID})
+	}
+	if !saved.RoundRejected(open1.ID) || saved.Decided(saved.Person(open1.ID)) || !saved.Decided(saved.Person(byTim.ID)) {
+		t.Error("whom the round rejected counts as Tim's own")
+	}
+	if tb, err := saved.TakeBackRound(5, t0.Add(time.Hour)); err != nil || tb != (TakenBack{Unrejected: 1}) || saved.Person(open1.ID).Rejected() {
+		t.Errorf("take back: %+v, %v", tb, err)
+	}
+}
+
+// A round that rejected nobody, kept by a build that knows it, never
+// claims whom Tim rejects himself later, and a round rebuilt from its
+// lines never claims whom another round rejected. Rebuilt once.
+func TestARoundClaimsOnlyWhomItRejected(t *testing.T) {
+	d := roundData(t)
+	s := d.Searches[0]
+	add := func(handle string) *Person {
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/" + handle, Name: "Probe " + handle, City: "Köln"}, s, 0, t0)
+		return p
+	}
+	first, later := add("erste"), add("spaeter")
+	if _, err := d.ApplyRound(fmt.Sprintf("Speaker Trail round 5\nreject: %d", first.ID), t0); err != nil {
+		t.Fatal(err)
+	}
+	// Round 6 names the same person and one Tim had not decided on, and
+	// rejects nobody new: the first is round 5's already.
+	if _, err := d.ApplyRound(fmt.Sprintf("Speaker Trail round 6\nreject: %d", first.ID), t0); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Rounds[1].Rejected) != 0 {
+		t.Fatalf("round 6 rejected %v", d.Rounds[1].Rejected)
+	}
+	// Later Tim rejects someone himself, whom round 6 named too.
+	d.Rounds[1].Text += fmt.Sprintf(" %d", later.ID)
+	later.LinkedIn.Review = "rejected"
+	d.fill()
+	if len(d.Rounds[1].Rejected) != 0 || d.RoundRejected(later.ID) || !d.Decided(later) {
+		t.Errorf("a round that rejected nobody claimed %v", d.Rounds[1].Rejected)
+	}
+	// A build without the field drops both rounds' lists: each gets back
+	// only whom it rejected, the first once.
+	d.Rounds[0].Rejected, d.Rounds[0].Recorded = nil, false
+	d.Rounds[1].Rejected, d.Rounds[1].Recorded = nil, false
+	later.LinkedIn.Review = "confirmed"
+	d.fill()
+	if fmt.Sprint(d.Rounds[0].Rejected) != fmt.Sprint([]int64{first.ID}) || len(d.Rounds[1].Rejected) != 0 || len(d.rebuilt) != 1 {
+		t.Errorf("rebuilt %v and %v, said %v", d.Rounds[0].Rejected, d.Rounds[1].Rejected, d.rebuilt)
+	}
+	later.LinkedIn.Review = "rejected"
+	d.fill()
+	if len(d.Rounds[1].Rejected) != 0 {
+		t.Errorf("rebuilt twice: %v", d.Rounds[1].Rejected)
 	}
 }

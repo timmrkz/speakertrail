@@ -34,8 +34,8 @@ session, but the app builds and every test runs.
    screenshots included.
 2. **Claude works** on a branch, opens the pull request with its first
    commit and keeps pushing to it. It reads `CLAUDE.md` first.
-3. **CI** tests the pull request and builds the app on an Apple silicon
-   Mac. A red check is Claude's to fix. A few minutes after each push the
+3. **CI** tests the pull request and builds the app for Apple silicon
+   on GitHub's Intel Mac. A red check is Claude's to fix. A few minutes after each push the
    status **Ready to update to** turns green. A push that changes only
    the docs gets no build of its own, and a pull request of docs alone
    none at all and no place on Updates, since there is nothing in it to

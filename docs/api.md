@@ -977,7 +977,9 @@ as the Wails event `report-draft`, and whether the window is open as
 Dictate writes what is said into Report a Problem and into the notes on
 a person (Tim, 4 December 2026), one piece in the window for both,
 `web/src/lib/dictate.svelte.ts` and `DictateButton.svelte`. In the notes
-the microphone sits in the field's top right corner, and what it hears
+the microphone sits in the field's top right corner, there while the
+pointer is on the notes or the keyboard on it, and while it listens and
+writes (Tim, 6 December 2026, #185), and what it hears
 and why it stopped stand on the line over the notes, where Saved does.
 What is said in the notes is saved once the dictation ends.
 

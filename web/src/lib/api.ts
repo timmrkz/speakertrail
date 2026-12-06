@@ -187,6 +187,9 @@ export interface Person {
   // What the language model made of them, null until it judged them. See
   // docs/api.md, Judging.
   judgement: Judgement | null
+  // Why the app rejected them, like "Likely 45, over 40" or "A fit of
+  // 12, 15 or less", unless Tim took it back.
+  rejected_because?: string
   // Open, but the language model cannot judge them, since the app has no
   // profile text of them, so the row says Not judged.
   not_judged: boolean
@@ -210,8 +213,11 @@ export interface Judgement {
   verdict: 'ask' | 'maybe' | 'no'
   label: string
   why: string
-  // Whether its no rejected their profile, not taken back by Tim.
+  // Whether the language model or the app rejected them, not taken back
+  // by Tim. Why the app did is the person's rejected_because.
   rejected: boolean
+  // How many judgements the verdict comes from.
+  times: number
 }
 
 // The judging under way, or the last, see docs/api.md, Judging. It comes
@@ -967,7 +973,7 @@ export const api = {
   // Every file of the log goes, after Settings asked. It gives the log as
   // it is then: the one line that says so.
   removeAppLog: () => request<LogStatus>('DELETE', '/api/log'),
-  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number; to_judge: number; filter: PeopleFilter }>('GET', `/api/people${qs(q)}`),
+  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; new_days: number; to_judge: number; judge_again: number; judge_rejected: number; filter: PeopleFilter }>('GET', `/api/people${qs(q)}`),
   addPeople: (text: string) => request<Added>('POST', '/api/people', { text }),
   person: (id: number) => request<PersonDetail>('GET', `/api/people/${id}`),
   // Keeps a LinkedIn page Tim copied in Chrome as a person's profile.
@@ -1071,7 +1077,7 @@ export const api = {
   judging: () => request<Judging>('GET', '/api/judge'),
   // Judge the open people not judged yet, or everyone Tim decided on.
   // Judge on People works down the list in the order sort gives it.
-  judge: (from: 'open' | 'decided', sort?: PeopleSort) => request<JudgeJob>('POST', '/api/judge', { from, sort }),
+  judge: (from: 'open' | 'decided', sort?: PeopleSort, filter?: PeopleFilter) => request<JudgeJob>('POST', '/api/judge', { from, sort, filter }),
   stopJudging: () => request<void>('POST', '/api/judge/cancel', {}),
   // Open again everyone the model rejected. It never rejects them again.
   takeBackJudged: () => request<{ taken_back: number }>('POST', '/api/judge/take-back', {}),

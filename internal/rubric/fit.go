@@ -304,13 +304,16 @@ func (p FitPerson) judged() (verdict string, share float64) {
 }
 
 // Verdict is what the answers to the five questions come to: no for
-// someone excluded or without a business of their own, Worth asking for
-// a yes to all five, Maybe for the rest. Tim, 4 December 2026, on people
-// Worth asking with an empty profile: "if there is no activity or only
-// comments being made and the profile is generally empty. Then this
-// should maybe even get demoted."
+// someone excluded, without a business of their own, or whose profile
+// does not show what they built, Worth asking for a yes to all five,
+// Maybe for the rest. Tim, 4 December 2026, on people Worth asking with
+// an empty profile: "if there is no activity or only comments being made
+// and the profile is generally empty. Then this should maybe even get
+// demoted." And on 5 December: "People that have an empty profile don't
+// make the cut", nor those who do not say what they do or do not link
+// their website.
 func Verdict(answers [5]string, excluded bool) string {
-	if excluded || answers[0] == "no" {
+	if excluded || answers[0] == "no" || answers[4] == "no" {
 		return "no"
 	}
 	for _, a := range answers {

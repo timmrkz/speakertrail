@@ -365,10 +365,10 @@ func (d *Data) Connect(p *Person, connected bool, at time.Time) {
 }
 
 // Rejected says whether Tim said the LinkedIn profile a search found is
-// not this person's, a round rejected them, or the language model turned
-// them down, see ModelRejected.
+// not this person's, a round rejected them, or judging turned them down,
+// see JudgingRejected.
 func (p *Person) Rejected() bool {
-	return p.LinkedIn.Review == "rejected" || ModelRejected(p)
+	return p.LinkedIn.Review == "rejected" || JudgingRejected(p)
 }
 
 // Filters are the ways People can be narrowed, and Sorts the orders it
@@ -525,10 +525,9 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 		}
 		snoozed := p.Snoozed(q.Now)
 		open := !p.Connected && !p.Rejected() && !snoozed
-		fresh := q.Now.Sub(p.FirstSeen) < newFor || p.BackFromSnooze(q.Now, newFor)
 		in := map[string]bool{
 			"all":       open,
-			"new":       open && fresh,
+			"new":       isNew(p, q.Now, newFor),
 			"connected": p.Connected,
 			"snoozed":   snoozed,
 			"rejected":  !p.Connected && p.Rejected(),
@@ -552,41 +551,73 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 		}
 	}
 	out := lists[filter]
-	if q.Sort == "fit" {
-		// Each fit once, then sorted by it, rather than worked out again on
-		// every comparison.
-		fit := d.Fitter(q.Now)
-		type fitted struct {
-			p   *Person
-			fit int
-		}
-		all := make([]fitted, len(out))
-		for i, p := range out {
-			all[i] = fitted{p, fit(p)}
-		}
-		slices.SortStableFunc(all, func(a, b fitted) int {
-			return cmp.Or(cmp.Compare(b.fit, a.fit), b.p.Seen(q.Now).Compare(a.p.Seen(q.Now)), cmp.Compare(b.p.ID, a.p.ID))
-		})
-		for i := range all {
-			out[i] = all[i].p
-		}
-		return closestFirst(out, close), counts, filter, nil
+	// Each fit once, then sorted by it, rather than worked out again on
+	// every comparison. Every order puts the best fit first where it
+	// ties, so the list reads as the language model judges it, see
+	// JudgeOnPeople. Tim, 5 December 2026, of New by Newest: "the
+	// profiles in new appear based on when they were found, but then the
+	// fit score is all over the place. So it looks like the judging is
+	// like jumping around still".
+	fitOf := d.Fitter(q.Now)
+	type sorted struct {
+		p           *Person
+		fit         int
+		seen, found time.Time
 	}
-	newest := func(a, b *Person) int {
-		return cmp.Or(b.Seen(q.Now).Compare(a.Seen(q.Now)), cmp.Compare(b.ID, a.ID))
+	started := map[int64]time.Time{}
+	if q.Sort == "new" {
+		for _, r := range d.Runs {
+			started[r.ID] = r.StartedAt
+		}
 	}
-	slices.SortStableFunc(out, func(a, b *Person) int {
+	all := make([]sorted, len(out))
+	for i, p := range out {
+		all[i] = sorted{p: p, fit: fitOf(p), seen: p.Seen(q.Now)}
+		if q.Sort == "new" {
+			all[i].found = foundIn(p, started, all[i].seen)
+		}
+	}
+	byFit := func(a, b sorted) int { return cmp.Compare(b.fit, a.fit) }
+	newest := func(a, b sorted) int {
+		return cmp.Or(b.seen.Compare(a.seen), cmp.Compare(b.p.ID, a.p.ID))
+	}
+	slices.SortStableFunc(all, func(a, b sorted) int {
 		switch q.Sort {
+		case "fit":
+			return cmp.Or(byFit(a, b), newest(a, b))
 		case "new":
-			return newest(a, b)
+			// Whom one run found count as found together, the best fit
+			// first among them.
+			return cmp.Or(b.found.Compare(a.found), byFit(a, b), newest(a, b))
 		case "name":
-			return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ID, b.ID))
+			return cmp.Or(strings.Compare(strings.ToLower(a.p.Name), strings.ToLower(b.p.Name)), byFit(a, b), cmp.Compare(a.p.ID, b.p.ID))
 		}
 		// The likely youngest first, those without a guess after them.
-		return cmp.Or(cmpBool(a.LinkedIn.BornAbout == 0, b.LinkedIn.BornAbout == 0),
-			cmp.Compare(b.LinkedIn.BornAbout, a.LinkedIn.BornAbout), cmp.Compare(b.Score, a.Score), newest(a, b))
+		return cmp.Or(cmpBool(a.p.LinkedIn.BornAbout == 0, b.p.LinkedIn.BornAbout == 0),
+			cmp.Compare(b.p.LinkedIn.BornAbout, a.p.LinkedIn.BornAbout), byFit(a, b), newest(a, b))
 	})
+	for i := range all {
+		out[i] = all[i].p
+	}
 	return closestFirst(out, close), counts, filter, nil
+}
+
+// foundIn is when the person came in as Newest orders it: when the run
+// that found them started, by started, so whom one run found count as
+// found together, or seen, when they came back from a snooze or were
+// added.
+func foundIn(p *Person, started map[int64]time.Time, seen time.Time) time.Time {
+	if at, ok := started[p.FirstRunID]; ok && p.FirstRunID != 0 && seen.Equal(p.FirstSeen) && !at.IsZero() {
+		return at
+	}
+	return seen
+}
+
+// isNew says whether New holds the person, but for an exclusion: open,
+// and found or back from a snooze within newFor.
+func isNew(p *Person, now time.Time, newFor time.Duration) bool {
+	open := !p.Connected && !p.Rejected() && !p.Snoozed(now)
+	return open && (now.Sub(p.FirstSeen) < newFor || p.BackFromSnooze(now, newFor))
 }
 
 // closestFirst puts those closest to the words first, in the order they

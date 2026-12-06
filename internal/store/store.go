@@ -227,6 +227,9 @@ type Person struct {
 	// should ask them onto the podcast, nil until it judged them. See
 	// internal/judge.
 	Judgement *Judgement `json:"judgement,omitempty"`
+	// AutoRejected says the app rejected them for an age over OverAge or
+	// a fit of FitCut or less, see Data.CutLongTail, nil until it did.
+	AutoRejected *AutoRejection `json:"auto_rejected,omitempty"`
 	// Signals are the fit rubric's reasons for and against, and Score
 	// what they add up to.
 	Signals []Signal `json:"signals"`
@@ -699,6 +702,14 @@ func (d *Data) fill() {
 		// model's no would count as Tim's own.
 		if j := p.Judgement; j != nil && j.Rejected && !j.TakenBack && !p.Connected && p.LinkedIn.Review == "rejected" && !d.RoundRejected(p.ID) {
 			p.LinkedIn.Review = "confirmed"
+		}
+		// Builds of pull request 182 before 5 December 2026, 19:00,
+		// rejected a judgement whose verdict was not no, for an age over
+		// 40 or a low fit. The app's own rejection lives on the person
+		// now, see AutoRejection, and CutLongTail cuts again whom it
+		// still holds for, with why.
+		if j := p.Judgement; j != nil && j.Rejected && !j.TakenBack && j.Verdict != No {
+			j.Rejected = false
 		}
 	}
 }

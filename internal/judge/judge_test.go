@@ -241,7 +241,7 @@ func newRig(t *testing.T) *rig {
 			case strings.Contains(profile, "Personal Trainer"):
 				return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","shows_it":"yes","excluded":true,"why":"A personal trainer, no product."}`}, nil
 			}
-			return language.Answer{Text: `{"own_business":"unclear","real_thing":"unclear","lives_from_it":"unclear","tells_story":"no","shows_it":"no","excluded":false,"why":"The profile shows too little."}`}, nil
+			return language.Answer{Text: `{"own_business":"unclear","real_thing":"unclear","lives_from_it":"unclear","tells_story":"no","shows_it":"unclear","excluded":false,"why":"The profile shows too little."}`}, nil
 		},
 		Told: func(j Job) {
 			r.mu.Lock()
@@ -286,11 +286,13 @@ func (r *rig) judgement(id int64) *store.Judgement {
 
 // Judge on People judges every open person with a profile text, keeps
 // the verdict on each, and the fit reads it: whom it turns down sinks,
-// and its profile is rejected at once.
+// and its profile is rejected at once, as is a maybe whose fit stays
+// at 15 or less. Pressed again, it judges whoever is still open once more,
+// and the answers add up.
 func TestJudgeOpenPeople(t *testing.T) {
 	r := newRig(t)
 	ids := r.people(t)
-	job, err := r.j.Open("fit")
+	job, err := r.j.Open("all", "fit")
 	if err != nil || job.Total != 3 || job.From != "open" || job.Ended() {
 		t.Fatalf("Open = %+v, %v", job, err)
 	}
@@ -315,13 +317,26 @@ func TestJudgeOpenPeople(t *testing.T) {
 		if parts[0].Why != "Makes ceramics by hand in Köln." || parts[0].Points <= 0 || ft >= fm || ft > 20 {
 			t.Errorf("fit of the maker %d %+v, of the trainer %d", fm, parts[0], ft)
 		}
-		if !store.ModelRejected(trainer) || maker.Rejected() || d.Person(ids[2]).Rejected() {
-			t.Errorf("rejected: the maker %v, the trainer %v, the maybe %v", maker.Rejected(), trainer.Rejected(), d.Person(ids[2]).Rejected())
+		maybe := d.Person(ids[2])
+		if !store.JudgingRejected(trainer) || maker.Rejected() || !store.JudgingRejected(maybe) || store.AutoRejectedBecause(trainer) != "" {
+			t.Errorf("rejected: the maker %v, the trainer %v, the maybe %v", maker.Rejected(), trainer.Rejected(), maybe.Rejected())
+		}
+		if fit, _ := d.Fit(maybe, r.clock.Now()); fit > store.FitCut || store.AutoRejectedBecause(maybe) != fmt.Sprintf("A fit of %d, 15 or less", fit) {
+			t.Errorf("the maybe: fit %d, because %q", fit, store.AutoRejectedBecause(maybe))
 		}
 	})
-	// Judged on this brief and text, nobody is judged again.
-	if job, _ := r.j.Open("fit"); job.Total != 0 || job.State != "done" {
+	// Judged on this brief and text, everyone under All is judged once
+	// more, and the answers add up. Whom judging rejected waits under
+	// Rejected.
+	if job, _ := r.j.Open("all", "fit"); job.Total != 1 {
 		t.Errorf("judged again: %+v", job)
+	}
+	r.j.Wait()
+	if j := r.judgement(ids[0]); j == nil || len(j.Each) != 2 || j.Verdict != store.Ask || j.Rejected {
+		t.Errorf("the maker judged again: %+v", j)
+	}
+	if j := r.judgement(ids[1]); j == nil || len(j.Each) != 0 || j.Verdict != store.No || !j.Rejected {
+		t.Errorf("the trainer was judged again: %+v", j)
 	}
 	// A new brief asks for everyone open again, and whom it rejected
 	// itself, so a looser brief can open them.
@@ -331,7 +346,7 @@ func TestJudgeOpenPeople(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if job, _ := r.j.Open("fit"); job.Total != 3 {
+	if job, _ := r.j.Open("all", "fit"); job.Total != 3 {
 		t.Errorf("after a new brief: %+v", job)
 	}
 	r.j.Wait()
@@ -410,7 +425,7 @@ func TestCloseStopsJudgingForGood(t *testing.T) {
 	if _, err := r.j.Start("open", ids); !errors.Is(err, ErrClosed) {
 		t.Errorf("Start after Close: %v", err)
 	}
-	if _, err := r.j.Open("fit"); !errors.Is(err, ErrClosed) {
+	if _, err := r.j.Open("all", "fit"); !errors.Is(err, ErrClosed) {
 		t.Errorf("Judge after Close: %v", err)
 	}
 	r.j.Wait()
@@ -426,7 +441,7 @@ func TestCloseStopsJudgingForGood(t *testing.T) {
 func TestNoModel(t *testing.T) {
 	r := newRig(t)
 	r.j.Model = func() (language.Model, string, error) { return language.Model{}, "", ErrNoModel }
-	if _, err := r.j.Open("fit"); !errors.Is(err, ErrNoModel) {
+	if _, err := r.j.Open("all", "fit"); !errors.Is(err, ErrNoModel) {
 		t.Errorf("Open without a model: %v", err)
 	}
 }
@@ -442,7 +457,7 @@ func TestJudgingFromSeveralGoroutines(t *testing.T) {
 		wg.Go(func() {
 			switch i % 4 {
 			case 0:
-				_, _ = r.j.Open("fit")
+				_, _ = r.j.Open("all", "fit")
 			case 1:
 				_, _ = r.j.Start("run", ids)
 			case 2:
@@ -530,7 +545,7 @@ func TestTimsNoteOnWhomHeDecidedOnStaysOut(t *testing.T) {
 		t.Fatalf("Decided = %+v, %v", job, err)
 	}
 	r.j.Wait()
-	if _, err := r.j.Open("fit"); err != nil {
+	if _, err := r.j.Open("all", "fit"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -589,14 +604,14 @@ func TestWhomTheModelTurnsDownIsRejectedUntilTakenBack(t *testing.T) {
 	r := newRig(t)
 	ids := r.people(t)
 	trainer := ids[1]
-	if _, err := r.j.Open("fit"); err != nil {
+	if _, err := r.j.Open("all", "fit"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
 	r.st.Read(func(d *store.Data) {
 		p := d.Person(trainer)
-		if !store.ModelRejected(p) || d.Decided(p) {
-			t.Errorf("model rejected %v, decided by Tim %v", store.ModelRejected(p), d.Decided(p))
+		if !store.JudgingRejected(p) || d.Decided(p) {
+			t.Errorf("model rejected %v, decided by Tim %v", store.JudgingRejected(p), d.Decided(p))
 		}
 		if strings.Contains(Decisions(d, 0), "Personal Trainer") {
 			t.Error("the model's own rejection is one of Tim's examples")
@@ -622,7 +637,7 @@ func TestWhomTheModelTurnsDownIsRejectedUntilTakenBack(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.j.Open("fit"); err != nil {
+	if _, err := r.j.Open("all", "fit"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -640,7 +655,7 @@ func TestALooserBriefOpensWhomItNoLongerTurnsDown(t *testing.T) {
 	r := newRig(t)
 	ids := r.people(t)
 	trainer := ids[1]
-	if _, err := r.j.Open("fit"); err != nil {
+	if _, err := r.j.Open("all", "fit"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -655,7 +670,7 @@ func TestALooserBriefOpensWhomItNoLongerTurnsDown(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.j.Open("fit"); err != nil {
+	if _, err := r.j.Open("all", "fit"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -705,7 +720,7 @@ func TestJudgeWorksDownTheListFromTheTop(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.j.Open(sort); err != nil {
+		if _, err := r.j.Open("all", sort); err != nil {
 			t.Fatal(err)
 		}
 		r.j.Wait()

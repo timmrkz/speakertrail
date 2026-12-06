@@ -22,8 +22,8 @@ export type SourceKind =
 export type SourceLists = 'events' | 'startups' | 'businesses'
 export type FetchMode = 'auto' | 'http' | 'browser'
 export type Health = 'ok' | 'warning' | 'error' | 'never'
-export type PeopleSort = 'fit' | 'young' | 'new' | 'next' | 'name'
-export type PeopleFilter = 'all' | 'new' | 'connected' | 'snoozed' | 'rejected' | 'fits' | 'upcoming' | 'profile' | 'founder'
+// The lists People shows, each in its own order, see docs/api.md.
+export type PeopleFilter = 'new' | 'connected' | 'rejected' | 'snoozed'
 
 export interface EventPerson {
   id?: number
@@ -180,7 +180,7 @@ export interface Person {
   read_since: string | null
   read_ms: number | null
   read_error?: string
-  // When someone Tim snoozed comes back to All and New, null unless they
+  // When someone Tim snoozed comes back to New, null unless they
   // are snoozed now. back says their snooze ended within new_days.
   snoozed_until: string | null
   back: boolean
@@ -197,6 +197,9 @@ export interface Person {
   // on People that name, headline and city do not show, so the row can
   // say why the person is there. Only in the list, and only with words.
   match?: PersonMatch
+  // How many whole days of 24 hours ago they came in, 0 for the last 24
+  // hours, only under New without words, where a line divides the days.
+  day?: number
 }
 
 export interface PersonMatch {
@@ -378,7 +381,6 @@ export interface FitLine {
 
 export interface PeopleQuery {
   q?: string
-  sort?: PeopleSort
   filter?: PeopleFilter
   // With words, the first filter that has someone when filter has
   // nobody. The answer's filter says which, see docs/api.md.
@@ -1077,7 +1079,7 @@ export const api = {
   judging: () => request<Judging>('GET', '/api/judge'),
   // Judge the open people not judged yet, or everyone Tim decided on.
   // Judge on People works down the list in the order sort gives it.
-  judge: (from: 'open' | 'decided', sort?: PeopleSort, filter?: PeopleFilter) => request<JudgeJob>('POST', '/api/judge', { from, sort, filter }),
+  judge: (from: 'open' | 'decided') => request<JudgeJob>('POST', '/api/judge', { from }),
   stopJudging: () => request<void>('POST', '/api/judge/cancel', {}),
   // Open again everyone the model rejected. It never rejects them again.
   takeBackJudged: () => request<{ taken_back: number }>('POST', '/api/judge/take-back', {}),

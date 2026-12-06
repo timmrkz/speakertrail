@@ -63,6 +63,9 @@ async function undo(page, id) {
 // profile from Exa first and so move them in a list sorted by fit. Here
 // the model picked is one not downloaded, so nothing is drafted and the
 // list stays as each walk found it.
+// New shows everyone the walks invented with 60 days, at least ten.
+const days = await fetch(`${url}/api/settings/new_days`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: 60 }) })
+if (!days.ok) throw new Error(`New was not set to 60 days: ${days.status}`)
 const picked = await fetch(`${url}/api/language/use`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Qwen3-14B-Q4_K_M.gguf' }) })
 if (!picked.ok) throw new Error(`the model was not picked: ${picked.status}`)
 

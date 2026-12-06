@@ -29,7 +29,7 @@ var Defaults = []Default{
 	{"probation_weeks", "3", "Weeks a new search may find nobody before runs leave it out"},
 	{"retire_after_empty_checks", "4", "Runs in a row without anyone new before a search is left out"},
 	{HomeCity, `""`, "Where you are, a city in NRW like Köln. People nearer to it come first"},
-	{NewDays, "7", "Days someone a search found stays under New, until you connect with them or reject the profile"},
+	{NewDays, "7", "Days someone a search found stays under New, until you connect with them or reject the profile. A search on People still finds them after"},
 	{FirstMessagePrompt, mustJSON(DefaultFirstMessagePrompt), "What the language model is asked, to write the portrait and the reason of a first message. The rest comes from the template. {{profile}} is where the profile goes, {{notes}} your notes on them"},
 	{JudgeBrief, mustJSON(DefaultJudgeBrief), "What the language model is told about whom you look for, when it judges a person. Your own decisions so far are added to it as examples"},
 }

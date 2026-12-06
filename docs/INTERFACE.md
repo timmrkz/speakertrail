@@ -329,6 +329,13 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   rows, each a name over one line of what is known, with what is
   connected in green at its start. Tim asked for one look for all lists
   on 14 November 2026.
+- **New comes a day at a time.** People opens on New, the newest day
+  first and the best fit first within it, with no order to pick. Each
+  day is a `.list` of its own, under a line that says how many days ago
+  it came in, "1 day", "2 days", centred on a hairline. The last 24
+  hours have no line above them. The app gives each person's `day`, see
+  [api.md](api.md#people), and `walks/bridge/order.mjs` measures it at
+  1280 and 390 px (Tim, 6 December 2026).
 - **A control is as wide as what it shows now.** A button fits what it
   says this moment, never a width guessed in `em` and never room kept
   for words it may say later: Check grows to Checking while it checks,

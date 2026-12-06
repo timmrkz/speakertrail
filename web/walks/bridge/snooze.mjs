@@ -1,6 +1,6 @@
 // Walks snoozing against the real Go side, in Chromium: someone out of Tim's
 // reach for now is snoozed from the person for 3 months, 6 or a year,
-// leaves All and New for Snoozed, says there when they come back, and
+// leaves New for Snoozed, the last snoozed on top, says there when they come back, and
 // comes back under New as if just found when brought back early. Tim
 // asked for it on 29 November 2026. `make bridge-walks` runs it, and so does CI.
 import { chromium } from 'playwright'
@@ -28,7 +28,7 @@ const filter = (page, name) => page.locator('main .filters button').filter({ has
 const count = async (page, name) => Number(await filter(page, name).locator('.n').textContent())
 const snooze = (page) => page.locator('.person button.pick[aria-label="Snooze"]')
 
-// People at the width given, with the first person under All open.
+// People at the width given, with the first person under New open.
 async function open(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 900 } })
   await page.goto(`${url}/app/people`)
@@ -45,9 +45,9 @@ async function pick(page, label) {
   await page.locator('.pick-row', { hasText: label }).click()
 }
 
-await walk('Snoozed for 6 months, a person leaves All and New and waits under Snoozed, saying when they come back', async (browser) => {
+await walk('Snoozed for 6 months, a person leaves New and waits on top of Snoozed, saying when they come back', async (browser) => {
   const { page, name } = await open(browser, 1280)
-  const all = await count(page, 'All')
+  const all = await count(page, 'New')
   const before = await count(page, 'Snoozed')
   expect(`the list says "${await snooze(page).textContent()}" before a snooze`, (await snooze(page).textContent()).trim() === 'Snooze')
   await pick(page, 'For 6 months')
@@ -58,12 +58,15 @@ await walk('Snoozed for 6 months, a person leaves All and New and waits under Sn
   await page.waitForFunction(([n, a]) => {
     const f = [...document.querySelectorAll('main .filters button')]
     return f.find((b) => b.textContent.startsWith('Snoozed'))?.querySelector('.n')?.textContent === String(n) &&
-      f.find((b) => b.textContent.startsWith('All'))?.querySelector('.n')?.textContent === String(a)
+      f.find((b) => b.textContent.startsWith('New'))?.querySelector('.n')?.textContent === String(a)
   }, [before + 1, all - 1])
-  expect(`${name} is still under All`, !(await page.locator('main .prow .who b', { hasText: name }).count()))
+  expect(`${name} is still under New`, !(await page.locator('main .prow .who b', { hasText: name }).count()))
   await filter(page, 'Snoozed').click()
   const row = page.locator('main .prow', { hasText: name }).filter({ has: page.locator('.snoozed') })
   await row.waitFor()
+  // The last snoozed is on top.
+  const top = (await page.locator('main .prow .who b').first().textContent()).trim()
+  expect(`${top} is on top of Snoozed, not ${name}, snoozed last`, top === name)
   const line = (await row.locator('.sub').textContent()).trim()
   expect(`the row under Snoozed says "${line}"`, line.startsWith(`Until ${day} · `))
   const answer = page.waitForResponse((r) => r.url().includes('/api/people?') && r.url().includes('filter=new'))
@@ -95,10 +98,9 @@ await walk('Brought back early, a person is under New on top of the newest, mark
   expect(`${name} is not under New, or not marked back`, shown.some((p) => p.id === id && p.back))
   await page.locator(`#person-row-${id} .back`, { hasText: 'Back from snooze' }).waitFor()
   expect('Snoozed still counts them', (await count(page, 'Snoozed')) === 0)
-  // As if just found: the newest of all.
-  const sorted = await page.request.get(`${url}/api/people?filter=new&sort=new`)
-  const first = (await sorted.json()).people[0]
-  expect(`the newest under New is ${first.name}, not ${name}`, first.id === id && first.back)
+  // As if just found: under the last 24 hours, on top of New.
+  const back = shown.find((p) => p.id === id)
+  expect(`${name} came back on day ${back.day}`, back.day === 0 && shown[0].day === 0)
 })
 
 await walk('Someone connected has no Snooze, and a snooze outside 3, 6 and 12 months is refused', async (browser) => {
@@ -118,7 +120,7 @@ await walk('Someone connected has no Snooze, and a snooze outside 3, 6 and 12 mo
 // Tim, 29 November 2026: Snoozed at the right end, the filters in one
 // even row, and where it runs out of room the row scrolls sideways and
 // Snoozed goes out of sight first, never a second line.
-await walk('At 390 px the filters stand in one row that scrolls sideways inside itself, Snoozed last', async (browser) => {
+await walk('At 390 px the filters stand in one row, which scrolls sideways inside itself when out of room, Snoozed last', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
@@ -137,8 +139,10 @@ await walk('At 390 px the filters stand in one row that scrolls sideways inside 
     }
   })
   const at = await bar()
-  expect(`the filters read ${at.names}`, at.names.join(',') === 'All,New,Connected,Rejected,Snoozed')
-  expect(`the filters ${JSON.stringify(at)}`, at.lines === 1 && !at.cut.length && at.scrolls && !at.page && at.right <= 390 && !at.snoozedIn)
+  expect(`the filters read ${at.names}`, at.names.join(',') === 'New,Connected,Rejected,Snoozed')
+  // Four fit at 390 px with their counts. Where they did not, Snoozed
+  // would go out of sight first.
+  expect(`the filters ${JSON.stringify(at)}`, at.lines === 1 && !at.cut.length && !at.page && at.right <= 390 && at.scrolls !== at.snoozedIn)
   await filter(page, 'Snoozed').scrollIntoViewIfNeeded()
   const after = await bar()
   expect('Snoozed cannot be scrolled into sight', after.snoozedIn && !after.page)

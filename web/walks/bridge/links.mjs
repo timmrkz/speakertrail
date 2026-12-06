@@ -152,7 +152,7 @@ await walk('Enter on a greyed Add adds nobody and marks nobody connected', async
   await search(page).fill('Probe')
   await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Run')
   expect(`Enter sent ${posts.length} adds`, posts.length === 0)
-  expect(`the filter moved to ${await pressed(page).textContent()}`, (await pressed(page).textContent()).startsWith('All'))
+  expect(`the filter moved to ${await pressed(page).textContent()}`, (await pressed(page).textContent()).startsWith('New'))
 })
 
 await walk('One link opens the person it adds, under Connected, with their first message drafted while Exa reads their profile', async (browser) => {

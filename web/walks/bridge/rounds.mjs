@@ -173,10 +173,10 @@ const walks = [
     async run(page) {
       await page.goto(`${url}/app/searches`)
       await page.locator('li.search').first().waitFor()
-      // The person at the top of People, connected as the button on them
-      // does.
+      // The person at the top of New, connected as the button on them
+      // does. The fit puts them in the top 20 of the few open people.
       const best = await page.evaluate(async () => {
-        const r = await fetch('/api/people?sort=fit&filter=all').then((r) => r.json())
+        const r = await fetch('/api/people?filter=new').then((r) => r.json())
         const p = r.people[0]
         await fetch(`/api/people/${p.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connected: true }) })
         return p.id
@@ -198,7 +198,7 @@ const walks = [
       const field = page.locator('#round-text')
       await field.waitFor()
       const people = (filter) => page.evaluate((f) => fetch(`/api/people?filter=${f}`).then((r) => r.json()).then((j) => j.people), filter)
-      const open = (await people('all')).slice(0, 2)
+      const open = (await people('new')).slice(0, 2)
       if (open.length < 2) return 'the mock has fewer than 2 open people'
       const before = (await people('rejected')).length
       // An id nobody has is left out, not refused.

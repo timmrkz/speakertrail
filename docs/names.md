@@ -22,14 +22,19 @@ Beispiel, MBA (sie/ihr)", "𝗠𝗮𝗿𝗮 𝗕𝗲𝗶𝘀𝗽𝗶𝗲𝗹 �
    Mag.a, RA, StB, Dott., mgr inż. and the like, with or without dots and
    spaces. A word that only follows a title, like "med" or "Ing", is
    one, so "Phil" and "Ing" stay first names elsewhere. Initials are
-   skipped too. A title after a word starts the name, and the words
-   before it are a role or a business, "Praxis Dr. Ulrike Probe".
+   skipped too. A title after a word starts the name where a name
+   follows it, and the words before it are a role or a business,
+   "Praxis Dr. Ulrike Probe". A link word the name writes itself, like
+   `praxis` of `praxis-beispiel` for "Praxis Dr. Beispiel", is never
+   taken for the first name it leaves out.
 5. Degrees and credentials after the name are left out: MBA, M.Sc.,
    PhD, ICF ACC. A word in small letters, like "für" or "geb.", starts
    a tagline. "von", "van" and "de" belong to the family name.
 6. "Beispiel, Mara" and "BEISPIEL Mara" write the family name first.
-   A business with its legal form, "Probe GmbH", "Beispiel e.K.", or
-   "& Partner" is no person's name.
+   A legal form, like "GmbH" or "e.K.", is no word of a name, so "Mara
+   Beispiel e.K." is Mara and "Probe GmbH" one word alone. A name with
+   "& Partner" or "& Co." before any dash or emoji is a firm's, and
+   greets nobody.
 7. The profile's link helps last. LinkedIn makes it from the first and
    the family name, like `mara-beispiel-4b1a2c93`, so where two words
    of the name stand joined in it, the first of them is the first name.
@@ -60,7 +65,10 @@ Where nothing holds a first name for sure, the draft greets without
 one, "Hallo,", and the prompt gets the whole name. A greeting by the
 family name, "Hallo Probe,", reads as an insult in German, and a `…`
 Tim forgot to fill in would go out as it is, so a greeting without a
-name is always better than a guess (Tim, 7 December 2026).
+name is always better than a guess (Tim, 7 December 2026). The draft
+takes out what stood only for the name, a space and a comma before it
+or a comma after it at the start of a line, so "Hallo #first_name#,"
+is "Hallo," and "dir, #first_name#?" is "dir?".
 
 ## How well it reads
 

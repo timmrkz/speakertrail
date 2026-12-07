@@ -41,6 +41,7 @@ func First(name, link string) string {
 // (Tim, 7 December 2026).
 func firstOf(n parsed, link string) string {
 	if n.business {
+		// A firm, "Kanzlei Probe & Partner", names nobody to greet.
 		return ""
 	}
 	if n.nick != "" {
@@ -200,8 +201,8 @@ func read(name string) parsed {
 			}
 		}
 	}
-	n.business = business(name)
 	before, after, comma := strings.Cut(name, ",")
+	n.business = business(before)
 	n.words, n.titled, n.initialed = wordsOf(before)
 	n.short = len(n.words) == 1 && shortened(before)
 	switch {
@@ -245,14 +246,20 @@ func shortened(name string) bool {
 	return len(r) == 2 && unicode.IsUpper(r[0]) && r[1] == '.'
 }
 
-// business says whether a name is a business's, with its legal form,
-// like "Probe GmbH" or "Beispiel e.K.", or with "& Partner", like
-// "Kanzlei Probe & Partner", which no person's name holds.
+// business says whether a name is a firm's, with "& Partner", like
+// "Kanzlei Probe & Partner", which no person's name holds. A legal form,
+// like "GmbH" in "Probe GmbH", is no word of a name, see wordsOf, so
+// "Probe GmbH" is one word alone, and "Mara Probe e.K." is Mara's firm.
 func business(name string) bool {
-	fields := strings.Fields(name)
+	fields := strings.Fields(split(name))
 	for i, w := range fields {
-		if legalForms[strings.Trim(w, ",;()")] || w == "&" && i+1 < len(fields) && partners[strings.ToLower(strings.TrimSuffix(fields[i+1], "."))] {
+		switch {
+		case w == "&" && i+1 < len(fields) && partners[strings.ToLower(strings.TrimSuffix(fields[i+1], "."))]:
 			return true
+		case w != "&" && strings.IndexFunc(w, unicode.IsLetter) < 0:
+			// A dash or an emoji ends the name, and what follows is a
+			// tagline, "Mara Beispiel – Probe & Partner".
+			return false
 		}
 	}
 	return false
@@ -330,7 +337,10 @@ func wordsOf(name string) (out []string, titled, initialed bool) {
 		case len(out) == 0 && (title(w, titled) || diplom(fields, i)):
 			titled = true
 			continue
-		case len(out) > 0 && titles[strings.ToLower(strings.TrimSuffix(w, "."))] && i+1 < len(fields) && (named1(strings.TrimFunc(fields[i+1], edge)) || title(fields[i+1], true)):
+		case legalForms[w]:
+			// "GmbH" or "e.K." names a firm's legal form, no person.
+			continue
+		case len(out) > 0 && titles[strings.ToLower(strings.TrimSuffix(w, "."))] && nameAfter(fields[i+1:]):
 			// A title after a word, "Praxis Dr. Ulrike Sander" or
 			// "Zahnarzt Dr. Ben Probe", starts the name, and what stood
 			// before it is a role or a business.
@@ -340,6 +350,21 @@ func wordsOf(name string) (out []string, titled, initialed bool) {
 		out = append(out, w)
 	}
 	return trim(out), titled, initialed
+}
+
+// nameAfter says whether a name follows a title, after any more titles,
+// as in "Dr. med. Mara", but not in "Mara Beispiel, Dr. med.".
+func nameAfter(fields []string) bool {
+	for _, f := range fields {
+		f = strings.TrimFunc(f, edge)
+		switch {
+		case named1(f) && !title(f, true):
+			return true
+		case !title(f, true):
+			return false
+		}
+	}
+	return false
 }
 
 // named1 says whether a word can be a name, with a capital first and
@@ -584,10 +609,16 @@ func byLink(words []string, link string, keep func(a, b string) bool) (best stri
 // link's first word, like "olena" in olena-bondar for "Олена Бондар".
 func fromLink(n parsed, link string) string {
 	p := pieces(link)
+	written := map[string]bool{}
+	for _, w := range n.all {
+		written[fold(w)] = true
+	}
 	usable := func(w string) bool {
 		// Two letters are more often initials, like "hj" of
-		// hj-beispiel, than a name.
-		return len([]rune(w)) >= 3 && !title(w, true) && !degree(w)
+		// hj-beispiel, than a name. A word the name writes itself is
+		// not the first name it leaves out, like "praxis" of
+		// praxis-beispiel for "Praxis Dr. Beispiel".
+		return len([]rune(w)) >= 3 && !title(w, true) && !degree(w) && !written[w]
 	}
 	if len(n.words) > 0 {
 		family := fold(n.words[len(n.words)-1])

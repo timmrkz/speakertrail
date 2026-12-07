@@ -177,26 +177,46 @@ func TestANameInOtherLettersTakesTheLinkInItsOrder(t *testing.T) {
 // its legal form or "& Partner" greets nobody.
 func TestARoleOrABusinessGreetsNobody(t *testing.T) {
 	for name, want := range map[string]string{
-		"Praxis Dr. Mara Beispiel":          "Mara",
-		"Dr. Mara Beispiel | Coach":         "Mara",
-		"Zahnarzt Dr. med. Jonas Probe":     "Jonas",
-		"Mara Beispiel, Dr.":                "Mara",
-		"Kanzlei Probe & Partner":           "",
-		"Beispiel GmbH":                     "",
-		"Mara Beispiel e.K.":                "",
-		"Probe & Co. KG":                    "",
-		"Mara Ek":                           "Mara",
-		"Mara Beispiel | Beispiel GmbH":     "Mara",
-		"Jonas & Lea | Hochzeitsfotografie": "",
+		"Praxis Dr. Mara Beispiel":            "Mara",
+		"Dr. Mara Beispiel | Coach":           "Mara",
+		"Zahnarzt Dr. med. Jonas Probe":       "Jonas",
+		"Mara Beispiel, Dr.":                  "Mara",
+		"Kanzlei Probe & Partner":             "",
+		"Beispiel GmbH":                       "",
+		"Mara Beispiel e.K.":                  "Mara",
+		"Mara Beispiel – Beispiel GmbH":       "Mara",
+		"Mara Beispiel, Inhaberin Probe AG":   "Mara",
+		"Mara Beispiel 🚀 CEO Probe & Partner": "Mara",
+		"Mara Beispiel Dr. med.":              "Mara",
+		"Mara Beispiel Prof Dr":               "Mara",
+		"Mara Beispiel, Prof. Dr.":            "Mara",
+		"Dr. Jonas Probe Dr. med.":            "Jonas",
+		"Mara Beispiel & Partner":             "",
+		"Probe & Co. KG":                      "",
+		"Mara Ek":                             "Mara",
+		"Mara Beispiel | Beispiel GmbH":       "Mara",
+		"Jonas & Lea | Hochzeitsfotografie":   "",
 	} {
 		if got := names.First(name, ""); got != want {
 			t.Errorf("First(%q) = %q, want %q", name, got, want)
 		}
 	}
-	for _, c := range [][2]string{{"Praxis Dr. Mara Beispiel", "praxis-beispiel-1a2b"}, {"Dr. Mara Beispiel | Coach", "coach-beispiel"}} {
-		if got := names.First(c[0], link(c[1])); got != "Mara" {
-			t.Errorf("%s at /in/%s is greeted %q, want Mara", c[0], c[1], got)
+	for _, c := range [][3]string{
+		{"Praxis Dr. Mara Beispiel", "praxis-beispiel-1a2b", "Mara"},
+		{"Dr. Mara Beispiel | Coach", "coach-beispiel", "Mara"},
+		{"Mara Beispiel e.K.", "mara-beispiel-1a2b", "Mara"},
+		{"Kanzlei Probe & Partner", "kanzlei-probe", ""},
+		{"Praxis Dr. Beispiel", "praxis-beispiel", ""},
+		{"Zahnärztin Dr. Beispiel", "zahnaerztin-beispiel", ""},
+		{"Dr. Beispiel", "annette-beispiel", "Annette"},
+	} {
+		if got := names.First(c[0], link(c[1])); got != c[2] {
+			t.Errorf("%s at /in/%s is greeted %q, want %q", c[0], c[1], got, c[2])
 		}
+	}
+	// A title at the end keeps the name for finding a person twice.
+	if f, l := names.Parts("Mara Beispiel Dr. med."); f != "mara" || l != "beispiel" {
+		t.Errorf("Parts of a title at the end: %q %q", f, l)
 	}
 }
 

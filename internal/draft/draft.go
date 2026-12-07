@@ -841,16 +841,20 @@ func (d *Drafter) put(t store.Template, name, link string) message {
 		store.PortraitField:  portraitMark,
 		store.ReasonField:    reasonMark,
 	}, pick)
-	return message(nameless.ReplaceAllString(m, "$1"))
+	if !strings.Contains(m, firstMark) {
+		return message(m)
+	}
+	return message(strings.TrimLeft(nameless.ReplaceAllString(m, "$1"), " \t\n"))
 }
 
 // firstMark marks where a first name would go, and nameless takes it
-// out with the spaces before it, "Hallo #first_name#," as "Hallo,", or
-// with the comma after it at the start of a line, "#first_name#, schön"
-// as "schön".
+// out with what stood only for it: the spaces and a comma before it,
+// "Hallo #first_name#," as "Hallo,", "dir, #first_name#?" as "dir?",
+// and at the start of a line the mark after it, "#first_name#! Schön"
+// as "Schön".
 const firstMark = "\x00first\x00"
 
-var nameless = regexp.MustCompile(`(^|\n)` + firstMark + `,?[ \t]*|()[ \t]*` + firstMark)
+var nameless = regexp.MustCompile(`(^|\n)[ \t]*` + firstMark + `[,!.]?[ \t]*|,?[ \t]*` + firstMark)
 
 // with puts the model's part in. Where it has none, … stands for Tim to
 // write.

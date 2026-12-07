@@ -782,8 +782,12 @@ func TestAGreetingWithoutAFirstName(t *testing.T) {
 		"#first_name#, schön":                  "schön",
 		"Hallo!\n#first_name#, schön":          "Hallo!\nschön",
 		"Hallo\t#first_name# und #first_name#": "Hallo und",
+		"schön, dich, #first_name#, zu sehen":  "schön, dich, zu sehen",
+		"Wie geht es dir, #first_name#?":       "Wie geht es dir?",
+		"#first_name#! Schön":                  "Schön",
+		"#empty# #first_name#,\n\nschön":       "schön",
 	} {
-		tpl := store.Template{Parts: []store.Part{{Name: "origin", Variations: []string{origin}}, {Name: "greeting", Variations: []string{"Hi"}}}}
+		tpl := store.Template{Parts: []store.Part{{Name: "origin", Variations: []string{origin}}, {Name: "greeting", Variations: []string{"Hi"}}, {Name: "empty", Variations: []string{""}}}}
 		if got := string(d.put(tpl, "Weber", "")); got != want {
 			t.Errorf("%q is put as %q, want %q", origin, got, want)
 		}

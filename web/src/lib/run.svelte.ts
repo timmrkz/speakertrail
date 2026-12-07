@@ -19,6 +19,9 @@ class RunWatch {
   run = $state<Run | null>(null)
   // The run that ended while the workspace was open, with what it brought.
   ended = $state<Run | null>(null)
+  // About how long a run by hand took lately, in seconds, as the app
+  // measured it, or null until one finished.
+  took = $state<number | null>(null)
   // Counts every answer while a run goes, so lists can follow along.
   tick = $state(0)
   // A press of Start, Stop or Add the app has not answered yet.
@@ -59,9 +62,10 @@ class RunWatch {
     clearTimeout(this.timer)
     const mine = ++this.seq
     try {
-      const run = await api.currentRun()
+      const now = await api.currentRun()
       if (mine !== this.seq || this.busy) return
-      this.settle(run)
+      this.took = now.took_seconds
+      this.settle(now.run)
     } catch {
       // Keep what is shown. The next answer puts it right.
     } finally {
@@ -197,8 +201,11 @@ class RunWatch {
   // leaves it to the next poll.
   private async current(): Promise<void> {
     const mine = ++this.seq
-    const run = await api.currentRun().catch(() => undefined)
-    if (run !== undefined && mine === this.seq) this.settle(run)
+    const now = await api.currentRun().catch(() => undefined)
+    if (now !== undefined && mine === this.seq) {
+      this.took = now.took_seconds
+      this.settle(now.run)
+    }
   }
 }
 

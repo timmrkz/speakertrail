@@ -128,6 +128,8 @@ export interface Person {
   city: string
   fit: PersonFit
   first_seen: string
+  // The run that brought them in, or 0.
+  run_id: number
   // The fit from 0 to 100, as of now. fit_parts on the person say why.
   fit_score: number
   signals: FitSignal[]
@@ -292,6 +294,8 @@ export interface LinkedInFacts {
   url: string
   // The likely year of birth, and the step on the profile that shows it.
   born_about: number | null
+  // About how old they are now, as the fit counts it, null when not known.
+  age: number | null
   age_reason: string
   // The roles held now, like "Gründerin, Studio Beispiel".
   roles: string
@@ -959,7 +963,7 @@ export const api = {
   addExclusion: (phrase: string) => request<Exclusions>('POST', '/api/exclusions', { phrase }),
   deleteExclusion: (id: number) => request<Exclusions>('DELETE', `/api/exclusions/${id}`, {}),
   startRun: () => request<{ run_id: number; started: boolean }>('POST', '/api/runs', {}),
-  currentRun: () => request<{ run: Run | null }>('GET', '/api/runs/current').then((r) => r.run),
+  currentRun: () => request<{ run: Run | null; took_seconds: number | null }>('GET', '/api/runs/current'),
   stopRun: (id: number) => request<{ run: Run | null }>('POST', `/api/runs/${id}/stop`, {}),
   run: (id: number) => request<{ run: Run; checks: Check[]; failures: RunFailure[] }>('GET', `/api/runs/${id}`),
   settings: () => request<{ settings: Setting[] }>('GET', '/api/settings').then((r) => r.settings),

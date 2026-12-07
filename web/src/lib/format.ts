@@ -98,13 +98,18 @@ export function fmtElapsed(ms: number): string {
   return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`
 }
 
-// About how long is left, in steps of five seconds so it does not flicker,
-// and in whole minutes from a minute on, rounded up.
-export function fmtLeft(seconds: number): string {
+// About how long something takes, in steps of five seconds so it does
+// not flicker, and in whole minutes from a minute on, rounded up.
+export function fmtAbout(seconds: number): string {
   const s = Math.max(5, Math.ceil(seconds / 5) * 5)
-  if (s < 60) return `about ${s} s left`
-  if (s < 3600) return `about ${Math.ceil(s / 60)} min left`
-  return `about ${Math.floor(s / 3600)} h ${Math.ceil((s % 3600) / 60)} min left`
+  if (s < 60) return `about ${s} s`
+  if (s < 3600) return `about ${Math.ceil(s / 60)} min`
+  return `about ${Math.floor(s / 3600)} h ${Math.ceil((s % 3600) / 60)} min`
+}
+
+// About how long is left, the same way.
+export function fmtLeft(seconds: number): string {
+  return `${fmtAbout(seconds)} left`
 }
 
 // What a run brought, in one line: the new people. failed says which

@@ -21,8 +21,11 @@ type profileJSON struct {
 type linkedInJSON struct {
 	// URL is the profile, null with the rest once it is rejected. The
 	// LinkedIn button takes its link from Profiles, so it stays.
-	URL        string     `json:"url"`
-	BornAbout  *int       `json:"born_about"`
+	URL       string `json:"url"`
+	BornAbout *int   `json:"born_about"`
+	// Age is about how old they are now, from BornAbout, as the fit
+	// counts it, null when not known (#109).
+	Age        *int       `json:"age"`
 	AgeReason  string     `json:"age_reason"`
 	Roles      string     `json:"roles"`
 	LastActive *time.Time `json:"last_active"`
@@ -37,6 +40,10 @@ type personJSON struct {
 	City      string    `json:"city"`
 	Fit       string    `json:"fit"`
 	FirstSeen time.Time `json:"first_seen"`
+	// RunID is the run that brought them in, by a search or by a link,
+	// or 0. People marks whom the going run or the one that just ended
+	// brought, by its id (#109).
+	RunID int64 `json:"run_id"`
 	// FitScore is the fit from 0 to 100, see store.Data.Fit.
 	FitScore       int            `json:"fit_score"`
 	Connected      bool           `json:"connected"`
@@ -252,9 +259,9 @@ func checkLines(c *store.Checks, active int, posted bool) []fitLineJSON {
 }
 
 // listPerson gives a person as the list shows them, with their fit.
-func listPerson(p *store.Person, fit int, verdict string) personJSON {
+func listPerson(p *store.Person, fit int, verdict string, now time.Time) personJSON {
 	out := personJSON{
-		ID: p.ID, Name: p.Name, Headline: p.Headline, City: p.City, Fit: "other", FirstSeen: p.FirstSeen,
+		ID: p.ID, Name: p.Name, Headline: p.Headline, City: p.City, Fit: "other", FirstSeen: p.FirstSeen, RunID: p.FirstRunID,
 		FitScore: fit, Connected: p.Connected, Signals: p.Signals, Profiles: []profileJSON{},
 	}
 	if out.Signals == nil {
@@ -274,8 +281,8 @@ func listPerson(p *store.Person, fit int, verdict string) personJSON {
 		if !p.Rejected() {
 			lj := &linkedInJSON{URL: l.URL, AgeReason: l.AgeReason, Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
 			if l.BornAbout != 0 {
-				born := l.BornAbout
-				lj.BornAbout = &born
+				born, age := l.BornAbout, rubric.Age(l.BornAbout, now)
+				lj.BornAbout, lj.Age = &born, &age
 			}
 			out.LinkedIn = lj
 		}
@@ -332,7 +339,7 @@ func (r reads) mark(p *store.Person, out *personJSON) {
 func detailPerson(d *store.Data, p *store.Person, now time.Time) personDetail {
 	fit, parts := d.Fit(p, now)
 	verdict := d.VerdictOf(p, now)
-	out := personDetail{personJSON: listPerson(p, fit, verdict), Appearances: []any{}, Affiliations: []any{},
+	out := personDetail{personJSON: listPerson(p, fit, verdict, now), Appearances: []any{}, Affiliations: []any{},
 		Notes: p.Notes, FitEvidence: p.Evidence, Sightings: []sightingJSON{},
 		Draft: p.Draft, DraftedAt: ptrTime(p.DraftedAt)}
 	if p.LinkedIn.Text != "" {
@@ -430,7 +437,7 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		fitOf := d.Fitter(now)
 		hidden := d.Hidden()
 		for _, p := range people {
-			pj := listPerson(p, fitOf(p), d.VerdictOf(p, now))
+			pj := listPerson(p, fitOf(p), d.VerdictOf(p, now), now)
 			pj.NotJudged = store.NotJudged(p, now, hidden)
 			rs.mark(p, &pj)
 			pj.snooze(p, now)

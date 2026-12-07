@@ -153,6 +153,14 @@ func TestARunFromStartToPeople(t *testing.T) {
 	if day := people.People[0].Day; day == nil || *day != 0 {
 		t.Errorf("found today, on day %v", day)
 	}
+	// About how old she is comes from the app, as the fit counts it.
+	if l := people.People[0].LinkedIn; l == nil || l.Age == nil || *l.Age != t0.Year()-*l.BornAbout {
+		t.Errorf("linkedin = %+v", l)
+	}
+	// The run that found them says so, so People marks them as its own.
+	if got := people.People[0].RunID; got != started.RunID {
+		t.Errorf("found by run %d, says run %d", started.RunID, got)
+	}
 	p := people.People[0]
 	if p.Name != "Lea Beispiel" || p.LinkedIn == nil || p.LinkedIn.BornAbout == nil || len(p.Profiles) != 1 {
 		t.Errorf("person = %+v", p)
@@ -514,5 +522,33 @@ func TestStopAnswersTheStoppedRun(t *testing.T) {
 	close(f.gate)
 	if code := call(t, a, "POST", "/api/runs/"+itoa(id)+"/stop", `{}`, nil); code != http.StatusConflict {
 		t.Errorf("stop of a run that ended: %d", code)
+	}
+}
+
+// How long a run takes, which Run says under the pointer, is measured
+// from the last runs by hand that ran to their end, never guessed
+// (#109). One stopped, or another kind, says nothing about it.
+func TestHowLongARunTakesIsMeasured(t *testing.T) {
+	run := func(kind, ended string, secs int) *store.Run {
+		return &store.Run{Kind: kind, Ended: ended, StartedAt: t0, FinishedAt: t0.Add(time.Duration(secs) * time.Second)}
+	}
+	if got := took(nil); got != nil {
+		t.Errorf("with no run, %d s", *got)
+	}
+	if got := took([]*store.Run{run("add", "", 9), run("manual", "stopped", 3)}); got != nil {
+		t.Errorf("with no run by hand to its end, %d s", *got)
+	}
+	runs := []*store.Run{run("manual", "", 600), run("manual", "", 40), run("manual", "", 50), run("add", "", 5),
+		run("manual", "", 60), run("manual", "stopped", 1), run("manual", "", 70), run("manual", "", 45)}
+	if got := took(runs); got == nil || *got != 50 {
+		t.Errorf("the last five took 40, 50, 60, 70 and 45 s, and it says %v", got)
+	}
+	a, _, _ := newAPI(t)
+	var current struct {
+		Took *int64 `json:"took_seconds"`
+	}
+	call(t, a, "GET", "/api/runs/current", "", &current)
+	if current.Took != nil {
+		t.Errorf("before any run, %d s", *current.Took)
 	}
 }

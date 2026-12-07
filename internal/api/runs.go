@@ -155,7 +155,36 @@ func (a *API) runs(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) currentRun(w http.ResponseWriter, r *http.Request) {
 	going, _ := a.Engine.Going()
-	send(w, http.StatusOK, map[string]*runJSON{"run": a.runNow(going)})
+	out := struct {
+		Run *runJSON `json:"run"`
+		// Took is about how long a run by hand took lately, in seconds,
+		// null until one finished, which Run says under the pointer
+		// (#109).
+		Took *int64 `json:"took_seconds"`
+	}{Run: a.runNow(going)}
+	a.Store.Read(func(d *store.Data) { out.Took = took(d.Runs) })
+	send(w, http.StatusOK, out)
+}
+
+// lastRuns is how many of the last runs by hand say how long one takes.
+const lastRuns = 5
+
+// took is the middle of how long the last runs by hand took that ran to
+// their end, in seconds, or nil when none did.
+func took(runs []*store.Run) *int64 {
+	var secs []int64
+	for i := len(runs) - 1; i >= 0 && len(secs) < lastRuns; i-- {
+		r := runs[i]
+		if r.Kind == "manual" && r.Ended == "" && !r.FinishedAt.IsZero() {
+			secs = append(secs, int64(r.FinishedAt.Sub(r.StartedAt).Seconds()))
+		}
+	}
+	if len(secs) == 0 {
+		return nil
+	}
+	slices.Sort(secs)
+	mid := secs[len(secs)/2]
+	return &mid
 }
 
 // runNow is the run with id as it stands now, nil when there is none.

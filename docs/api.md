@@ -146,11 +146,12 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
       "headline": "Gründerin, Studio Beispiel",
       "city": "Köln",
       "first_seen": "2026-11-10T18:00:00Z",
+      "run_id": 3,
       "fit_score": 64,
       "connected": false,
       "signals": [{ "key": "founder", "label": "Founded something", "for": true, "passage": "Gründerin", "found_in": "LinkedIn" }],
       "profiles": [{ "id": 7, "platform": "linkedin", "url": "https://www.linkedin.com/in/lea-beispiel", "review": "" }],
-      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age_reason": "Bachelor finished 2022", "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
+      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age": 25, "age_reason": "Bachelor finished 2022", "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
       "snoozed_until": null,
       "back": false,
       "day": 0
@@ -163,6 +164,10 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
 ```
 
 `connected` says whether Tim connected with the person on LinkedIn.
+`run_id` is the run that brought them in, by a search or a link, or 0.
+People marks whom the going run, or the one that just ended, brought.
+`age` in `linkedin` is about how old they are now, from `born_about`, as
+the fit counts it, null when not known.
 `fit_score` is their fit from 0 to 100, worked out as of now and never
 kept, see [fit-score.md](fit-score.md).
 `linkedin` is null once the profile is rejected. Its link stays in
@@ -385,7 +390,10 @@ connections, the most first, and take turns. A kind with more searches paused th
 added still going, or with words of an exclusion, is left alone. Only when
 no kind is left to spread is there nothing to search.
 
-`GET /api/runs/current` answers `{"run": null}` or the going run, with
+`GET /api/runs/current` answers `{"run": null, "took_seconds": 50}` or the
+going run in `run`. `took_seconds` is the middle of how long the last 5
+runs by hand took that ran to their end, null until one did. The going
+run comes with
 `progress`: how many searches it asks, `checks` and `checks_done`, how
 many profiles it reads, `reads` and `reads_done`, `done` of `of` for both
 together, with the reads it expects, and `fraction`, the one of the

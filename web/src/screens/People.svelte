@@ -2,7 +2,7 @@
   import { cubicOut } from 'svelte/easing'
   import { tick, untrack } from 'svelte'
   import { api, type LinksFound, type PeopleFilter, type Person, type PersonDetail as Detail } from '../lib/api'
-  import { fmtLeft, fmtUntil, plural } from '../lib/format'
+  import { fmtAbout, fmtLeft, fmtUntil, plural } from '../lib/format'
   import { pageKey, typing } from '../lib/keys'
   import { sheet } from '../lib/sheet'
   import { Load } from '../lib/load.svelte'
@@ -221,12 +221,10 @@
     return () => clearInterval(t)
   })
 
-  // People the going run found, or the one that just ended, are marked new.
-  let since = $derived.by(() => {
-    const at = (runWatch.run ?? runWatch.ended)?.started_at
-    return at ? new Date(at).getTime() : null
-  })
-  let isNew = (p: Person) => since !== null && new Date(p.first_seen).getTime() >= since
+  // Whom the going run brought in, or the one that just ended, by the
+  // run the app says brought them, are marked new.
+  let shownRun = $derived((runWatch.run ?? runWatch.ended)?.id ?? 0)
+  let isNew = (p: Person) => shownRun !== 0 && p.run_id === shownRun
 
   // The list in the days New divides it into, the people of one day
   // together, in the order the app gave. Other lists and a search are
@@ -296,7 +294,8 @@
     if (mode === 'open') return 'Open this person, marked connected'
     if (mode === 'none') return linked!.here.length ? 'Everyone these links lead to is here already' : "Not a link to a person's LinkedIn profile, like linkedin.com/in/name"
     if (going) return `${runSays(going, now, answeredAt)}. Stop this run: what is running finishes, the rest waits for the next run`
-    return 'Run the due searches now, and new ones in more cities when few are due. Takes about a minute'
+    const took = runWatch.took === null ? '' : `. Takes ${fmtAbout(runWatch.took)}, as the last runs did`
+    return `Run the due searches now, and new ones in more cities when few are due${took}`
   })
   function act() {
     if (mode === 'add' || mode === 'open') void runWatch.add(q)
@@ -339,8 +338,7 @@
   const MATCH_IN = { roles: 'Roles', notes: 'Notes', profile: 'Profile' } as const
   const MATCH_TITLE = { roles: 'the roles they hold now', notes: 'your notes', profile: 'the profile' } as const
 
-  const year = new Date().getFullYear()
-  const age = (p: Person) => (p.linkedin?.born_about ? year - p.linkedin.born_about : null)
+  const age = (p: Person) => p.linkedin?.age ?? null
   // A person's second line, the way a search has one: what they do,
   // where, and about how old, each only when known. Someone added from a
   // link says where reading their profile stands until it is read.

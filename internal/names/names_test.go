@@ -88,7 +88,6 @@ func TestALinkWithOneWordOfTheNameSaysNothing(t *testing.T) {
 		"beispiel-coaching":     "Mara",
 		"coach-mara":            "Mara",
 		"mara-beispiel":         "Mara",
-		"beispiel-mara-1a2b3c4": "Beispiel",
 		"%C3%B6rnek-mara":       "Mara",
 	} {
 		if got := names.First("Mara Beispiel", link(handle)); got != want {
@@ -98,6 +97,47 @@ func TestALinkWithOneWordOfTheNameSaysNothing(t *testing.T) {
 	for _, l := range []string{"", "not a link", "https://www.linkedin.com/company/beispiel", "https://www.linkedin.com/in/"} {
 		if got := names.First("Mara Beispiel", l); got != "Mara" {
 			t.Errorf("Mara Beispiel at %q: %q", l, got)
+		}
+	}
+}
+
+// A link that holds the name the other way round from how the person
+// writes it says nothing for sure, since a handle can be written either
+// way. A family name in a greeting reads as an insult in German, so the
+// draft leaves … for Tim rather than guess (Tim, 7 December 2026).
+func TestALinkTheOtherWayRoundGreetsNobody(t *testing.T) {
+	for _, c := range []struct{ name, handle string }{
+		{"Fabian Probe", "probe-fabian-1a2b3c4"},
+		{"Fabian Probe", "probefabian"},
+		{"Fabian Probe | Gründer", "probe-fabian"},
+		{"Dr. Fabian Probe", "probe-fabian-1a2b3c4"},
+		{"Fabian Probe, MBA", "probe-fabian-1a2b3c4"},
+		{"Fabian von Probe", "probe-fabian-1a2b3c4"},
+		{"Probe Fabian", "fabian-probe-1a2b3c4"},
+		{"PROBE Fabian", "probe-fabian-1a2b3c4"},
+		{"FABIAN Probe", "fabian-probe-1a2b3c4"},
+	} {
+		if got := names.First(c.name, link(c.handle)); got != "" {
+			t.Errorf("%s at /in/%s is greeted %q, want nobody", c.name, c.handle, got)
+		}
+	}
+}
+
+// One word alone may be a first or a family name, "Weber" as much as
+// "Mara", so it greets nobody. LinkedIn's own short form, the first name
+// and the initial of the family name, does.
+func TestOneWordAloneGreetsNobody(t *testing.T) {
+	for name, want := range map[string]string{
+		"Weber":         "",
+		"Probe 🚀":       "",
+		"Probe, MBA":    "",
+		"Probe MBA":     "",
+		"Mara B.":       "Mara",
+		"Dr. Probe":     "",
+		"Kröger | Yoga": "",
+	} {
+		if got := names.First(name, ""); got != want {
+			t.Errorf("First(%q) = %q, want %q", name, got, want)
 		}
 	}
 }

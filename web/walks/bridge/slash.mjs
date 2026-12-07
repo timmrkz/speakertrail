@@ -69,19 +69,24 @@ for (const p of pages) {
 // person with the pointer, and / again to search for the next one. The
 // keyboard never left the field, and the second / selects the link so
 // the next paste replaces it (Tim, 7 December 2026).
-await walk('/ after a pasted link and Enter selects the link instead of typing a /', async (page) => {
-  await page.goto(`${url}/app/people`)
-  await page.locator('main .prow').first().waitFor()
-  await page.keyboard.press('/')
-  const link = 'https://www.linkedin.com/in/someone-invented'
-  await page.keyboard.insertText(link)
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('/')
-  const f = await focused(page)
-  if (f.label !== 'Search people') return `the keyboard went to ${f.label || 'nothing'}`
-  if (f.value !== link || f.selected !== link) return `the field held ${JSON.stringify(f.value)} with ${JSON.stringify(f.selected)} selected`
-  return ''
-})
+// A link of someone new is added, one of someone kept opens them.
+for (const [who, id] of [['someone new', null], ['someone already kept', 1003]]) {
+  await walk(`/ after a pasted link of ${who} and Enter selects the link instead of typing a /`, async (page) => {
+    await page.goto(`${url}/app/people`)
+    await page.locator('main .prow').first().waitFor()
+    const link = id ? await page.evaluate(async (id) => (await (await fetch(`/api/people/${id}`)).json()).linkedin?.url ?? '', id) : 'https://www.linkedin.com/in/someone-invented'
+    if (!link) return `person ${id} has no profile link`
+    await page.keyboard.press('/')
+    await page.keyboard.insertText(link)
+    await page.keyboard.press('Enter')
+    if (id) await page.waitForURL(new RegExp(`/app/people/${id}$`))
+    await page.keyboard.press('/')
+    const f = await focused(page)
+    if (f.label !== 'Search people') return `the keyboard went to ${f.label || 'nothing'}`
+    if (f.value !== link || f.selected !== link) return `the field held ${JSON.stringify(f.value)} with ${JSON.stringify(f.selected)} selected`
+    return ''
+  })
+}
 
 await walk('/ with ⌘, Ctrl or Alt held in the search field is left to the field', async (page) => {
   await page.goto(`${url}/app/people`)
@@ -165,7 +170,9 @@ for (const [what, id] of [['a note', '#notes-1003'], ['the first message', '#mes
     await box.waitFor()
     await page.getByRole('searchbox', { name: 'Search people' }).fill('https://www.linkedin.com/in/someone-invented')
     await box.click()
-    await page.keyboard.press('End')
+    // End only reaches the end of the line clicked, so the caret goes to
+    // the end of the whole text.
+    await box.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length))
     const before = await box.inputValue()
     await page.keyboard.type('a/b')
     const f = await focused(page)

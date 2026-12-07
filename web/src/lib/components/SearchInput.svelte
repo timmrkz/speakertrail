@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { pageKey, stepOut } from '../keys'
+  import { bare, pageKey, stepOut } from '../keys'
   import Icon from './Icon.svelte'
 
   // A search field that reports its value after a short pause in typing.
@@ -29,16 +29,10 @@
   // Enter the keyboard is still there, and Tim presses / to search again
   // (Tim, 7 December 2026). A / still reaches the field by pasting.
   function slash(e: KeyboardEvent) {
-    if (e.key !== '/' || !field || !(e.target === field ? own(e) : pageKey(e))) return
+    if (e.key !== '/' || !field || !(e.target === field ? bare(e) : pageKey(e))) return
     e.preventDefault()
     field.focus()
     field.select()
-  }
-
-  // A / typed in the field is the field's to take, unless ⌘, Ctrl or Alt
-  // is held or text is being composed, as pageKey asks for the page.
-  function own(e: KeyboardEvent): boolean {
-    return !(e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey)
   }
 </script>
 

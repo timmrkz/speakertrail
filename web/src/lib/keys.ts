@@ -8,9 +8,15 @@
 // the page, no ⌘, Ctrl or Alt held, and no text being composed. So a /
 // typed in a note is a / in the note.
 export function pageKey(e: KeyboardEvent): boolean {
-  if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || covered()) return false
+  if (!bare(e) || covered()) return false
   const t = e.target
   return !(t instanceof Element && t.closest('input, textarea, select, button.pick, [contenteditable], [role="dialog"], [role="listbox"]'))
+}
+
+// A key nothing else took, pressed alone, with no ⌘, Ctrl or Alt held,
+// and not part of text being composed, as Dictation and accents are.
+export function bare(e: KeyboardEvent): boolean {
+  return !(e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey)
 }
 
 // A question or a sheet stands over the page and holds the keyboard, even
@@ -39,7 +45,7 @@ export function typing(): boolean {
 // like the search, has no row: the keyboard goes back to the page, so
 // its keys work again (Tim, testing #139).
 export function stepOut(e: KeyboardEvent, row?: string) {
-  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.key !== 'Escape' || !bare(e)) return
   const field = e.currentTarget as HTMLElement
   e.preventDefault()
   const to = field.closest<HTMLElement>('[role="dialog"]') ?? (row ? document.getElementById(row) : null)

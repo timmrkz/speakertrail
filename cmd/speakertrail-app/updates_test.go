@@ -55,6 +55,9 @@ type channelServer struct {
 	fetched map[string]int
 	// newest is a channel's commit still to be built, as the list says it.
 	newest map[string]string
+	// built is when the build of a channel's newest commit ended, while
+	// it waits to be signed.
+	built map[string]time.Time
 	// unbuilt is a channel's newest commit whose build failed.
 	unbuilt map[string]string
 	// conflict is a pull request the list says no longer merges into main.
@@ -127,7 +130,7 @@ func (cs *channelServer) publish(t *testing.T, builds ...[3]string) {
 			Channel: channel, Name: "#" + channel, Version: version, Commit: "abc1234",
 			URL: cs.srv.URL + path, Size: size, SHA256: hex.EncodeToString(digest),
 			Signature: updates.Sign(cs.key, digest), Published: testNow,
-			Newest: cs.newest[channel], Unbuilt: cs.unbuilt[channel], Conflict: cs.conflict[channel],
+			Newest: cs.newest[channel], NewestBuilt: cs.built[channel], Unbuilt: cs.unbuilt[channel], Conflict: cs.conflict[channel],
 		}
 		entry.Claim = updates.SignClaim(cs.key, entry)
 		l.Channels = append(l.Channels, entry)
@@ -399,16 +402,27 @@ func TestACommitStillToBeBuiltIsSaid(t *testing.T) {
 	_ = c.Follow("pr-20")
 	// The check below is the test's own only once the pick's has ended.
 	s := waitDone(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" })
-	if s.Building != "def5678abcde" || s.Next != "0.3.0-pr20.9" {
+	if s.Building != "def5678abcde" || s.Next != "0.3.0-pr20.9" || !s.Built.IsZero() {
 		t.Errorf("%+v", s)
 	}
-	// Once it is built the list says nothing more, and neither does the
-	// page.
-	cs.newest = nil
+	// Built, it waits to be signed, and the page says since when (#162).
+	built := testNow.Add(-15 * time.Minute)
+	cs.built = map[string]time.Time{"pr-20": built, "main": testNow}
 	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
 	c.check()
-	if s := c.State(); s.Building != "" {
-		t.Errorf("still says %q is being built", s.Building)
+	if s := c.State(); s.Building != "def5678abcde" || !s.Built.Equal(built) {
+		t.Errorf("built: building %q at %v, want at %v", s.Building, s.Built, built)
+	}
+	if got := nextCheck(c.State()); got != checkBuilding {
+		t.Errorf("looks again in %v while a build waits to be signed", got)
+	}
+	// Once it is published the list says nothing more, and neither does
+	// the page.
+	cs.newest, cs.built = nil, nil
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
+	c.check()
+	if s := c.State(); s.Building != "" || !s.Built.IsZero() {
+		t.Errorf("still says %q is being built, or was built at %v", s.Building, s.Built)
 	}
 }
 

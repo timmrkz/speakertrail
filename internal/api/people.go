@@ -464,6 +464,8 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	// Where Undo stood, so the draft the links start becomes part of their step.
+	mark := a.Store.Mark()
 	added, err := a.Engine.Add(in.Text)
 	out := struct {
 		engine.Added
@@ -503,7 +505,7 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 	// to read waits for the next run, so no draft starts, and without a
 	// model the person page says why.
 	if out.Open != 0 && a.Drafts != nil && (out.Wait == "" || a.hasProfile(out.Open)) {
-		_, out.Drafting = a.Drafts.Linked(out.Open)
+		_, out.Drafting = a.Drafts.Linked(out.Open, mark)
 	}
 	send(w, http.StatusOK, out)
 }
@@ -556,7 +558,7 @@ func (a *API) pasteProfile(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	a.paste(w, r, id, body.Text, nil, false)
+	a.paste(w, r, a.Store.Mark(), id, body.Text, nil, false)
 }
 
 // pastePage keeps a LinkedIn page Tim pasted anywhere on People as
@@ -571,6 +573,9 @@ func (a *API) pastePage(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
+	// Where Undo stood, so the draft the page starts becomes part of its step, the
+	// paste or adding them.
+	mark := a.Store.Mark()
 	id, err := a.Engine.Whose(body.Text, body.Links, body.Open)
 	added := false
 	// Someone new is added from the page, as a link adds them.
@@ -591,7 +596,7 @@ func (a *API) pastePage(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	a.paste(w, r, id, body.Text, body.Links, added)
+	a.paste(w, r, mark, id, body.Text, body.Links, added)
 }
 
 // paste keeps text as the profile of person id, and answers with the
@@ -599,8 +604,9 @@ func (a *API) pastePage(w http.ResponseWriter, r *http.Request) {
 // whether the first message is being drafted from it, see
 // draft.Drafter.Pasted, and whether the page added them. The paste is a
 // step Undo in the Edit menu takes back, unless it added them: Undo on
-// the toast takes them out again, as for a link.
-func (a *API) paste(w http.ResponseWriter, r *http.Request, id int64, text string, links []string, added bool) {
+// the toast takes them out again, as for a link. mark is
+// store.Store.Mark from before, so the draft becomes part of the step.
+func (a *API) paste(w http.ResponseWriter, r *http.Request, mark, id int64, text string, links []string, added bool) {
 	named, err := a.Engine.Paste(id, text, links, added)
 	switch {
 	case errors.Is(err, store.ErrNoPerson):
@@ -615,7 +621,7 @@ func (a *API) paste(w http.ResponseWriter, r *http.Request, id int64, text strin
 	}
 	drafting := false
 	if a.Drafts != nil {
-		_, drafting = a.Drafts.Pasted(id)
+		_, drafting = a.Drafts.Pasted(id, mark)
 	}
 	a.judgePasted(id)
 	out := a.detail(id)

@@ -574,7 +574,7 @@ func TestAPastedPageDraftsWhatDraftLacked(t *testing.T) {
 		wg.Go(func() {
 			// A paste that comes once the draft another started has
 			// written the message drafts nothing, as on a fast Mac.
-			if j, ok := r.d.Pasted(id); ok {
+			if j, ok := r.d.Pasted(id, 0); ok {
 				mu.Lock()
 				started[j.ID] = true
 				mu.Unlock()
@@ -592,13 +592,13 @@ func TestAPastedPageDraftsWhatDraftLacked(t *testing.T) {
 		}
 	})
 	// With a first message there, a paste leaves it be.
-	if _, ok := r.d.Pasted(id); ok {
+	if _, ok := r.d.Pasted(id, 0); ok {
 		t.Error("a paste drafted over a first message")
 	}
 
 	other := r.person(t, "Jonas Probe", "")
 	paste(other)
-	if _, ok := r.d.Pasted(other); !ok {
+	if _, ok := r.d.Pasted(other, 0); !ok {
 		t.Error("a paste drafted nothing for someone here, not connected, without a first message")
 	}
 	r.d.Wait()
@@ -666,7 +666,7 @@ func TestADraftTakesWhatTheRunRead(t *testing.T) {
 	// on finds none either.
 	r.clock.Add(time.Minute)
 	r.d.Await = func(context.Context, int64) (bool, error) { read(102); return true, nil }
-	if _, ok := r.d.Linked(ida); !ok {
+	if _, ok := r.d.Linked(ida, 0); !ok {
 		t.Fatal("the link drafted nothing")
 	}
 	r.d.Wait()

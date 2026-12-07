@@ -17,6 +17,7 @@ const at = (u: Partial<UpdateState>): UpdateState => ({
   gone: '',
   ended: '',
   building: '',
+  built: '',
   unbuilt: '',
   phase: 'current',
   next: '',
@@ -49,6 +50,7 @@ describe('the dot on Updates in the sidebar', () => {
     ['looking for a newer build', { phase: 'checking' }, 'look', 'busy'],
     ['a newer build downloading', { phase: 'downloading', total: 100, written: 50 }, 'look', 'busy'],
     ['a newer commit being built', { building: 'abcdef0123' }, 'look', 'busy'],
+    ['a newer commit being signed', { building: 'abcdef0123', built: '2026-12-02T15:21:00Z' }, 'look', 'busy'],
     ['a newer commit that did not build', { unbuilt: 'abcdef0123' }, 'warn', 'warn'],
     ['downloading on a pull request in conflict', { phase: 'downloading', channels: inConflict }, 'look', 'busy warn'],
     ['up to date', {}, 'ok', ''],
@@ -130,6 +132,9 @@ describe('the line under the build', () => {
     ['failed', { phase: 'failed', problem: 'No network.', checked: justNow }, {}, 'The check did not get through', 'No network. Checked just now.'],
     ['did not start', { phase: 'unstarted', next: '0.1.0-pr400.abcdef0', checked: justNow }, {}, 'The newest build did not start', '0.1.0-pr400.abcdef0. This build was put back, and the next one goes in as usual. Checked just now.'],
     ['a newer commit building', { building: '0123456789', checked: justNow }, {}, 'A newer commit is being built', '0123456. This is the build before it, the newest of PR #400 so far. Checked just now.'],
+    ['a newer commit building, with Go zero time for built', { building: '0123456789', built: '0001-01-01T00:00:00Z', checked: justNow }, {}, 'A newer commit is being built', '0123456. This is the build before it, the newest of PR #400 so far. Checked just now.'],
+    ['a newer commit just built', { building: '0123456789', built: justNow, checked: justNow }, {}, 'A newer commit is being signed', '0123456 was built just now, and waits for a Mac on GitHub to sign and publish it. This is the build before it, the newest of PR #400 so far. Checked just now.'],
+    ['ready with a newer commit built', { phase: 'ready', next: '0.1.0-pr400.abcdef0', building: '0123456789', built: justNow }, {}, 'A newer build is ready', '0.1.0-pr400.abcdef0. Relaunch to finish updating, or it goes in when you quit. 0123456 waits to be signed.'],
     ['a newer commit that did not build', { follows: 'main', channel: 'main', unbuilt: '8cb63457a5f4', checked: justNow }, {}, 'The newest commit did not build', '8cb6345. GitHub did not finish its build, so this is the build before it, the newest of Branch main. The next push is built again. Checked just now.'],
     ['ready with a newer commit that did not build', { phase: 'ready', next: '0.1.0-pr400.abcdef0', unbuilt: '0123456789' }, {}, 'A newer build is ready', '0.1.0-pr400.abcdef0. Relaunch to finish updating, or it goes in when you quit. 0123456 did not build.'],
     ['up to date in conflict', { channels: inConflict }, {}, 'Up to date', 'This is the newest build of PR #400. It conflicts with main, so CI has not tested it.'],
@@ -146,6 +151,16 @@ describe('the line under the build', () => {
       expect(standing(at(u), { ...how, now })).toEqual(expect.objectContaining({ head, more }))
     })
   }
+
+  // Tim read twenty minutes of waiting for a Mac as a build that slow,
+  // on 2 December 2026 (#162).
+  test('says when a newer commit was built and how long it has waited to be signed', () => {
+    const built = new Date(2026, 11, 2, 16, 21).toISOString()
+    const now = Date.parse(built) + 15 * 60_000
+    expect(standing(at({ building: '98cd3b0123', built, checked: new Date(now).toISOString() }), { now }).more).toBe(
+      '98cd3b0 was built at 16:21, 15 min ago, and waits for a Mac on GitHub to sign and publish it. This is the build before it, the newest of PR #400 so far. Checked just now.',
+    )
+  })
 
   test('says when it last checked, by the hour and minute', () => {
     const earlier = new Date(2026, 10, 13, 7, 5).toISOString()

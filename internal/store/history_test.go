@@ -994,3 +994,127 @@ func TestFillIsNoStepAndKeepsTheStepBefore(t *testing.T) {
 		t.Errorf("an undo past Tim's steps: %+v %v", u, err)
 	}
 }
+
+// What the app writes as part of a step Tim took, the draft a paste
+// started, becomes part of that step: one Undo takes back both, also with another
+// step of his above it, and Redo does both again (#161).
+func TestFollowTakesTheDraftBackWithThePaste(t *testing.T) {
+	s, id := withPerson(t, t.TempDir())
+	mark := s.Mark()
+	if got := s.StepAfter(mark, PersonThing(id)); got != 0 {
+		t.Errorf("a step after the mark before any: %d", got)
+	}
+	if err := s.Edit(func(d *Data) error { d.Person(id).Headline = "Gründerin"; return nil }, PersonThing(id)); err != nil {
+		t.Fatal(err)
+	}
+	pasted := s.StepAfter(mark, PersonThing(id))
+	if pasted == 0 {
+		t.Fatal("the paste took no step after the mark")
+	}
+	if err := s.Edit(func(d *Data) error { d.Person(id).Notes = "Messe"; return nil }, PersonThing(id)); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.StepAfter(mark, PersonThing(id)); got != pasted {
+		t.Errorf("the first step after the mark is %d, want the paste's %d", got, pasted)
+	}
+	if err := s.Follow(pasted, func(d *Data) error { d.Person(id).Draft = "Hallo Ada"; return nil }, PersonThing(id)); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.Undo()
+	mustStep(t, "undo of the notes", u, err)
+	if p := s.person(t, id); p.Notes != "" || p.Draft != "Hallo Ada" || p.Headline != "Gründerin" {
+		t.Errorf("after the undo of the notes: %+v", p)
+	}
+	u, err = s.Undo()
+	mustStep(t, "undo of the paste", u, err)
+	if p := s.person(t, id); p.Draft != "" || p.Headline != "Inhaberin" {
+		t.Errorf("after the undo of the paste: draft %q, headline %q", p.Draft, p.Headline)
+	}
+	if u, err := s.Undo(); err != nil || u.Done {
+		t.Errorf("the draft was a step of its own: %+v %v", u, err)
+	}
+	u, err = s.Redo()
+	mustStep(t, "redo of the paste", u, err)
+	if p := s.person(t, id); p.Draft != "Hallo Ada" || p.Headline != "Gründerin" {
+		t.Errorf("after the redo: draft %q, headline %q", p.Draft, p.Headline)
+	}
+}
+
+// A draft whose start took no step, a link to someone connected already,
+// is a step of its own, as before.
+func TestFollowWithoutAStepIsAStep(t *testing.T) {
+	s, id := withPerson(t, t.TempDir())
+	if err := s.Follow(0, func(d *Data) error { d.Person(id).Draft = "Hallo Ada"; return nil }, PersonThing(id)); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.Undo()
+	mustStep(t, "undo of the draft", u, err)
+	if p := s.person(t, id); p.Draft != "" {
+		t.Errorf("after the undo the draft is %q", p.Draft)
+	}
+}
+
+// Someone a link brought in goes with the draft it started, and comes
+// back with it.
+func TestFollowGoesWithWhomTheStepBroughtIn(t *testing.T) {
+	s := open(t, t.TempDir())
+	mark := s.Mark()
+	var id int64
+	if err := s.Bring(nil, func(d *Data) ([]int64, error) {
+		p, _, _ := d.AddLink("https://www.linkedin.com/in/ida-neu", "ida-neu", 0, t0)
+		id = p.ID
+		return []int64{id}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	step := s.StepAfter(mark, PersonThing(id))
+	if step == 0 {
+		t.Fatal("adding them took no step after the mark")
+	}
+	if err := s.Follow(step, func(d *Data) error { d.Person(id).Draft = "Hallo Ida"; return nil }, PersonThing(id)); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.Undo()
+	mustStep(t, "undo of adding", u, err)
+	if u.Said != "Took out 1 person you added" {
+		t.Errorf("undo of adding said %q", u.Said)
+	}
+	u, err = s.Redo()
+	mustStep(t, "redo of adding", u, err)
+	if p := s.person(t, id); p.Draft != "Hallo Ida" {
+		t.Errorf("after the redo the draft is %q", p.Draft)
+	}
+}
+
+// Pastes, their drafts, undos and redos from several goroutines at once.
+func TestFollowFromSeveralGoroutines(t *testing.T) {
+	s, id := withPerson(t, t.TempDir())
+	var wg sync.WaitGroup
+	for g := range 4 {
+		wg.Go(func() {
+			for i := range 20 {
+				mark := s.Mark()
+				_ = s.Edit(func(d *Data) error {
+					d.Person(id).Headline = fmt.Sprint(g, i)
+					return nil
+				}, PersonThing(id))
+				_ = s.Follow(s.StepAfter(mark, PersonThing(id)), func(d *Data) error {
+					d.Person(id).Draft = fmt.Sprint("Hallo ", g, i)
+					return nil
+				}, PersonThing(id))
+				_, _ = s.Undo()
+				_, _ = s.Redo()
+			}
+		})
+	}
+	wg.Wait()
+	for {
+		u, err := s.Undo()
+		if err != nil && !errors.Is(err, ErrChangedSince) {
+			t.Fatal(err)
+		}
+		if !u.Done {
+			break
+		}
+	}
+}

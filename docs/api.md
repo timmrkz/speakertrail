@@ -204,7 +204,9 @@ is one read, and is written from the name the read found. Without the
 Exa key or budget a profile still to read waits for the next run, so
 the person opens and no draft starts, and one the app has is drafted
 from. Without a language model the person still opens and no draft
-starts. Undo of links that marked them connected stops the draft, if
+starts. The draft is part of the links' step, so once it is written
+one Undo takes back the links and the draft, and Redo does both again
+(#161). Undo of links that marked them connected stops the draft, if
 it still runs. Links to someone connected already change nothing Undo
 could take back, so their draft runs on, and Undo takes back the draft
 once it is written. Several
@@ -262,7 +264,9 @@ Connect does, see [Drafts](#drafts), for anyone with no first message yet, new o
 here already, connected or not, so a paste does the whole thing (Tim, 2
 December 2026). A first message they have stays as it is. It is a step that `POST /api/undo` takes back, see
 [Undo](#undo), which also stops the draft it started, if it still
-runs. 400 for a paste with no text, 404 for an id nobody has.
+runs. Once the draft is written it is part of the paste's step, so one
+undo takes back the page and the draft, and a redo does both again
+(#161). 400 for a paste with no text, 404 for an id nobody has.
 
 `POST /api/people/profile` with `{"text": "…", "links": ["…"], "open":
 7}` keeps a page pasted anywhere on People as the profile of the
@@ -284,8 +288,8 @@ to it.
 
 A page nobody here has adds them, as a link does, and answers the same
 with `"added": true`. Adding them is a step that `POST /api/undo` takes
-back, as for a link, see [Undo](#undo). The page kept as their profile is part
-of adding them, no step of its own. Their link is the page's own in `links`: the one in
+back, as for a link, see [Undo](#undo). The page kept as their profile, and
+the draft it starts, are part of adding them, no step of their own. Their link is the page's own in `links`: the one in
 the name on the page, else the one it holds most often. A page pasted
 as text alone has none, so Exa is asked once for a LinkedIn profile by
 the name and headline on it, a search from the month's budget, and only
@@ -776,7 +780,10 @@ A draft that is done is kept on the person as `draft`. Reading a profile
 counts against Exa's monthly budget like a search. A draft that needs
 the Exa key fails with why when macOS keeps it back, and opening the
 person again asks macOS again. A draft a link or a pasted page started
-is a step `POST /api/undo` takes back. One Connect started is the app's
+is part of the step the link or the page took, so one `POST
+/api/undo` takes back both, and a redo does both again, see
+`store.Store.Follow` (#161). A link to someone connected already takes no step, so its draft is a
+step of its own. One Connect started is the app's
 own doing and no step, so an undo still takes back what Tim did last:
 the Connect, which stops the draft if it still runs, or a Not this
 person that opened the next person. When Tim emptied the message and

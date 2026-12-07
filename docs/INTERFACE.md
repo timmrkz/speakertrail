@@ -149,8 +149,9 @@ walk.
   /bridge/speech` puts the speech model in place for Dictate, `POST
   /bridge/menu/undo` and `redo` are Undo and Redo in the Edit menu,
   `POST /bridge/quit` is Cmd+Q, and `POST /bridge/updates/failed`,
-  `unbuilt`, `merged`, `closed` and `as-first` make the channel list
-  answer with an error, say the newest commit of #9 did not build, have
+  `unbuilt`, `signing`, `merged`, `closed` and `as-first` make the channel list
+  answer with an error, say the newest commit of #9 did not build or
+  is built and waits to be signed, have
   the app follow PR #46 once merged or closed, or put it back, and have
   the app read it at once. `POST /bridge/exa/lacks`, `{"handle": "…"}`,
   takes a profile out of Exa's index, `POST /bridge/language/hold`,

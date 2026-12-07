@@ -96,9 +96,10 @@ func TestDraftAFirstMessage(t *testing.T) {
 // A LinkedIn page pasted with nobody open finds whose it is by the links
 // Chrome copied with it, keeps it as their profile, and drafts the first
 // message of someone connected who has none (Tim's report of 24
-// November 2026, #88 and #89). Undo in the Edit menu takes back the
-// draft, then the paste. The paste that added someone is part of adding
-// them, which the next undo takes back.
+// November 2026, #88 and #89). One Undo in the Edit menu takes back the
+// paste and the draft it started, and Redo does both again (#161). The
+// paste that added someone is part of adding them, which one undo takes
+// back with their draft.
 func TestAPastedPageFindsItsPersonAndDrafts(t *testing.T) {
 	a, st, e := newAPI(t)
 	var added struct{ New []int64 }
@@ -131,15 +132,24 @@ func TestAPastedPageFindsItsPersonAndDrafts(t *testing.T) {
 	if p.Name != "Mara Beispiel" || !strings.Contains(p.Draft, "weil du töpferst.") {
 		t.Errorf("person %q, draft %q", p.Name, p.Draft)
 	}
-	for _, what := range []string{"the draft", "the paste"} {
-		var u store.Undone
-		if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done {
-			t.Fatalf("undo of %s: %d %+v", what, code, u)
-		}
+	written := p.Draft
+	var u store.Undone
+	if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done || u.Shows.Kind != "person" {
+		t.Fatalf("undo of the paste: %d %+v", code, u)
 	}
 	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
 	if p.Draft != "" || p.ProfileReadAt != nil || p.Name == "Mara Beispiel" {
 		t.Errorf("after undo: person %q, draft %q, profile read at %v", p.Name, p.Draft, p.ProfileReadAt)
+	}
+	if code := call(t, a, "POST", "/api/redo", "{}", &u); code != http.StatusOK || !u.Done {
+		t.Fatalf("redo of the paste: %d %+v", code, u)
+	}
+	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
+	if p.Draft != written || p.ProfileReadAt == nil || p.Name != "Mara Beispiel" {
+		t.Errorf("after redo: person %q, draft %q, profile read at %v", p.Name, p.Draft, p.ProfileReadAt)
+	}
+	if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done {
+		t.Fatalf("undo of the paste again: %d %+v", code, u)
 	}
 	// The page of someone new adds them under the link in it, connected
 	// as it says, drafts their first message, and Undo takes them out.
@@ -148,11 +158,7 @@ func TestAPastedPageFindsItsPersonAndDrafts(t *testing.T) {
 		t.Fatalf("someone new: %d %+v", code, out)
 	}
 	a.Drafts.Wait()
-	// Undo in the Edit menu takes back their draft, then adding them.
-	var u store.Undone
-	if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done || u.Shows.Kind != "person" {
-		t.Fatalf("undo of the draft: %d %+v", code, u)
-	}
+	// One Undo in the Edit menu takes them out, their draft with them.
 	if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done || u.Said != "Took out 1 person you added" {
 		t.Fatalf("undo of adding: %d %+v", code, u)
 	}
@@ -525,6 +531,24 @@ func TestOneLinkToSomeoneHereDrafts(t *testing.T) {
 	}
 	if n := f.reads(link); n != 0 {
 		t.Errorf("Exa was asked %d times for a profile the app has", n)
+	}
+	// One Undo takes back the link and the draft it started, and Redo
+	// does both again (#161).
+	written := p.Draft
+	var u store.Undone
+	if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done {
+		t.Fatalf("undo of the link: %d %+v", code, u)
+	}
+	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
+	if p.Connected || p.Draft != "" {
+		t.Errorf("after undo: connected %v, draft %q", p.Connected, p.Draft)
+	}
+	if code := call(t, a, "POST", "/api/redo", "{}", &u); code != http.StatusOK || !u.Done {
+		t.Fatalf("redo of the link: %d %+v", code, u)
+	}
+	call(t, a, "GET", "/api/people/"+itoa(id), "", &p)
+	if !p.Connected || p.Draft != written {
+		t.Errorf("after redo: connected %v, draft %q", p.Connected, p.Draft)
 	}
 	// What Tim made of it stays when he looks them up again.
 	call(t, a, "PATCH", "/api/people/"+itoa(id), `{"draft":"Hallo Ida, mein eigener Text."}`, nil)

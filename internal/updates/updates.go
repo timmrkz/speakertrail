@@ -128,6 +128,12 @@ type Build struct {
 	// it as current. Empty when the build is the newest. It is not signed,
 	// like everything else in the entry but the zip.
 	Newest string `json:"newest,omitempty"`
+	// NewestBuilt is when the build of Newest ended, while it waits for a
+	// Mac on GitHub to sign and publish it, zero while it is still being
+	// built. The app said such a commit was being built, and Tim read
+	// twenty minutes of waiting for a Mac as a build that slow (#162).
+	// Not signed either.
+	NewestBuilt time.Time `json:"newestBuilt,omitzero"`
 	// Unbuilt is the channel's newest commit when its build ended without
 	// one, failed or cancelled, so this build is the one before it and no
 	// newer one is coming until the build runs again. Without it the app
@@ -289,6 +295,15 @@ func (b Build) Behind() string {
 	return n
 }
 
+// readNews reads what the list says beside the build, Newest, Unbuilt and
+// NewestBuilt, so a commit that is no news is dropped with its time.
+func (b *Build) readNews() {
+	b.Newest, b.Unbuilt = b.Behind(), b.Failed()
+	if b.Newest == "" {
+		b.NewestBuilt = time.Time{}
+	}
+}
+
 // Failed is the channel's newest commit when its build ended without
 // one, or empty, read the way Behind reads Newest. A commit on its way is
 // never one that failed too, so Newest wins.
@@ -321,7 +336,7 @@ func Parse(data []byte) (List, error) {
 		if b.Check() != nil {
 			continue
 		}
-		b.Newest, b.Unbuilt = b.Behind(), b.Failed()
+		b.readNews()
 		if i, ok := seen[b.Channel]; ok {
 			if b.Published.After(out.Channels[i].Published) {
 				out.Channels[i] = b

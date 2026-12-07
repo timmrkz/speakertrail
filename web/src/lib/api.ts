@@ -104,6 +104,9 @@ export interface UpdateState {
   // when the channel list does not say.
   ended: '' | 'merged' | 'closed'
   building: string
+  // When the build of building ended, while a Mac on GitHub still has to
+  // sign and publish it. Go's zero time while it is being built.
+  built: string
   // The newest commit of the channel followed when its build ended
   // without one, empty when there is none.
   unbuilt: string

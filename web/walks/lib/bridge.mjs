@@ -142,8 +142,8 @@ export const bridge = {
     const r = await fetch(`${url}/bridge/speech`, { method: 'POST' })
     if (!r.ok) throw new Error(`the bridge did not put the speech model in place: ${r.status}`)
   },
-  // channels makes the channel list say how, failed, unbuilt, merged,
-  // closed or as-first, and has the app read it at once, see
+  // channels makes the channel list say how, failed, unbuilt, signing,
+  // merged, closed or as-first, and has the app read it at once, see
   // changeChannels in bridge_updates_test.go.
   async channels(how) {
     const r = await fetch(`${url}/bridge/updates/${how}`, { method: 'POST' })

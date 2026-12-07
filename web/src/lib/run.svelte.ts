@@ -1,6 +1,8 @@
 // The run that is going, one for the whole workspace, so every screen and
 // the pulsing dot show the same state without a refresh. Start and Stop
-// live here too and show at once, before the server answers.
+// live here too and show at once that they are under way, in busy, until
+// the app's answer replaces it. The run shown is always one the app sent,
+// never one made up here (#108).
 
 import { api, type Added, type Run } from './api'
 import { draftWatch } from './drafts.svelte'
@@ -19,6 +21,7 @@ class RunWatch {
   ended = $state<Run | null>(null)
   // Counts every answer while a run goes, so lists can follow along.
   tick = $state(0)
+  // A press of Start, Stop or Add the app has not answered yet.
   busy = $state<'' | 'starting' | 'stopping' | 'adding'>('')
   // What the last links added brought, until People has shown it under
   // New, see shown.
@@ -68,19 +71,28 @@ class RunWatch {
     }
   }
 
-  // A run that was going and is no more ended. Its end says what it brought.
+  // Work in hand, for the pulsing dot and the beam on Run: a run that
+  // goes, or a press that may start one and is not answered yet.
+  get working(): boolean {
+    return this.run !== null || this.busy === 'starting' || this.busy === 'adding'
+  }
+
+  // A run that was going and is no more ended. Its end says what it
+  // brought. Should the app not say how it ended, it stays as the app last
+  // sent it, so People reads its list once more, and no toast says what it
+  // brought.
   private settle(run: Run | null) {
     const before = this.run
     this.run = run
     this.tick++
-    if (before && !run && before.id > 0) {
+    if (before && !run) {
       api
         .run(before.id)
         .then((r) => {
           this.ended = r.run
           ended(r.run)
         })
-        .catch(() => (this.ended = { ...before, state: 'finished', progress: null }))
+        .catch(() => (this.ended = before))
     }
   }
 
@@ -89,13 +101,12 @@ class RunWatch {
     this.busy = 'starting'
     this.ended = null
     this.problem.clear()
-    // A run shows at once, starting, until the server has queued its work.
-    this.run = placeholder()
+    // Starting shows until the app said which run goes.
     try {
       const r = await api.startRun()
       if (!r.started) toast.show('A run is already going')
+      await this.current()
     } catch (e) {
-      this.run = null
       this.problem.say(e)
     } finally {
       this.busy = ''
@@ -127,13 +138,11 @@ class RunWatch {
   private async addNow(text: string): Promise<Added | null> {
     this.busy = 'adding'
     this.problem.clear()
-    const was = this.run
-    if (!was) {
-      this.ended = null
-      this.run = placeholder()
-    }
+    if (!this.run) this.ended = null
     try {
       const r = await api.addPeople(text)
+      // The run the links started or joined shows before Adding ends.
+      if (r.run) await this.current()
       if (!r.open || r.new.length) this.added = r
       navigate(r.open ? `/app/people/${r.open}` : '/app/people')
       // The draft shows at once on the person, before the app's first
@@ -148,7 +157,6 @@ class RunWatch {
       else if (said) toast.show(said)
       return r
     } catch (e) {
-      if (!was) this.run = null
       // Links dropped on another page say what went wrong on People,
       // where they would have shown.
       this.problem.say(e)
@@ -161,29 +169,35 @@ class RunWatch {
     }
   }
 
+  // Stopping shows until the app answers with the run as it ended. What
+  // is running finishes by itself first.
   async stop(): Promise<void> {
     const run = this.run
-    if (this.busy || !run || run.id <= 0) return
+    if (this.busy || !run) return
     this.busy = 'stopping'
     this.problem.clear()
-    // The run shows as stopped at once. What is running finishes by itself.
-    this.run = null
-    this.ended = { ...run, state: 'stopped', progress: null, finished_at: new Date().toISOString() }
     try {
-      await api.stopRun(run.id)
+      const r = await api.stopRun(run.id)
+      this.run = null
+      this.ended = r.run
+      this.tick++
       toast.show('Run stopped. What it did not get to waits for the next run')
     } catch (e) {
-      this.run = run
-      this.ended = null
       this.problem.failed(e)
     } finally {
       this.busy = ''
       this.seq++
-      api.run(run.id).then((r) => {
-        if (!this.run && this.ended?.id === run.id) this.ended = r.run
-      }).catch(() => {})
       void this.poll()
     }
+  }
+
+  // Reads the run that goes now, while a press waits for it, so the
+  // press's busy ends with the app's run in its place. A read that fails
+  // leaves it to the next poll.
+  private async current(): Promise<void> {
+    const mine = ++this.seq
+    const run = await api.currentRun().catch(() => undefined)
+    if (run !== undefined && mine === this.seq) this.settle(run)
   }
 }
 
@@ -219,19 +233,8 @@ export function runSays(run: Run, now: number, answeredAt: number): string {
 // while the run goes, see People.
 export function runCount(run: Run | null): { done: number; of: number } | null {
   const p = run?.progress
-  if (!p || run!.id <= 0) return null
+  if (!p) return null
   return { done: p.checks_done + p.reads_done, of: p.checks + Math.max(p.reads, p.reads_expected) }
-}
-
-// What a run looks like in the moment between Start and the server's answer.
-function placeholder(): Run {
-  const now = new Date().toISOString()
-  return {
-    id: 0, kind: 'manual', state: 'going', started_at: now, finished_at: null,
-    sources_checked: 0, events_found: 0, events_new: 0, pages_read: 0, reads_failed: 0,
-    startups_looked_up: 0, lookups_failed: 0, people_new: 0, errors: 0,
-    progress: { checks: 0, checks_done: 0, reads: 0, reads_done: 0, reads_expected: 0, lookups: 0, lookups_done: 0, lookups_expected: 0, now: [], seconds_left: null },
-  }
 }
 
 export const runWatch = new RunWatch()

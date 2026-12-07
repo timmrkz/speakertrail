@@ -37,7 +37,7 @@
   // A going run shows as a pulsing dot on People, from the same watch
   // every screen uses.
   $effect(() => runWatch.watch())
-  let going = $derived(runWatch.run !== null)
+  let going = $derived(runWatch.working)
 
   // Settings wears a dot when something there stands in the way, the way
   // Updates does: the Exa key every run needs, and the language model

@@ -170,6 +170,32 @@ const walks = [
     },
   },
   {
+    // Stop says Stopping and keeps the run's beam until the app answers
+    // with the run as it ended, and the button never shows a stopped run
+    // the window made up (#108). The answer waits here until the walk
+    // lets it go.
+    name: 'People: Stop says Stopping with the beam until the app answers',
+    viewport: { width: 1280, height: 900 },
+    async run(page) {
+      await page.goto(`${url}/app/people`)
+      const start = page.locator('button.start')
+      await bridge.holdExa()
+      await start.click()
+      await start.filter({ hasText: 'Stop' }).locator(':scope > .beam').waitFor()
+      const letGo = await hold(page, '/api/runs/*/stop')
+      const seen = await start.evaluate((b) => new Promise((done) => {
+        b.click()
+        requestAnimationFrame(() => done({ says: b.innerText.trim(), beam: !!b.querySelector(':scope > .beam') }))
+      }))
+      letGo()
+      await bridge.releaseExa()
+      await start.filter({ hasText: 'Run' }).waitFor()
+      await page.unroute('**/api/runs/*/stop')
+      if (seen.says !== 'Stopping' || !seen.beam) return `the frame of the click shows ${JSON.stringify(seen)}`
+      return ''
+    },
+  },
+  {
     name: 'A person: the beam of LinkedIn opening runs on its line',
     viewport: { width: 1280, height: 900 },
     async run(page) {

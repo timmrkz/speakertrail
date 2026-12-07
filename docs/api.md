@@ -392,8 +392,9 @@ read now and since when, and `seconds_left`, measured from the last 200
 searches asked and the last 200 profiles read. `seconds_left` is null until there is something to
 measure.
 
-`POST /api/runs/{id}/stop` stops a going run and answers 204, or 409 when
-that run is not going.
+`POST /api/runs/{id}/stop` stops a going run and answers `{"run": …}`,
+the run as it ended, once its end is saved, or 409 when that run is not
+going.
 
 `GET /api/runs` lists the last 50 runs, newest first. `GET /api/runs/{id}`
 gives one, with its `checks` and its `failures`.

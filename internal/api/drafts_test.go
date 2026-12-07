@@ -329,6 +329,11 @@ func newDraftingAPI(t *testing.T) (*API, *engine.Engine, *countedFinder, chan dr
 		Pick: func(int) int { return 0 },
 		Told: func(j draft.Job) { states <- j },
 	}
+	// Nothing writes the test's folder once it ends, as nothing writes
+	// the app's once it closed (#169): the drafts stop first, since one
+	// that waits on the run's read goes on once the run stops.
+	t.Cleanup(e.Close)
+	t.Cleanup(a.Drafts.Close)
 	return a, e, f, states
 }
 

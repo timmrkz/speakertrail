@@ -844,6 +844,38 @@ const walks = [
     },
   },
   {
+    // A click says at once that it is under way, and what the person is
+    // stays as the app last said until its answer replaces it, never a
+    // connected the window made up (#108). The app's answer waits here
+    // until the walk lets it go.
+    name: 'Connect says Connecting until the app answers, then shows what the app says',
+    async run(page) {
+      let answer
+      const answered = new Promise((done) => (answer = done))
+      await page.route('**/api/people/1003', async (route) => {
+        if (route.request().method() !== 'PATCH') return route.fallback()
+        await answered
+        return route.fallback()
+      })
+      await page.goto(`${url}/app/people/1003`)
+      const connect = page.locator('.actions button.connect')
+      await connect.waitFor()
+      const seen = await connect.evaluate((b) => new Promise((done) => {
+        b.click()
+        requestAnimationFrame(() => done({ says: b.innerText.trim(), pressed: b.getAttribute('aria-pressed'), busy: b.getAttribute('aria-busy') }))
+      }))
+      const wrong = []
+      if (seen.says !== 'Connecting' || seen.pressed !== 'false' || seen.busy !== 'true') wrong.push(`the frame of the click shows ${JSON.stringify(seen)}`)
+      answer()
+      await page.locator('.actions button.connect[aria-pressed="true"]').waitFor()
+      await page.unroute('**/api/people/1003')
+      if (!(await person(page, 1003)).connected) wrong.push('the app did not take it')
+      // Left as the walks after it expect, not connected.
+      await page.evaluate(() => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connected: false }) }))
+      return wrong.join(', ')
+    },
+  },
+  {
     // Someone connected is only under Connected, so a search for their
     // name under New finds nobody there. The search shows Connected, the
     // first filter with someone, with the search kept (Tim, 4 December

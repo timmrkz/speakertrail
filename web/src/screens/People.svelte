@@ -568,10 +568,11 @@
     return { title: query ? 'No match' : 'Nobody found yet', text: query ? 'Nobody matches this search.' : PRESS_RUN }
   })
 
-  // Keep the list in step with changes made in the sheet.
-  function updated(p: Detail) {
-    if (!people.data) return
-    people.data = people.data.map((x) => (x.id === p.id ? { ...x, profiles: p.profiles, headline: p.headline, connected: p.connected, snoozed_until: p.snoozed_until, back: p.back } : x))
+  // The open person changed by the app's doing, so the list reads again
+  // and shows their row as the app has it, never one put together here
+  // from the person (#108).
+  function updated() {
+    people.run(fetchPeople({ q: query, filter }), { quiet: true })
   }
 
   // Someone connected is only under Connected, and someone whose profile
@@ -657,9 +658,9 @@
       <div class="toolbar tight">
         <SearchInput bind:value={q} placeholder="Search or paste LinkedIn links" label="Search people" title="Search names, work, profiles and your notes, or paste LinkedIn links" onsearch={setQuery} onenter={enter} />
         <button class="btn start" class:primary={!going || mode !== 'run'} type="button" onclick={act}
-          disabled={runWatch.busy !== '' || mode === 'none' || (mode === 'run' && going !== null && going.id <= 0)}
+          disabled={runWatch.busy !== '' || mode === 'none'}
           title={runTitle} aria-label={runLabel}>
-          {#if going}<Busy fraction={runShare(going)} />{/if}
+          {#if runWatch.working}<Busy fraction={runShare(going)} />{/if}
           <Icon name={mode === 'add' || mode === 'none' ? 'plus' : mode === 'open' ? 'chevron' : going ? 'stop' : 'run'} />{runLabel}
         </button>
         <button class="btn judge" type="button" onclick={judgeAct} disabled={judgeWatch.busy || (!judgeJob && !toJudge && !judgeAgain && !judgeRejected)}

@@ -27,6 +27,8 @@
   import { fmtUntil } from '../lib/format'
   import ProblemNote from '../lib/components/ProblemNote.svelte'
 
+  // onupdate says the app changed the person by itself while open, a
+  // pasted page or a verdict, so a list can read again what it shows.
   // onmoved follows once the app took a change that moves the person to
   // another list, connected or the profile rejected, or turned it down,
   // so a list can read again what it shows. next says the app took a
@@ -36,7 +38,7 @@
   let { id, initial, onupdate, onmoved, onname }: {
     id: number
     initial?: PersonDetail
-    onupdate?: (p: PersonDetail) => void
+    onupdate?: () => void
     onmoved?: (next?: boolean) => Promise<boolean> | void
     onname?: (id: number, name: string) => void
   } = $props()
@@ -87,7 +89,7 @@
     return person.run(() => api.person(id), { quiet: true }).then(() => {
       if (person.data) {
         onname?.(person.data.id, person.data.name)
-        onupdate?.(person.data)
+        onupdate?.()
       }
     })
   }
@@ -167,7 +169,6 @@
       const fresh = await api.person(id)
       if (await onmoved?.(next === 'rejected' && noted)) return
       person.data = fresh
-      onupdate?.(fresh)
     } catch (e) {
       rowProblem.failed(e)
     } finally {
@@ -195,7 +196,6 @@
     needsChoice = false
     try {
       person.data = await api.patchPerson(id, { snooze_months: months })
-      onupdate?.(person.data)
       onmoved?.()
     } catch (e) {
       rowProblem.failed(e)
@@ -298,7 +298,9 @@
   }
 
   // Connected on LinkedIn, or not. The same button again undoes it. It
-  // shows at once and goes back if the app says no. Connecting drafts
+  // says at once that it is under way, Connecting or Taking back, and
+  // shows what the app answers, never a connected the window made up
+  // (#108). Connecting drafts
   // the first message, see draft.Drafter.Due, and while the draft is
   // written Connect carries its beam and fill, the way a download's
   // button does, and a click stops the draft and leaves them connected.
@@ -329,27 +331,23 @@
     }
   }
 
-  let deciding = $state(false)
+  // What Connect asked for, connected or not, until the app answers.
+  let connecting = $state<boolean | null>(null)
   async function toggleConnected() {
     if (drafting) return stopDraft()
-    if (!person.data || deciding) return
-    const before = person.data.connected
-    deciding = true
+    if (!person.data || connecting !== null) return
+    connecting = !person.data.connected
     rowProblem.clear()
     needsChoice = false
-    person.data = { ...person.data, connected: !before }
-    onupdate?.(person.data)
     try {
-      await api.patchPerson(id, { connected: !before })
+      person.data = await api.patchPerson(id, { connected: connecting })
       // Connecting drafts their first message, and taking it back stops
       // the draft, so the box shows it at once, before the event.
       draftWatch.read()
     } catch (e) {
-      person.data = { ...person.data, connected: before }
-      onupdate?.(person.data)
       rowProblem.failed(e)
     } finally {
-      deciding = false
+      connecting = null
       onmoved?.()
     }
   }
@@ -372,11 +370,12 @@
       <div class="top">
         <div class="actions">
           <button class="btn connect good" class:primary={!p.connected} type="button"
-            aria-pressed={p.connected} aria-busy={drafting} disabled={deciding || stopping} onclick={toggleConnected}
+            aria-pressed={p.connected} aria-busy={drafting || connecting !== null} disabled={connecting !== null || stopping} onclick={toggleConnected}
             title={drafting
               ? stopping ? 'Stopping the draft' : 'Writing their first message. Click to stop it. They stay connected'
+              : connecting !== null ? (connecting ? 'Marking them connected' : 'Taking back that you connected')
               : p.connected ? 'Connected on LinkedIn. Click again to take it back' : 'Mark as connected once you connected on LinkedIn. It drafts the first message and counts for the search that found them'}>
-            {#if drafting}<Busy fraction={draftFraction} />{/if}<Icon name={p.connected ? 'check' : 'connect'} />{p.connected ? 'Connected' : 'Connect'}
+            {#if drafting}<Busy fraction={draftFraction} />{:else if connecting !== null}<Busy />{/if}<Icon name={p.connected ? 'check' : 'connect'} />{connecting === true ? 'Connecting' : connecting === false ? 'Taking back' : p.connected ? 'Connected' : 'Connect'}
           </button>
           {#if link}
             <a class="btn" href={link} target="_blank" rel="noopener noreferrer" aria-busy={opening} onclick={openLinkedin}

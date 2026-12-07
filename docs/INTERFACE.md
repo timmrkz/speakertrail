@@ -210,8 +210,10 @@ FrameFairy's rules, without its styling:
 - **One watch, one state.** The going run comes from `runWatch` in
   `lib/run.svelte.ts`, for every screen and the dot alike, so no screen
   shows a state another has left. A screen that shows the run calls
-  `runWatch.watch()` in an effect. Start and Stop go through it and show
-  at once, before the app answers. A run that ended says what it
+  `runWatch.watch()` in an effect. Start and Stop go through it and say
+  at once that they are under way, Starting and Stopping with the beam,
+  until the app's answer replaces it. The run shown is always one the
+  app sent, never one made up in the window (#108). A run that ended says what it
   brought in a toast, from `runWatch` too.
 - **The beam runs on the line round the control**, not a pixel inside
   it, with the fill and the motes inside that line. A control holding a

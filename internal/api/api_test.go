@@ -485,3 +485,27 @@ func TestJudgeCountsAreNewsWithoutWords(t *testing.T) {
 		t.Errorf("with words: %+v", people)
 	}
 }
+
+// Stop answers the run as it ended, so the window shows the app's answer
+// rather than a stopped run it made up (#108).
+func TestStopAnswersTheStoppedRun(t *testing.T) {
+	a, e, f, _ := newDraftingAPI(t)
+	if code := call(t, a, "POST", "/api/people", `{"text":"https://www.linkedin.com/in/ida-probe"}`, nil); code != http.StatusOK {
+		t.Fatalf("add: %d", code)
+	}
+	id, _ := e.Going()
+	if id == 0 {
+		t.Fatal("the links started no run")
+	}
+	var stopped struct{ Run *runJSON }
+	if code := call(t, a, "POST", "/api/runs/"+itoa(id)+"/stop", `{}`, &stopped); code != http.StatusOK {
+		t.Fatalf("stop: %d", code)
+	}
+	if r := stopped.Run; r == nil || r.ID != id || r.State != "stopped" || r.FinishedAt == nil {
+		t.Errorf("stop answered %+v", r)
+	}
+	close(f.gate)
+	if code := call(t, a, "POST", "/api/runs/"+itoa(id)+"/stop", `{}`, nil); code != http.StatusConflict {
+		t.Errorf("stop of a run that ended: %d", code)
+	}
+}

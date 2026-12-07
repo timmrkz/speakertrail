@@ -149,18 +149,22 @@ func (a *API) runs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) currentRun(w http.ResponseWriter, r *http.Request) {
+	going, _ := a.Engine.Going()
+	send(w, http.StatusOK, map[string]*runJSON{"run": a.runNow(going)})
+}
+
+// runNow is the run with id as it stands now, nil when there is none.
+func (a *API) runNow(id int64) *runJSON {
 	going, now := a.Engine.Going()
 	reading, _ := a.Engine.Reading()
-	var out struct {
-		Run *runJSON `json:"run"`
-	}
+	var out *runJSON
 	a.Store.Read(func(d *store.Data) {
-		if run := d.Run(going); run != nil {
+		if run := d.Run(id); run != nil {
 			v := runOf(d, run, going, now, reading)
-			out.Run = &v
+			out = &v
 		}
 	})
-	send(w, http.StatusOK, out)
+	return out
 }
 
 func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
@@ -181,7 +185,10 @@ func (a *API) stopRun(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusConflict, "That run is not going")
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	// The run as it ended, so the window shows the app's answer rather
+	// than a stopped run it made up (#108). Stop returns once the end is
+	// saved.
+	send(w, http.StatusOK, map[string]*runJSON{"run": a.runNow(id)})
 }
 
 type checkJSON struct {

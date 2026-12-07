@@ -1008,7 +1008,7 @@ export const api = {
   deleteExclusion: (id: number) => request<Exclusions>('DELETE', `/api/exclusions/${id}`, {}),
   startRun: () => request<{ run_id: number; started: boolean }>('POST', '/api/runs', {}),
   currentRun: () => request<{ run: Run | null }>('GET', '/api/runs/current').then((r) => r.run),
-  stopRun: (id: number) => request<void>('POST', `/api/runs/${id}/stop`, {}),
+  stopRun: (id: number) => request<{ run: Run | null }>('POST', `/api/runs/${id}/stop`, {}),
   run: (id: number) => request<{ run: Run; checks: Check[]; failures: RunFailure[] }>('GET', `/api/runs/${id}`),
   settings: () => request<{ settings: Setting[] }>('GET', '/api/settings').then((r) => r.settings),
   // Whether the Exa key is saved, and this month's searches. Never the key.

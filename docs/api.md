@@ -276,8 +276,9 @@ undo takes back the page and the draft, and a redo does both again
 `POST /api/people/profile` with `{"text": "…", "links": ["…"], "open":
 7}` keeps a page pasted anywhere on People as the profile of the
 person it belongs to, and answers as the call above, so the window opens
-them. `links` are the links in the HTML Chrome copied with the page,
-`open` the person open, or 0. The page is theirs whose profile link it
+them. `links` are every link in the HTML Chrome copied with the page,
+of which the app takes the first 5000 profile links, `open` the person
+open, or 0. The page is theirs whose profile link it
 holds most often, since its own link stands in many of its links, like
 `/in/mara-beispiel/overlay/contact-info/`, and others' in a few. A link
 it holds less often counts when the name on the page is theirs too.

@@ -28,26 +28,25 @@ export const PASTE_HINT = 'Exa has no copy of their profile. Open it in Chrome, 
 
 // A page is text over more than one line, most of them without a
 // profile link. Links one to a line are links, and go into the search.
-// A page may hold a link in its About, and is a page all the same.
+// A page may hold a link in its About, and is a page all the same. This
+// is the one rule about a paste the window keeps, since a paste that is
+// no page goes where it was pasted, and that is decided in the paste's
+// own event, before any answer could come. Whose page it is, and which
+// of its links count, the app decides.
 export function isPage(text: string): boolean {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
   const linked = lines.filter((l) => /linkedin\.com\/in\//i.test(l)).length
   return lines.length > 1 && linked * 2 < lines.length
 }
 
-// The links in the HTML Chrome copies with a page's text. The app tells
-// whose page it is by them, see engine.Whose. Only their addresses go,
-// never the HTML.
+// The links in the HTML Chrome copies with a page's text, every one of
+// them. The app picks the profile links and tells whose page it is by
+// them, see search.PageLinks and engine.Whose (#109). Only their
+// addresses go, never the HTML.
 export function pageLinks(html: string): string[] {
   if (!html) return []
   const doc = new DOMParser().parseFromString(html, 'text/html')
-  const out: string[] = []
-  for (const a of doc.querySelectorAll('a[href]')) {
-    const href = a.getAttribute('href') ?? ''
-    if (href.includes('/in/')) out.push(href)
-    if (out.length >= 5000) break
-  }
-  return out
+  return [...doc.querySelectorAll('a[href]')].map((a) => a.getAttribute('href') ?? '')
 }
 
 // The person open on People, or 0.
@@ -77,7 +76,7 @@ class Pasting {
     const links = pageLinks(html)
     // How the paste came, never what it said, so a report shows whether
     // Chrome's HTML came with it.
-    said(`paste: a page of ${text.length} characters, ${html ? `with HTML and ${links.length} profile links` : 'as text alone'}`)
+    said(`paste: a page of ${text.length} characters, ${html ? `with HTML and ${links.length} links` : 'as text alone'}`)
     try {
       const r = await api.pastePage({ text, links, open: openPerson() })
       const id = r.person.id

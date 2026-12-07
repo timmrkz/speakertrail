@@ -13,15 +13,25 @@ import (
 // it, is found by its links and by its name (Tim, 24 November 2026,
 // #89). The engine holds the people, see engine.Whose.
 
+// MaxPageLinks is the most profile links of one page PageLinks counts.
+const MaxPageLinks = 5000
+
 // PageLinks are the names in the profile links of a page, as a profile's
 // link has them after /in/, most often first. Chrome copies the page's
 // HTML with its text, and the window hands the links in it. The page's
 // own name stands in many of them, like /in/mara-beispiel/overlay/
 // contact-info/ and /in/mara-beispiel/recent-activity/all/, other
-// people's in one or two. A link outside LinkedIn has none.
+// people's in one or two. A link outside LinkedIn has none. The window
+// hands every link of the page and decides nothing about them (#109).
+// At most MaxPageLinks profile links count, however many other links
+// come before them.
 func PageLinks(hrefs []string) []string {
 	count := map[string]int{}
-	for _, h := range hrefs[:min(len(hrefs), 5000)] {
+	seen := 0
+	for _, h := range hrefs {
+		if seen == MaxPageLinks {
+			break
+		}
 		u, err := url.Parse(strings.TrimSpace(h))
 		if err != nil || u.Host != "" && u.Host != "linkedin.com" && !strings.HasSuffix(u.Host, ".linkedin.com") {
 			continue
@@ -33,6 +43,7 @@ func PageLinks(hrefs []string) []string {
 		name, _, _ := strings.Cut(rest, "/")
 		if name = linkedin.Name(name); name != "" {
 			count[name]++
+			seen++
 		}
 	}
 	names := make([]string, 0, len(count))

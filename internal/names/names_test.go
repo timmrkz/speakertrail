@@ -85,10 +85,10 @@ func TestFamily(t *testing.T) {
 // nothing.
 func TestALinkWithOneWordOfTheNameSaysNothing(t *testing.T) {
 	for handle, want := range map[string]string{
-		"beispiel-coaching":     "Mara",
-		"coach-mara":            "Mara",
-		"mara-beispiel":         "Mara",
-		"%C3%B6rnek-mara":       "Mara",
+		"beispiel-coaching": "Mara",
+		"coach-mara":        "Mara",
+		"mara-beispiel":     "Mara",
+		"%C3%B6rnek-mara":   "Mara",
 	} {
 		if got := names.First("Mara Beispiel", link(handle)); got != want {
 			t.Errorf("Mara Beispiel at /in/%s: %q, want %q", handle, got, want)

@@ -16,37 +16,38 @@ type nowJSON struct {
 	Since time.Time `json:"since"`
 }
 
-// progressJSON says how far a going run is: the searches it asks, the
-// profiles of people added from links it reads, and no lookups.
+// progressJSON says how far a going run is: the searches it asks and the
+// profiles of people added from links it reads.
 type progressJSON struct {
-	Checks          int       `json:"checks"`
-	ChecksDone      int       `json:"checks_done"`
-	Reads           int       `json:"reads"`
-	ReadsDone       int       `json:"reads_done"`
-	ReadsExpected   int       `json:"reads_expected"`
-	Lookups         int       `json:"lookups"`
-	LookupsDone     int       `json:"lookups_done"`
-	LookupsExpected int       `json:"lookups_expected"`
-	Now             []nowJSON `json:"now"`
-	SecondsLeft     *int64    `json:"seconds_left"`
+	Checks        int `json:"checks"`
+	ChecksDone    int `json:"checks_done"`
+	Reads         int `json:"reads"`
+	ReadsDone     int `json:"reads_done"`
+	ReadsExpected int `json:"reads_expected"`
+	// Done and Of count the searches asked and profiles read, of all the
+	// run will do, as New or Connected shows them while it goes. Of
+	// counts the reads the run expects, so it does not jump back each
+	// time links join it.
+	Done int `json:"done"`
+	Of   int `json:"of"`
+	// Fraction is Done of Of, from 0 to 1, or -1 while there is nothing to
+	// count, for the fill of Stop (#109).
+	Fraction    float64   `json:"fraction"`
+	Now         []nowJSON `json:"now"`
+	SecondsLeft *int64    `json:"seconds_left"`
 }
 
 type runJSON struct {
-	ID               int64         `json:"id"`
-	Kind             string        `json:"kind"`
-	State            string        `json:"state"`
-	PagesRead        int           `json:"pages_read"`
-	ReadsFailed      int           `json:"reads_failed"`
-	StartupsLookedUp int           `json:"startups_looked_up"`
-	LookupsFailed    int           `json:"lookups_failed"`
-	Progress         *progressJSON `json:"progress"`
-	StartedAt        time.Time     `json:"started_at"`
-	FinishedAt       *time.Time    `json:"finished_at"`
-	SourcesChecked   int           `json:"sources_checked"`
-	EventsFound      int           `json:"events_found"`
-	EventsNew        int           `json:"events_new"`
-	PeopleNew        int           `json:"people_new"`
-	Errors           int           `json:"errors"`
+	ID             int64         `json:"id"`
+	Kind           string        `json:"kind"`
+	State          string        `json:"state"`
+	ReadsFailed    int           `json:"reads_failed"`
+	Progress       *progressJSON `json:"progress"`
+	StartedAt      time.Time     `json:"started_at"`
+	FinishedAt     *time.Time    `json:"finished_at"`
+	SourcesChecked int           `json:"sources_checked"`
+	PeopleNew      int           `json:"people_new"`
+	Errors         int           `json:"errors"`
 }
 
 // recentChecks is how many of the last checks say how long one takes.
@@ -87,6 +88,10 @@ func runOf(d *store.Data, r *store.Run, going int64, now, reading map[int64]time
 	if out.State == "going" {
 		pr := &progressJSON{Checks: len(r.Searches), ChecksDone: len(r.Checks), Reads: len(r.Links), ReadsDone: len(r.Reads), Now: []nowJSON{}}
 		pr.ReadsExpected = pr.Reads
+		pr.Done, pr.Of, pr.Fraction = pr.ChecksDone+pr.ReadsDone, pr.Checks+max(pr.Reads, pr.ReadsExpected), -1
+		if pr.Of > 0 {
+			pr.Fraction = min(1, float64(pr.Done)/float64(pr.Of))
+		}
 		for id, since := range now {
 			label := ""
 			if s := d.Search(id); s != nil {
@@ -196,8 +201,6 @@ type checkJSON struct {
 	Source      any    `json:"source"`
 	Mode        string `json:"mode"`
 	HTTPStatus  int    `json:"http_status"`
-	EventsFound int    `json:"events_found"`
-	EventsKept  int    `json:"events_kept"`
 	PeopleFound int    `json:"people_found"`
 	Error       string `json:"error"`
 	DurationMS  int64  `json:"duration_ms"`

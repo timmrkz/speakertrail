@@ -231,23 +231,17 @@ export function runSays(run: Run, now: number, answeredAt: number): string {
 
 // How many of a run's searches and profiles are done, and of how many,
 // as New, or Connected for a run of people added from links, counts them
-// while the run goes, see People.
+// while the run goes, see People. The app counts them.
 export function runCount(run: Run | null): { done: number; of: number } | null {
   const p = run?.progress
-  if (!p) return null
-  return { done: p.checks_done + p.reads_done, of: p.checks + Math.max(p.reads, p.reads_expected) }
+  return p ? { done: p.done, of: p.of } : null
 }
 
 export const runWatch = new RunWatch()
 
-// How far a run is, from 0 to 1, or -1 while it cannot say. The total
-// counts the reads the run expects, so the share does not jump back each
-// time links join it. The fill of the Stop button reads it, and New
-// counts the same work, see runCount, so the two never disagree.
+// How far a run is, from 0 to 1, or -1 while it cannot say, as the app
+// works it out from the same counts New shows, so the two never disagree.
+// The fill of the Stop button reads it.
 export function runShare(run: Run | null): number {
-  const p = run?.progress
-  if (!p) return -1
-  const total = p.checks + Math.max(p.reads, p.reads_expected) + Math.max(p.lookups, p.lookups_expected)
-  if (!total) return -1
-  return Math.min(1, (p.checks_done + p.reads_done + p.lookups_done) / total)
+  return run?.progress?.fraction ?? -1
 }

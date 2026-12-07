@@ -497,6 +497,13 @@ func TestStopAnswersTheStoppedRun(t *testing.T) {
 	if id == 0 {
 		t.Fatal("the links started no run")
 	}
+	// How far it is comes from the app, the fill of Stop and the count New
+	// or Connected shows (#109).
+	var current struct{ Run *runJSON }
+	call(t, a, "GET", "/api/runs/current", "", &current)
+	if p := current.Run.Progress; p == nil || p.Done != 0 || p.Of != 1 || p.Fraction != 0 {
+		t.Errorf("the run going reads one profile, and says %+v", p)
+	}
 	var stopped struct{ Run *runJSON }
 	if code := call(t, a, "POST", "/api/runs/"+itoa(id)+"/stop", `{}`, &stopped); code != http.StatusOK {
 		t.Fatalf("stop: %d", code)

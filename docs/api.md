@@ -387,8 +387,10 @@ no kind is left to spread is there nothing to search.
 
 `GET /api/runs/current` answers `{"run": null}` or the going run, with
 `progress`: how many searches it asks, `checks` and `checks_done`, how
-many profiles it reads, `reads` and `reads_done`, which are being asked or
-read now and since when, and `seconds_left`, measured from the last 200
+many profiles it reads, `reads` and `reads_done`, `done` of `of` for both
+together, with the reads it expects, and `fraction`, the one of the
+other from 0 to 1, or -1 while there is nothing to count, which are being
+asked or read now and since when, and `seconds_left`, measured from the last 200
 searches asked and the last 200 profiles read. `seconds_left` is null until there is something to
 measure.
 

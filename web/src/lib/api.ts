@@ -3,10 +3,7 @@
 import { Events } from '@wailsio/runtime'
 import { AppEvent } from './events'
 
-export type EventType = 'pitch' | 'talk' | 'panel' | 'meetup' | 'workshop' | 'conference' | 'sport' | 'other'
-export type EventFormat = 'in_person' | 'online' | 'hybrid'
 export type Fit = 'kept' | 'dropped'
-export type AppearanceRole = 'speaker' | 'panelist' | 'pitch' | 'host' | 'moderator'
 export type PersonFit = 'founder' | 'athlete' | 'maker' | 'creator' | 'other'
 // What a lookup saw of a startup: its website changed lately, it shows no
 // date, nothing changed for a year, it is being wound up, or it is gone.
@@ -15,9 +12,8 @@ export type ProfilePlatform =
   | 'linkedin' | 'instagram' | 'youtube' | 'tiktok' | 'x' | 'website' | 'luma' | 'meetup' | 'podcast' | 'other'
 export type Review = 'open' | 'confirmed' | 'rejected'
 export type SourceStatus = 'candidate' | 'probation' | 'active' | 'retired' | 'manual'
-export type SourceKind =
-  | 'listing' | 'calendar_luma' | 'calendar_meetup' | 'calendar_eventbrite' | 'calendar_ical'
-  | 'organiser_page' | 'profile_page' | 'newsletter' | 'search_query' | 'post_search' | 'profile_search' | 'portfolio' | 'directory'
+// The API still calls a search a source, and its only kind is this.
+export type SourceKind = 'profile_search'
 // What a source's page lists: events, startups for a portfolio, or
 // businesses run by people for a directory.
 export type SourceLists = 'events' | 'startups' | 'businesses'
@@ -26,41 +22,10 @@ export type Health = 'ok' | 'warning' | 'error' | 'never'
 // The lists People shows, each in its own order, see docs/api.md.
 export type PeopleFilter = 'new' | 'connected' | 'rejected' | 'snoozed'
 
-export interface EventPerson {
-  id?: number
-  name: string
-  role: string
-  affiliation: string
-}
-
-export interface PublicEvent {
-  id: number
-  title: string
-  starts_at: string
-  ends_at: string | null
-  city: string
-  venue: string
-  address: string
-  format: EventFormat
-  type: EventType
-  url: string
-  price: string
-  organisers: string[]
-  people: EventPerson[]
-}
-
 export interface SourceRef {
   id: number
   name: string
   url: string
-}
-
-export interface PrivateEvent extends PublicEvent {
-  fit: Fit | null
-  fit_reason: string
-  people: (EventPerson & { id: number })[]
-  sources: SourceRef[]
-  first_seen: string
 }
 
 // Where the app's updates stand, as cmd/speakertrail-app/updates.go says
@@ -392,12 +357,7 @@ export interface PeopleQuery {
 }
 
 export interface LastCheck {
-  events_found: number
-  // For a portfolio or a directory: the startups or businesses its page
-  // lists, in NRW for a directory.
-  startups_found: number
-  // For a post search: the people in NRW who wrote the posts it found.
-  // For a profile search: the people it kept.
+  // The people it kept.
   people_found: number
   http_status: number
   mode: string
@@ -536,14 +496,14 @@ export interface RunProgress {
   // The reads the run should end with: those queued, and as many more as
   // checks brought lately for the checks still to come.
   reads_expected: number
-  // Lookups of startups from portfolios, and the ones the run should end
-  // with, counting those its portfolio checks still to come will bring.
-  lookups: number
-  lookups_done: number
-  lookups_expected: number
-  // What runs at this moment: a check of a source, a read of an event page
-  // or a lookup of a startup.
-  now: { kind: 'check' | 'read' | 'lookup'; label: string; since: string }[]
+  // The searches asked and profiles read, of all the run will do, and
+  // the one of the other from 0 to 1, or -1 while there is nothing to
+  // count, as the app works them out.
+  done: number
+  of: number
+  fraction: number
+  // What runs at this moment: a check of a search or a read of a profile.
+  now: { kind: 'check' | 'read'; label: string; since: string }[]
   // Measured from how long earlier checks and reads took. Null until there
   // is anything to measure against.
   seconds_left: number | null
@@ -559,28 +519,21 @@ export interface Run {
   // of links Tim added, check for Check now
   kind: 'nightly' | 'manual' | 'add' | 'check'
   state: RunState
-  // Event pages the language model read in this run, and how many of
-  // those reads failed.
-  pages_read: number
+  // Profiles this run could not read.
   reads_failed: number
-  // Startups whose imprint this run looked up, and the lookups that failed.
-  startups_looked_up: number
-  lookups_failed: number
   // How far a going run is. Null once it has ended.
   progress: RunProgress | null
   started_at: string
   finished_at: string | null
   sources_checked: number
-  events_found: number
-  events_new: number
   people_new: number
   errors: number
 }
 
-// What failed in a run, in plain words. One per source for checks, one per
-// reason for reads and lookups. action is the one thing that fixes it.
+// What failed in a run, in plain words. One per search for checks, one
+// per reason for reads. action is the one thing that fixes it.
 export interface RunFailure {
-  what: 'check' | 'read' | 'lookup'
+  what: 'check' | 'read'
   source: (SourceRef & { status: SourceStatus }) | null
   reason: string
   action: '' | 'retire' | 'check'
@@ -593,8 +546,6 @@ export interface Check {
   source: SourceRef
   mode: string
   http_status: number
-  events_found: number
-  events_kept: number
   people_found: number
   error: string
   duration_ms: number

@@ -29,7 +29,7 @@ func appMenu(app *application.App) *application.Menu {
 	edit := menu.AddSubmenu("Edit")
 	tell := func(how string) {
 		if w := app.Window.Current(); w != nil {
-			w.EmitEvent("undo", how)
+			w.EmitEvent(eventUndo, how)
 		}
 	}
 	edit.Add("Undo").SetAccelerator("CmdOrCtrl+z").OnClick(func(*application.Context) { tell("undo") })

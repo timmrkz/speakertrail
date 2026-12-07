@@ -8,6 +8,7 @@
 
 import { Events } from '@wailsio/runtime'
 import { api, type UpdateState } from './api'
+import { AppEvent } from './events'
 
 // A check that finds nothing is over in a tenth of a second, which is a
 // flash nobody can read. So looking is shown for at least this long.
@@ -244,7 +245,7 @@ export class Updates {
 
   // Listens from the start of the workspace until it closes.
   listen(): () => void {
-    const off = Events.On('updates', (ev) => {
+    const off = Events.On(AppEvent.updates, (ev) => {
       this.#told++
       this.heard(ev.data as UpdateState)
     })

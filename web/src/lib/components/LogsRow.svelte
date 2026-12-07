@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { AppEvent } from '../events'
   import { Events } from '@wailsio/runtime'
   import { api, type LogStatus } from '../api'
   import { plural, size } from '../format'
@@ -61,7 +62,7 @@
     new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
   $effect(() => {
-    const off = Events.On('applog', (ev) => (log = ev.data as LogStatus))
+    const off = Events.On(AppEvent.appLog, (ev) => (log = ev.data as LogStatus))
     read()
     api.watchAppLog(true).catch(() => {})
     return () => {

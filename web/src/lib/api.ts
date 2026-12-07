@@ -1,6 +1,7 @@
 // Typed client for the Speaker Trail HTTP API. See docs/api.md.
 // All times are RFC 3339 strings in UTC.
 import { Events } from '@wailsio/runtime'
+import { AppEvent } from './events'
 
 export type EventType = 'pitch' | 'talk' | 'panel' | 'meetup' | 'workshop' | 'conference' | 'sport' | 'other'
 export type EventFormat = 'in_person' | 'online' | 'hybrid'
@@ -259,7 +260,7 @@ export interface Judging {
 }
 
 export function onJudge(fn: (j: JudgeJob) => void): () => void {
-  return Events.On('judge', (ev) => fn(ev.data as JudgeJob))
+  return Events.On(AppEvent.judge, (ev) => fn(ev.data as JudgeJob))
 }
 
 // What a search that holds links would add: profiles new to the app, the
@@ -773,7 +774,7 @@ export interface FirstMessageTemplate {
 }
 
 export function onDraft(fn: (j: DraftJob) => void): () => void {
-  return Events.On('draft', (ev) => fn(ev.data as DraftJob))
+  return Events.On(AppEvent.draft, (ev) => fn(ev.data as DraftJob))
 }
 
 // What is being written down while somebody dictates: every piece settled
@@ -826,21 +827,21 @@ export interface ReportDraft {
 }
 
 export function onLoudness(fn: (n: Loudness) => void): () => void {
-  return Events.On('loudness', (ev) => fn(ev.data as Loudness))
+  return Events.On(AppEvent.loudness, (ev) => fn(ev.data as Loudness))
 }
 
 export function onDictation(fn: (d: Dictation) => void): () => void {
-  return Events.On('dictation', (ev) => fn(ev.data as Dictation))
+  return Events.On(AppEvent.dictation, (ev) => fn(ev.data as Dictation))
 }
 
 // The report window opened or closed, for Bugs in the sidebar.
 export function onReportWindow(fn: (open: boolean) => void): () => void {
-  return Events.On('report-window', (ev) => fn(Boolean(ev.data)))
+  return Events.On(AppEvent.reportWindow, (ev) => fn(Boolean(ev.data)))
 }
 
 // What became of files dropped on the report window.
 export function onReportDraft(fn: (d: ReportDraft) => void): () => void {
-  return Events.On('report-draft', (ev) => fn(ev.data as ReportDraft))
+  return Events.On(AppEvent.reportDraft, (ev) => fn(ev.data as ReportDraft))
 }
 
 // Undo or Redo in the Edit menu, see menu.go. The menu takes Cmd+Z
@@ -848,7 +849,7 @@ export function onReportDraft(fn: (d: ReportDraft) => void): () => void {
 // one Tim is in takes it: Cmd+Z typing in Report a Problem must not take
 // back a change in the app's window behind it. Ported from FrameFairy.
 export function onUndo(fn: (how: 'undo' | 'redo') => void): () => void {
-  return Events.On('undo', (ev) => {
+  return Events.On(AppEvent.undo, (ev) => {
     if (document.hasFocus()) fn(ev.data === 'redo' ? 'redo' : 'undo')
   })
 }
@@ -1124,6 +1125,6 @@ export interface Quitting {
 }
 
 export function onQuit(fn: (q: Quitting) => void): () => void {
-  return Events.On('quit', (ev) => fn(ev.data as Quitting))
+  return Events.On(AppEvent.quit, (ev) => fn(ev.data as Quitting))
 }
 

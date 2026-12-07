@@ -1322,3 +1322,31 @@ func (c *updating) staged() string {
 	}
 	return c.held.DownloadedPath()
 }
+
+// Check is answered at once with where things stand: looking, when a
+// channel is followed, and still gone for a pull request that was merged,
+// so the window never says Checking by itself, and never for ever for a
+// channel that has gone (#108). Each state sent has a higher number than
+// the one before, so the window keeps the newer of an answer and an
+// event.
+func TestCheckIsAnsweredWithWhereThingsStand(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.merged = []string{"pr-18"}
+	cs.publish(t, [3]string{"main", "0.3.0-main.5", "main"})
+	c, _ := newTestUpdating(t, cs, false)
+	cleanStaged(t, c)
+	_ = c.Follow("pr-18")
+	s := waitFor(t, c, "gone", func(s UpdateState) bool { return s.Phase == "gone" })
+	before := s.Seq
+	c.pressCheck()
+	if s := c.State(); s.Phase != "gone" || s.Standing.Head != "PR #18 is merged" || s.Seq <= before {
+		t.Errorf("Check on a merged pull request: %s %q, seq %d after %d", s.Phase, s.Standing.Head, s.Seq, before)
+	}
+	_ = c.Follow("main")
+	waitFor(t, c, "ready with main", func(s UpdateState) bool { return s.Phase == "ready" })
+	c.change(func(s *UpdateState) { s.Phase = "current" })
+	c.pressCheck()
+	if s := c.State(); s.Phase != "checking" || s.Standing.Head != "Looking for a newer build" {
+		t.Errorf("Check on main: %s %q", s.Phase, s.Standing.Head)
+	}
+}

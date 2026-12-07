@@ -61,8 +61,15 @@ export class Updates {
   // after is known to be the older of the two.
   #told = 0
 
-  // Takes what the app said.
+  // Check pressed, and the channel picked, until the app answers. The
+  // answer, where things stand, replaces them (#108).
+  checking = $state(false)
+  picking = $state('')
+
+  // Takes what the app said, unless something newer was heard already:
+  // an answer can come after an event the app sent later.
   heard(u: UpdateState) {
+    if (this.#latest && u.seq < this.#latest.seq) return
     this.#latest = u
     if (u.phase === 'checking') {
       if (this.shown?.phase !== 'checking') this.#lookingSince = Date.now()
@@ -80,6 +87,35 @@ export class Updates {
       return
     }
     this.shown = u
+  }
+
+  // Check, answered with where things stand. Says what went wrong, or
+  // nothing.
+  async check(): Promise<string> {
+    this.checking = true
+    try {
+      this.heard(await api.checkForUpdates())
+      return ''
+    } catch (e) {
+      return e instanceof Error ? e.message : 'Something went wrong'
+    } finally {
+      this.checking = false
+    }
+  }
+
+  // Follows a channel, answered with where things stand for it. Should
+  // the app say no, what it follows is asked for again.
+  async follow(channel: string): Promise<string> {
+    this.picking = channel
+    try {
+      this.heard(await api.followChannel(channel))
+      return ''
+    } catch (e) {
+      this.ask()
+      return e instanceof Error ? e.message : 'Something went wrong'
+    } finally {
+      this.picking = ''
+    }
   }
 
   // Asks the app where things stand. Asking also reads the channel list,

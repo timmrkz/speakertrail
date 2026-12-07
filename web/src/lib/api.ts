@@ -105,6 +105,8 @@ export interface UpdateState {
   total: number
   problem: string
   detail: string
+  // Higher for every change than for the one before.
+  seq: number
   // The channel followed, its name in the list, and the list's colour.
   following: string
   followingLabel: string
@@ -1103,7 +1105,7 @@ export const api = {
   // and gives the draft under way, or nothing when none is needed.
   cancelDraft: (id: number) => request<void>('POST', `/api/people/${id}/draft/cancel`, {}),
   updates: () => request<UpdateState>('GET', '/api/updates'),
-  checkForUpdates: () => request<void>('POST', '/api/updates/check', {}),
+  checkForUpdates: () => request<UpdateState>('POST', '/api/updates/check', {}),
   followChannel: (channel: string) => request<UpdateState>('POST', '/api/updates/follow', { channel }),
   relaunch: () => request<void>('POST', '/api/updates/relaunch', {}),
   openCommit: () => request<void>('POST', '/api/updates/commit', {}),

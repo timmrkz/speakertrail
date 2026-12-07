@@ -114,6 +114,9 @@ type UpdateState struct {
 	// Detail is what the system said, as it said it, for a report.
 	Problem string `json:"problem"`
 	Detail  string `json:"detail"`
+	// Seq is higher for every change than for the one before, so the
+	// window keeps the newer of an answer and an event.
+	Seq int64 `json:"seq"`
 	// What the window shows of it, filled in by see: the channel
 	// followed, its name in the list, and the colour the list wears,
 	// warn, err or none. Standing is the line under the build.
@@ -131,6 +134,7 @@ type UpdateState struct {
 // way out while the page said its pull request was closed. Every change to
 // the state ends here, so the two can never disagree.
 func (s *UpdateState) settle() {
+	s.Seq++
 	if s.Gone == "" {
 		return
 	}
@@ -607,6 +611,22 @@ func (c *updating) changeIn(round int, f func(*UpdateState)) {
 		// Asked again under the lock, since a pick may have landed between.
 		if c.round == round {
 			f(s)
+		}
+	})
+}
+
+// pressCheck answers Check on the Updates page at once with a check
+// under way, so the window shows only what the app says (#108). A build
+// that does not update itself, follows nothing, has a channel that is
+// gone, or a build ready or downloading stays as it is, and the answer
+// says so.
+func (c *updating) pressCheck() {
+	if c.u == nil {
+		return
+	}
+	c.change(func(s *UpdateState) {
+		if s.Off == "" && s.Gone == "" && updates.Followed(s.Picked, c.own) != "" && s.Phase != "ready" && s.Phase != "downloading" {
+			s.Phase, s.Problem, s.Detail = "checking", "", ""
 		}
 	})
 }

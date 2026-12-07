@@ -112,10 +112,13 @@ const walks = [
       const cleared = page.waitForResponse((r) => r.url().endsWith('/api/report/clear'))
       await page.locator('dialog[open] button.danger').click()
       await cleared
-      if ((await page.locator('.pictures figure').count()) !== 0) return 'Clear left a picture'
+      // The grid shows what the app answered once it is drawn.
+      await page.locator('.pictures figure').waitFor({ state: 'detached' })
       const back = page.waitForResponse((r) => r.url().endsWith('/api/report/put-back'))
       await page.keyboard.press('ControlOrMeta+z')
       await back
+      await page.locator('.pictures figure').waitFor()
+      await drawn(page)
       const text = await page.locator('textarea.telling').inputValue()
       const pictures = await page.locator('.pictures figure').count()
       if (text !== 'It froze.' || pictures !== 1) return `after Undo the field reads ${JSON.stringify(text)} with ${pictures} pictures, want the words and 1`

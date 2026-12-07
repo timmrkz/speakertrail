@@ -111,6 +111,9 @@ func TestTheLineUnderTheBuild(t *testing.T) {
 			s.Follows, s.Channel, s.Unbuilt, s.Checked = "main", "main", "8cb63457a5f4", checked
 		}, "The newest commit did not build",
 			"8cb6345. GitHub did not finish its build, so this is the build before it, the newest of Branch main. The next push is built again.", "", false, true},
+		{"ready with a newer commit that did not build", func(s *UpdateState) { s.Phase, s.Next, s.Unbuilt = "ready", "0.1.0-pr400.abcdef0", "0123456789" }, "A newer build is ready",
+			"0.1.0-pr400.abcdef0. Relaunch to finish updating, or it goes in when you quit. 0123456 did not build.",
+			"0.1.0-pr400.abcdef0. Relaunch once the run is done, or it goes in when you quit. 0123456 did not build.", false, false},
 		{"up to date in conflict", func(s *UpdateState) { s.Channels = inConflict }, "Up to date", "This is the newest build of PR #400. It conflicts with main, so CI has not tested it.", "", false, false},
 		{"up to date", func(s *UpdateState) { s.Follows, s.Channel, s.Checked = "main", "main", checked }, "Up to date", "This is the newest build of Branch main.", "", false, true},
 		{"closed", func(s *UpdateState) { s.Phase, s.Gone, s.Ended = "gone", "pr-400", "closed" }, "PR #400 is closed", "Nothing downloads until you choose what to follow next.", "", false, false},

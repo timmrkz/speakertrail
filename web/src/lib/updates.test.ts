@@ -29,6 +29,7 @@ const at = (u: Partial<UpdateState>): UpdateState => ({
   total: 0,
   problem: '',
   detail: '',
+  seq: 1,
   following: 'pr-400',
   followingLabel: 'PR #400',
   tone: '',

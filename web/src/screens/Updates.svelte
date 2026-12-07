@@ -41,40 +41,19 @@
     return () => clearInterval(tick)
   })
 
-  // A click shows at once: Check says Checking with its beam until the
-  // app says it looks, and what it says then is shown (#108).
-  let pressed = $state(false)
-  $effect(() => {
-    if (update?.phase === 'checking') pressed = false
-  })
+  // A click shows at once: Check says Checking with its beam, and a
+  // pick shows the channel in the list, until the app answers with where
+  // things stand, see updates.svelte.ts (#108).
   async function check() {
     if (!update) return
     problem = ''
-    pressed = true
-    try {
-      await api.checkForUpdates()
-    } catch (e) {
-      pressed = false
-      problem = errorText(e)
-    }
+    problem = await updates.check()
   }
 
-  // A pick shows at once too: the channel in the list, until the app
-  // answers with where things stand for it. Should it say no, the list
-  // goes back to what the app follows.
-  let picking = $state('')
   async function follow(channel: string) {
     if (!update || !channel) return
     problem = ''
-    picking = channel
-    try {
-      updates.heard(await api.followChannel(channel))
-    } catch (e) {
-      problem = errorText(e)
-      updates.ask()
-    } finally {
-      picking = ''
-    }
+    problem = await updates.follow(channel)
   }
 
   async function relaunch() {
@@ -114,7 +93,7 @@
   // The channel list as the app names it. A pull request followed that
   // has gone stays in the list while it is followed, so the list never
   // names nothing, and says what became of it.
-  const following = $derived(picking || update?.following || '')
+  const following = $derived(updates.picking || update?.following || '')
   const options = $derived.by(() => {
     const listed = (update?.channels ?? []).map((c) => ({ value: c.id, label: c.label }))
     if (update?.following && !listed.some((o) => o.value === update.following)) {
@@ -130,7 +109,7 @@
   const standing = $derived(line(update?.standing, { working: !!working, now }))
   // What the system said when a check did not get through.
   const detail = $derived(update?.phase === 'failed' ? update.detail : '')
-  const looking = $derived(pressed || !!picking || update?.phase === 'checking')
+  const looking = $derived(updates.checking || !!updates.picking || update?.phase === 'checking')
   const downloading = $derived(update?.phase === 'downloading')
   const short = (commit: string) => commit.slice(0, 7)
 </script>

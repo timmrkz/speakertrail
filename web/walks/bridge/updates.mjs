@@ -112,6 +112,14 @@ await walk('A pull request followed that was merged says merged in amber, one cl
     }, colour)
     expect(`${ended}: the list's edge is ${seen.edge}, want ${colour}, ${seen.want}`, seen.edge === seen.want)
     expect(`${ended}: the line's mark is ${seen.mark}, want ${colour}, ${seen.want}`, seen.mark === seen.want)
+    // Check is answered with where things stand, which stays gone, and
+    // the button is Check again rather than Checking for ever (#108).
+    const answered = page.waitForResponse((r) => r.url().endsWith('/api/updates/check'))
+    await page.locator('.status button.act').click()
+    await answered
+    await page.waitForFunction(() => document.querySelector('.status button.act')?.textContent.trim() === 'Check')
+    const after = (await page.locator('.status .words').textContent()).replace(/\s+/g, ' ')
+    expect(`after Check the line says "${after}"`, after.includes(`PR #46 is ${word}`))
     await page.close()
   })
 })

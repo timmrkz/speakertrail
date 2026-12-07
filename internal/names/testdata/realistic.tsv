@@ -3,7 +3,8 @@
 # the name, the part of the profile's link after /in/, the first name a
 # careful person greets them by, and ? for the family name, which this
 # set does not ask. Lines starting with "# miss" are read wrong today,
-# see docs/names.md.
+# and "# unsure" are greeted without a name, since the name and its
+# link do not say the first name for sure, see docs/names.md.
 
 # Realistic held-out set of LinkedIn display names of self-employed people in NRW,
 # with profile handle and the first name a careful German writer would greet them by.
@@ -270,8 +271,8 @@ anja kemmerling	anja-kemmerling-yzingzi-b645a51d	Anja	?
 𝓛𝓪𝓻𝓪 𝓦𝓲𝓷𝓴𝓵𝓮𝓻	lara-winkler-a64052a2	Lara	?
 𝐉ü𝐫𝐠𝐞𝐧 𝐌𝐞𝐫𝐭𝐞𝐧𝐬 | 𝐅𝐨𝐭𝐨𝐠𝐫𝐚𝐟𝐢𝐞	juergen-mertens-fotografie-8813214a	Jürgen	?
 HOFFMEISTER Julia	julia-hoffmeister-9f0a525c	Julia	?
-Nguyen Thi Mai	mai-nguyen-70ff8880	Mai	?
-Zhang Wei	wei-zhang-3f006fec	Wei	?
+# unsure	Nguyen Thi Mai	mai-nguyen-70ff8880	Mai	?
+# unsure	Zhang Wei	wei-zhang-3f006fec	Wei	?
 Kowalski, Marta	marta-kowalski-a524dba0	Marta	?
 Schulte-Bisping, Heinrich	heinrich-schulte-bisping-4ff0e93a	Heinrich	?
 # miss	Coach Sabine Ellerbrock	coach-sabine-6f57a7e0	Sabine
@@ -283,10 +284,10 @@ Tobias R.	tobias-r-acf9eb9f	Tobias	?
 A. Krumbholz	a-krumbholz-7b03e91c		?
 S. Becker	sandra-becker-ffa565c4	Sandra	?
 M. Kaya	mkaya-e5bce0cc		?
-Henrike	henrike-coaching-3170ea64	Henrike	?
+# unsure	Henrike	henrike-coaching-3170ea64	Henrike	?
 # miss	Studio Lichtfang	studio-lichtfang-d0897241	
 # miss	Praxis Kranich – Ergotherapie	praxis-kranich-d18efe4d	
-# miss	Hausmann Coaching	petra-hausmann-coaching-52a41831	Petra
+# unsure	Hausmann Coaching	petra-hausmann-coaching-52a41831	Petra	?
 Anja Möller-Brinkmann	anja-möller-brinkmann-190905da	Anja	?
 Simone Heitmann (geb. Grothe)	simone-heitmann-dnz4qhy	Simone	?
 Nadine Schmitz-Kerkhoff	nadine-schmitz-kerkhoff-83f4196c	Nadine	?

@@ -1,7 +1,10 @@
 # Invented names in the forms LinkedIn profiles use, one per line: the name,
 # the part of the profile's link after /in/ or nothing, the first name a
 # greeting uses and the last word of the family name. Empty where the name
-# holds none for sure, ? where the test does not ask. See docs/names.md.
+# holds none for sure, ? where the test does not ask. Lines starting with
+# "# unsure" name the first name a careful person greets by, but the name
+# and its link do not say it for sure, so the draft greets without one.
+# See docs/names.md.
 Mara Beispiel	mara-beispiel	Mara	Beispiel
 Mara Beispiel	marabeispiel	Mara	Beispiel
 Mara Beispiel	mara-beispiel-4b1a2c93	Mara	Beispiel
@@ -109,8 +112,8 @@ Phil Testmann		Phil	Testmann
 Nat Testmann		Nat	Testmann
 Ira Testmann		Ira	Testmann
 Ma Beispiel		Ma	Beispiel
-Mara		Mara	
-Beispiel		Beispiel	
+# unsure	Mara		Mara	
+# unsure	Beispiel		Beispiel	
 Dr. Beispiel			Beispiel
 Dr. med.			
 Prof. Dr. Testmann			Testmann
@@ -118,7 +121,7 @@ Coach Mara Beispiel	mara-beispiel	Mara	Beispiel
 Mara Beispiel Coaching		Mara	?
 Beispiel, Mara		Mara	Beispiel
 BEISPIEL, Mara		Mara	BEISPIEL
-Beispiel Mara	mara-beispiel	Mara	Mara
+# unsure	Beispiel Mara	mara-beispiel	Mara	Mara
 Mara Beispiel Dr.		Mara	Beispiel
 Mara Beispiel, Dr. med.		Mara	Beispiel
 Mara Beispiel, Dipl.-Psych.		Mara	Beispiel
@@ -156,3 +159,8 @@ Dipl.-Psychologin Mara Beispiel		Mara	Beispiel
 Dipl.-Sozialpädagogin Mara Beispiel		Mara	Beispiel
 MJ Beispiel			Beispiel
 Tischlerei Beispiel – Tom Beispiel	tom-beispiel-1a2b3c4d	Tom	?
+# A word before the name in the link, which the name leaves out, may be
+# its first name, as petra-hausmann-coaching is for "Hausmann Coaching".
+# unsure	Mara Beispiel	coach-mara-beispiel	Mara	Beispiel
+# unsure	Mara Beispiel	yoga-mara-beispiel-4b1a2c93	Mara	Beispiel
+# unsure	Mara Beispiel	ich-bin-mara-beispiel	Mara	Beispiel

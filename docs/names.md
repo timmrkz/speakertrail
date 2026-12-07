@@ -22,24 +22,53 @@ Beispiel, MBA (sie/ihr)", "𝗠𝗮𝗿𝗮 𝗕𝗲𝗶𝘀𝗽𝗶𝗲𝗹 �
    Mag.a, RA, StB, Dott., mgr inż. and the like, with or without dots and
    spaces. A word that only follows a title, like "med" or "Ing", is
    one, so "Phil" and "Ing" stay first names elsewhere. Initials are
-   skipped too.
+   skipped too. A title after a word starts the name where a name
+   follows it, and the words before it are a role or a business,
+   "Praxis Dr. Ulrike Probe". A link word the name writes itself, like
+   `praxis` of `praxis-beispiel` for "Praxis Dr. Beispiel", is never
+   taken for the first name it leaves out.
 5. Degrees and credentials after the name are left out: MBA, M.Sc.,
    PhD, ICF ACC. A word in small letters, like "für" or "geb.", starts
    a tagline. "von", "van" and "de" belong to the family name.
 6. "Beispiel, Mara" and "BEISPIEL Mara" write the family name first.
-7. The profile's link decides last. LinkedIn makes it from the first
-   and the family name, like `mara-beispiel-4b1a2c93`, so where two
-   words of the name stand joined in it, the first of them is the first
-   name. That finds Mara in "Coach Mara Beispiel" and in "Beispiel
-   Mara". Words of a tagline count only joined to a word of the name, so
-   "Mara Beispiel | Yoga Köln" at `yoga-koeln` stays Mara. Where the name holds no first name, like "Dr. Beispiel", the
-   word before the family name in the link is taken, like
-   `annette-beispiel`.
-8. A name in capitals or small letters only is greeted "Mara", Turkish
+   A legal form, like "GmbH" or "e.K.", is no word of a name, so "Mara
+   Beispiel e.K." is Mara and "Probe GmbH" one word alone. A name with
+   "& Partner" or "& Co." before any dash or emoji is a firm's, and
+   greets nobody.
+7. The profile's link helps last. LinkedIn makes it from the first and
+   the family name, like `mara-beispiel-4b1a2c93`, so where two words
+   of the name stand joined in it, the first of them is the first name.
+   That finds Mara in "Coach Mara Beispiel". Words of a tagline count
+   only joined to a word of the name, so "Mara Beispiel | Yoga Köln" at
+   `yoga-koeln` stays Mara. Where the name holds no first name, like
+   "Dr. Beispiel", the word before the family name in the link is
+   taken, like `annette-beispiel`.
+8. The link never turns a name round. A handle can be written either
+   way, `probe-jonas` for "Jonas Probe" as much as `jonas-probe` for
+   "Probe Jonas", so where the name and its link put its words in
+   opposite orders, neither is sure, also with a role before the name,
+   "Coach Jonas Probe" at `probe-jonas`. The same holds where the link
+   starts with a word the name leaves out, like
+   `petra-hausmann-coaching` for "Hausmann Coaching". A name in Cyrillic
+   or Greek letters takes its first name in Latin letters from the link
+   only where the first letters show the link in the name's order,
+   `olena-bondar` for "Олена Бондар", and is greeted as written
+   otherwise.
+9. One word alone, like "Weber" or "Merle", may be a first or a family
+   name, so it greets nobody. LinkedIn's short form, "Mara B.", is the
+   first name and an initial, and greets Mara. An emoji between two
+   words, "Mara 🌿 Beispiel", parts the first and the family name.
+10. A name in capitals or small letters only is greeted "Mara", Turkish
    ones in Turkish case, "İbrahim", "Işıl".
 
-Where nothing holds a first name for sure, the draft writes `…` for Tim
-to fill in, and the prompt gets the whole name.
+Where nothing holds a first name for sure, the draft greets without
+one, "Hallo,", and the prompt gets the whole name. A greeting by the
+family name, "Hallo Probe,", reads as an insult in German, and a `…`
+Tim forgot to fill in would go out as it is, so a greeting without a
+name is always better than a guess (Tim, 7 December 2026). The draft
+takes out what stood only for the name, a space and a comma before it
+or a comma after it at the start of a line, so "Hallo #first_name#,"
+is "Hallo," and "dir, #first_name#?" is "dir?".
 
 ## How well it reads
 
@@ -74,6 +103,25 @@ have.
 | Go: polera/gonameparts | 206 (78 %) | 152 | | 67 |
 | probablepeople 0.5 | 179 (68 %) | 144 | | 70 |
 
+Since 7 December 2026 the rules greet without a name where its order
+is not sure, rules 8 and 9. On the same sets a name is now greeted right,
+greeted without a name, or greeted wrong:
+
+| Set | right | without a name | wrong | a family name greeted, before | now |
+| --- | --- | --- | --- | --- | --- |
+| `realistic.tsv`, 265 | 254 | 4 | 7 | 1 | 0 |
+| `blind.tsv`, 326 | 305 | 5 | 16 | 4 | 1 |
+| `names.tsv`, 151 | 145 | 6 | 0 | 0 | 0 |
+
+The names greeted without one are marked `# unsure` in the sets.
+Nearly all are one word alone, like "Merle", a name written family name first with a
+link the other way round, like "Zhang Wei" at `wei-zhang`, or a link
+that starts with a word the name leaves out, like "Mara Beispiel" at
+`coach-mara-beispiel`. None of the
+sets held a name like Tim's case, a link the other way round from the
+name, which is why the tests missed it. The one family name still
+greeted is "Krüger Gabriele", with no link, see below.
+
 One of the nine names of `realistic.tsv` read wrong was a mistake,
 "Dipl.-Psych. Claudia" greeted "Psych", fixed since, so it reads 257
 now. The other eight are marked `# miss` there.
@@ -85,22 +133,22 @@ on the Mac. So none is used.
 
 ## What it still reads wrong
 
-The names read wrong today are marked `# miss` in `realistic.tsv`, 8
-of 265, and `blind.tsv`, 23 of 326.
+The names read wrong today are marked `# miss` in `realistic.tsv`, 7
+of 265, and `blind.tsv`, 16 of 326.
 
-- A role or business before the name, like "Hebamme Lotte Brinkmann" or
-  "Praxis Dr. Ulrike Sander", where the link does not hold the name. A
-  list of first names would catch these, see below.
+- A role or business before the name with no title between, like
+  "Hebamme Lotte Brinkmann" or "Coach Imke", where the link does not
+  hold the name.
 - A role written into the link as well, "Fotografin Mara Beispiel" at
   `fotografin-mara-beispiel`, since "Anna Lena Beispiel" at
   `anna-lena-beispiel` looks the same.
 - Two given names used together, like "Maria Grazia" or "Abdul Rahman",
   are greeted by the first alone.
-- A family name first without a comma or capitals, "Krüger Gabriele".
+- A family name first without a comma or capitals, "Krüger Gabriele",
+  where the link does not say otherwise, or there is none.
 - A name inside a sentence, "Yoga mit Svenja", "Hey, I'm Grace Okoye".
-- One word alone, like "Weber", is taken as a first name.
 
-A list of first names with a licence free to ship, like the given names
-of Wikidata, CC0, would find the first name among other words. It is
-not built yet, because the link already finds most of them, and
-nearly every person here has one.
+A list of first names, like the given names of Wikidata, would find the
+first name among other words. Tim turned it down on 7 December 2026:
+the name is read from the name and its link alone, and where they leave
+it open, the greeting goes without one.

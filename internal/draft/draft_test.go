@@ -192,7 +192,34 @@ func TestADraftGreetsTheFirstNameNotATitle(t *testing.T) {
 	}
 	r.d.Wait()
 	r.st.Read(func(d *store.Data) {
-		if p := d.Person(id); !strings.HasPrefix(p.Draft, "Hallo "+Missing+", du bist") {
+		if p := d.Person(id); !strings.HasPrefix(p.Draft, "Hallo, du bist") {
+			t.Errorf("draft %q", p.Draft)
+		}
+	})
+}
+
+// A profile's link with the family name first, like probe-jonas for
+// "Jonas Probe", never makes a draft greet the family name, which reads
+// as an insult in German. The greeting goes without a name (Tim, 7
+// December 2026).
+func TestADraftNeverGreetsTheFamilyName(t *testing.T) {
+	r := newRig(t)
+	var id int64
+	err := r.st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/beispiel-mara-1a2b3c4", Name: "Mara Beispiel", Text: "# Mara Beispiel\n\n## About\n\nIch töpfere in Köln."}, s, 1, t0)
+		p.Connected, id = true, p.ID
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.d.Due(id); err != nil {
+		t.Fatal(err)
+	}
+	r.d.Wait()
+	r.st.Read(func(d *store.Data) {
+		if p := d.Person(id); !strings.HasPrefix(p.Draft, "Hallo, du bist") {
 			t.Errorf("draft %q", p.Draft)
 		}
 	})
@@ -448,8 +475,13 @@ func TestFill(t *testing.T) {
 		t.Errorf("a name with titles: %q", got)
 	}
 	// The profile's link says which word is the first name.
-	if got := Fill("Hi {{first_name}}.", "Beispiel Mara", "https://www.linkedin.com/in/mara-beispiel-1a2b", "", ""); got != "Hi Mara." {
-		t.Errorf("a name in the order of its link: %q", got)
+	if got := Fill("Hi {{first_name}}.", "Coach Mara Beispiel", "https://www.linkedin.com/in/mara-beispiel-1a2b", "", ""); got != "Hi Mara." {
+		t.Errorf("a role before the name: %q", got)
+	}
+	// A link the other way round from the name says nothing for sure, so
+	// the model gets the whole name, never the family name alone.
+	if got := Fill("Hi {{first_name}}.", "Mara Beispiel", "https://www.linkedin.com/in/beispiel-mara-1a2b", "", ""); got != "Hi Mara Beispiel." {
+		t.Errorf("a link the other way round: %q", got)
 	}
 	// With no first name to be sure of, the model gets the whole name.
 	if got := Fill("Hi {{first_name}}.", "Dr. Beispiel", "", "", ""); got != "Hi Dr. Beispiel." {
@@ -867,5 +899,31 @@ func TestAFailureSaysItsFixUntilAProfileCame(t *testing.T) {
 	}
 	if j := r.d.Jobs()[1]; j.State != "failed" || j.Error != "" || j.Fix != "" {
 		t.Errorf("after a run read it: %+v", j)
+	}
+}
+
+// Without a first name for sure, the greeting goes without one, and no
+// space, comma or … is left where it stood, wherever the template puts
+// the name (Tim, 7 December 2026).
+func TestAGreetingWithoutAFirstName(t *testing.T) {
+	d := &Drafter{Pick: func(int) int { return 0 }}
+	for origin, want := range map[string]string{
+		"Hallo #first_name#,\n\nschön":         "Hallo,\n\nschön",
+		"#greeting# #first_name#, schön":       "Hi, schön",
+		"#first_name#, schön":                  "schön",
+		"Hallo!\n#first_name#, schön":          "Hallo!\nschön",
+		"Hallo\t#first_name# und #first_name#": "Hallo und",
+		"schön, dich, #first_name#, zu sehen":  "schön, dich, zu sehen",
+		"Wie geht es dir, #first_name#?":       "Wie geht es dir?",
+		"#first_name#! Schön":                  "Schön",
+		"#empty# #first_name#,\n\nschön":       "schön",
+	} {
+		tpl := store.Template{Parts: []store.Part{{Name: "origin", Variations: []string{origin}}, {Name: "greeting", Variations: []string{"Hi"}}, {Name: "empty", Variations: []string{""}}}}
+		if got := string(d.put(tpl, "Weber", "")); got != want {
+			t.Errorf("%q is put as %q, want %q", origin, got, want)
+		}
+		if got := string(d.put(tpl, "Mara Beispiel", "")); !strings.Contains(got, "Mara") {
+			t.Errorf("%q without Mara: %q", origin, got)
+		}
 	}
 }

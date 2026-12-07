@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { pageKey, stepOut } from '../keys'
+  import { bare, pageKey, stepOut } from '../keys'
   import Icon from './Icon.svelte'
 
   // A search field that reports its value after a short pause in typing.
@@ -24,9 +24,12 @@
   // / puts the cursor in the search field of the page, the way GitHub and
   // Gmail do, with what it holds selected, so typing replaces it. On a
   // German keyboard / is Shift-7, so the key is read, never its code, and
-  // Shift is allowed. Issue #117.
+  // Shift is allowed. Issue #117. In the field itself / selects what it
+  // holds too, rather than typing a /, since after a pasted link and
+  // Enter the keyboard is still there, and Tim presses / to search again
+  // (Tim, 7 December 2026). A / still reaches the field by pasting.
   function slash(e: KeyboardEvent) {
-    if (e.key !== '/' || !field || !pageKey(e)) return
+    if (e.key !== '/' || !field || !(e.target === field ? bare(e) : pageKey(e))) return
     e.preventDefault()
     field.focus()
     field.select()

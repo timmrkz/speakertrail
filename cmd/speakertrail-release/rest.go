@@ -35,8 +35,9 @@ type releaseHub interface {
 	// history, where its pull request leaves main.
 	mainBase(head string) (string, error)
 	// buildRun is the status and the conclusion of the newest run of
-	// builds.yml for the commit, both empty when it has none.
-	buildRun(commit string) (status, conclusion string, err error)
+	// builds.yml for the commit, both empty when it has none, and when
+	// it last changed, which for a run that completed is when it ended.
+	buildRun(commit string) (status, conclusion string, at time.Time, err error)
 	// ready is the state of the commit's Ready to update to, empty when
 	// it has none.
 	ready(commit string) (string, error)
@@ -242,11 +243,12 @@ func (g *restGitHub) mainBase(head string) (string, error) {
 	return c.Base.SHA, nil
 }
 
-func (g *restGitHub) buildRun(commit string) (string, string, error) {
+func (g *restGitHub) buildRun(commit string) (string, string, time.Time, error) {
 	var runs struct {
 		Runs []struct {
-			Status     string  `json:"status"`
-			Conclusion *string `json:"conclusion"`
+			Status     string    `json:"status"`
+			Conclusion *string   `json:"conclusion"`
+			Updated    time.Time `json:"updated_at"`
 		} `json:"workflow_runs"`
 	}
 	// GitHub lists the newest run first, and a run run again is still
@@ -254,16 +256,16 @@ func (g *restGitHub) buildRun(commit string) (string, string, error) {
 	// any event.
 	q := url.Values{"head_sha": {commit}, "per_page": {"1"}}
 	if err := g.get("actions/workflows/builds.yml/runs?"+q.Encode(), &runs); err != nil {
-		return "", "", err
+		return "", "", time.Time{}, err
 	}
 	if len(runs.Runs) == 0 {
-		return "", "", nil
+		return "", "", time.Time{}, nil
 	}
 	r := runs.Runs[0]
 	if r.Conclusion == nil {
-		return r.Status, "", nil
+		return r.Status, "", r.Updated, nil
 	}
-	return r.Status, *r.Conclusion, nil
+	return r.Status, *r.Conclusion, r.Updated, nil
 }
 
 // readyContext is the name of the status a pull request reads to know

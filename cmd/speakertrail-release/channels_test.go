@@ -92,19 +92,24 @@ func TestWritingTheListSaysWhatIsComingAndTakesAwayWhatEnded(t *testing.T) {
 // main's newest commit whose build failed is said in the list, so the
 // app does not call the build before it up to date. On 1 December 2026
 // main's build of 8cb6345 stopped when GitHub answered 618, and the page
-// said Up to date.
+// said Up to date. One whose build ended well says since when it waits
+// to be signed and published, so the app does not call it being built:
+// on 2 December 2026 Tim read twenty minutes of waiting for a Mac as a
+// build that slow (#162).
 //
 // On the real disk: the entry is signed as a file, see signed.
 func TestWritingTheListSaysMainsNewestCommitDidNotBuild(t *testing.T) {
 	key := release(t)
+	ended := at.Add(-15 * time.Minute)
 	for _, c := range []struct {
 		state          [2]string
 		newest, failed string
+		built          time.Time
 	}{
-		{[2]string{"completed", "failure"}, "", headSHA[:12]},
-		{[2]string{"completed", "cancelled"}, "", headSHA[:12]},
-		{[2]string{"in_progress", ""}, headSHA[:12], ""},
-		{[2]string{"completed", "success"}, headSHA[:12], ""},
+		{[2]string{"completed", "failure"}, "", headSHA[:12], time.Time{}},
+		{[2]string{"completed", "cancelled"}, "", headSHA[:12], time.Time{}},
+		{[2]string{"in_progress", ""}, headSHA[:12], "", time.Time{}},
+		{[2]string{"completed", "success"}, headSHA[:12], "", ended},
 	} {
 		gh := newFakeHub(at)
 		data, err := os.ReadFile(signed(t, "main", "main"))
@@ -113,7 +118,7 @@ func TestWritingTheListSaysMainsNewestCommitDidNotBuild(t *testing.T) {
 		}
 		gh.put("channel-main.json", data, at.Add(-time.Hour))
 		gh.main = headSHA
-		gh.runs[headSHA] = c.state
+		gh.runs[headSHA], gh.ran[headSHA] = c.state, ended
 		none := func([]string) map[string]updates.Parts { return map[string]updates.Parts{} }
 		if err := writeChannels(gh, fakeTrees{}, key.Public().(ed25519.PublicKey), none, at, io.Discard); err != nil {
 			t.Fatal(err)
@@ -122,8 +127,8 @@ func TestWritingTheListSaysMainsNewestCommitDidNotBuild(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the list is not one: %v", err)
 		}
-		if b, _ := l.Find("main"); b.Newest != c.newest || b.Unbuilt != c.failed {
-			t.Errorf("a build %v: newest %q, unbuilt %q, want %q, %q", c.state, b.Newest, b.Unbuilt, c.newest, c.failed)
+		if b, _ := l.Find("main"); b.Newest != c.newest || b.Unbuilt != c.failed || !b.NewestBuilt.Equal(c.built) {
+			t.Errorf("a build %v: newest %q built %v, unbuilt %q, want %q built %v, %q", c.state, b.Newest, b.NewestBuilt, b.Unbuilt, c.newest, c.built, c.failed)
 		}
 	}
 }

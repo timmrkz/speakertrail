@@ -24,7 +24,7 @@
 #
 # Every step is one command of cmd/speakertrail-release, which makes
 # every decision in Go, with tests, the way FrameFairy's publish does it,
-# #57. Five jobs:
+# #57. Six jobs:
 #
 # 1. announce, the moment a build starts, writes the channel list again,
 #    so the Updates page says for the whole of the build that the build it
@@ -42,17 +42,23 @@
 #    cancels the publish of an older build of the same branch that still
 #    waits for a Mac, so the newer one waits for a Mac once and not
 #    twice. See supersede.go.
-# 5. list, when a build ends, writes the list again from every entry.
+# 5. signing, on Linux beside publish, once a build left a zip, writes
+#    the list again, so the Updates page says the commit is built and
+#    waits for a Mac to sign it, and since when, not that it is being
+#    built (#162).
+# 6. list, when a build ends, writes the list again from every entry.
 #    It also takes away the entry of any pull request that is not open any
 #    more, which is how a closed pull request leaves the list, and what no
 #    build reaches. A list job still waiting is replaced by the next one,
 #    which writes the same list and more, so nothing depends on any one of
 #    them running.
 #
-# announce and list share one queue, and each writes the list from what is
-# there when it runs, so the order they run in does not matter. So both,
-# once the list is written, cancel a publish that has waited half an hour
-# to enter the environment, see unstick in channels.go.
+# announce, signing and list share one queue, and each writes the list
+# from what is there when it runs, so the order they run in does not
+# matter. Each, once the list is written, cancels a publish that has
+# waited half an hour to enter the environment, see unstick in
+# channels.go, so one that takes the place of another waiting in the
+# queue does that too.
 name: Publish builds
 # Which build a run publishes, so supersede can tell, and the list of runs
 # on GitHub says it. publishTitle in cmd/speakertrail-release reads it.
@@ -167,6 +173,38 @@ jobs:
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           RUN: ${{ github.event.workflow_run.id }}
         run: speakertrail-release supersede -branch "$BRANCH" -run "$RUN"
+
+  # The list was written as the build started and again once it was
+  # published, so for the 5 to 15 minutes a publish waits for a Mac the
+  # Updates page said the commit was being built. On 2 December 2026 Tim
+  # read twenty minutes of it as a build that slow (#162). Written now,
+  # the list says when the build ended, see ended in channels.go. Beside
+  # publish, so it adds nothing to its wait.
+  signing:
+    needs: built
+    if: needs.built.outputs.zip == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: builds-list
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: write
+      statuses: read
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/release-tool
+      - name: Write the channel list from every entry
+        run: speakertrail-release channels
+      - name: Cancel a publish stuck before the environment
+        if: ${{ !cancelled() }}
+        run: speakertrail-release unstick
 
   publish:
     needs: built

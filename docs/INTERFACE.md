@@ -149,8 +149,9 @@ walk.
   /bridge/speech` puts the speech model in place for Dictate, `POST
   /bridge/menu/undo` and `redo` are Undo and Redo in the Edit menu,
   `POST /bridge/quit` is Cmd+Q, and `POST /bridge/updates/failed`,
-  `unbuilt`, `merged`, `closed` and `as-first` make the channel list
-  answer with an error, say the newest commit of #9 did not build, have
+  `unbuilt`, `signing`, `merged`, `closed` and `as-first` make the channel list
+  answer with an error, say the newest commit of #9 did not build or
+  is built and waits to be signed, have
   the app follow PR #46 once merged or closed, or put it back, and have
   the app read it at once. `POST /bridge/exa/lacks`, `{"handle": "…"}`,
   takes a profile out of Exa's index, `POST /bridge/language/hold`,
@@ -376,6 +377,9 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
 - **A key the page takes for itself waits for the keyboard to be free.**
   / puts the cursor in the page's search field, `SearchInput.svelte`,
   with what it holds selected, the way GitHub and Gmail do (Tim, #117).
+  It does so in the search field too, rather than typing a /, so after
+  a pasted link and Enter the next / selects the link (Tim, 7 December
+  2026). A / still goes into a note, a first message or any other field.
   Escape there gives the keyboard back to the page through `stepOut`,
   like every field, and keeps the words, so the arrow keys go up and
   down People again (Tim, testing #139).

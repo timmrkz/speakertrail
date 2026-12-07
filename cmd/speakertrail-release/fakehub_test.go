@@ -31,9 +31,11 @@ type fakeHub struct {
 	bases    map[string]string
 	statuses map[string]string
 	runs     map[string][2]string
-	zips     map[string]int
-	tree     map[string][]byte
-	waits    []waitingRun
+	// ran is when each run of runs last changed.
+	ran   map[string]time.Time
+	zips  map[string]int
+	tree  map[string][]byte
+	waits []waitingRun
 	// macWaits are the publishes that wait for a runner.
 	macWaits []publishWait
 	// refuse makes an upload of a name fail.
@@ -45,7 +47,7 @@ type fakeHub struct {
 func newFakeHub(now time.Time) *fakeHub {
 	return &fakeHub{files: map[string][]byte{}, created: map[string]time.Time{}, updated: map[string]time.Time{},
 		ids: map[string]int64{}, now: now, conflict: map[int]bool{}, histories: map[string][]string{}, bases: map[string]string{},
-		statuses: map[string]string{}, runs: map[string][2]string{}, zips: map[string]int{}, tree: map[string][]byte{},
+		statuses: map[string]string{}, runs: map[string][2]string{}, ran: map[string]time.Time{}, zips: map[string]int{}, tree: map[string][]byte{},
 		refuse: map[string]bool{}}
 }
 
@@ -97,9 +99,9 @@ func (f *fakeHub) mainBase(head string) (string, error) {
 	return "", errNotFound
 }
 
-func (f *fakeHub) buildRun(commit string) (string, string, error) {
+func (f *fakeHub) buildRun(commit string) (string, string, time.Time, error) {
 	r := f.runs[commit]
-	return r[0], r[1], nil
+	return r[0], r[1], f.ran[commit], nil
 }
 
 func (f *fakeHub) ready(commit string) (string, error) {

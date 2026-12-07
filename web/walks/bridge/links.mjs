@@ -257,7 +257,7 @@ await walk('Links pasted on People, not into a field, go into the search', async
   expect('the search does not hold the link', (await search(page).inputValue()) === 'https://www.linkedin.com/in/ida-beispiel-74')
 })
 
-await walk('A LinkedIn page pasted on someone Exa lacks becomes their profile, and Undo in the Edit menu puts back their link name', async (browser) => {
+await walk('A LinkedIn page pasted on someone Exa lacks becomes their profile and drafts their first message, and one Undo in the Edit menu takes back both', async (browser) => {
   const page = await people(browser)
   await search(page).fill('https://www.linkedin.com/in/neu-probe-79')
   await add(page)
@@ -273,9 +273,9 @@ await walk('A LinkedIn page pasted on someone Exa lacks becomes their profile, a
   // Open, they say how the app gets their profile, until it has it.
   const hint = page.locator('main .paste-hint')
   expect(`open, they said "${await hint.textContent()}"`, (await hint.textContent()).includes('⌘A and ⌘C'))
-  // The page kept starts their first message, which the model holds, so
-  // Undo takes back the page and stops the draft.
-  await bridge.language('hold')
+  // The page kept starts their first message, which is written to its
+  // end, so the one Undo after it takes back the page, not only the
+  // draft (#161).
   await page.evaluate(() => {
     document.activeElement?.blur()
     const data = new DataTransfer()
@@ -291,9 +291,14 @@ await walk('A LinkedIn page pasted on someone Exa lacks becomes their profile, a
   const said = await page.locator('.toast-region').textContent()
   expect(`the toast said "${said}"`, said.includes('Kept the page as their profile') && !said.includes('Neu Probe'))
   expect('the toast offers Undo, which the Edit menu has now', !(await page.locator('.toast-region button', { hasText: 'Undo' }).count()))
+  await page.waitForFunction(() => {
+    const t = document.querySelector('main .first-message textarea')
+    return t && !t.readOnly && t.value.includes('Neu') && !t.value.includes('…')
+  })
   await menu(page, 'undo')
   await page.locator('main .prow b', { hasText: 'neu-probe-79' }).waitFor()
   await hint.waitFor()
+  await page.waitForFunction(() => document.querySelector('main .first-message textarea')?.value === '')
 })
 
 await walk('A LinkedIn page pasted on People, or into the search, opens whose it is and drafts their first message, and on another page it is left alone', async (browser) => {
@@ -334,8 +339,7 @@ await walk('A LinkedIn page pasted on People, or into the search, opens whose it
   expect(`a page pasted on Settings asked the app ${left.asked.join(', ')}`, left.asked.length === 0)
   expect('a page pasted on Settings left it', page.url().endsWith('/app/settings'))
   // Back on People, with the links Chrome copies with it, his own among them.
-  // The model waits, so the draft the page starts is seen on its way, and
-  // Undo takes back the page rather than a draft that ended.
+  // The model waits, so the draft the page starts is seen on its way.
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
   await bridge.language('hold')

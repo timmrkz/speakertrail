@@ -140,6 +140,19 @@ await walk('A newest commit that did not build is said in amber, on the page and
   await page.close()
 }))
 
+// On 2 December 2026 Tim read twenty minutes of a commit waiting for a
+// Mac to sign it, said as being built, as a build that slow (#162). The
+// newest commit of PR #9 was built at 15:21 UTC that day, and the page
+// counts the minutes since on its own clock.
+await walk('A newer commit that is built and waits to be signed says so, and since when', async (browser) => withList('signing', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
+  await page.goto(`${url}/app/updates`)
+  await page.waitForFunction(() => /being signed/.test(document.querySelector('.status .words')?.textContent ?? ''))
+  const line = (await page.locator('.status .words').textContent()).replace(/\s+/g, ' ').trim()
+  expect(`the line says "${line}"`, /^A newer commit is being signed 98cd3b0 was built at \d\d:\d\d, \d+ min ago, and waits for a Mac on GitHub to sign and publish it\./.test(line) && !line.includes('being built'))
+  await page.close()
+}))
+
 await bridge.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)

@@ -111,6 +111,18 @@ type step struct {
 	changes []change
 	// people are whom the step brought in, nil when it brought nobody.
 	people *brought
+	// seq names the step, higher for every step than for the one taken
+	// before it, so what the app does after it can become part of it, see Follow.
+	seq int64
+}
+
+// reaches says whether the step changed t, or brought in the person t
+// is.
+func (st step) reaches(t Thing) bool {
+	if slices.ContainsFunc(st.changes, func(c change) bool { return c.thing == t }) {
+		return true
+	}
+	return t.Kind == "person" && st.people != nil && slices.Contains(st.people.ids, t.ID)
 }
 
 // brought are the people a run found new, or links or a page added.
@@ -126,6 +138,8 @@ type brought struct {
 // history is the undo and redo of the app, under the store's lock.
 type history struct {
 	undo, redo []step
+	// seq is the seq of the newest step taken.
+	seq int64
 }
 
 // Undone is what an undo or a redo did: whether there was anything to do,
@@ -248,6 +262,95 @@ func (s *Store) Add(fn func(d *Data) (Thing, error)) error {
 	return nil
 }
 
+// Mark is where the history stands now, for StepAfter.
+func (s *Store) Mark() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hist.seq
+}
+
+// StepAfter is the first step taken after mark that changed t, or
+// brought in the person t is, while Undo still holds it, or 0. It is the
+// step a paste or a link made, for the draft it starts to follow, see Follow.
+func (s *Store) StepAfter(mark int64, t Thing) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var first int64
+	// Not in the order of Undo: a redo puts a step back above a run that
+	// ended after it.
+	for _, st := range s.hist.undo {
+		if st.seq > mark && (first == 0 || st.seq < first) && st.reaches(t) {
+			first = st.seq
+		}
+	}
+	return first
+}
+
+// Follow is Edit for what the app writes by itself as part of the step seq
+// Tim took, the first message a pasted page or a link started. What fn
+// changes in what becomes part of that step while Undo holds it, so one Undo takes
+// back the paste and its draft, and Redo does both again. Before, the
+// draft was a step of its own above the paste, and Undo right after a
+// paste took back the draft, not the paste (#161). Whom the step brought
+// in go with their draft as they are. Without such a step, a link to
+// someone connected already that changed nothing, it is a step of its
+// own, as Edit.
+func (s *Store) Follow(seq int64, fn func(d *Data) error, what Thing) error {
+	s.mu.Lock()
+	i := -1
+	if seq != 0 {
+		i = slices.IndexFunc(s.hist.undo, func(st step) bool { return st.seq == seq })
+	}
+	if i < 0 {
+		s.mu.Unlock()
+		return s.Edit(fn, what)
+	}
+	defer s.mu.Unlock()
+	before, err := s.data.fieldsOf(what)
+	if err != nil {
+		return err
+	}
+	if err := s.update(fn); err != nil {
+		return err
+	}
+	after, err := s.data.fieldsOf(what)
+	if err != nil {
+		return err
+	}
+	st := &s.hist.undo[i]
+	for j := range st.changes {
+		c := &st.changes[j]
+		if c.thing != what {
+			continue
+		}
+		switch {
+		case c.after == nil:
+			// The step removed it, and fn found nothing to change.
+		case c.before == nil:
+			// The step added it, and its undo takes it out as it is.
+			c.after = after
+		default:
+			b, a := differ(before, after)
+			for k, v := range a {
+				if _, ok := c.before[k]; !ok {
+					c.before[k] = b[k]
+				}
+				c.after[k] = v
+				delete(c.filled, k)
+			}
+		}
+		return nil
+	}
+	if st.reaches(what) {
+		// Whom the step brought in it takes out as they are by then.
+		return nil
+	}
+	if c, ok := changed(what, before, after); ok {
+		st.changes = append(st.changes, c)
+	}
+	return nil
+}
+
 // Fill is Update for what the app writes by itself into fields of what,
 // a draft of a person's first message above all. It is no step, so Undo
 // still takes back what Tim did last, not what the app did after it. But
@@ -308,6 +411,8 @@ func (s *Store) record(st step) {
 // push puts a step on Undo, and lets go of the oldest beyond
 // historyDepth.
 func (s *Store) push(st step) {
+	s.hist.seq++
+	st.seq = s.hist.seq
 	s.hist.undo = append(s.hist.undo, st)
 	if len(s.hist.undo) > historyDepth {
 		s.hist.undo = s.hist.undo[len(s.hist.undo)-historyDepth:]

@@ -333,8 +333,9 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
 - **New comes a day at a time.** People opens on New, the newest day
   first and the best fit first within it, with no order to pick. Each
   day is a `.list` of its own, under a line that says how many days ago
-  it came in, "1 day", "2 days", centred on a hairline. The last 24
-  hours have no line above them. New holds everyone open, with no cutoff
+  it came in, "1 day", "2 days", centred on a hairline, with
+  `--gap-page` over and under it, the first under the filters too
+  (Tim, 7 December 2026). The last 24 hours have no line above them. New holds everyone open, with no cutoff
   in days, so every profile can be found there. The app gives each person's `day`, see
   [api.md](api.md#people), and `walks/bridge/order.mjs` measures it at
   1280 and 390 px (Tim, 6 December 2026).

@@ -568,13 +568,6 @@
     return { title: query ? 'No match' : 'Nobody found yet', text: query ? 'Nobody matches this search.' : PRESS_RUN }
   })
 
-  // The open person changed by the app's doing, so the list reads again
-  // and shows their row as the app has it, never one put together here
-  // from the person (#108).
-  function updated() {
-    people.run(fetchPeople({ q: query, filter }), { quiet: true })
-  }
-
   // Someone connected is only under Connected, and someone whose profile
   // was rejected only under Rejected, so once the app took it the list
   // reads again: they leave New, or come back when taken
@@ -756,7 +749,7 @@
       <div class="detail-body">
         {#key openId}
           <div class="one" use:fresh>
-            <PersonDetail id={openId} initial={handed ?? undefined} onupdate={updated} onmoved={moved} onname={(id, name) => (named = { id, name })} />
+            <PersonDetail id={openId} initial={handed ?? undefined} onmoved={moved} onname={(id, name) => (named = { id, name })} />
           </div>
         {/key}
       </div>

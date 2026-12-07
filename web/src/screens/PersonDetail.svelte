@@ -27,18 +27,15 @@
   import { fmtUntil } from '../lib/format'
   import ProblemNote from '../lib/components/ProblemNote.svelte'
 
-  // onupdate says the app changed the person by itself while open, a
-  // pasted page or a verdict, so a list can read again what it shows.
   // onmoved follows once the app took a change that moves the person to
   // another list, connected or the profile rejected, or turned it down,
   // so a list can read again what it shows. next says the app took a
   // reject and the note with it, so the list opens whom it shows next,
   // and the answer says whether it did. initial is the person as the
   // list already read them, so they open drawn, with no skeleton first.
-  let { id, initial, onupdate, onmoved, onname }: {
+  let { id, initial, onmoved, onname }: {
     id: number
     initial?: PersonDetail
-    onupdate?: () => void
     onmoved?: (next?: boolean) => Promise<boolean> | void
     onname?: (id: number, name: string) => void
   } = $props()
@@ -87,10 +84,7 @@
   })
   function reread() {
     return person.run(() => api.person(id), { quiet: true }).then(() => {
-      if (person.data) {
-        onname?.(person.data.id, person.data.name)
-        onupdate?.()
-      }
+      if (person.data) onname?.(person.data.id, person.data.name)
     })
   }
 
@@ -148,10 +142,11 @@
   // the reject, and once the app took both the list opens the next
   // person (Tim, 2 December 2026, #155). Where the person stays, as
   // under Rejected, the same button again takes it back (Tim, testing
-  // #67 on 22 November 2026). The button shows it at once and goes back
-  // if the app says no. The rest of the person keeps its look until the
-  // list said whether they stay, so one who leaves is never first drawn
-  // rejected, a flicker Tim saw on 4 December 2026.
+  // #67 on 22 November 2026). The button says at once that it is under
+  // way, with the beam, and shows what the app answers, never a reject
+  // the window made up (#108). The rest of the person keeps its look until
+  // the list said whether they stay, so one who leaves is never first
+  // drawn rejected, a flicker Tim saw on 4 December 2026.
   let reviewing = $state(false)
   let pressing = $state<Review | null>(null)
   async function toggleRejected() {
@@ -392,11 +387,11 @@
               title={p.snoozed_until ? `Snoozed until ${fmtUntil(p.snoozed_until, true)}, then back under New. Bring them back sooner here` : 'Out of reach for now? Snooze them until later. They wait under Snoozed and come back to New on their day'} />
           {/if}
           {#if profile}
-            {@const rejected = (pressing ?? profile.review) === 'rejected'}
-            <button class="btn icon bad" type="button" aria-pressed={rejected} disabled={reviewing} onclick={toggleRejected}
-              title={rejected ? (p.rejected_because || p.judgement?.rejected ? `${p.rejected_because ? `Rejected automatically: ${p.rejected_because}` : 'Rejected by the language model as not for the podcast'}. Click to take it back, and the app never rejects them again` : 'Rejected as not this person. Click again to take it back') : "Not this person. The LinkedIn profile the search found is someone else's"}
+            {@const rejected = profile.review === 'rejected'}
+            <button class="btn icon bad" type="button" aria-pressed={rejected} aria-busy={pressing !== null} disabled={reviewing} onclick={toggleRejected}
+              title={pressing ? (pressing === 'rejected' ? 'Rejecting this profile as not this person' : 'Taking back the reject') : rejected ? (p.rejected_because || p.judgement?.rejected ? `${p.rejected_because ? `Rejected automatically: ${p.rejected_because}` : 'Rejected by the language model as not for the podcast'}. Click to take it back, and the app never rejects them again` : 'Rejected as not this person. Click again to take it back') : "Not this person. The LinkedIn profile the search found is someone else's"}
               aria-label="Not this person">
-              <Icon name="not-them" />
+              {#if pressing}<Busy />{/if}<Icon name="not-them" />
             </button>
           {/if}
         </div>

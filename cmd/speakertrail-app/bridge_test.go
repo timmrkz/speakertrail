@@ -50,6 +50,7 @@ import (
 
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
 	"github.com/timmrkz/speakertrail/internal/engine"
+	"github.com/timmrkz/speakertrail/internal/fetch"
 	"github.com/timmrkz/speakertrail/internal/keys"
 	"github.com/timmrkz/speakertrail/internal/language"
 	"github.com/timmrkz/speakertrail/internal/speech"
@@ -933,4 +934,38 @@ func TestTheBridgeEndsOnceNothingIsAnswered(t *testing.T) {
 			t.Errorf("asked after close: %d", late.Code)
 		}
 	})
+}
+
+// The app closing down stops every part that writes its folder for good,
+// as main wires them: no run, no draft and no download of a model starts
+// after it, whoever asks (#169).
+func TestClosingDownStopsEveryPartForGood(t *testing.T) {
+	b := openBridge(t)
+	b.wired.stop()
+	ask := func(method, path, body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		b.wired.api.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := ask(http.MethodPost, "/api/runs", `{}`); rec.Code == http.StatusOK {
+		t.Errorf("a run started after closing down: %s", rec.Body)
+	}
+	if rec := ask(http.MethodPatch, "/api/people/1001", `{"connected":true}`); rec.Code != http.StatusOK {
+		t.Fatalf("connect: %d %s", rec.Code, rec.Body)
+	}
+	if rec := ask(http.MethodGet, "/api/drafts", ""); strings.Contains(rec.Body.String(), `"person_id":1001`) {
+		t.Errorf("a draft started after closing down: %s", rec.Body)
+	}
+	var speechJob ModelJob
+	rec := ask(http.MethodPost, "/api/speech/install", `{"name":"`+speech.Models()[0].Name+`"}`)
+	if err := json.Unmarshal(rec.Body.Bytes(), &speechJob); err != nil || speechJob.State != "failed" {
+		t.Errorf("a speech model's download after closing down: %s", rec.Body)
+	}
+	installed := func(context.Context, func(*fetch.Progress)) error { return nil }
+	if j := b.wired.writers.get.start("model", "A model", 1, installed); j.State != "failed" {
+		t.Errorf("a language model's download after closing down: %+v", j)
+	}
+	b.wired.writers.get.wait()
 }

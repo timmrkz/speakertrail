@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -36,7 +37,12 @@ func TestClosingStopsModelDownloadsForGood(t *testing.T) {
 	if j := d.latest(); j.State != "cancelled" {
 		t.Errorf("after close: %+v", j)
 	}
-	if j := d.start("model", "A model", 1, install); j.State != "failed" || j.Error != "The app is closing" {
+	// Should one start after close, it fails at once rather than wait.
+	late := func(context.Context, func(*fetch.Progress)) error {
+		installs.Add(1)
+		return errors.New("installed after close")
+	}
+	if j := d.start("model", "A model", 1, late); j.State != "failed" || j.Error != "The app is closing" {
 		t.Errorf("a start after close: %+v", j)
 	}
 	d.wait()

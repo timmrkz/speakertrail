@@ -760,6 +760,37 @@ const walks = [
     },
   },
   {
+    // Not this person says at once that it is under way, with the beam,
+    // and the button is pressed only once the app answered, never a
+    // reject the window made up (#108). The app's answer waits here until
+    // the walk lets it go.
+    name: 'Not this person says it is under way until the app answers',
+    async run(page) {
+      let answer
+      const answered = new Promise((done) => (answer = done))
+      await page.route('**/api/profiles/*', async (route) => {
+        if (route.request().method() === 'PATCH') await answered
+        return route.fallback()
+      })
+      await page.goto(`${url}/app/people/1001`)
+      const notThem = page.getByRole('button', { name: 'Not this person' })
+      await notThem.waitFor()
+      const seen = await notThem.evaluate((b) => new Promise((done) => {
+        b.click()
+        requestAnimationFrame(() => done({ pressed: b.getAttribute('aria-pressed'), busy: b.getAttribute('aria-busy'), beam: !!b.querySelector(':scope > .beam'), title: b.title }))
+      }))
+      const wrong = []
+      if (seen.pressed !== 'false' || seen.busy !== 'true' || !seen.beam || !seen.title.startsWith('Rejecting')) wrong.push(`the frame of the click shows ${JSON.stringify(seen)}`)
+      answer()
+      await page.locator('button[aria-label="Not this person"][aria-pressed="true"]').waitFor()
+      await page.unroute('**/api/profiles/*')
+      // Left as the walks after it expect, not rejected.
+      await notThem.click()
+      await page.locator('button[aria-label="Not this person"][aria-pressed="false"]').waitFor()
+      return wrong.join(', ')
+    },
+  },
+  {
     // Without a choice of where LinkedIn opens, the app says so with a
     // field, and the line leads to Settings. The button is itself again
     // as soon as the answer is in.

@@ -117,7 +117,8 @@ class RunWatch {
 
   // Adds the people behind the links in a text, from the search on
   // People or dropped on the window. Their profiles are read by the run
-  // going, or by a run of their own that shows at once. People then
+  // going, or by a run of their own. Adding shows at once, and their run
+  // once the app said which it is. People then
   // shows them under Connected, or opens the one person the links lead
   // to who was here already. One link that adds one person opens them
   // under Connected, with their first message being drafted, so it is ready sooner

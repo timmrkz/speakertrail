@@ -139,6 +139,12 @@ func TestALinkTheOtherWayRoundGreetsNobody(t *testing.T) {
 		{"Probe Jonas", "jonas-probe-1a2b3c4"},
 		{"PROBE Jonas", "probe-jonas-1a2b3c4"},
 		{"JONAS Probe", "jonas-probe-1a2b3c4"},
+		{"Coach Jonas Probe", "probe-jonas-1a2b3c4"},
+		{"Inhaber Jonas Probe", "probe-jonas-1a2b3c4"},
+		{"Fotograf Jonas Probe", "probe-jonas"},
+		{"Jonas Max Probe", "probe-max"},
+		{"Jonas von Probe", "von-probe-jonas"},
+		{"Jonas van der Probe", "vanderprobe-jonas"},
 	} {
 		if got := names.First(c.name, link(c.handle)); got != "" {
 			t.Errorf("%s at /in/%s is greeted %q, want nobody", c.name, c.handle, got)

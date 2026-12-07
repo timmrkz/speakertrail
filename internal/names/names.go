@@ -70,21 +70,31 @@ func firstOf(n parsed, link string) string {
 		}
 		return false
 	}
-	byIt := byLink(n.words, link, own)
+	// The words in the order the name says, the given name first where
+	// it says which it is, as "PROBE Jonas" does.
+	order := n.words
+	if link != "" && n.given != "" && len(n.words) > 0 && n.words[0] != n.given {
+		order = []string{n.given}
+		for _, w := range n.words {
+			if w != n.given {
+				order = append(order, w)
+			}
+		}
+	}
+	byIt, turned := byLink(order, link, own)
 	if byIt == "" {
-		byIt = byLink(n.all, link, own)
+		byIt, turned = byLink(n.all, link, own)
+	}
+	if turned {
+		// The link has the name the other way round, like probe-jonas
+		// for "Jonas Probe" or "Coach Jonas Probe". A handle can be
+		// written either way, so neither is sure.
+		return ""
 	}
 	first := written
 	if byIt != "" && fold(byIt) != fold(written) {
-		// The link puts another word first. Where it holds that word
-		// right before the written first name, it has the name the other
-		// way round, like probe-jonas for "Jonas Probe". A handle can
-		// be written either way, so neither is sure. Otherwise the
-		// written first word is no name, like "Coach" in "Coach Mara
+		// The written first word is no name, like "Coach" in "Coach Mara
 		// Beispiel" at mara-beispiel, and the link finds the name.
-		if written != "" && ahead(byIt, written, link) {
-			return ""
-		}
 		first = byIt
 	} else if written != "" && len(n.words) > 1 && behind(written, n, link) {
 		// The link starts the name with a word the name leaves out, like
@@ -102,12 +112,6 @@ func firstOf(n parsed, link string) string {
 	return cased(first)
 }
 
-// ahead says whether a profile's link holds one word right before
-// another, as probe-jonas holds Probe before Jonas.
-func ahead(a, b, link string) bool {
-	return strings.Contains(strings.Join(pieces(link), ""), fold(a)+fold(b))
-}
-
 // behind says whether a profile's link holds a word the name leaves
 // out right before its first word, which another word of the name
 // follows, as petra-hausmann-coaching holds Petra before "Hausmann
@@ -115,6 +119,9 @@ func ahead(a, b, link string) bool {
 // Coach" at coach-mara-beispiel, is no name.
 func behind(first string, n parsed, link string) bool {
 	p := pieces(link)
+	if len(p) < 3 {
+		return false
+	}
 	own, seen := map[string]bool{}, map[string]bool{}
 	for _, w := range n.words {
 		own[fold(w)] = true
@@ -507,23 +514,33 @@ func trim(w []string) []string {
 // the name, as "marabeispiel" joins Mara and Beispiel. Two words joined
 // make sure the link is made from the name, not a business or a slogan
 // that holds one of its words. It is empty when the link says nothing.
-func byLink(words []string, link string, keep func(a, b string) bool) string {
+// Turned says the link joins the two words the other way round from the
+// words' order, as probe-jonas does for "Coach Jonas Probe". "von" and
+// "van" start no first name, so von-probe-jonas joins Probe and Jonas.
+func byLink(words []string, link string, keep func(a, b string) bool) (best string, turned bool) {
 	handle := strings.Join(pieces(link), "")
 	if handle == "" {
-		return ""
+		return "", false
 	}
-	best, at := "", len(handle)
+	at := len(handle)
 	for i, a := range words {
 		for j, b := range words {
-			if i == j || len([]rune(fold(a))) < 2 || title(a, true) || degree(a) {
+			if i == j || len([]rune(fold(a))) < 2 || title(a, true) || degree(a) || particles[strings.ToLower(a)] {
 				continue
 			}
-			if k := strings.Index(handle, fold(a)+fold(b)); k >= 0 && k < at && keep(a, b) {
-				best, at = a, k
+			k := strings.Index(handle, fold(a)+fold(b))
+			switch {
+			case k < 0 || k > at || !keep(a, b):
+			case k < at:
+				best, at, turned = a, k, j < i
+			case fold(a) == fold(best) && j > i:
+				// A word written twice, "Tischlerei Holtkamp – Bernd
+				// Holtkamp", stands in the name's order once.
+				turned = false
 			}
 		}
 	}
-	return best
+	return best, turned
 }
 
 // fromLink is the first name the link holds where the name has none, or
@@ -596,6 +613,10 @@ var initials = map[rune]string{
 // their own, so "4b1a2c93" falls apart into letters nobody reads as a
 // name.
 func pieces(link string) []string {
+	if link == "" {
+		// Most names are read without a link, see Parts.
+		return nil
+	}
 	var out []string
 	for _, w := range strings.FieldsFunc(handleOf(link), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsMark(r) }) {
 		if f := fold(w); f != "" {

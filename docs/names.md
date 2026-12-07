@@ -38,7 +38,8 @@ Beispiel, MBA (sie/ihr)", "𝗠𝗮𝗿𝗮 𝗕𝗲𝗶𝘀𝗽𝗶𝗲𝗹 �
 8. The link never turns a name round. A handle can be written either
    way, `probe-jonas` for "Jonas Probe" as much as `jonas-probe` for
    "Probe Jonas", so where the name and its link put its words in
-   opposite orders, neither is sure. The same holds where the link
+   opposite orders, neither is sure, also with a role before the name,
+   "Coach Jonas Probe" at `probe-jonas`. The same holds where the link
    starts with a word the name leaves out, like
    `petra-hausmann-coaching` for "Hausmann Coaching". A name in Cyrillic
    or Greek letters takes its first name in Latin letters from the link
@@ -98,11 +99,13 @@ left to Tim with `…`, or greeted wrong:
 | --- | --- | --- | --- | --- | --- |
 | `realistic.tsv`, 265 | 254 | 4 | 7 | 1 | 0 |
 | `blind.tsv`, 326 | 302 | 5 | 19 | 4 | 1 |
-| `names.tsv`, 148 | 145 | 3 | 0 | 0 | 0 |
+| `names.tsv`, 151 | 145 | 6 | 0 | 0 | 0 |
 
 The names left to Tim are marked `# ask` in the sets. Nearly all are one
-word alone, like "Merle", or a name written family name first with a
-link the other way round, like "Zhang Wei" at `wei-zhang`. None of the
+word alone, like "Merle", a name written family name first with a
+link the other way round, like "Zhang Wei" at `wei-zhang`, or a link
+that starts with a word the name leaves out, like "Mara Beispiel" at
+`coach-mara-beispiel`. None of the
 sets held a name like Tim's case, a link the other way round from the
 name, which is why the tests missed it. The one family name still
 greeted is "Krüger Gabriele", with no link, see below.

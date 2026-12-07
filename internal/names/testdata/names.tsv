@@ -159,3 +159,8 @@ Dipl.-Psychologin Mara Beispiel		Mara	Beispiel
 Dipl.-Sozialpädagogin Mara Beispiel		Mara	Beispiel
 MJ Beispiel			Beispiel
 Tischlerei Beispiel – Tom Beispiel	tom-beispiel-1a2b3c4d	Tom	?
+# A word before the name in the link, which the name leaves out, may be
+# its first name, as petra-hausmann-coaching is for "Hausmann Coaching".
+# ask	Mara Beispiel	coach-mara-beispiel	Mara	Beispiel
+# ask	Mara Beispiel	yoga-mara-beispiel-4b1a2c93	Mara	Beispiel
+# ask	Mara Beispiel	ich-bin-mara-beispiel	Mara	Beispiel

@@ -52,11 +52,13 @@ func (a *API) addExclusion(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
+	var added string
 	err := a.Store.Add(func(d *store.Data) (store.Thing, error) {
 		x, err := d.AddExclusion(body.Phrase, a.Store.Now())
 		if err != nil {
 			return store.Thing{}, err
 		}
+		added = x.Phrase
 		return store.ExclusionThing(x.ID), nil
 	})
 	switch {
@@ -70,8 +72,14 @@ func (a *API) addExclusion(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	var out exclusionsJSON
-	a.Store.Read(func(d *store.Data) { out = listExclusions(d) })
+	// With the phrase as it was kept, so the window says what it leaves
+	// out in the app's words.
+	var out struct {
+		exclusionsJSON
+		Added string `json:"added"`
+	}
+	a.Store.Read(func(d *store.Data) { out.exclusionsJSON = listExclusions(d) })
+	out.Added = added
 	send(w, http.StatusCreated, out)
 }
 

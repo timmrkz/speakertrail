@@ -564,6 +564,10 @@ export interface Setting {
   value: Json
   description: string
   updated_at: string
+  // Which field fits it.
+  kind: 'number' | 'text'
+  // The part of Settings it sits in.
+  group: 'searches' | 'drafts' | 'judging'
   // The least a number setting takes, for its field's arrow keys.
   min?: number
 }
@@ -965,7 +969,8 @@ export const api = {
   applyRound: (text: string) => request<Rounds>('POST', '/api/rounds', { text }),
   takeBackRound: (n: number) => request<TakenBack>('POST', `/api/rounds/${n}/take-back`, {}),
   pointsToStart: () => request<Rounds>('POST', '/api/points/start', {}),
-  addExclusion: (phrase: string) => request<Exclusions>('POST', '/api/exclusions', { phrase }),
+  // Adds one as typed, and says the phrase as the app kept it.
+  addExclusion: (phrase: string) => request<Exclusions & { added: string }>('POST', '/api/exclusions', { phrase }),
   deleteExclusion: (id: number) => request<Exclusions>('DELETE', `/api/exclusions/${id}`, {}),
   startRun: () => request<{ run_id: number; started: boolean }>('POST', '/api/runs', {}),
   currentRun: () => request<{ run: Run | null; took_seconds: number | null }>('GET', '/api/runs/current'),
@@ -978,7 +983,8 @@ export const api = {
   // removeKey removes it.
   setKey: (key: string) => request<void>('PUT', '/api/keys/exa', { key }),
   removeKey: () => request<void>('DELETE', '/api/keys/exa'),
-  patchSetting: (key: string, value: Json) => request<Setting>('PATCH', `/api/settings/${encodeURIComponent(key)}`, { value }),
+  // Sends a setting as it was typed. The app reads it by its kind.
+  patchSetting: (key: string, text: string) => request<Setting>('PATCH', `/api/settings/${encodeURIComponent(key)}`, { text }),
   // Where LinkedIn opens: the browser and its profile, and what this Mac has.
   linkedin: () => request<LinkedinWhere>('GET', '/api/linkedin'),
   setLinkedin: (app: string, folder: string) => request<LinkedinWhere>('PUT', '/api/linkedin', { app, folder }),
@@ -1055,6 +1061,9 @@ export const api = {
   // Open again everyone the model rejected. It never rejects them again.
   takeBackJudged: () => request<{ taken_back: number }>('POST', '/api/judge/take-back', {}),
   template: () => request<FirstMessageTemplate>('GET', '/api/template'),
+  // Adds a part named as typed, with one empty variation, and says the
+  // name it was given.
+  addTemplatePart: (name: string) => request<FirstMessageTemplate & { added: string }>('POST', '/api/template/parts', { name }),
   // Gives a part its variations, or adds it at a place.
   putTemplatePart: (name: string, variations: string[], at?: number) =>
     request<FirstMessageTemplate>('PUT', `/api/template/parts/${encodeURIComponent(name)}`, { variations, at }),

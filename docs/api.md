@@ -427,10 +427,16 @@ is Where you are, the city in NRW the fit measures distances from, empty
 until Tim sets it. It takes a city the app knows in any spelling, like
 `"Cologne"`, and keeps its German name, `"Köln"`. Any other place gets
 400. Where LinkedIn opens is not one of them, it has its own endpoints
-below. `PATCH /api/settings/{key}` with `{"value": 5}` changes one. A
-value of the wrong kind gets 400, so does a negative number, and a part
-of a number where the setting counts whole ones, like `2.5` days. An
-unknown key gets 404.
+below. `PATCH /api/settings/{key}` with `{"text": "5"}` changes one, as
+Tim typed it: the app reads it by the setting's `kind`, `number` or
+`text`, a number with a full stop or a comma. `{"value": 5}`, JSON of
+the setting's kind, does the same. Text that is no number gets 400 with
+words the window shows, so does a value of the wrong kind, a negative
+number, and a part of a number where the setting counts whole ones,
+like `2.5` days. An unknown key gets 404. Each setting says its `group`,
+the part of Settings it sits in: `searches`, `drafts` for `hook_prompt`
+with the language model, or `judging` for `judge_brief`. The window
+checks nothing itself (#109).
 
 `GET /api/keys` says whether the Exa key is saved and how many searches
 this month used, never the key itself:
@@ -571,8 +577,10 @@ Someone two exclusions match counts for the first.
 `POST /api/exclusions` with `{"phrase": "Personal Branding"}` adds one and
 answers every exclusion the same way, with 201, since a new one may take
 people from the others. The phrase keeps its words, with single spaces
-between them, at most 60 characters. The same phrase twice answers 409,
-one without a word 400.
+between them, at most 60 characters, and `added` says it as it was
+kept. The same phrase twice answers 409, one without a word or longer
+than 60 characters 400, with words the window shows. The window sends
+what was typed as it is, and so does adding a search (#109).
 
 `DELETE /api/exclusions/{id}` removes one and answers every exclusion
 left, with 200. The people it hid come back, or count for another that
@@ -1028,6 +1036,7 @@ a new line in it. An empty variation is one added and then emptied.
 | Request | What it does |
 | --- | --- |
 | `GET /api/template` | the template, below, origin first and the other parts by name, whatever their place in the file |
+| `POST /api/template/parts` | `{"name": "wave"}` adds a part of that name, as typed, with one empty variation, at the end, and answers the template with `added`, the name it was given. A name that is empty, wrong, or a part's already gets 400 with why, and the part there keeps its variations |
 | `PUT /api/template/parts/{name}` | `{"variations": ["Hallo", ""], "at": 2}` gives the part its variations, or adds it at `at` in the file, at the end without one. A part that is there keeps its place there |
 | `DELETE /api/template/parts/{name}` | takes the part out. 404 for a part that is not there |
 | `DELETE /api/template` | puts Tim's first template back |

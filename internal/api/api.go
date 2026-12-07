@@ -87,6 +87,7 @@ func New(st *store.Store, e *engine.Engine, keys Keys, log *slog.Logger) *API {
 	m.HandleFunc("GET /api/template", a.template)
 	m.HandleFunc("DELETE /api/template", a.resetTemplate)
 	m.HandleFunc("GET /api/template/example", a.templateExample)
+	m.HandleFunc("POST /api/template/parts", a.addTemplatePart)
 	m.HandleFunc("PUT /api/template/parts/{name}", a.putTemplatePart)
 	m.HandleFunc("DELETE /api/template/parts/{name}", a.deleteTemplatePart)
 	m.HandleFunc("GET /api/drafts", a.drafts)

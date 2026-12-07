@@ -39,15 +39,13 @@
   let matches = $derived(
     (settings.data ?? []).filter((s) => !q || `${s.key} ${s.description}`.toLowerCase().includes(q.toLowerCase())),
   )
-  // The prompt a first message is written from sits with the language
-  // model that writes it, and the rest are about searches.
-  const drafting = new Set(['hook_prompt'])
-  // The brief the language model judges people by, with how often it
-  // agrees with Tim under it.
-  const judgingKeys = new Set(['judge_brief'])
-  let forDrafts = $derived(matches.filter((s) => drafting.has(s.key)))
-  let forJudging = $derived(matches.filter((s) => judgingKeys.has(s.key)))
-  let forSearches = $derived(matches.filter((s) => !drafting.has(s.key) && !judgingKeys.has(s.key)))
+  // Each setting sits in the part of Settings the app says: the prompt a
+  // first message is written from with the language model that writes
+  // it, the brief the model judges people by with how often it agrees
+  // with Tim under it, and the rest under searches.
+  let forDrafts = $derived(matches.filter((s) => s.group === 'drafts'))
+  let forJudging = $derived(matches.filter((s) => s.group === 'judging'))
+  let forSearches = $derived(matches.filter((s) => s.group === 'searches'))
 
   function saved(s: Setting) {
     if (settings.data) settings.data = settings.data.map((x) => (x.key === s.key ? s : x))

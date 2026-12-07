@@ -303,8 +303,11 @@ func (a *API) settings(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) patchSetting(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
+	// The window sends text, as Tim typed it, and Go reads it by the
+	// setting's kind. A value, JSON of the setting's kind, is taken too.
 	var body struct {
 		Value json.RawMessage `json:"value"`
+		Text  *string         `json:"text"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -314,7 +317,14 @@ func (a *API) patchSetting(w http.ResponseWriter, r *http.Request) {
 		if _, ok := d.Setting(key); !ok {
 			return errNotFound
 		}
-		if err := d.SetSetting(key, body.Value, a.Store.Now()); err != nil {
+		value := body.Value
+		if body.Text != nil {
+			var err error
+			if value, err = store.SettingText(key, *body.Text); err != nil {
+				return errBad{err}
+			}
+		}
+		if err := d.SetSetting(key, value, a.Store.Now()); err != nil {
 			return errBad{err}
 		}
 		out, _ = d.Setting(key)

@@ -187,14 +187,13 @@
   let addingPart = $state(false)
   async function addPart(e: SubmitEvent) {
     e.preventDefault()
-    const name = newPart.trim()
-    if (!name) {
-      newPartError = 'Name the part, like wave. Then use it as #wave# in another part'
-      return
-    }
+    // What was typed goes to the app as it is, which says what is wrong
+    // with the name, and the name it gave the part (#109).
     addingPart = true
     try {
-      tpl.data = await api.putTemplatePart(name, [''])
+      const answer = await api.addTemplatePart(newPart)
+      const name = answer.added
+      tpl.data = answer
       newPart = newPartError = ''
       openPart = name
       toast.show(`Added ${name}. Use it as #${name}# in another part`)

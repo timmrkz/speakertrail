@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -550,5 +551,90 @@ func TestHowLongARunTakesIsMeasured(t *testing.T) {
 	call(t, a, "GET", "/api/runs/current", "", &current)
 	if current.Took != nil {
 		t.Errorf("before any run, %d s", *current.Took)
+	}
+}
+
+// The window sends a setting as Tim typed it and shows what Go says, so
+// a number with a comma, a word for a number and the kind and part of
+// Settings each setting has are Go's alone (#109).
+func TestASettingIsReadAsTyped(t *testing.T) {
+	a, _, _ := newAPI(t)
+	var set store.Setting
+	if code := call(t, a, "PATCH", "/api/settings/profile_searches_per_run", `{"text":" 12 "}`, &set); code != http.StatusOK || string(set.Value) != "12" || set.Kind != "number" || set.Group != store.GroupSearches {
+		t.Errorf("12: %d %+v", code, set)
+	}
+	var refused struct{ Error string }
+	if code := call(t, a, "PATCH", "/api/settings/profile_searches_per_run", `{"text":"1,5"}`, &refused); code != http.StatusBadRequest || refused.Error != "profile_searches_per_run takes a whole number" {
+		t.Errorf("1,5: %d %q", code, refused.Error)
+	}
+	if code := call(t, a, "PATCH", "/api/settings/profile_searches_per_run", `{"text":"many"}`, &refused); code != http.StatusBadRequest || refused.Error != "profile_searches_per_run takes a number" {
+		t.Errorf("many: %d %q", code, refused.Error)
+	}
+	if code := call(t, a, "PATCH", "/api/settings/home_city", `{"text":"Bonn"}`, &set); code != http.StatusOK || string(set.Value) != `"Bonn"` || set.Kind != "text" {
+		t.Errorf("Bonn: %d %+v", code, set)
+	}
+	var all struct{ Settings []store.Setting }
+	call(t, a, "GET", "/api/settings", "", &all)
+	groups := map[string]string{}
+	for _, s := range all.Settings {
+		groups[s.Key] = s.Group
+	}
+	if groups[store.FirstMessagePrompt] != store.GroupDrafts || groups[store.JudgeBrief] != store.GroupJudging || groups["probation_weeks"] != store.GroupSearches {
+		t.Errorf("groups %v", groups)
+	}
+}
+
+// A new part is named as Tim typed it, and Go says what is wrong with the
+// name: none at all, or one a part has already, whose variations stay.
+func TestAPartIsAddedByTheNameTyped(t *testing.T) {
+	a, _, _ := newAPI(t)
+	var added struct {
+		Parts []struct {
+			Name       string
+			Variations []string
+		}
+		Added string
+	}
+	if code := call(t, a, "POST", "/api/template/parts", `{"name":"  wave "}`, &added); code != http.StatusOK || added.Added != "wave" ||
+		added.Parts[len(added.Parts)-1].Name != "wave" || len(added.Parts[len(added.Parts)-1].Variations) != 1 {
+		t.Fatalf("wave: %d %+v", code, added)
+	}
+	var refused struct{ Error string }
+	if code := call(t, a, "POST", "/api/template/parts", `{"name":"  "}`, &refused); code != http.StatusBadRequest || refused.Error != "Name the part, like wave. Then use it as #wave# in another part." {
+		t.Errorf("no name: %d %q", code, refused.Error)
+	}
+	var before struct {
+		Parts []struct {
+			Name       string
+			Variations []string
+		}
+	}
+	call(t, a, "GET", "/api/template", "", &before)
+	if code := call(t, a, "POST", "/api/template/parts", `{"name":"origin"}`, &refused); code != http.StatusBadRequest || refused.Error != "There is a part named origin already." {
+		t.Errorf("origin again: %d %q", code, refused.Error)
+	}
+	var after struct {
+		Parts []struct {
+			Name       string
+			Variations []string
+		}
+	}
+	call(t, a, "GET", "/api/template", "", &after)
+	if !reflect.DeepEqual(before, after) {
+		t.Errorf("adding origin again changed the template")
+	}
+}
+
+// An exclusion is sent as typed, and the answer says the phrase as kept,
+// which the window's toast names.
+func TestAnExclusionSaysThePhraseItKept(t *testing.T) {
+	a, _, _ := newAPI(t)
+	var added struct{ Added string }
+	if code := call(t, a, "POST", "/api/exclusions", `{"phrase":"  Töpfern   Lernen "}`, &added); code != http.StatusCreated || added.Added != "Töpfern Lernen" {
+		t.Errorf("%d %q", code, added.Added)
+	}
+	var refused struct{ Error string }
+	if code := call(t, a, "POST", "/api/exclusions", `{"phrase":"   "}`, &refused); code != http.StatusBadRequest || refused.Error != "Enter a word or phrase, like Online Marketing" {
+		t.Errorf("blank: %d %q", code, refused.Error)
 	}
 }

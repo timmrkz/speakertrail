@@ -137,6 +137,9 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 		Told:  func(j draft.Job) { sh.emit(eventDraft, j) },
 		Log:   theLog.slog("draft", zerolog.TraceLevel),
 	}
+	// A failed draft says nothing any more once a run read the profile
+	// it lacked (#109).
+	e.OnRead(answers.Drafts.ProfileCame)
 	// The same model judges people, one after another, Judge on People
 	// and whom a run found, see internal/judge. Where judging stands is
 	// the event judge.

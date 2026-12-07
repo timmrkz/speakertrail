@@ -1,6 +1,7 @@
 package search
 
 import (
+	"iter"
 	"net/url"
 	"slices"
 	"strings"
@@ -13,38 +14,54 @@ import (
 // it, is found by its links and by its name (Tim, 24 November 2026,
 // #89). The engine holds the people, see engine.Whose.
 
-// MaxPageLinks is the most profile links of one page PageLinks counts.
+// MaxPageLinks is the most profile links of one page PageLinks and
+// OwnLink read.
 const MaxPageLinks = 5000
+
+// profileLinks are the profile links in hrefs, at most MaxPageLinks of
+// them, however many other links come before them: the name after /in/
+// as the link spells it, and as linkedin.Name reads it. A link outside
+// LinkedIn has none. It is the one reader of a page's links, so
+// PageLinks and OwnLink never disagree on which count.
+func profileLinks(hrefs []string) iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		seen := 0
+		for _, h := range hrefs {
+			if seen == MaxPageLinks {
+				return
+			}
+			u, err := url.Parse(strings.TrimSpace(h))
+			if err != nil || u.Host != "" && u.Host != "linkedin.com" && !strings.HasSuffix(u.Host, ".linkedin.com") {
+				continue
+			}
+			rest, ok := strings.CutPrefix(u.Path, "/in/")
+			if !ok {
+				continue
+			}
+			spelt, _, _ := strings.Cut(rest, "/")
+			name := linkedin.Name(spelt)
+			if name == "" {
+				continue
+			}
+			seen++
+			if !yield(spelt, name) {
+				return
+			}
+		}
+	}
+}
 
 // PageLinks are the names in the profile links of a page, as a profile's
 // link has them after /in/, most often first. Chrome copies the page's
 // HTML with its text, and the window hands the links in it. The page's
 // own name stands in many of them, like /in/mara-beispiel/overlay/
 // contact-info/ and /in/mara-beispiel/recent-activity/all/, other
-// people's in one or two. A link outside LinkedIn has none. The window
-// hands every link of the page and decides nothing about them (#109).
-// At most MaxPageLinks profile links count, however many other links
-// come before them.
+// people's in one or two. The window hands every link of the page and
+// decides nothing about them (#109), see profileLinks.
 func PageLinks(hrefs []string) []string {
 	count := map[string]int{}
-	seen := 0
-	for _, h := range hrefs {
-		if seen == MaxPageLinks {
-			break
-		}
-		u, err := url.Parse(strings.TrimSpace(h))
-		if err != nil || u.Host != "" && u.Host != "linkedin.com" && !strings.HasSuffix(u.Host, ".linkedin.com") {
-			continue
-		}
-		rest, ok := strings.CutPrefix(u.Path, "/in/")
-		if !ok {
-			continue
-		}
-		name, _, _ := strings.Cut(rest, "/")
-		if name = linkedin.Name(name); name != "" {
-			count[name]++
-			seen++
-		}
+	for _, name := range profileLinks(hrefs) {
+		count[name]++
 	}
 	names := make([]string, 0, len(count))
 	for n := range count {
@@ -113,15 +130,9 @@ func OwnLink(hrefs []string, name string) string {
 		}
 	}
 	// The name as the link spells it, in its own capitals.
-	for _, h := range hrefs[:min(len(hrefs), 5000)] {
-		u, err := url.Parse(strings.TrimSpace(h))
-		if err != nil {
-			continue
-		}
-		if rest, ok := strings.CutPrefix(u.Path, "/in/"); ok {
-			if n, _, _ := strings.Cut(rest, "/"); linkedin.Name(n) == own {
-				return "https://www.linkedin.com/in/" + n
-			}
+	for spelt, name := range profileLinks(hrefs) {
+		if name == own {
+			return "https://www.linkedin.com/in/" + spelt
 		}
 	}
 	return ""

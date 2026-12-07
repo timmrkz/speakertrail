@@ -237,6 +237,23 @@ func (d *Drafter) Jobs() []Job {
 	return out
 }
 
+// ProfileCame hears that a run read a person's profile, or tried to,
+// engine.Engine.OnRead in the app. A draft of theirs that failed before
+// the profile came says nothing any more, and the window hears it at
+// once, see outdated.
+func (d *Drafter) ProfileCame(personID int64) {
+	var read time.Time
+	d.Store.Read(func(data *store.Data) {
+		if p := data.Person(personID); p != nil {
+			read = p.LinkedIn.TextAt
+		}
+	})
+	d.mu.Lock()
+	d.outdated(personID, read)
+	d.mu.Unlock()
+	d.tell()
+}
+
 // outdated takes away why a person's draft failed once a profile came
 // after it began, read at, since the profile was what it lacked: like
 // a page Tim pasted after Exa had no copy of their profile (Tim's report

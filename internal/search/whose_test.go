@@ -23,6 +23,10 @@ func TestPageLinksCountOnlyProfiles(t *testing.T) {
 	if got := search.PageLinks(hrefs); !slices.Equal(got, []string{"mara-beispiel"}) {
 		t.Errorf("PageLinks = %v", got)
 	}
+	// The page's own link is read from the same links.
+	if got := search.OwnLink(hrefs, "Mara Beispiel"); got != "https://www.linkedin.com/in/mara-beispiel" {
+		t.Errorf("OwnLink = %q", got)
+	}
 	many := make([]string, 0, search.MaxPageLinks+1)
 	for range search.MaxPageLinks {
 		many = append(many, "/in/mara-beispiel/")

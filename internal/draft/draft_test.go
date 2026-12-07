@@ -869,14 +869,16 @@ func TestAFailureSaysItsFixUntilAProfileCame(t *testing.T) {
 	if _, ok := r.d.Pasted(id, 0); ok {
 		t.Fatal("a draft started without a model")
 	}
+	// The paste itself tells it, before anyone asks for the list.
+	mu.Lock()
+	if len(told) != 1 || told[0].Error != "" || told[0].PersonID != id || !told[0].Ended {
+		t.Errorf("told %+v, want the failure without why", told)
+	}
+	told = nil
+	mu.Unlock()
 	if j := r.d.Jobs()[0]; j.State != "failed" || !j.Ended || j.Error != "" || j.Fix != "" {
 		t.Errorf("after the paste: %+v", j)
 	}
-	mu.Lock()
-	if len(told) != 1 || told[0].Error != "" || told[0].PersonID != id {
-		t.Errorf("told %+v, want the failure without why", told)
-	}
-	mu.Unlock()
 
 	// A model that may not be loaded leads to the language model.
 	r.d.Model = func() (language.Model, string, error) { return language.Model{Title: "Test"}, "model.gguf", nil }
@@ -888,7 +890,8 @@ func TestAFailureSaysItsFixUntilAProfileCame(t *testing.T) {
 	if j.PersonID != other || j.State != "failed" || j.Fix != FixLanguageModel {
 		t.Fatalf("a model that may not be loaded: %+v", j)
 	}
-	// A profile a run read after it takes the failure away too.
+	// A profile a run read after it takes the failure away too, told as
+	// the read ends, so a person open meanwhile shows it at once.
 	r.clock.Add(time.Minute)
 	if err := r.st.Update(func(d *store.Data) error {
 		p := d.Person(other)
@@ -897,6 +900,15 @@ func TestAFailureSaysItsFixUntilAProfileCame(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	mu.Lock()
+	told = nil
+	mu.Unlock()
+	r.d.ProfileCame(other)
+	mu.Lock()
+	if len(told) != 1 || told[0].PersonID != other || told[0].Error != "" || told[0].Fix != "" {
+		t.Errorf("after a run read it, told %+v", told)
+	}
+	mu.Unlock()
 	if j := r.d.Jobs()[1]; j.State != "failed" || j.Error != "" || j.Fix != "" {
 		t.Errorf("after a run read it: %+v", j)
 	}

@@ -794,8 +794,9 @@ need not say it again.
 and null before there was one. `ended` is true once it is `done`,
 `failed` or `cancelled`. `error` says why a draft failed, in a
 sentence that can go on screen, while that still stands: a profile that
-came after the draft began, like a page Tim pasted, takes it away, and
-the draft stays `failed` with no `error` (#88). `fix` says what in
+came after the draft began, like a page Tim pasted or one a run read,
+takes it away, told as the event `draft` at once, and the draft stays
+`failed` with no `error` (#88). `fix` says what in
 Settings fixes the failure, when something there does: `exa_key` for
 the Exa key or its monthly budget, `language_model` for the model and
 `template` for the first message template. `seq` is higher for every change than for

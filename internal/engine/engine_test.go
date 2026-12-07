@@ -1916,3 +1916,36 @@ func TestARunLeavesWeakSearchesOut(t *testing.T) {
 		}
 	})
 }
+
+// Each read a run ends is heard once it ended, with the profile kept,
+// so a draft that lacked it hears it at once (#109). Reads run on
+// several goroutines, so the hook is heard from several at once.
+func TestOnReadHearsEachReadOnceItEnded(t *testing.T) {
+	f := &finder{read: map[string]search.Profile{ida.URL: ida}}
+	e, st := newEngine(t, f)
+	var mu sync.Mutex
+	heard := map[int64]bool{}
+	e.OnRead(func(id int64) {
+		var text string
+		st.Read(func(d *store.Data) {
+			if p := d.Person(id); p != nil {
+				text = p.LinkedIn.Text
+			}
+		})
+		mu.Lock()
+		heard[id] = text != ""
+		mu.Unlock()
+	})
+	out, err := e.Add(ida.URL + "/ linkedin.com/in/neu-hier-3")
+	if err != nil || len(out.New) != 2 {
+		t.Fatalf("Add = %+v, %v", out, err)
+	}
+	e.Wait()
+	var idaID int64
+	st.Read(func(d *store.Data) { idaID = d.PersonByProfile(ida.URL).ID })
+	mu.Lock()
+	defer mu.Unlock()
+	if len(heard) != 2 || !heard[idaID] {
+		t.Errorf("heard %v, want both, Ida with her profile kept", heard)
+	}
+}

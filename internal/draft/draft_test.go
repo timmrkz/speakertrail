@@ -198,6 +198,33 @@ func TestADraftGreetsTheFirstNameNotATitle(t *testing.T) {
 	})
 }
 
+// A profile's link with the family name first, like bauer-fabian for
+// "Fabian Bauer", never makes a draft greet the family name, which reads
+// as an insult in German. … stands for Tim to write (Tim, 7 December
+// 2026).
+func TestADraftNeverGreetsTheFamilyName(t *testing.T) {
+	r := newRig(t)
+	var id int64
+	err := r.st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/beispiel-mara-1a2b3c4", Name: "Mara Beispiel", Text: "# Mara Beispiel\n\n## About\n\nIch töpfere in Köln."}, s, 1, t0)
+		p.Connected, id = true, p.ID
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.d.Due(id); err != nil {
+		t.Fatal(err)
+	}
+	r.d.Wait()
+	r.st.Read(func(d *store.Data) {
+		if p := d.Person(id); !strings.HasPrefix(p.Draft, "Hallo "+Missing+", du bist") {
+			t.Errorf("draft %q", p.Draft)
+		}
+	})
+}
+
 func TestADraftIsWrittenAndKept(t *testing.T) {
 	r := newRig(t)
 	id := r.person(t, "Mara Beispiel", "# Mara Beispiel\n\n## About\n\nIch töpfere in Köln.")
@@ -448,8 +475,13 @@ func TestFill(t *testing.T) {
 		t.Errorf("a name with titles: %q", got)
 	}
 	// The profile's link says which word is the first name.
-	if got := Fill("Hi {{first_name}}.", "Beispiel Mara", "https://www.linkedin.com/in/mara-beispiel-1a2b", "", ""); got != "Hi Mara." {
-		t.Errorf("a name in the order of its link: %q", got)
+	if got := Fill("Hi {{first_name}}.", "Coach Mara Beispiel", "https://www.linkedin.com/in/mara-beispiel-1a2b", "", ""); got != "Hi Mara." {
+		t.Errorf("a role before the name: %q", got)
+	}
+	// A link the other way round from the name says nothing for sure, so
+	// the model gets the whole name, never the family name alone.
+	if got := Fill("Hi {{first_name}}.", "Mara Beispiel", "https://www.linkedin.com/in/beispiel-mara-1a2b", "", ""); got != "Hi Mara Beispiel." {
+		t.Errorf("a link the other way round: %q", got)
 	}
 	// With no first name to be sure of, the model gets the whole name.
 	if got := Fill("Hi {{first_name}}.", "Dr. Beispiel", "", "", ""); got != "Hi Dr. Beispiel." {

@@ -17,18 +17,31 @@ type row struct {
 // rows reads the invented names in testdata: names.tsv, written with the
 // rules, and blind.tsv and realistic.tsv, written blind to measure them.
 func rows(t *testing.T) []row {
+	return all(t, "")
+}
+
+// asked are the names marked "# ask" in testdata: the first name a
+// careful person greets them by is in the line, but nothing in the name
+// and its link says it for sure, so the draft leaves it to Tim.
+func asked(t *testing.T) []row {
+	return all(t, "# ask\t")
+}
+
+func all(t *testing.T, mark string) []row {
 	t.Helper()
 	var out []row
 	for _, file := range []string{"testdata/names.tsv", "testdata/blind.tsv", "testdata/realistic.tsv"} {
-		out = append(out, read(t, file)...)
+		out = append(out, read(t, file, mark)...)
 	}
-	if len(out) < 600 {
+	if mark == "" && len(out) < 600 || mark != "" && len(out) < 10 {
 		t.Fatalf("only %d names", len(out))
 	}
 	return out
 }
 
-func read(t *testing.T, file string) []row {
+// read reads the lines of a file that start with mark, or the lines
+// that are no comment where mark is empty.
+func read(t *testing.T, file, mark string) []row {
 	t.Helper()
 	f, err := os.Open(file)
 	if err != nil {
@@ -38,8 +51,8 @@ func read(t *testing.T, file string) []row {
 	var out []row
 	s := bufio.NewScanner(f)
 	for s.Scan() {
-		line := s.Text()
-		if line == "" || strings.HasPrefix(line, "#") {
+		line, ok := strings.CutPrefix(s.Text(), mark)
+		if line == "" || !ok || mark == "" && strings.HasPrefix(line, "#") {
 			continue
 		}
 		c := strings.Split(line, "\t")
@@ -69,8 +82,18 @@ func TestFirst(t *testing.T) {
 	}
 }
 
+// Where the name and its link leave the first name open, the greeting
+// is left to Tim rather than guessed.
+func TestFirstLeftToTim(t *testing.T) {
+	for _, r := range asked(t) {
+		if got := names.First(r.name, link(r.handle)); got != "" {
+			t.Errorf("First(%q, %q) = %q, want it left to Tim", r.name, r.handle, got)
+		}
+	}
+}
+
 func TestFamily(t *testing.T) {
-	for _, r := range rows(t) {
+	for _, r := range append(rows(t), asked(t)...) {
 		if r.family == "?" {
 			continue
 		}
@@ -119,6 +142,27 @@ func TestALinkTheOtherWayRoundGreetsNobody(t *testing.T) {
 	} {
 		if got := names.First(c.name, link(c.handle)); got != "" {
 			t.Errorf("%s at /in/%s is greeted %q, want nobody", c.name, c.handle, got)
+		}
+	}
+}
+
+// A name in other letters takes its first name in Latin letters from the
+// link only where the link holds it in the name's own order. Otherwise
+// it is greeted as written.
+func TestANameInOtherLettersTakesTheLinkInItsOrder(t *testing.T) {
+	for _, c := range []struct{ name, handle, want string }{
+		{"Олена Бондар", "olena-bondar-8e7d6c5b", "Olena"},
+		{"Олена Бондар", "bondar-olena-8e7d6c5b", "Олена"},
+		{"Юрий Пробов", "yuriy-probov", "Yuriy"},
+		{"Юрий Пробов", "probov-yuriy", "Юрий"},
+		{"Νίκος Παππάς", "nikos-pappas-1a2b", "Nikos"},
+		{"Νίκος Παππάς", "pappas-nikos-1a2b", "Νίκος"},
+		{"Олег Олексенко", "oleg-oleksenko", "Олег"},
+		{"Олена", "olena-bondar", ""},
+		{"سارة يوسف", "sara-youssef-1a2b", "سارة"},
+	} {
+		if got := names.First(c.name, link(c.handle)); got != c.want {
+			t.Errorf("%s at /in/%s is greeted %q, want %q", c.name, c.handle, got, c.want)
 		}
 	}
 }

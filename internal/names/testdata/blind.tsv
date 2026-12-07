@@ -2,7 +2,9 @@
 # to measure them: the name, the part of the profile's link after /in/
 # or nothing, the first name a careful person greets them by, and ? for
 # the family name, which this set does not ask. Lines starting with
-# "# miss" are names read wrong today, see docs/names.md.
+# "# miss" are names read wrong today, and "# ask" are left to Tim,
+# since the name and its link do not say the first name for sure, see
+# docs/names.md.
 
 # Plain German names
 Bernd Wöstmann	bernd-woestmann-61a2c7b9	Bernd	?
@@ -102,14 +104,14 @@ H.-J. Weber			?
 H.J. Brockmann	hj-brockmann-d5eb8313		?
 M.A. Kessler			?
 Schmitz, A.			?
-# miss	Kröger, MBA		
-# miss	Weber		
+Kröger, MBA			?
+Weber			?
 # The handle tells what the name does not
 Dr. Siepmann	annette-siepmann-3d4e5f6a	Annette	?
 Dr. K. Overkamp	katharina-overkamp-7f6e5d4c	Katharina	?
 A. Schmitz	andrea-schmitz-8d9e0f1a	Andrea	?
 M. Kaya	merve-kaya-8b9a0c1d	Merve	?
-# miss	Kortenbach	ronja-kortenbach-ca449e65	Ronja
+# ask	Kortenbach	ronja-kortenbach-ca449e65	Ronja	?
 # Austrian and Swiss titles
 Mag.a Doris Fink		Doris	?
 Mag. (FH) Gerald Pichler	gerald-pichler-6c7d8e9f	Gerald	?
@@ -247,8 +249,8 @@ HEINEN Ruth		Ruth	?
 BREUER Hendrik	hendrik-breuer-1d2e3f4a	Hendrik	?
 LIU Yanping		Yanping	?
 # miss	Krüger Gabriele		Gabriele
-Kessler Jonas	jonas-kessler-4a5b6c7d	Jonas	?
-Nguyễn Thị Hoa	hoa-nguyen-2f3a4b5c	Hoa	?
+# ask	Kessler Jonas	jonas-kessler-4a5b6c7d	Jonas	?
+# ask	Nguyễn Thị Hoa	hoa-nguyen-2f3a4b5c	Hoa	?
 # Nobility particles and titles
 Friederike von Haldenrode	friederike-von-haldenrode-a9bda479	Friederike	?
 Carl-Philipp Freiherr von Ellerbach		Carl-Philipp	?
@@ -258,9 +260,9 @@ Isabel Freifrau von Moorbeck	isabel-von-moorbeck-8c4eea5f	Isabel	?
 # Role or business words before or around the name
 Coach Daniel Pohl	daniel-pohl-coach-c299bbef	Daniel	?
 # miss	Coach Imke		Imke
-Merle	coach-merle-659f7b27	Merle	?
+# ask	Merle	coach-merle-659f7b27	Merle	?
 # miss	Yoga mit Svenja	yogamitsvenja-9dd216ae	Svenja
-Nele | Yoga Düsseldorf		Nele	?
+# ask	Nele | Yoga Düsseldorf		Nele	?
 Fotografin Lisa Engel	lisa-engel-fotografie-dd4e6215	Lisa	?
 Fotograf Malte Siebert	malte-siebert-852f658a	Malte	?
 # miss	Hebamme Lotte Brinkmann	hebamme-lotte-c81acd0b	Lotte
@@ -275,7 +277,7 @@ Inh. Karin Opitz	karin-opitz-59e4ea51	Karin	?
 # miss	Studio Lumen Fotografie	studio-lumen-3ab6d40e	
 # miss	Bäckerei Sonnenkorn		
 # Two people on one profile: no single first name to greet.
-# miss	Jonas & Lea | Hochzeitsfotografie	jonas-und-lea-c072b61d	
+Jonas & Lea | Hochzeitsfotografie	jonas-und-lea-c072b61d		?
 # Turkish and Kurdish
 Elif Şahin	elif-şahin-3a2b1c0d	Elif	?
 Emre Öztürk	emreozturk-9707260a	Emre	?

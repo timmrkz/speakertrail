@@ -5,10 +5,12 @@
 // first name is.
 //
 // It reads the name the way a person would: titles before it, degrees
-// after it, and the order the profile's link gives, since LinkedIn makes
-// the link from the first and the family name, like
-// linkedin.com/in/mara-beispiel-4b1a2c93. No list of first names is
-// needed, so a name never seen before is read as well as a common one.
+// after it, and the profile's link to find the name among other words,
+// since LinkedIn makes the link from the first and the family name, like
+// linkedin.com/in/mara-beispiel-4b1a2c93. Where the name and its link
+// disagree on the order, it says nothing rather than guess. No list of
+// first names is needed, so a name never seen before is read as well as
+// a common one.
 // See docs/names.md for how well it reads the forms profiles use.
 package names
 
@@ -25,22 +27,32 @@ import (
 // "Mimi" in "Mara (Mimi) Beispiel", is the name they go by. The link is
 // their profile's, or empty. It is empty when neither the name nor the
 // link holds a first name for sure, like "Dr. Beispiel", which is a
-// title and a family name.
+// title and a family name, "Weber" alone, or "Fabian Bauer" at
+// /in/bauer-fabian, whose link has the name the other way round.
 func First(name, link string) string {
 	return firstOf(read(name), link)
 }
 
 // firstOf is First of a name read.
+//
+// A greeting with a family name reads as an insult in German, "Hallo
+// Bauer", so where the name and its link disagree, or one word alone
+// could be either name, it is empty and Tim writes the name himself
+// (Tim, 7 December 2026).
 func firstOf(n parsed, link string) string {
 	if n.nick != "" {
 		return cased(n.nick)
 	}
-	first := ""
+	// The first name as written: the given name where the name says
+	// which it is, the first of two words or more, or one word followed
+	// by an initial, LinkedIn's own short form "Mara B.". One word
+	// alone, "Weber" or "Mara", may be either name.
+	written := ""
 	switch {
 	case n.given != "":
-		first = n.given
-	case len(n.words) > 1 || len(n.words) == 1 && !n.titled && !n.initialed:
-		first = n.words[0]
+		written = n.given
+	case len(n.words) > 1 || len(n.words) == 1 && n.short:
+		written = n.words[0]
 	}
 	// The link orders the name's own words first. A tagline's words can
 	// make a link too, "Mara Beispiel | Yoga Köln" at /in/yoga-koeln, so
@@ -58,14 +70,29 @@ func firstOf(n parsed, link string) string {
 		}
 		return false
 	}
-	w := byLink(n.words, link, own)
-	if w == "" {
-		w = byLink(n.all, link, own)
+	byIt := byLink(n.words, link, own)
+	if byIt == "" {
+		byIt = byLink(n.all, link, own)
 	}
-	if w != "" {
-		first = w
+	first := written
+	if byIt != "" && fold(byIt) != fold(written) {
+		// The link puts another word first. Where it holds that word
+		// right before the written first name, it has the name the other
+		// way round, like bauer-fabian for "Fabian Bauer". A handle can
+		// be written either way, so neither is sure. Otherwise the
+		// written first word is no name, like "Coach" in "Coach Mara
+		// Beispiel" at mara-beispiel, and the link finds the name.
+		if written != "" && ahead(byIt, written, link) {
+			return ""
+		}
+		first = byIt
+	} else if written != "" && len(n.words) > 1 && behind(written, n, link) {
+		// The link starts the name with a word the name leaves out, like
+		// petra-hausmann-coaching for "Hausmann Coaching", so the written
+		// first word is the family name.
+		return ""
 	}
-	if first == "" || !latin(first) {
+	if first == "" && (n.titled || n.initialed) || first != "" && !latin(first) {
 		// A link can hold the first name the name leaves out, like
 		// annette-beispiel for "Dr. Beispiel", or writes in Latin letters.
 		if w := fromLink(n, link); w != "" {
@@ -73,6 +100,34 @@ func firstOf(n parsed, link string) string {
 		}
 	}
 	return cased(first)
+}
+
+// ahead says whether a profile's link holds one word right before
+// another, as bauer-fabian holds Bauer before Fabian.
+func ahead(a, b, link string) bool {
+	return strings.Contains(strings.Join(pieces(link), ""), fold(a)+fold(b))
+}
+
+// behind says whether a profile's link holds a word the name leaves
+// out right before its first word, which another word of the name
+// follows, as petra-hausmann-coaching holds Petra before "Hausmann
+// Coaching". A word of a tagline, like "Coach" in "Mara Beispiel |
+// Coach" at coach-mara-beispiel, is no name.
+func behind(first string, n parsed, link string) bool {
+	p := pieces(link)
+	own, seen := map[string]bool{}, map[string]bool{}
+	for _, w := range n.words {
+		own[fold(w)] = true
+	}
+	for _, w := range n.all {
+		seen[fold(w)] = true
+	}
+	for k := 1; k+1 < len(p); k++ {
+		if p[k] == fold(first) && own[p[k+1]] && p[k+1] != p[k] && !seen[p[k-1]] && len([]rune(p[k-1])) >= 3 && !title(p[k-1], true) && !degree(p[k-1]) {
+			return true
+		}
+	}
+	return false
 }
 
 // Family is the last word of the family name, "Beispiel" of "Mara von
@@ -99,9 +154,9 @@ func familyOf(n parsed) string {
 // family name where the name says which is which, as "Beispiel, Mara"
 // does.
 type parsed struct {
-	words, all          []string
-	titled, initialed   bool
-	nick, given, family string
+	words, all               []string
+	titled, initialed, short bool
+	nick, given, family      string
 }
 
 // read reads a name.
@@ -134,6 +189,7 @@ func read(name string) parsed {
 	}
 	before, after, comma := strings.Cut(name, ",")
 	n.words, n.titled, n.initialed = wordsOf(before)
+	n.short = len(n.words) == 1 && shortened(before)
 	switch {
 	case comma && familyOnly(n.words):
 		// "Beispiel, Mara" is the family name, then the given name. After
@@ -156,6 +212,23 @@ func read(name string) parsed {
 		n.given, n.family = n.words[1], n.words[0]
 	}
 	return n
+}
+
+// shortened says whether a name is one word followed by an initial,
+// like "Mara B.", the form LinkedIn shows a name in to those outside a
+// person's network: the first name and the initial of the family name.
+func shortened(name string) bool {
+	var words []string
+	for _, w := range strings.Fields(split(name)) {
+		if w = strings.TrimFunc(w, edge); strings.IndexFunc(w, unicode.IsLetter) >= 0 {
+			words = append(words, w)
+		}
+	}
+	if len(words) != 2 {
+		return false
+	}
+	r := []rune(words[1])
+	return len(r) == 2 && unicode.IsUpper(r[0]) && r[1] == '.'
 }
 
 // familyOnly says whether the words before a comma are a family name
@@ -201,6 +274,10 @@ func wordsOf(name string) (out []string, titled, initialed bool) {
 		case !lettered && len(out) == 0:
 			// An emoji before the name.
 			continue
+		case fields[i] == "·" && len(out) == 1 && i+1 < len(fields) && named1(strings.TrimFunc(fields[i+1], edge)):
+			// An emoji between two names, "Mara 🌿 Beispiel", parts
+			// them. After two words it starts a tagline.
+			continue
 		case !lettered || strings.HasPrefix(w, "#") || strings.HasPrefix(w, "@"):
 			// A dash, a dot, an emoji or a hashtag after it ends the name.
 			return trim(out), titled, initialed
@@ -221,6 +298,13 @@ func wordsOf(name string) (out []string, titled, initialed bool) {
 		out = append(out, w)
 	}
 	return trim(out), titled, initialed
+}
+
+// named1 says whether a word can be a name, with a capital first and
+// no degree, like "Beispiel" but not "MBA" or "für".
+func named1(w string) bool {
+	r := []rune(w)
+	return len(r) > 1 && unicode.IsUpper(r[0]) && !degree(w) && !capitals(w)
 }
 
 // initial says whether a word is an initial, like "M." or "H.-J.".
@@ -464,10 +548,47 @@ func fromLink(n parsed, link string) string {
 			}
 		}
 	}
-	if len(n.words) > 0 && !latin(n.words[0]) && len(p) >= 2 && usable(p[0]) {
-		return raw(link, 0)
+	if len(n.words) >= 2 && !latin(n.words[0]) && len(p) >= 2 && usable(p[0]) {
+		// The link must hold the name in its own order, Olena before
+		// Bondar in olena-bondar for "Олена Бондар", told by the first
+		// letters, and not the other way round as well.
+		first, family := n.words[0], n.words[len(n.words)-1]
+		if starts(p[0], first) && starts(p[1], family) && !(starts(p[0], family) && starts(p[1], first)) {
+			return raw(link, 0)
+		}
 	}
 	return ""
+}
+
+// starts says whether a word of a link, in Latin letters, can start
+// the way a Cyrillic or Greek name does, like "olena" for "Олена" or
+// "jurij" and "yuriy" for "Юрий". Other letters it cannot tell.
+func starts(piece, name string) bool {
+	r := []rune(strings.ToLower(name))
+	if len(r) == 0 || piece == "" {
+		return false
+	}
+	for _, c := range initials[r[0]] {
+		if strings.HasPrefix(piece, string(c)) {
+			return true
+		}
+	}
+	return false
+}
+
+// initials are the Latin letters a Cyrillic or Greek name's first letter
+// is written with, in German, English or the name's own way.
+var initials = map[rune]string{
+	'а': "a", 'б': "b", 'в': "vw", 'г': "gh", 'ґ': "g", 'д': "d", 'е': "ejy",
+	'є': "jy", 'ё': "jye", 'ж': "zjs", 'з': "zs", 'и': "iy", 'і': "i", 'ї': "jyi",
+	'й': "jyi", 'к': "kc", 'л': "l", 'м': "m", 'н': "n", 'о': "o", 'п': "p",
+	'р': "r", 'с': "s", 'т': "t", 'у': "u", 'ф': "f", 'х': "hkc", 'ц': "czt",
+	'ч': "ct", 'ш': "s", 'щ': "s", 'ы': "y", 'э': "e", 'ю': "jyu", 'я': "jya",
+	'α': "a", 'β': "bv", 'γ': "gy", 'δ': "dt", 'ε': "e", 'ζ': "z", 'η': "ie",
+	'θ': "t", 'ι': "i", 'κ': "kc", 'λ': "l", 'μ': "m", 'ν': "n", 'ξ': "xk",
+	'ο': "o", 'π': "p", 'ρ': "r", 'σ': "s", 'τ': "t", 'υ': "yi", 'φ': "f",
+	'χ': "ch", 'ψ': "p", 'ω': "o", 'ά': "a", 'έ': "e", 'ή': "ie", 'ί': "i",
+	'ό': "o", 'ύ': "yi", 'ώ': "o",
 }
 
 // pieces are the words of a link's handle, folded, like "mara",
@@ -653,5 +774,11 @@ func SameFirst(a, b string) bool {
 // Either is empty when the name does not hold it for sure.
 func Parts(name string) (first, family string) {
 	n := read(name)
-	return fold(firstOf(n, "")), fold(familyOf(n))
+	first = firstOf(n, "")
+	if first == "" && len(n.words) == 1 && !n.titled && !n.initialed {
+		// One word alone greets nobody, but two names of one word are
+		// still the same.
+		first = n.words[0]
+	}
+	return fold(first), fold(familyOf(n))
 }

@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -828,18 +829,28 @@ func (d *Drafter) put(t store.Template, name, link string) message {
 	if pick == nil {
 		pick = rand.IntN
 	}
-	// Where the name holds no first name for sure, … stands for Tim to
-	// write, as it does for the model's part.
+	// Where the name holds no first name for sure, the greeting goes
+	// without one, "Hallo,". A … there would go out if Tim forgot it,
+	// and a guess may be the family name (Tim, 7 December 2026).
 	first := names.First(name, link)
 	if first == "" {
-		first = Missing
+		first = firstMark
 	}
-	return message(t.Expand(map[string]string{
+	m := t.Expand(map[string]string{
 		store.FirstNameField: first,
 		store.PortraitField:  portraitMark,
 		store.ReasonField:    reasonMark,
-	}, pick))
+	}, pick)
+	return message(nameless.ReplaceAllString(m, "$1"))
 }
+
+// firstMark marks where a first name would go, and nameless takes it
+// out with the spaces before it, "Hallo #first_name#," as "Hallo,", or
+// with the comma after it at the start of a line, "#first_name#, schön"
+// as "schön".
+const firstMark = "\x00first\x00"
+
+var nameless = regexp.MustCompile(`(^|\n)` + firstMark + `,?[ \t]*|()[ \t]*` + firstMark)
 
 // with puts the model's part in. Where it has none, … stands for Tim to
 // write.

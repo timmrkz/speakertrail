@@ -20,11 +20,11 @@ func rows(t *testing.T) []row {
 	return all(t, "")
 }
 
-// asked are the names marked "# ask" in testdata: the first name a
+// unsure are the names marked "# unsure" in testdata: the first name a
 // careful person greets them by is in the line, but nothing in the name
-// and its link says it for sure, so the draft leaves it to Tim.
-func asked(t *testing.T) []row {
-	return all(t, "# ask\t")
+// and its link says it for sure, so the draft greets without one.
+func unsure(t *testing.T) []row {
+	return all(t, "# unsure\t")
 }
 
 func all(t *testing.T, mark string) []row {
@@ -83,17 +83,17 @@ func TestFirst(t *testing.T) {
 }
 
 // Where the name and its link leave the first name open, the greeting
-// is left to Tim rather than guessed.
-func TestFirstLeftToTim(t *testing.T) {
-	for _, r := range asked(t) {
+// goes without one rather than guess.
+func TestFirstUnsure(t *testing.T) {
+	for _, r := range unsure(t) {
 		if got := names.First(r.name, link(r.handle)); got != "" {
-			t.Errorf("First(%q, %q) = %q, want it left to Tim", r.name, r.handle, got)
+			t.Errorf("First(%q, %q) = %q, want none", r.name, r.handle, got)
 		}
 	}
 }
 
 func TestFamily(t *testing.T) {
-	for _, r := range append(rows(t), asked(t)...) {
+	for _, r := range append(rows(t), unsure(t)...) {
 		if r.family == "?" {
 			continue
 		}
@@ -169,6 +169,33 @@ func TestANameInOtherLettersTakesTheLinkInItsOrder(t *testing.T) {
 	} {
 		if got := names.First(c.name, link(c.handle)); got != c.want {
 			t.Errorf("%s at /in/%s is greeted %q, want %q", c.name, c.handle, got, c.want)
+		}
+	}
+}
+
+// A role or a business before a title is no name, and a business with
+// its legal form or "& Partner" greets nobody.
+func TestARoleOrABusinessGreetsNobody(t *testing.T) {
+	for name, want := range map[string]string{
+		"Praxis Dr. Mara Beispiel":          "Mara",
+		"Dr. Mara Beispiel | Coach":         "Mara",
+		"Zahnarzt Dr. med. Jonas Probe":     "Jonas",
+		"Mara Beispiel, Dr.":                "Mara",
+		"Kanzlei Probe & Partner":           "",
+		"Beispiel GmbH":                     "",
+		"Mara Beispiel e.K.":                "",
+		"Probe & Co. KG":                    "",
+		"Mara Ek":                           "Mara",
+		"Mara Beispiel | Beispiel GmbH":     "Mara",
+		"Jonas & Lea | Hochzeitsfotografie": "",
+	} {
+		if got := names.First(name, ""); got != want {
+			t.Errorf("First(%q) = %q, want %q", name, got, want)
+		}
+	}
+	for _, c := range [][2]string{{"Praxis Dr. Mara Beispiel", "praxis-beispiel-1a2b"}, {"Dr. Mara Beispiel | Coach", "coach-beispiel"}} {
+		if got := names.First(c[0], link(c[1])); got != "Mara" {
+			t.Errorf("%s at /in/%s is greeted %q, want Mara", c[0], c[1], got)
 		}
 	}
 }

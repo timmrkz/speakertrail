@@ -192,7 +192,7 @@ func TestADraftGreetsTheFirstNameNotATitle(t *testing.T) {
 	}
 	r.d.Wait()
 	r.st.Read(func(d *store.Data) {
-		if p := d.Person(id); !strings.HasPrefix(p.Draft, "Hallo "+Missing+", du bist") {
+		if p := d.Person(id); !strings.HasPrefix(p.Draft, "Hallo, du bist") {
 			t.Errorf("draft %q", p.Draft)
 		}
 	})
@@ -200,8 +200,8 @@ func TestADraftGreetsTheFirstNameNotATitle(t *testing.T) {
 
 // A profile's link with the family name first, like probe-jonas for
 // "Jonas Probe", never makes a draft greet the family name, which reads
-// as an insult in German. … stands for Tim to write (Tim, 7 December
-// 2026).
+// as an insult in German. The greeting goes without a name (Tim, 7
+// December 2026).
 func TestADraftNeverGreetsTheFamilyName(t *testing.T) {
 	r := newRig(t)
 	var id int64
@@ -219,7 +219,7 @@ func TestADraftNeverGreetsTheFamilyName(t *testing.T) {
 	}
 	r.d.Wait()
 	r.st.Read(func(d *store.Data) {
-		if p := d.Person(id); !strings.HasPrefix(p.Draft, "Hallo "+Missing+", du bist") {
+		if p := d.Person(id); !strings.HasPrefix(p.Draft, "Hallo, du bist") {
 			t.Errorf("draft %q", p.Draft)
 		}
 	})
@@ -768,5 +768,27 @@ func TestAMessageIsDueOnlyForWhoNeedsIt(t *testing.T) {
 	}
 	if n := r.finder.asked.Load(); n != 0 {
 		t.Errorf("Exa was asked %d times", n)
+	}
+}
+
+// Without a first name for sure, the greeting goes without one, and no
+// space, comma or … is left where it stood, wherever the template puts
+// the name (Tim, 7 December 2026).
+func TestAGreetingWithoutAFirstName(t *testing.T) {
+	d := &Drafter{Pick: func(int) int { return 0 }}
+	for origin, want := range map[string]string{
+		"Hallo #first_name#,\n\nschön":         "Hallo,\n\nschön",
+		"#greeting# #first_name#, schön":       "Hi, schön",
+		"#first_name#, schön":                  "schön",
+		"Hallo!\n#first_name#, schön":          "Hallo!\nschön",
+		"Hallo\t#first_name# und #first_name#": "Hallo und",
+	} {
+		tpl := store.Template{Parts: []store.Part{{Name: "origin", Variations: []string{origin}}, {Name: "greeting", Variations: []string{"Hi"}}}}
+		if got := string(d.put(tpl, "Weber", "")); got != want {
+			t.Errorf("%q is put as %q, want %q", origin, got, want)
+		}
+		if got := string(d.put(tpl, "Mara Beispiel", "")); !strings.Contains(got, "Mara") {
+			t.Errorf("%q without Mara: %q", origin, got)
+		}
 	}
 }

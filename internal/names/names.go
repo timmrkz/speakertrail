@@ -37,9 +37,12 @@ func First(name, link string) string {
 //
 // A greeting with a family name reads as an insult in German, "Hallo
 // Probe", so where the name and its link disagree, or one word alone
-// could be either name, it is empty and Tim writes the name himself
+// could be either name, it is empty and the draft greets without one
 // (Tim, 7 December 2026).
 func firstOf(n parsed, link string) string {
+	if n.business {
+		return ""
+	}
 	if n.nick != "" {
 		return cased(n.nick)
 	}
@@ -82,7 +85,10 @@ func firstOf(n parsed, link string) string {
 		}
 	}
 	byIt, turned := byLink(order, link, own)
-	if byIt == "" {
+	if byIt == "" && !n.titled {
+		// After a title the name follows, so a word of a role or a
+		// business, "Praxis" in "Praxis Dr. Ulrike Probe" at
+		// praxis-probe, is none.
 		byIt, turned = byLink(n.all, link, own)
 	}
 	if turned {
@@ -161,9 +167,9 @@ func familyOf(n parsed) string {
 // family name where the name says which is which, as "Beispiel, Mara"
 // does.
 type parsed struct {
-	words, all               []string
-	titled, initialed, short bool
-	nick, given, family      string
+	words, all                         []string
+	titled, initialed, short, business bool
+	nick, given, family                string
 }
 
 // read reads a name.
@@ -194,6 +200,7 @@ func read(name string) parsed {
 			}
 		}
 	}
+	n.business = business(name)
 	before, after, comma := strings.Cut(name, ",")
 	n.words, n.titled, n.initialed = wordsOf(before)
 	n.short = len(n.words) == 1 && shortened(before)
@@ -237,6 +244,28 @@ func shortened(name string) bool {
 	r := []rune(words[1])
 	return len(r) == 2 && unicode.IsUpper(r[0]) && r[1] == '.'
 }
+
+// business says whether a name is a business's, with its legal form,
+// like "Probe GmbH" or "Beispiel e.K.", or with "& Partner", like
+// "Kanzlei Probe & Partner", which no person's name holds.
+func business(name string) bool {
+	fields := strings.Fields(name)
+	for i, w := range fields {
+		if legalForms[strings.Trim(w, ",;()")] || w == "&" && i+1 < len(fields) && partners[strings.ToLower(strings.TrimSuffix(fields[i+1], "."))] {
+			return true
+		}
+	}
+	return false
+}
+
+// legalForms are the legal forms of a business, spelt as they are, so
+// "Ek", a family name, is not "e.K.".
+var legalForms = set("GmbH", "gGmbH", "UG", "AG", "KG", "OHG", "GbR", "e.K.", "e.Kfr.",
+	"e.Kfm.", "PartG", "mbB", "KGaA", "Ltd", "Ltd.", "LLC", "Inc", "Inc.", "PLC", "B.V.", "SARL")
+
+// partners are the words after "&" in the name of a firm, "& Partner",
+// "& Co.", "& Söhne".
+var partners = set("partner", "partners", "partnerin", "partnerinnen", "co", "cie", "söhne", "sohn", "kollegen", "team")
 
 // familyOnly says whether the words before a comma are a family name
 // alone, one word with particles, like "von Beispiel" or "Van Dijk".
@@ -300,6 +329,12 @@ func wordsOf(name string) (out []string, titled, initialed bool) {
 			continue
 		case len(out) == 0 && (title(w, titled) || diplom(fields, i)):
 			titled = true
+			continue
+		case len(out) > 0 && titles[strings.ToLower(strings.TrimSuffix(w, "."))] && i+1 < len(fields) && (named1(strings.TrimFunc(fields[i+1], edge)) || title(fields[i+1], true)):
+			// A title after a word, "Praxis Dr. Ulrike Sander" or
+			// "Zahnarzt Dr. Ben Probe", starts the name, and what stood
+			// before it is a role or a business.
+			out, titled, initialed = nil, true, false
 			continue
 		}
 		out = append(out, w)

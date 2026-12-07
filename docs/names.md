@@ -22,11 +22,14 @@ Beispiel, MBA (sie/ihr)", "𝗠𝗮𝗿𝗮 𝗕𝗲𝗶𝘀𝗽𝗶𝗲𝗹 �
    Mag.a, RA, StB, Dott., mgr inż. and the like, with or without dots and
    spaces. A word that only follows a title, like "med" or "Ing", is
    one, so "Phil" and "Ing" stay first names elsewhere. Initials are
-   skipped too.
+   skipped too. A title after a word starts the name, and the words
+   before it are a role or a business, "Praxis Dr. Ulrike Probe".
 5. Degrees and credentials after the name are left out: MBA, M.Sc.,
    PhD, ICF ACC. A word in small letters, like "für" or "geb.", starts
    a tagline. "von", "van" and "de" belong to the family name.
 6. "Beispiel, Mara" and "BEISPIEL Mara" write the family name first.
+   A business with its legal form, "Probe GmbH", "Beispiel e.K.", or
+   "& Partner" is no person's name.
 7. The profile's link helps last. LinkedIn makes it from the first and
    the family name, like `mara-beispiel-4b1a2c93`, so where two words
    of the name stand joined in it, the first of them is the first name.
@@ -53,10 +56,11 @@ Beispiel, MBA (sie/ihr)", "𝗠𝗮𝗿𝗮 𝗕𝗲𝗶𝘀𝗽𝗶𝗲𝗹 �
 10. A name in capitals or small letters only is greeted "Mara", Turkish
    ones in Turkish case, "İbrahim", "Işıl".
 
-Where nothing holds a first name for sure, the draft writes `…` for Tim
-to fill in, and the prompt gets the whole name. A greeting by the
-family name, "Hallo Probe,", reads as an insult in German, so a `…` is
-always better than a guess (Tim, 7 December 2026).
+Where nothing holds a first name for sure, the draft greets without
+one, "Hallo,", and the prompt gets the whole name. A greeting by the
+family name, "Hallo Probe,", reads as an insult in German, and a `…`
+Tim forgot to fill in would go out as it is, so a greeting without a
+name is always better than a guess (Tim, 7 December 2026).
 
 ## How well it reads
 
@@ -91,18 +95,18 @@ have.
 | Go: polera/gonameparts | 206 (78 %) | 152 | | 67 |
 | probablepeople 0.5 | 179 (68 %) | 144 | | 70 |
 
-Since 7 December 2026 the rules leave a name to Tim where its order is
-not sure, rules 8 and 9. On the same sets a name is now greeted right,
-left to Tim with `…`, or greeted wrong:
+Since 7 December 2026 the rules greet without a name where its order
+is not sure, rules 8 and 9. On the same sets a name is now greeted right,
+greeted without a name, or greeted wrong:
 
-| Set | right | left to Tim | wrong | a family name greeted, before | now |
+| Set | right | without a name | wrong | a family name greeted, before | now |
 | --- | --- | --- | --- | --- | --- |
 | `realistic.tsv`, 265 | 254 | 4 | 7 | 1 | 0 |
-| `blind.tsv`, 326 | 302 | 5 | 19 | 4 | 1 |
+| `blind.tsv`, 326 | 305 | 5 | 16 | 4 | 1 |
 | `names.tsv`, 151 | 145 | 6 | 0 | 0 | 0 |
 
-The names left to Tim are marked `# ask` in the sets. Nearly all are one
-word alone, like "Merle", a name written family name first with a
+The names greeted without one are marked `# unsure` in the sets.
+Nearly all are one word alone, like "Merle", a name written family name first with a
 link the other way round, like "Zhang Wei" at `wei-zhang`, or a link
 that starts with a word the name leaves out, like "Mara Beispiel" at
 `coach-mara-beispiel`. None of the
@@ -122,11 +126,11 @@ on the Mac. So none is used.
 ## What it still reads wrong
 
 The names read wrong today are marked `# miss` in `realistic.tsv`, 7
-of 265, and `blind.tsv`, 19 of 326.
+of 265, and `blind.tsv`, 16 of 326.
 
-- A role or business before the name, like "Hebamme Lotte Brinkmann" or
-  "Praxis Dr. Ulrike Sander", where the link does not hold the name. A
-  list of first names would catch these, see below.
+- A role or business before the name with no title between, like
+  "Hebamme Lotte Brinkmann" or "Coach Imke", where the link does not
+  hold the name.
 - A role written into the link as well, "Fotografin Mara Beispiel" at
   `fotografin-mara-beispiel`, since "Anna Lena Beispiel" at
   `anna-lena-beispiel` looks the same.
@@ -136,6 +140,7 @@ of 265, and `blind.tsv`, 19 of 326.
   where the link does not say otherwise, or there is none.
 - A name inside a sentence, "Yoga mit Svenja", "Hey, I'm Grace Okoye".
 
-A list of first names with a licence free to ship, like the given names
-of Wikidata, CC0, would find the first name among other words, and
-greet the names left to Tim today. It is not built yet.
+A list of first names, like the given names of Wikidata, would find the
+first name among other words. Tim turned it down on 7 December 2026:
+the name is read from the name and its link alone, and where they leave
+it open, the greeting goes without one.

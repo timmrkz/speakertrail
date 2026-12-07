@@ -763,7 +763,7 @@ starts one too, connected or not, see [People](#people).
 A draft is
 
 ```json
-{ "id": "draft-3", "person_id": 7, "state": "writing", "model": "Gemma 4 26B A4B", "text": "Hallo Lea, danke", "started_at": "2026-11-19T14:00:00Z", "fraction": 0.6, "seconds_left": 4, "seq": 12 }
+{ "id": "draft-3", "person_id": 7, "state": "writing", "model": "Gemma 4 26B A4B", "text": "Hallo Lea, danke", "started_at": "2026-11-19T14:00:00Z", "fraction": 0.6, "seconds_left": 4, "ended": false, "seq": 12 }
 ```
 
 `state` is `queued`, `reading` (their profile from Exa, when the app has
@@ -782,8 +782,14 @@ message then has `…` where the model's parts go, for Tim to write, and
 copy of their profile, which the person shows already, so the draft
 need not say it again.
 `fraction` and `seconds_left` come from how long earlier drafts took, -1
-and null before there was one. `error` says why a draft failed, in a
-sentence that can go on screen. `seq` is higher for every change than for
+and null before there was one. `ended` is true once it is `done`,
+`failed` or `cancelled`. `error` says why a draft failed, in a
+sentence that can go on screen, while that still stands: a profile that
+came after the draft began, like a page Tim pasted, takes it away, and
+the draft stays `failed` with no `error` (#88). `fix` says what in
+Settings fixes the failure, when something there does: `exa_key` for
+the Exa key or its monthly budget, `language_model` for the model and
+`template` for the first message template. `seq` is higher for every change than for
 the one before it, of any draft, so the window keeps the newer of the
 answer to `GET /api/drafts` and the event, whichever arrives last.
 

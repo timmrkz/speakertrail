@@ -808,3 +808,64 @@ func TestCloseStopsDraftingForGood(t *testing.T) {
 		}
 	}
 }
+
+// A failed draft says what in Settings fixes it, and the window shows
+// that link without reading the words. Once a profile came after it,
+// pasted while no draft could start or read by a run, the failure says
+// nothing any more, so the window need not weigh the times itself (#88,
+// #109).
+func TestAFailureSaysItsFixUntilAProfileCame(t *testing.T) {
+	r := newRig(t)
+	id := r.person(t, "Mara Beispiel", "")
+	r.d.Finder = func() (Finder, error) { return nil, engine.ErrNoKey }
+	r.d.Due(id)
+	r.d.Wait()
+	if j := r.d.Jobs()[0]; j.State != "failed" || !j.Ended || j.Error == "" || j.Fix != FixExaKey {
+		t.Fatalf("without a key: %+v", j)
+	}
+	var mu sync.Mutex
+	var told []Job
+	r.d.Told = func(j Job) { mu.Lock(); told = append(told, j); mu.Unlock() }
+	r.d.Model = func() (language.Model, string, error) { return language.Model{}, "", ErrNoModel }
+	r.clock.Add(time.Minute)
+	if err := r.st.Update(func(d *store.Data) error {
+		d.Paste(d.Person(id), store.Pasted{Text: "Mara Beispiel\n\n## About\n\nIch töpfere in Köln.", Name: "Mara Beispiel"}, r.clock.Now())
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.d.Pasted(id, 0); ok {
+		t.Fatal("a draft started without a model")
+	}
+	if j := r.d.Jobs()[0]; j.State != "failed" || !j.Ended || j.Error != "" || j.Fix != "" {
+		t.Errorf("after the paste: %+v", j)
+	}
+	mu.Lock()
+	if len(told) != 1 || told[0].Error != "" || told[0].PersonID != id {
+		t.Errorf("told %+v, want the failure without why", told)
+	}
+	mu.Unlock()
+
+	// A model that may not be loaded leads to the language model.
+	r.d.Model = func() (language.Model, string, error) { return language.Model{Title: "Test"}, "model.gguf", nil }
+	r.d.Check = func(language.Model) error { return errors.New("the file changed. Remove it in Settings") }
+	other := r.person(t, "Jonas Probe", "# Jonas\n\n## About\n\nB")
+	r.d.Due(other)
+	r.d.Wait()
+	j := r.d.Jobs()[1]
+	if j.PersonID != other || j.State != "failed" || j.Fix != FixLanguageModel {
+		t.Fatalf("a model that may not be loaded: %+v", j)
+	}
+	// A profile a run read after it takes the failure away too.
+	r.clock.Add(time.Minute)
+	if err := r.st.Update(func(d *store.Data) error {
+		p := d.Person(other)
+		p.LinkedIn.Text, p.LinkedIn.TextAt = "# Jonas\n\n## About\n\nC", r.clock.Now()
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if j := r.d.Jobs()[1]; j.State != "failed" || j.Error != "" || j.Fix != "" {
+		t.Errorf("after a run read it: %+v", j)
+	}
+}

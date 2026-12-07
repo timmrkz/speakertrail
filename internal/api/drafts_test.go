@@ -345,7 +345,7 @@ func reading(t *testing.T, states chan draft.Job) {
 		if j.State == "reading" {
 			return
 		}
-		if j.Ended() {
+		if j.Ended {
 			t.Fatalf("the draft ended before it read: %+v", j)
 		}
 	}
@@ -826,7 +826,7 @@ func TestConnectDraftsAndTakingItBackStops(t *testing.T) {
 			t.Fatalf("connect: %d", code)
 		}
 		// A draft is under way, or the model would never be asked.
-		if jobs := a.Drafts.Jobs(); len(jobs) == 0 || jobs[len(jobs)-1].Ended() {
+		if jobs := a.Drafts.Jobs(); len(jobs) == 0 || jobs[len(jobs)-1].Ended {
 			t.Fatalf("connecting started no draft, before the %s: %+v", takeBack, jobs)
 		}
 		writing := <-asked

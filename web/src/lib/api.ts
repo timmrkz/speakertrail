@@ -699,7 +699,12 @@ export interface DraftJob {
   // earlier drafts took. -1 and null before there was one.
   fraction: number
   seconds_left: number | null
+  // Whether it is over: done, failed or cancelled.
+  ended: boolean
+  // Why it failed, while that still stands.
   error?: string
+  // What in Settings fixes the failure, when something there does.
+  fix?: 'exa_key' | 'language_model' | 'template'
   // Why a draft that is done lacks the model's part, with … in its place.
   problem?: string
   // Whether it failed because Exa's index has no copy of their profile.

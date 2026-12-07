@@ -38,6 +38,26 @@ export interface UpdateChannel {
   // A pull request that no longer merges into main. Its build is still
   // there to try.
   conflict: boolean
+  // How the channel list names it, like PR #46, conflicts.
+  label: string
+}
+
+// The line under the build on the Updates page, as the app says it, see
+// cmd/speakertrail-app/updatestanding.go.
+export interface UpdateStanding {
+  mark: '' | 'off' | 'look' | 'new' | 'err' | 'warn' | 'ok' | 'idle'
+  head: string
+  more: string
+  // more while a run goes, which Relaunch waits for.
+  waiting?: string
+  // When the newest commit was built while it waits to be signed, and
+  // when the app last checked, said as how long ago.
+  built?: string
+  checked?: string
+  // The dot Updates in the sidebar wears, as app.css's .dot classes.
+  dot: string
+  // Work under way wears the colour of a warning.
+  conflict: boolean
 }
 
 // Where macOS put the title bar and its buttons, in whole CSS pixels, as
@@ -85,6 +105,11 @@ export interface UpdateState {
   total: number
   problem: string
   detail: string
+  // The channel followed, its name in the list, and the list's colour.
+  following: string
+  followingLabel: string
+  tone: '' | 'warn' | 'err'
+  standing: UpdateStanding
 }
 
 export interface SearchUse {

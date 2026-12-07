@@ -149,7 +149,7 @@ await walk('A newer commit that is built and waits to be signed says so, and sin
   await page.goto(`${url}/app/updates`)
   await page.waitForFunction(() => /being signed/.test(document.querySelector('.status .words')?.textContent ?? ''))
   const line = (await page.locator('.status .words').textContent()).replace(/\s+/g, ' ').trim()
-  expect(`the line says "${line}"`, /^A newer commit is being signed 98cd3b0 was built at \d\d:\d\d, \d+ min ago, and waits for a Mac on GitHub to sign and publish it\./.test(line) && !line.includes('being built'))
+  expect(`the line says "${line}"`, /^A newer commit is being signed 98cd3b0 waits for a Mac on GitHub to sign and publish it\. .* Built at \d\d:\d\d, \d+ min ago\./.test(line) && !line.includes('being built'))
   await page.close()
 }))
 

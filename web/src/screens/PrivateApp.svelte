@@ -12,7 +12,7 @@
   import { followGround } from '../lib/ground.svelte'
   import { exaWatch } from '../lib/exa.svelte'
   import { languageWatch } from '../lib/language.svelte'
-  import { railDot, standing, updates } from '../lib/updates.svelte'
+  import { line, updates } from '../lib/updates.svelte'
   import { reporting } from '../lib/reporting.svelte'
   import { pasting } from '../lib/paste.svelte'
   import { api, onUndo } from '../lib/api'
@@ -89,12 +89,12 @@
   // asked, see lib/fieldundo.ts.
   $effect(() => keepUndo(undo))
   let update = $derived(updates.shown)
-  let updateDot = $derived(railDot(update))
+  let updateDot = $derived(update?.standing.dot ?? '')
   let updateTitle = $derived.by(() => {
     if (!update) return 'Updates'
     if (update.phase === 'ready') return `Updates. ${update.next || 'A newer build'} is ready, relaunch to finish updating`
     if (updateDot) {
-      const s = standing(update, { working: '', now: Date.now() })
+      const s = line(update.standing)
       return `Updates. This is ${update.version}. ${s.head}. ${s.more}`.trim()
     }
     return `Updates. This is ${update.version}`

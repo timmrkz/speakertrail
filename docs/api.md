@@ -1075,7 +1075,7 @@ answer 409 with a sentence the window shows over the field of the report.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/report` | the draft, `{"text": "…", "pictures": [{"id": "p1", "name": "Screenshot….png", "width": 1440, "height": 900}], "people": false}`. A screen recording has `"recording": "mov"`, the ending it is kept under, and no size. Pictures removed a moment ago are left out |
+| `GET /api/report` | the draft, `{"text": "…", "pictures": [{"id": "p1", "name": "Screenshot….png", "width": 1440, "height": 900}], "attached": 1, "people": false}`. A screen recording has `"recording": "mov"`, the ending it is kept under, and no size. Pictures removed are in it in their place with `"removed": true`, so the window offers one back where it was, and `attached` counts the rest. The window neither orders the pictures nor counts them itself (#109) |
 | `GET /api/report/window` | `{"open": true}` while the report window is open |
 | `POST /api/report/open` | `{"how": "bugs"}` opens the report window, or brings it to the front |
 | `POST /api/report/about` | `{"text": "…"}` opens it with the words of a toast after what was written |

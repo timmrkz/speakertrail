@@ -67,8 +67,12 @@ type ReportPicture struct {
 // ReportDraft is a report before it is made: what the person wrote and the
 // pictures they attached, in the order they came.
 type ReportDraft struct {
-	Text     string          `json:"text"`
+	Text string `json:"text"`
+	// Pictures are the pictures and recordings, in the order they came,
+	// the removed ones too, marked, while they can be put back.
 	Pictures []ReportPicture `json:"pictures"`
+	// Attached is how many of them are not removed.
+	Attached int `json:"attached"`
 	// People says the report takes People along, see store.Shared.
 	People bool `json:"people"`
 	// Why some of the pictures given last were left out. Said once, with
@@ -662,14 +666,14 @@ func (r *reporting) count() int {
 }
 
 // shown is the draft as the window sees it, with why something given was
-// left out.
+// left out. Removed pictures are in it, marked, in their place, so the
+// window offers one back where it was without working out the order
+// itself (#108, #109). Attached counts those not removed.
 func (r *reporting) shown(why string) ReportDraft {
 	r.load()
-	d := ReportDraft{Text: r.draft.Text, Pictures: []ReportPicture{}, People: r.draft.People, Error: why}
-	for _, p := range r.draft.Pictures {
-		if !p.Removed {
-			d.Pictures = append(d.Pictures, p)
-		}
+	d := ReportDraft{Text: r.draft.Text, Pictures: slices.Clone(r.draft.Pictures), People: r.draft.People, Error: why, Attached: r.count()}
+	if d.Pictures == nil {
+		d.Pictures = []ReportPicture{}
 	}
 	return d
 }

@@ -59,35 +59,30 @@ const walks = [
     },
   },
   {
-    // A picture put back a moment after it was removed stays, even when
-    // the answer to the remove comes after the put back was shown, and
-    // Clear after it takes it, and Cmd+Z brings the words and the
-    // picture back. The answer to the remove once took the picture away
-    // again, and Clear then had nothing to bring back. The put back is
-    // asked only once the remove is answered, so the app does the two in
-    // the order they were pressed.
+    // The bin and Put it back each say they are under way until the app
+    // answers, and the grid then shows what the app says, the removed
+    // picture in its place (#108). A picture put back stays, Clear after
+    // it takes it, and Cmd+Z brings the words and the picture back.
+    // The answer to a remove once took a picture put back away again,
+    // and Clear then had nothing to bring back.
     name: 'A picture put back stays, and Undo after Clear brings it back',
     async run(page) {
-      const sent = await asking(page)
       await openReport(page)
       await page.locator('textarea.telling').click()
       await page.keyboard.type('It froze.')
       await page.locator('button.attach').click()
       await page.locator('.pictures figure').waitFor()
-      // The remove's answer is held until Put it back is pressed, and the
-      // put back's until the page was looked at in between.
-      const [pressed, press] = later()
-      const [looked, look] = later()
-      await page.route('**/api/report/remove', async (route) => {
-        const answer = await route.fetch()
-        await pressed
-        await route.fulfill({ response: answer })
-      })
-      await page.route('**/api/report/put-back', async (route) => {
-        const answer = await route.fetch()
-        await looked
-        await route.fulfill({ response: answer })
-      })
+      // Each answer is held until the page was looked at.
+      const hold = (path) => {
+        const [let_, go] = later()
+        return { go, route: page.route(path, async (route) => {
+          const answer = await route.fetch()
+          await let_
+          await route.fulfill({ response: answer })
+        }) }
+      }
+      const remove = hold('**/api/report/remove')
+      await remove.route
       await page.locator('.tile').hover()
       // The bin is FrameFairy's: 24 px, with no box of its own until the
       // pointer is on it.
@@ -95,20 +90,23 @@ const walks = [
       if (bin.w !== 24 || bin.h !== 24 || bin.bg !== 'rgba(0, 0, 0, 0)') return `the bin is ${bin.w} by ${bin.h} px on ${bin.bg}`
       const removed = page.waitForResponse((r) => r.url().endsWith('/api/report/remove'))
       await page.locator('.tile .bin').click()
-      await page.getByRole('button', { name: 'Put it back' }).click()
       await drawn(page)
-      if ((await sent()).includes('/api/report/put-back')) return 'the put back was asked before the remove was answered'
-      const asked = page.waitForRequest((r) => r.url().endsWith('/api/report/put-back'))
-      press()
+      if ((await page.locator('.tile .bin').getAttribute('aria-busy')) !== 'true') return 'the bin does not say it is under way'
+      if ((await page.locator('.pictures figure').count()) !== 1) return 'the picture went before the app answered'
+      remove.go()
       await removed
-      await asked
-      const between = await page.locator('.pictures figure').count()
-      const putBack = page.waitForResponse((r) => r.url().endsWith('/api/report/put-back'))
-      look()
-      await putBack
       await page.unroute('**/api/report/remove')
+      const back1 = page.getByRole('button', { name: 'Put it back' })
+      await back1.waitFor()
+      const putBack = hold('**/api/report/put-back')
+      await putBack.route
+      const answered = page.waitForResponse((r) => r.url().endsWith('/api/report/put-back'))
+      await back1.click()
+      await page.getByRole('button', { name: 'Putting it back' }).waitFor()
+      putBack.go()
+      await answered
       await page.unroute('**/api/report/put-back')
-      if (between !== 1) return `the answer to the remove left ${between} pictures while the put back was on its way`
+      await page.locator('.pictures figure').waitFor()
       if ((await page.locator('.pictures figure').count()) !== 1) return 'the picture put back is gone'
       await page.locator('button.clear').click()
       const cleared = page.waitForResponse((r) => r.url().endsWith('/api/report/clear'))

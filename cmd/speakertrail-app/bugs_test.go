@@ -355,7 +355,7 @@ func TestARemovedPictureCanBePutBack(t *testing.T) {
 		{name: "a.png", data: pngOf(t, 8, 8)}, {name: "b.png", data: pngOf(t, 9, 9)}, {name: "c.png", data: pngOf(t, 10, 10)},
 	})
 	b := d.Pictures[1].ID
-	if d := s.RemovePicture(b); names(d) != "a.png c.png" {
+	if d := s.RemovePicture(b); names(d) != "a.png b.png(removed) c.png" || d.Attached != 2 {
 		t.Fatalf("with b removed the draft holds %s", names(d))
 	}
 	if _, pics := s.reportPictures(); len(pics) != 2 {
@@ -493,13 +493,13 @@ func TestClearEmptiesTheDraft(t *testing.T) {
 	d := s.attach("drop", []handed{{name: "a.png", data: pngOf(t, 8, 8)}, {name: "b.png", data: pngOf(t, 9, 9)}})
 	ids := []string{d.Pictures[0].ID, d.Pictures[1].ID}
 	s.RemovePicture(ids[1])
-	if d := s.ClearReport(); d.Text != "" || len(d.Pictures) != 0 || d.Error != "" {
+	if d := s.ClearReport(); d.Text != "" || names(d) != "a.png(removed) b.png(removed)" || d.Attached != 0 || d.Error != "" {
 		t.Fatalf("cleared, the draft is %+v", d)
 	}
 	if _, pics := s.reportPictures(); len(pics) != 0 {
 		t.Fatalf("a report after Clear would hold %d pictures", len(pics))
 	}
-	if d := s.PutBackPicture(ids[0]); names(d) != "a.png" {
+	if d := s.PutBackPicture(ids[0]); names(d) != "a.png b.png(removed)" {
 		t.Fatalf("put back after Clear, the draft holds %s", names(d))
 	}
 	s.ClearReport()
@@ -622,10 +622,16 @@ func draftFromSeveral(t *testing.T, seed uint64) {
 	}
 }
 
+// names are the pictures of a draft in its order, a removed one marked
+// so, since it keeps its place until it is let go of.
 func names(d ReportDraft) string {
 	var n []string
 	for _, p := range d.Pictures {
-		n = append(n, p.Name)
+		if p.Removed {
+			n = append(n, p.Name+"(removed)")
+		} else {
+			n = append(n, p.Name)
+		}
 	}
 	return strings.Join(n, " ")
 }

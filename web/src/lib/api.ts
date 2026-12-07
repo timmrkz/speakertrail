@@ -800,8 +800,7 @@ export interface ReportPicture {
   // a picture. A recording is kept as it came, with no picture and no
   // size, see cmd/speakertrail-app/recording.go.
   recording?: string
-  // Removed by the person and kept to be put back. Never true in a draft
-  // the window is sent, which leaves removed pictures out.
+  // Removed by the person and kept, in its place, to be put back.
   removed?: boolean
 }
 
@@ -809,7 +808,10 @@ export interface ReportPicture {
 // left out.
 export interface ReportDraft {
   text: string
+  // In the order they came, the removed ones too, marked, in their place.
   pictures: ReportPicture[]
+  // How many of them are not removed.
+  attached: number
   // Whether the report takes People along, without names or links.
   people: boolean
   error?: string

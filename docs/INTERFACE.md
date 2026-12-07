@@ -376,6 +376,9 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
 - **A key the page takes for itself waits for the keyboard to be free.**
   / puts the cursor in the page's search field, `SearchInput.svelte`,
   with what it holds selected, the way GitHub and Gmail do (Tim, #117).
+  It does so in the search field too, rather than typing a /, so after
+  a pasted link and Enter the next / selects the link (Tim, 7 December
+  2026). A / still goes into a note, a first message or any other field.
   Escape there gives the keyboard back to the page through `stepOut`,
   like every field, and keeps the words, so the arrow keys go up and
   down People again (Tim, testing #139).

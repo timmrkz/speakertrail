@@ -51,13 +51,54 @@ for (const p of pages) {
     let f = await focused(page)
     if (f.label !== p.label) return `the keyboard went to ${f.label || 'nothing'}`
     if (f.value !== 'ab' || f.selected !== 'ab') return `the field held ${JSON.stringify(f.value)} with ${JSON.stringify(f.selected)} selected, so / was typed or nothing was selected`
-    // Typing replaces what was there, and a / in the field is a /.
-    await page.keyboard.type('c/d')
+    // Typing replaces what was there.
+    await page.keyboard.type('cd')
     f = await focused(page)
-    if (f.value !== 'c/d') return `typing after / left ${JSON.stringify(f.value)}`
+    if (f.value !== 'cd') return `typing after / left ${JSON.stringify(f.value)}`
+    // A / with the keyboard still in the field selects what it holds
+    // again, rather than typing a / (Tim, 7 December 2026).
+    await page.keyboard.press('/')
+    f = await focused(page)
+    if (f.label !== p.label) return `a / in the field took the keyboard to ${f.label || 'nothing'}`
+    if (f.value !== 'cd' || f.selected !== 'cd') return `a / in the field left ${JSON.stringify(f.value)} with ${JSON.stringify(f.selected)} selected`
     return ''
   })
 }
+
+// Tim's way: / to the search, paste a profile link, Enter, look at the
+// person with the pointer, and / again to search for the next one. The
+// keyboard never left the field, and the second / selects the link so
+// the next paste replaces it (Tim, 7 December 2026).
+await walk('/ after a pasted link and Enter selects the link instead of typing a /', async (page) => {
+  await page.goto(`${url}/app/people`)
+  await page.locator('main .prow').first().waitFor()
+  await page.keyboard.press('/')
+  const link = 'https://www.linkedin.com/in/someone-invented'
+  await page.keyboard.insertText(link)
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('/')
+  const f = await focused(page)
+  if (f.label !== 'Search people') return `the keyboard went to ${f.label || 'nothing'}`
+  if (f.value !== link || f.selected !== link) return `the field held ${JSON.stringify(f.value)} with ${JSON.stringify(f.selected)} selected`
+  return ''
+})
+
+await walk('/ with ⌘, Ctrl or Alt held in the search field is left to the field', async (page) => {
+  await page.goto(`${url}/app/people`)
+  const field = page.getByRole('searchbox', { name: 'Search people' })
+  await field.waitFor()
+  await field.fill('ab')
+  for (const how of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { isComposing: true }]) {
+    const taken = await field.evaluate((el, how) => {
+      el.setSelectionRange(2, 2)
+      const e = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true, ...how })
+      el.dispatchEvent(e)
+      return e.defaultPrevented || el.selectionStart !== 2
+    }, how)
+    if (taken) return `/ with ${Object.keys(how)[0]} in the field was taken`
+  }
+  return ''
+})
 
 // Escape gives the keyboard back to the page, with the words kept, so
 // the arrow keys go up and down People again. Tim, testing #139 on 29
@@ -115,19 +156,24 @@ await walk('/ with ⌘, Ctrl or Alt held leaves the search field alone', async (
   return ''
 })
 
-await walk('A / typed in a note stays in the note', async (page) => {
-  await page.goto(`${url}/app/people/1003`)
-  const notes = page.locator('#notes-1003')
-  await notes.waitFor()
-  await notes.click()
-  await page.keyboard.press('End')
-  const before = await notes.inputValue()
-  await page.keyboard.type('a/b')
-  const f = await focused(page)
-  if (f.label === 'Search people') return 'the / went to the search field'
-  const after = await notes.inputValue()
-  return after === `${before}a/b` ? '' : `the note went from ${JSON.stringify(before)} to ${JSON.stringify(after)}`
-})
+// With a link in the search, as after Tim's paste, a / in a note or in
+// the first message is still a / there.
+for (const [what, id] of [['a note', '#notes-1003'], ['the first message', '#message-text-1003']]) {
+  await walk(`A / typed in ${what} stays there, with a link in the search`, async (page) => {
+    await page.goto(`${url}/app/people/1003`)
+    const box = page.locator(id)
+    await box.waitFor()
+    await page.getByRole('searchbox', { name: 'Search people' }).fill('https://www.linkedin.com/in/someone-invented')
+    await box.click()
+    await page.keyboard.press('End')
+    const before = await box.inputValue()
+    await page.keyboard.type('a/b')
+    const f = await focused(page)
+    if (f.label === 'Search people') return 'the / went to the search field'
+    const after = await box.inputValue()
+    return after === `${before}a/b` ? '' : `it went from ${JSON.stringify(before)} to ${JSON.stringify(after)}`
+  })
+}
 
 // At 390 px a person opens in a sheet over the list, and the search
 // field under it is not the page's to give the keyboard to.

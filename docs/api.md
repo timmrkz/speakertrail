@@ -999,7 +999,7 @@ it out always, and a variation written twice is picked twice as often. The app f
 The first name is read from the name with the profile's link, skipping
 titles like "Dr. med." and leaving out degrees, pronouns and taglines,
 see [names.md](names.md). Where neither holds a first name for sure,
-like "Dr. Beispiel", `…` stands for Tim to write, and the prompt's
+like "Dr. Beispiel", the greeting goes without one, "Hallo,", and the prompt's
 `{{first_name}}` is the whole name.
 What they fill in is put in as it is, never read for `#name#` again.
 Tim's first template is `internal/store/first_message_template.json`.

@@ -335,8 +335,9 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   day is a `.list` of its own, under a line that says how many days ago
   it came in, "1 day", "2 days", centred on a hairline, with
   `--gap-page` over and under it, the first under the filters too
-  (Tim, 7 December 2026). The last 24 hours have no line above them. New holds everyone open, with no cutoff
-  in days, so every profile can be found there. The app gives each person's `day`, see
+  (Tim, 7 December 2026). The last 24 hours have no line above them.
+  New holds everyone open, with no cutoff in days, so every profile can
+  be found there. The app gives each person's `day`, see
   [api.md](api.md#people), and `walks/bridge/order.mjs` measures it at
   1280 and 390 px (Tim, 6 December 2026).
 - **A control is as wide as what it shows now.** A button fits what it

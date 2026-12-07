@@ -36,8 +36,8 @@ Beispiel, MBA (sie/ihr)", "𝗠𝗮𝗿𝗮 𝗕𝗲𝗶𝘀𝗽𝗶𝗲𝗹 �
    "Dr. Beispiel", the word before the family name in the link is
    taken, like `annette-beispiel`.
 8. The link never turns a name round. A handle can be written either
-   way, `bauer-fabian` for "Fabian Bauer" as much as `fabian-bauer` for
-   "Bauer Fabian", so where the name and its link put its words in
+   way, `probe-jonas` for "Jonas Probe" as much as `jonas-probe` for
+   "Probe Jonas", so where the name and its link put its words in
    opposite orders, neither is sure. The same holds where the link
    starts with a word the name leaves out, like
    `petra-hausmann-coaching` for "Hausmann Coaching". A name in Cyrillic
@@ -54,7 +54,7 @@ Beispiel, MBA (sie/ihr)", "𝗠𝗮𝗿𝗮 𝗕𝗲𝗶𝘀𝗽𝗶𝗲𝗹 �
 
 Where nothing holds a first name for sure, the draft writes `…` for Tim
 to fill in, and the prompt gets the whole name. A greeting by the
-family name, "Hallo Bauer,", reads as an insult in German, so a `…` is
+family name, "Hallo Probe,", reads as an insult in German, so a `…` is
 always better than a guess (Tim, 7 December 2026).
 
 ## How well it reads

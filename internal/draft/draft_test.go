@@ -198,8 +198,8 @@ func TestADraftGreetsTheFirstNameNotATitle(t *testing.T) {
 	})
 }
 
-// A profile's link with the family name first, like bauer-fabian for
-// "Fabian Bauer", never makes a draft greet the family name, which reads
+// A profile's link with the family name first, like probe-jonas for
+// "Jonas Probe", never makes a draft greet the family name, which reads
 // as an insult in German. … stands for Tim to write (Tim, 7 December
 // 2026).
 func TestADraftNeverGreetsTheFamilyName(t *testing.T) {

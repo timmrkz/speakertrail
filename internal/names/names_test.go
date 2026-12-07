@@ -130,15 +130,15 @@ func TestALinkWithOneWordOfTheNameSaysNothing(t *testing.T) {
 // draft leaves … for Tim rather than guess (Tim, 7 December 2026).
 func TestALinkTheOtherWayRoundGreetsNobody(t *testing.T) {
 	for _, c := range []struct{ name, handle string }{
-		{"Fabian Probe", "probe-fabian-1a2b3c4"},
-		{"Fabian Probe", "probefabian"},
-		{"Fabian Probe | Gründer", "probe-fabian"},
-		{"Dr. Fabian Probe", "probe-fabian-1a2b3c4"},
-		{"Fabian Probe, MBA", "probe-fabian-1a2b3c4"},
-		{"Fabian von Probe", "probe-fabian-1a2b3c4"},
-		{"Probe Fabian", "fabian-probe-1a2b3c4"},
-		{"PROBE Fabian", "probe-fabian-1a2b3c4"},
-		{"FABIAN Probe", "fabian-probe-1a2b3c4"},
+		{"Jonas Probe", "probe-jonas-1a2b3c4"},
+		{"Jonas Probe", "probejonas"},
+		{"Jonas Probe | Gründer", "probe-jonas"},
+		{"Dr. Jonas Probe", "probe-jonas-1a2b3c4"},
+		{"Jonas Probe, MBA", "probe-jonas-1a2b3c4"},
+		{"Jonas von Probe", "probe-jonas-1a2b3c4"},
+		{"Probe Jonas", "jonas-probe-1a2b3c4"},
+		{"PROBE Jonas", "probe-jonas-1a2b3c4"},
+		{"JONAS Probe", "jonas-probe-1a2b3c4"},
 	} {
 		if got := names.First(c.name, link(c.handle)); got != "" {
 			t.Errorf("%s at /in/%s is greeted %q, want nobody", c.name, c.handle, got)

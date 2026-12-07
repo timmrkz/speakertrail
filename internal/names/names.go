@@ -27,8 +27,8 @@ import (
 // "Mimi" in "Mara (Mimi) Beispiel", is the name they go by. The link is
 // their profile's, or empty. It is empty when neither the name nor the
 // link holds a first name for sure, like "Dr. Beispiel", which is a
-// title and a family name, "Weber" alone, or "Fabian Bauer" at
-// /in/bauer-fabian, whose link has the name the other way round.
+// title and a family name, "Weber" alone, or "Jonas Probe" at
+// /in/probe-jonas, whose link has the name the other way round.
 func First(name, link string) string {
 	return firstOf(read(name), link)
 }
@@ -36,7 +36,7 @@ func First(name, link string) string {
 // firstOf is First of a name read.
 //
 // A greeting with a family name reads as an insult in German, "Hallo
-// Bauer", so where the name and its link disagree, or one word alone
+// Probe", so where the name and its link disagree, or one word alone
 // could be either name, it is empty and Tim writes the name himself
 // (Tim, 7 December 2026).
 func firstOf(n parsed, link string) string {
@@ -78,7 +78,7 @@ func firstOf(n parsed, link string) string {
 	if byIt != "" && fold(byIt) != fold(written) {
 		// The link puts another word first. Where it holds that word
 		// right before the written first name, it has the name the other
-		// way round, like bauer-fabian for "Fabian Bauer". A handle can
+		// way round, like probe-jonas for "Jonas Probe". A handle can
 		// be written either way, so neither is sure. Otherwise the
 		// written first word is no name, like "Coach" in "Coach Mara
 		// Beispiel" at mara-beispiel, and the link finds the name.
@@ -103,7 +103,7 @@ func firstOf(n parsed, link string) string {
 }
 
 // ahead says whether a profile's link holds one word right before
-// another, as bauer-fabian holds Bauer before Fabian.
+// another, as probe-jonas holds Probe before Jonas.
 func ahead(a, b, link string) bool {
 	return strings.Contains(strings.Join(pieces(link), ""), fold(a)+fold(b))
 }

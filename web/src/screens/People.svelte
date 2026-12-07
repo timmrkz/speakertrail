@@ -841,9 +841,14 @@
   .rows-wrap { padding: 0 var(--x) var(--gap-page); display: grid; }
   .stale { opacity: .6; transition: opacity .2s; }
   /* The line between one day and the next under New: the list ends, the
-     days stand in the middle of a hairline, and the next list starts. */
+     days stand in the middle of a hairline, and the next list starts.
+     It stands --gap-page from what is over it and from the list under
+     it, the space between the controls and a list, so the first line
+     under the filters and every line between two days sit alike, the
+     hairline in the middle (Tim, 7 December 2026). The first has the
+     controls' own inset over it. */
   .day {
-    display: flex; align-items: center; gap: var(--gap-control); margin: var(--gap-page) 0 var(--gap-control);
+    display: flex; align-items: center; gap: var(--gap-control); margin: var(--gap-page) 0;
     color: var(--ink-3); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
   }
   .day:first-child { margin-top: 0; }

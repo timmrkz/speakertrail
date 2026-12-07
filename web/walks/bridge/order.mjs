@@ -81,6 +81,53 @@ for (const width of [1280, 390]) {
   })
 }
 
+// The space over and under each line between days, from the list or the
+// filters over it to its box, and from its box to the list under it.
+const spaces = (page) => page.locator('main .rows-wrap').evaluate((wrap) => {
+  const filters = document.querySelector('main .controls').lastElementChild.getBoundingClientRect()
+  return [...wrap.querySelectorAll(':scope > .day')].map((day) => {
+    const r = day.getBoundingClientRect()
+    const over = day.previousElementSibling?.getBoundingClientRect() ?? filters
+    return { day: day.textContent.trim(), over: r.top - over.bottom, under: day.nextElementSibling.getBoundingClientRect().top - r.bottom }
+  })
+})
+const gapPage = (page) => page.evaluate(() => {
+  const probe = document.createElement('i')
+  probe.style.cssText = 'position: absolute; width: var(--gap-page)'
+  document.body.append(probe)
+  const w = probe.getBoundingClientRect().width
+  probe.remove()
+  return w
+})
+
+// Tim, 7 December 2026: the line between two days had 20 px over it and
+// 8 under it. Every line stands --gap-page from the list over it, or the
+// filters when it comes first, and from the list under it.
+for (const width of [1280, 390]) {
+  await walk(`At ${width} px, every line between days has the same space over and under it, the first under the filters too`, async (browser) => {
+    const page = await browser.newPage({ viewport: { width, height: 800 } })
+    await page.goto(`${url}/app/people`)
+    await page.locator('main .day').first().waitFor()
+    const gap = await gapPage(page)
+    const off = (m) => m.filter((s) => Math.abs(s.over - gap) > 0.5 || Math.abs(s.under - gap) > 0.5)
+    const between = await spaces(page)
+    expect(`only ${between.length} lines, too few to walk`, between.length > 1)
+    expect(`want ${gap} px over and under each line, got ${JSON.stringify(off(between))}`, !off(between).length)
+    // On a day nobody came in, the first list has a line over it too,
+    // right under the filters. The app's own answer without its last 24
+    // hours shows it.
+    await page.route('**/api/people?*', async (route) => {
+      const answer = await route.fetch()
+      const body = await answer.json()
+      await route.fulfill({ response: answer, json: { ...body, people: body.people.filter((p) => p.day) } })
+    })
+    await page.reload()
+    await page.locator('main .rows-wrap > .day:first-child').waitFor()
+    const first = await spaces(page)
+    expect(`want ${gap} px over and under each line under the filters, got ${JSON.stringify(off(first))}`, !off(first).length)
+  })
+}
+
 await walk('Adding links shows them on top of Connected, the last connected first', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   await page.goto(`${url}/app/people`)

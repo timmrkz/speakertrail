@@ -114,8 +114,9 @@ type Engine struct {
 	mu    sync.Mutex
 	going *going
 	// closed counts those who closed the engine and have not reopened it:
-	// Relaunch, while it puts a new build in place, so no run starts. A
-	// count, not a flag, so one reopen never lifts another's close.
+	// Relaunch, while it puts a new build in place, so no run starts, and
+	// Close, for good. A count, not a flag, so one reopen never lifts
+	// another's close.
 	closed int
 }
 
@@ -746,6 +747,21 @@ func (e *Engine) Whose(text string, hrefs []string, open int64) (int64, error) {
 // in their link, or the page's.
 func nameless(p *store.Person, page string) bool {
 	return p != nil && linkedin.Words(p.LinkedIn.URL) == "" && (p.Name == p.LinkedIn.Handle || search.SameName(page, p.Name, ""))
+}
+
+// Close stops the going run, returns once it ended, and starts none after
+// it, so no run writes the app's file once the app has closed, even one a
+// request already on its way would start (#169). Closing twice, or from
+// several goroutines, is the same.
+func (e *Engine) Close() {
+	e.mu.Lock()
+	e.closed++
+	g := e.going
+	e.mu.Unlock()
+	if g != nil {
+		g.cancel()
+		<-g.done
+	}
 }
 
 // Stop ends the going run. What it did not get to waits for the next

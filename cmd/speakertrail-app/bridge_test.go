@@ -683,7 +683,8 @@ func TestBridge(t *testing.T) {
 	// it is never put back: a download stopped at the end still reads it.
 	http.DefaultTransport = offline{local: http.DefaultTransport}
 	b := openBridge(t)
-	server := &http.Server{Handler: b.handler(dist)}
+	answering := &answering{next: b.handler(dist)}
+	server := &http.Server{Handler: answering}
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
@@ -703,6 +704,59 @@ func TestBridge(t *testing.T) {
 	fmt.Printf("bridge on http://%s\n", listener.Addr())
 	if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
 		t.Fatal(err)
+	}
+	// Serve returns once the server closed, while what it was asked a
+	// moment before may still be answered and write the app's folder, so
+	// the test waits for it before the app closes down and its folder is
+	// removed (#169). Whatever a walk held lets go first, so nothing
+	// answered waits on it.
+	b.exa.release()
+	b.model.release()
+	answering.close()
+}
+
+// answering is the bridge's handler, which knows what it answers now, so
+// TestBridge ends only once nothing is answered any more. What comes
+// after close is not answered.
+type answering struct {
+	next   http.Handler
+	mu     sync.Mutex
+	now    int
+	closed bool
+	idle   *sync.Cond
+}
+
+func (a *answering) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	if a.closed {
+		a.mu.Unlock()
+		http.Error(w, `{"error":"the bridge is closing"}`, http.StatusServiceUnavailable)
+		return
+	}
+	a.now++
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.now--
+		if a.now == 0 && a.idle != nil {
+			a.idle.Broadcast()
+		}
+		a.mu.Unlock()
+	}()
+	a.next.ServeHTTP(w, r)
+}
+
+// close answers nothing more, and returns once what was being answered
+// has been.
+func (a *answering) close() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.closed = true
+	if a.idle == nil {
+		a.idle = sync.NewCond(&a.mu)
+	}
+	for a.now > 0 {
+		a.idle.Wait()
 	}
 }
 
@@ -846,4 +900,37 @@ func TestTheBridgeNamesAFileThePageCannotLoad(t *testing.T) {
 	if got, want := said.String(), "unloaded /assets/not-built.js 404\n"; got != want {
 		t.Errorf("the bridge said %q, want %q", got, want)
 	}
+}
+
+// The bridge ends only once what it was asked is answered, since an
+// answer may still write the app's folder, which the test removes as it
+// ends (#169). What comes after is not answered.
+func TestTheBridgeEndsOnceNothingIsAnswered(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		answer := make(chan struct{})
+		a := &answering{next: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			<-answer
+			w.WriteHeader(http.StatusNoContent)
+		})}
+		go a.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/people", nil))
+		synctest.Wait()
+		closed := make(chan struct{})
+		go func() {
+			a.close()
+			close(closed)
+		}()
+		synctest.Wait()
+		select {
+		case <-closed:
+			t.Fatal("the bridge ended while it still answered")
+		default:
+		}
+		close(answer)
+		<-closed
+		late := httptest.NewRecorder()
+		a.ServeHTTP(late, httptest.NewRequest(http.MethodGet, "/api/people", nil))
+		if late.Code != http.StatusServiceUnavailable {
+			t.Errorf("asked after close: %d", late.Code)
+		}
+	})
 }

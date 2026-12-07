@@ -145,6 +145,8 @@ type Drafter struct {
 	untold  []Job
 	telling bool
 	told    *sync.Cond
+	// closed says the app closed, so no draft starts, see Close.
+	closed bool
 }
 
 func (d *Drafter) now() time.Time { return d.Store.Now() }
@@ -215,6 +217,9 @@ func (d *Drafter) Due(personID int64) (j Job, ok bool, err error) {
 	case !found:
 		d.mu.Unlock()
 		return Job{}, false, fmt.Errorf("%w %d", ErrNoPerson, personID)
+	case d.closed:
+		d.mu.Unlock()
+		return Job{}, false, nil
 	case there && !was.Ended():
 		out := *was
 		d.mu.Unlock()
@@ -311,6 +316,9 @@ func (d *Drafter) missing(personID, mark int64, link bool) (j Job, ok bool) {
 	d.mu.Lock()
 	was, there := d.jobs[personID]
 	switch {
+	case d.closed:
+		d.mu.Unlock()
+		return Job{}, false
 	case there && !was.Ended():
 		out := *was
 		d.mu.Unlock()
@@ -395,8 +403,32 @@ func (d *Drafter) Cancel(personID int64) error {
 	return nil
 }
 
-// Wait returns once no draft is queued or under way. The app does not
-// need it, a test does.
+// Close stops the draft under way and those queued, and returns once
+// they ended and every change is told. None starts after it, so no draft
+// writes the app's file once the app has closed: one that waited on a
+// run's read went on to ask Exa and write once the run stopped, and the
+// bridge removed the app's folder under it (#169). Closing twice, or from
+// several goroutines, is the same.
+func (d *Drafter) Close() {
+	d.mu.Lock()
+	d.closed = true
+	for _, cancel := range d.cancel {
+		cancel()
+	}
+	for _, id := range d.queue {
+		if j, ok := d.jobs[id]; ok {
+			j.State, j.Fraction, j.SecondsLeft = "cancelled", -1, nil
+			d.changed(j)
+		}
+	}
+	d.queue = nil
+	d.mu.Unlock()
+	d.tell()
+	d.Wait()
+}
+
+// Wait returns once no draft is queued or under way. Close waits with
+// it, and tests do.
 func (d *Drafter) Wait() {
 	d.mu.Lock()
 	idle := d.idle
@@ -605,6 +637,11 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 			if _, err = d.Await(ctx, id); err != nil {
 				return err
 			}
+		}
+		// The run ends its wait when it stops, as the app closes too, so
+		// a draft stopped meanwhile goes no further.
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		person()
 		if !found {

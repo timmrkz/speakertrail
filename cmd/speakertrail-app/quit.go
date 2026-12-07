@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/timmrkz/speakertrail/internal/draft"
 	"github.com/timmrkz/speakertrail/internal/engine"
 	"github.com/timmrkz/speakertrail/internal/judge"
 	"github.com/timmrkz/speakertrail/internal/language"
@@ -15,8 +16,8 @@ import (
 // #17. What differs: the question is taken away over POST /api/quit/stay
 // rather than a Wails binding, the question carries how long it stays,
 // a logout, restart or shutdown of the Mac quits without asking, and
-// closeDown stops what Speaker Trail starts, a run, a judging, a
-// dictation and a build waiting to go in place.
+// closeDown stops what Speaker Trail starts, a run, a draft, a judging,
+// a download of a model, a dictation and a build waiting to go in place.
 
 // quitAgain is how long the second Cmd+Q has to come after the first. The
 // interface shows the question for as long, told with it, see Quitting.
@@ -145,30 +146,38 @@ func (l *leaving) closing() {
 }
 
 // closeDown is the one way the app stops everything it started, on the
-// way out: a run that goes is stopped, and what it did not get to waits
-// for the next run, a judging is stopped once the run's end may have
-// started one, and nothing judges after it, a dictation is ended and the
-// speech model let go, and
-// a build that is ready goes in place once the app is gone, see
-// installOnQuit. main runs it once, as the shutdown hook and as what
+// way out: a dictation is ended and the speech model let go, a draft is
+// stopped, the language model let go, a run that goes is stopped, and
+// what it did not get to waits for the next run, a judging is stopped
+// once the run's end may have started one, a download of a model is
+// stopped, and what arrived stays for the next, and a build that is
+// ready goes in place once the app is gone, see installOnQuit. None of
+// them starts again after it, so nothing writes the app's folder once it
+// returns (#169). main runs it once, as the shutdown hook and as what
 // Cmd+Q stops. A part that is to stop on the way out stops here.
-func closeDown(e *engine.Engine, c *updating, l *listening, h *speech.Host, w *language.Host, j *judge.Judger) {
+func closeDown(e *engine.Engine, c *updating, l *listening, h *speech.Host, w *language.Host, d *draft.Drafter, j *judge.Judger, fetches ...*downloads) {
 	if l != nil {
 		l.CancelListening()
 	}
 	if h != nil {
 		h.Close()
 	}
+	// A draft that waited on the run's read would go on once the run
+	// stopped, so it stops first.
+	if d != nil {
+		d.Close()
+	}
 	// The language model holds gigabytes, and llama-server is a program of
 	// its own that would outlive the app.
 	if w != nil {
 		w.Close()
 	}
-	if id, _ := e.Going(); id != 0 {
-		e.Stop(id)
-	}
+	e.Close()
 	if j != nil {
 		j.Close()
+	}
+	for _, f := range fetches {
+		f.close()
 	}
 	c.installOnQuit()
 }

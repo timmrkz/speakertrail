@@ -544,6 +544,47 @@ func TestNoRunStartsWhileTheAppRelaunches(t *testing.T) {
 	e.Wait()
 }
 
+// Close, as the app closes, stops the run that goes, returns once it
+// ended, and no run starts after it, whether by Run or by links. A
+// request already on its way when the app closed could start one, which
+// wrote the app's file after the bridge removed its folder (#169). The
+// app closes from several goroutines at once when Cmd+Q and the shutdown
+// hook meet.
+func TestCloseStopsRunsForGood(t *testing.T) {
+	f := &finder{hold: make(chan struct{}), started: make(chan string, 16)}
+	e, st := newEngine(t, f)
+	_ = st.Update(func(d *store.Data) error {
+		_, err := d.AddSearch("Yogalehrerin Bonn", 0, t0)
+		return err
+	})
+	if _, _, err := e.Start("manual", 0); err != nil {
+		t.Fatal(err)
+	}
+	<-f.started
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(e.Close)
+	}
+	wg.Wait()
+	if going, _ := e.Going(); going != 0 {
+		t.Errorf("run %d goes after Close", going)
+	}
+	if _, _, err := e.Start("manual", 0); !errors.Is(err, ErrClosed) {
+		t.Errorf("a start after Close said %v, want ErrClosed", err)
+	}
+	if _, err := e.Add("https://www.linkedin.com/in/ida-probe"); !errors.Is(err, ErrClosed) {
+		t.Errorf("links after Close said %v, want ErrClosed", err)
+	}
+	// A look Relaunch made and gave up does not open it again.
+	reopen, _ := e.CloseIfIdle()
+	reopen()
+	if _, _, err := e.Start("manual", 0); !errors.Is(err, ErrClosed) {
+		t.Errorf("a start after Close and a reopen said %v, want ErrClosed", err)
+	}
+	close(f.hold)
+	e.Wait()
+}
+
 // Starts and the look Relaunch makes come from several goroutines at once.
 // Whenever CloseIfIdle says idle, no run goes until reopen.
 func TestCloseIfIdleAndStartFromSeveralGoroutines(t *testing.T) {

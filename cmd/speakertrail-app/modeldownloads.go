@@ -43,6 +43,8 @@ type downloads struct {
 	jobs   int
 	// done is closed when the running download has ended. Tests wait on it.
 	done chan struct{}
+	// closed says the app closed, so no download starts, see close.
+	closed bool
 }
 
 // latest is a copy of the latest download, nil before the first.
@@ -68,8 +70,11 @@ func (d *downloads) start(name, title string, bytes int64, install func(ctx cont
 	}
 	d.jobs++
 	id := d.kind + "-" + strconv.Itoa(d.jobs)
-	if title == "" {
+	if title == "" || d.closed {
 		j := ModelJob{ID: id, Kind: "model", Title: "Model", State: "failed", Error: "There is no " + d.kind + " model called " + name}
+		if title != "" {
+			j.Title, j.Error = title, "The app is closing"
+		}
 		d.job = &j
 		d.mu.Unlock()
 		d.told()
@@ -150,7 +155,21 @@ func (d *downloads) whileIdle(f func() error) error {
 	return f()
 }
 
-// wait waits for the running download to end, for tests.
+// close stops the running download, returns once it ended, and starts
+// none after it, as the app closes, so no download writes the app's
+// folder once the app has closed (#169). What arrived stays for the next
+// Download, as after stop.
+func (d *downloads) close() {
+	d.mu.Lock()
+	d.closed = true
+	if d.cancel != nil {
+		d.cancel()
+	}
+	d.mu.Unlock()
+	d.wait()
+}
+
+// wait waits for the running download to end, for tests and close.
 func (d *downloads) wait() {
 	d.mu.Lock()
 	done := d.done

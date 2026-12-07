@@ -172,12 +172,15 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	api.Handle("/api/report/", reportAPI{r: w.report, make: reports.ReportProblem})
 	api.Handle("/api/listen", listenAPI{l: w.dictate})
 	api.Handle("/api/listen/", listenAPI{l: w.dictate})
-	// Nothing the app started outlives it: a run that goes is stopped, the
-	// microphone is closed and the speech model let go, and a build that
-	// is ready goes in place, once, see closeDown. On macOS app.Run never
-	// returns, Cmd+Q ends the process from inside Cocoa once the shutdown
-	// hooks have run, so this has to be one of them.
-	w.stop = sync.OnceFunc(func() { closeDown(e, ups.Load(), w.dictate, w.host, w.writer, answers.Judge) })
+	// Nothing the app started outlives it: a run, a draft, a judging and a
+	// download are stopped, the microphone is closed and the speech model
+	// let go, and a build that is ready goes in place, once, see
+	// closeDown. On macOS app.Run never returns, Cmd+Q ends the process
+	// from inside Cocoa once the shutdown hooks have run, so this has to
+	// be one of them.
+	w.stop = sync.OnceFunc(func() {
+		closeDown(e, ups.Load(), w.dictate, w.host, w.writer, answers.Drafts, answers.Judge, voices.get, writers.get)
+	})
 	// What Cmd+Q does, see quit.go. The hook above stays for whatever ends
 	// the app without asking, a signal from the terminal among them.
 	w.leave = &leaving{

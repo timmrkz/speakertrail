@@ -738,3 +738,73 @@ func TestAMessageIsDueOnlyForWhoNeedsIt(t *testing.T) {
 		t.Errorf("Exa was asked %d times", n)
 	}
 }
+
+// Close, as the app closes, stops the draft under way and those queued,
+// returns once they ended, and nothing drafts after it, whoever asks. A
+// draft that waited on the run's read of a profile went on to ask Exa
+// and write the app's file once the run stopped, after the app had
+// closed, and the bridge removed the app's folder under it (#169). The
+// app closes from several goroutines at once when Cmd+Q and the shutdown
+// hook meet.
+func TestCloseStopsDraftingForGood(t *testing.T) {
+	r := newRig(t)
+	id := r.person(t, "Mara Beispiel", "")
+	next := r.person(t, "Ida Probe", "")
+	// The run reads their profiles until it stops, which it does as the
+	// app closes. engine.AwaitRead then lets the draft go on without an
+	// error, as if the profile were read.
+	waiting, stopped := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	r.d.Await = func(ctx context.Context, _ int64) (bool, error) {
+		once.Do(func() { close(waiting) })
+		select {
+		case <-ctx.Done():
+		case <-stopped:
+		}
+		return true, nil
+	}
+	if _, _, err := r.d.Due(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.d.Due(next); err != nil {
+		t.Fatal(err)
+	}
+	<-waiting
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(r.d.Close)
+	}
+	wg.Wait()
+	close(stopped)
+	if _, ok, err := r.d.Due(id); ok || err != nil {
+		t.Errorf("Due after Close: %v %v", ok, err)
+	}
+	if _, ok := r.d.Linked(next, 0); ok {
+		t.Error("Linked after Close drafted")
+	}
+	if _, ok := r.d.Pasted(next, 0); ok {
+		t.Error("Pasted after Close drafted")
+	}
+	r.d.Wait()
+	if n := r.finder.asked.Load(); n != 0 {
+		t.Errorf("asked Exa %d times after Close", n)
+	}
+	if n := r.asks.Load(); n != 0 {
+		t.Errorf("asked the model %d times after Close", n)
+	}
+	r.st.Read(func(d *store.Data) {
+		if n := d.Used(engine.Provider, r.clock.Now()); n != 0 {
+			t.Errorf("%d reads of Exa counted after Close", n)
+		}
+		for _, p := range d.People {
+			if p.LinkedIn.Text != "" || p.Draft != "" {
+				t.Errorf("%s was written after Close: %q, %q", p.Name, p.LinkedIn.Text, p.Draft)
+			}
+		}
+	})
+	for _, j := range r.d.Jobs() {
+		if j.State != "cancelled" {
+			t.Errorf("after Close: %+v", j)
+		}
+	}
+}

@@ -111,7 +111,7 @@ func has(t *testing.T, line map[string]any, want map[string]any) {
 func TestWailsWritesTheAppLog(t *testing.T) {
 	_, read := testLog(t)
 	wails := theLog.slog("wails", zerolog.InfoLevel)
-	wails.Debug("Asset Request:", "path", "/api/people")
+	wails.Debug("Asset Request:", "path", "/app/people")
 	wails.Error("the window could not be made", "error", "no display")
 
 	lines := read()
@@ -134,7 +134,7 @@ func TestTheEngineAndTheAPIWriteTheAppLog(t *testing.T) {
 	for i := range 8 {
 		wg.Go(func() {
 			engine.Info("a run started", "run", i, "searches", 3)
-			api.Error("a request failed", "path", "/api/runs", "error", "the run is going")
+			api.Error("a call failed", "error", "the run is going")
 		})
 	}
 	wg.Wait()
@@ -146,7 +146,7 @@ func TestTheEngineAndTheAPIWriteTheAppLog(t *testing.T) {
 		t.Errorf("the log has %d lines, want 17", len(lines))
 	}
 	has(t, find(lines, "a run started"), map[string]any{"level": "info", "from": "engine", "start": theLog.start, "searches": 3})
-	has(t, find(lines, "a request failed"), map[string]any{"level": "error", "from": "api", "path": "/api/runs"})
+	has(t, find(lines, "a call failed"), map[string]any{"level": "error", "from": "api", "error": "the run is going"})
 	has(t, find(lines, "a search waits"), map[string]any{"level": "debug", "from": "engine"})
 	if find(lines, "every step of a check") != nil {
 		t.Error("a trace line was written to the file")
@@ -407,22 +407,22 @@ func TestActsTieTheLinesTheySetOff(t *testing.T) {
 	act(Act{ID: "a7", What: `pressed button "Run"`})
 	api := theLog.slog("api", zerolog.TraceLevel)
 	run := theLog.slog("engine", zerolog.TraceLevel).With("act", theLog.acting())
-	theLog.said([]SaidLine{{Act: "a7", Text: "calls: POST /api/runs took 180 ms"}})
-	api.Error("a request failed", "path", "/api/runs")
+	theLog.said([]SaidLine{{Act: "a7", Text: "calls: StartRun took 180 ms"}})
+	api.Error("a call failed", "error", "the run is going")
 	theLog.line(zerolog.InfoLevel, "updates").Msg("channel picked")
 	act(Act{ID: "a8", What: "Escape on nothing"})
 	theLog.line(zerolog.DebugLevel, "window").Msg("the title bar was measured")
 	run.Info("a run ended", "run", 3)
-	api.Info("the next request")
+	api.Info("the next call")
 
 	lines := read()
 	has(t, find(lines, `pressed button "Run"`), map[string]any{"level": "info", "from": "window", "act": "a7"})
-	has(t, find(lines, "calls: POST"), map[string]any{"act": "a7"})
-	has(t, find(lines, "a request failed"), map[string]any{"act": "a7", "from": "api"})
+	has(t, find(lines, "calls: StartRun"), map[string]any{"act": "a7"})
+	has(t, find(lines, "a call failed"), map[string]any{"act": "a7", "from": "api"})
 	has(t, find(lines, "channel picked"), map[string]any{"act": "a7", "from": "updates"})
 	has(t, find(lines, "the title bar was measured"), map[string]any{"act": "a8"})
 	has(t, find(lines, "a run ended"), map[string]any{"act": "a7", "from": "engine", "run": 3})
-	has(t, find(lines, "the next request"), map[string]any{"act": "a8"})
+	has(t, find(lines, "the next call"), map[string]any{"act": "a8"})
 	if n := strings.Count(fmt.Sprint(find(lines, "a run ended")), "act:"); n != 1 {
 		t.Errorf("a run's line names %d acts, want 1", n)
 	}

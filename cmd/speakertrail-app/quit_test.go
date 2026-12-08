@@ -2,7 +2,7 @@ package main
 
 // Ported from FrameFairy's cmd/framefairy-app/quit_test.go at abb9007,
 // with a test each for what Speaker Trail adds: the time the question
-// lasts told with it, a logout of the Mac, and POST /api/quit/stay.
+// lasts told with it, a logout of the Mac, and StayOpen.
 
 import (
 	"sync"

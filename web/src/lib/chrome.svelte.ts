@@ -1,7 +1,6 @@
-// Ported from FrameFairy's lib/chrome.svelte.ts at 57bca0c. It asks over
-// /api/chrome rather than through a Wails binding, the way
-// lib/updates.svelte.ts asks. The report window follows its own, on
-// /api/chrome?window=report and the event chrome-report.
+// Ported from FrameFairy's lib/chrome.svelte.ts at 57bca0c. It asks the
+// app's call Chrome and hears the event chrome. The report window
+// follows its own, Chrome('report') and the event chrome-report.
 import { api, onChrome, type Chrome } from './api'
 
 // Where macOS put the title bar and its buttons. All zeros away from

@@ -1044,7 +1044,7 @@ func TestTheBridgeEndsOnceNothingIsAnswered(t *testing.T) {
 			<-answer
 			w.WriteHeader(http.StatusNoContent)
 		})}
-		go a.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/people", nil))
+		go a.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/bridge/call/People", nil))
 		synctest.Wait()
 		closed := make(chan struct{})
 		go func() {
@@ -1060,7 +1060,7 @@ func TestTheBridgeEndsOnceNothingIsAnswered(t *testing.T) {
 		close(answer)
 		<-closed
 		late := httptest.NewRecorder()
-		a.ServeHTTP(late, httptest.NewRequest(http.MethodGet, "/api/people", nil))
+		a.ServeHTTP(late, httptest.NewRequest(http.MethodPost, "/bridge/call/People", nil))
 		if late.Code != http.StatusServiceUnavailable {
 			t.Errorf("asked after close: %d", late.Code)
 		}

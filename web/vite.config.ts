@@ -13,17 +13,14 @@ function keepFile(): Plugin {
   }
 }
 
-// /api goes to the Go server on :8080, or to API_URL. In the Docker
-// toolbox the dev server listens beyond the container.
+// In the Docker toolbox the dev server listens beyond the container.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
   const plugins: PluginOption[] = [svelte(), keepFile()]
-  const proxy = { '/api': env.API_URL || 'http://localhost:8080' }
   const host = env.SPEAKERTRAIL_IN_DOCKER === '1' ? '0.0.0.0' : undefined
   return {
     plugins,
-    server: { proxy, host, port: 5173, strictPort: true },
-    preview: { proxy },
+    server: { host, port: 5173, strictPort: true },
     build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
   }
 })

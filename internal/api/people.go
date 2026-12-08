@@ -411,7 +411,7 @@ func actOf(isNew int, here []int64, other int) linkAct {
 	return actNone
 }
 
-// peopleJSON is the list People shows, GET /api/people.
+// peopleJSON is the list People shows.
 type peopleJSON struct {
 	People []personJSON `json:"people"`
 	// Counts are how many people each list holds, by its filter.

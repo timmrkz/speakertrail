@@ -259,6 +259,9 @@ func (s *SpeakerTrail) OpenCommit() error {
 	if link == "" {
 		return refusal(errors.New("this build was made on this Mac and has no commit"))
 	}
+	if s.sh.openURL == nil {
+		return refusal(errors.New("there is no browser to open it in"))
+	}
 	return refusal(s.sh.openURL(link))
 }
 

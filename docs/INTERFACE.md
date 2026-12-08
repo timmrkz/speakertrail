@@ -17,8 +17,8 @@ and Interface rules in `CLAUDE.md`.
 | The skill says | Here it is |
 | --- | --- |
 | a harness that renders the real interface | the bridge, for the walks and for a look by hand, see [The harness](#the-harness) |
-| the real back end, where it can be reached | the bridge, the app's own routes served to Chromium, `make bridge-walks`, see [The bridge](#the-bridge) |
-| the stub and its modes | none: the bridge serves the app's own routes, and only what the app takes from the world around it is a stand-in, which a walk can hold or make fail, see [The bridge](#the-bridge) |
+| the real back end, where it can be reached | the bridge, the app's own calls answered in Chromium, `make bridge-walks`, see [The bridge](#the-bridge) |
+| the stub and its modes | none: the bridge answers the app's own calls, and only what the app takes from the world around it is a stand-in, which a walk can hold or make fail, see [The bridge](#the-bridge) |
 | test data that says what it is | invented people in `cmd/speakertrail-app/bridge_people_test.go`, never a real name |
 | the end-to-end tests | the walks in `web/walks/bridge/`, `make bridge-walks`, against the real Go side, in Chromium |
 | the shipped engine | WebKit on a Mac. A session has WebKitGTK's MiniBrowser under `xvfb-run` |
@@ -31,7 +31,7 @@ and Interface rules in `CLAUDE.md`.
 ## The harness
 
 The interface runs in Chromium against the real Go side, through the
-bridge, see [The bridge](#the-bridge): it serves the app's own routes
+bridge, see [The bridge](#the-bridge): it answers the app's own calls
 over an app's folder of its own, with invented people. A probe opens it
 the way a walk does, through `web/walks/lib/bridge.mjs`, with Playwright,
 which is installed globally, and Chromium from `/opt/pw-browsers/chromium`.
@@ -56,7 +56,7 @@ with `bridge.holdExa()`, the language model with `bridge.language('hold')`
 and a `pass` for each load or answer it lets go. One that waits for an
 answer starts listening before the step that asks. Where the interface
 sends no event for a step, `web/walks/lib/settled.mjs` has the page's
-own: a frame drawn, the requests the page sent, and the answers it has
+own: a frame drawn, the calls the page made, and the answers it has
 read and acted on. A walk never sleeps, never waits for the network to be
 quiet and gives no wait a deadline of its own, and
 `web/eslint.config.mjs`, in `make interface`, refuses each. Time left is
@@ -90,8 +90,10 @@ from FrameFairy for Report a Problem (#11), and since #152 for every
 walk.
 
 - **The Go side** is `TestBridge` in `cmd/speakertrail-app/bridge_test.go`.
-  It serves the routes the app serves, made by `wire` in `routes.go` for
-  both, over an app's folder, home and log of its own in a temporary
+  It binds the service the app binds, `SpeakerTrail`, made by `wire` in
+  `routes.go` for both, and answers each call the page makes as a POST
+  to `/bridge/call/<Method>`, by the method's name, with its arguments
+  as Wails hands them over, over an app's folder, home and log of its own in a temporary
   folder. The app's file starts with invented searches and people,
   written before the app reads it, see `bridge_people_test.go`, so the
   rubric scores them as it scores Tim's. Only what `wire` takes from
@@ -129,9 +131,10 @@ walk.
   those people, and a handle with `neu` or `unbekannt` in it is not in
   the index. It answers only while the app has an Exa key, as the real
   one does.
-- **The events** the app sends its windows, Wails's `Events`, reach the
-  page as server-sent events on `/bridge/events`. `web/bridge/runtime.ts`
-  takes the place of `@wailsio/runtime` in a build of the interface for
+- **The calls and events.** `web/bridge/runtime.ts` sends each
+  `Call.ByName` to `/bridge/call/<Method>`, and the events the app sends
+  its windows, Wails's `Events`, reach the page as server-sent events on
+  `/bridge/events`. It takes the place of `@wailsio/runtime` in a build of the interface for
   the bridge, `web/bridge/vite.config.ts`, into `web/node_modules/.bridge`.
   It is built with `NODE_ENV=development` and not minified, so
   Svelte's checks for development stay in.
@@ -163,7 +166,9 @@ walk.
   `GET /bridge/log` gives every line of the app's log. `web/walks/lib/bridge.mjs` has a helper
   for each. Those that make the app send the page an event return once
   the page took it, which `window.__heard` counts, so a walk goes on as
-  it did when it handed the page the event itself.
+  it did when it handed the page the event itself. A walk calls the app
+  as the page does, with `call` and `ask` in `bridge.mjs`, or with
+  `window.__call(method, ...args)` in the page.
 - **Each walk file starts a bridge of its own**, through
   `web/walks/lib/bridge.mjs`, on a free port. `make bridge-walks` builds
   the interface and the test program, under the race detector, once

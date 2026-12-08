@@ -1,10 +1,8 @@
 package main
 
 // Ported from FrameFairy, cmd/framefairy-app/chrome.go at 57bca0c, as it
-// is. The interface asks over /api/chrome rather than through a Wails
-// binding, and hears the event called chrome, the way it hears updates.
-// The report window asks /api/chrome?window=report and hears
-// chrome-report. Unlike FrameFairy, a measurement that ends after a newer
+// is. The interface calls Chrome and hears the event called chrome. The
+// report window calls Chrome with "report" and hears chrome-report. Unlike FrameFairy, a measurement that ends after a newer
 // one is never used or told, issue #20.
 
 import (

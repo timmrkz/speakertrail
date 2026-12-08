@@ -3,7 +3,7 @@
 // for it. Both read the one state kept here, so the sidebar never says
 // less than the page, or something else. Ported from FrameFairy: the app
 // sends where things stand as an event, updates, whenever it changes, and
-// the page asks /api/updates only when it starts and after a click. Where
+// the page calls Updates only when it starts and after a click. Where
 // things stand, the line, the sidebar's dot and the channel list's names,
 // is the app's to say, unlike FrameFairy (Tim, 7 December 2026, #109).
 // See docs/UPDATES.md.

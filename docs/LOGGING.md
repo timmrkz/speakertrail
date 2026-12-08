@@ -43,13 +43,13 @@ zerolog it is, as in FrameFairy. It allocates nothing per line, has a
 trace level below debug, and takes slog's lines. Wails, which runs the
 app's window, logs through slog, and so do the engine and the API. Their
 lines go into the same file that way: Wails's from `info` up, since its
-debug lines are one for every request the window makes, and the engine's
+debug lines are one for every call and file the window asks for, and the engine's
 and the API's from `trace` up.
 
-A panic Wails catches is an `error` line from `wails` with its `stack`,
-and the app goes on. A panic in a request of the window, which Wails does
-not recover, fails that request and is an `error` line from `api` with
-its `path` and `stack`.
+A panic Wails catches, in a call of the window among them, is an
+`error` line from `wails` with its `stack`, and the app goes on. A panic
+in what the window loads, which Wails does not recover, fails that load
+and is an `error` line from `app` with its `path` and `stack`.
 
 What a library or net/http says through Go's standard log is a `warn`
 line from `app`, since nobody reads the standard error of a Mac app
@@ -79,7 +79,7 @@ that went wrong, `run` and `search` for the
 run and the search a line is about, by id, `ms` for how long a check
 took, `profiles`, `found` and `new` for what it found, counted and never
 named, `characters` for how long the text of a profile Exa gave was, and
-`longest` the longest a search got, `path` for a request,
+`longest` the longest a search got, `path` for what the window loads,
 `error`, `stack`, and `build`, `channel`, `commit`, `os` and `arch` when
 the app starts.
 
@@ -108,9 +108,9 @@ control it was on, by its `aria-label`, its tooltip or its words, as in
 FrameFairy: `pressed button.btn "Run"`, `⌘F on input.input "Search settings"`.
 Run in People is named by its own words, Run, Stop or Add, and not by
 its tooltip, which names the person a run reads (#104). Everything that act sets off carries its id, in the window and
-on the Go side: the requests it makes, Wails's, the engine's and the
+on the Go side: the calls it makes, Wails's, the engine's and the
 API's lines. The window tells the Go side of each act the moment it
-happens, before the requests it makes for it, and the Go side's lines
+happens, before the calls it makes for it, and the Go side's lines
 carry the act it was told of last. A run keeps the act that started it
 on every line it writes, however long it goes and however many acts
 follow, the way a job does in FrameFairy.
@@ -144,20 +144,20 @@ outside the store's lock. Names written into the log before 27 November
 ### What the window says
 
 `web/src/lib/said.ts`, as in FrameFairy, gathers the window's lines and
-sends them within a quarter of a second, at most 400 at a time, to
-`POST /api/log/said`. A line said again straight after itself is counted,
+sends them within a quarter of a second, at most 400 at a time, with
+the call `Said`. A line said again straight after itself is counted,
 `(said 3 more times)`. The Go side takes at most 400 lines of at most
-2000 characters from one request, and keeps the window's moment for each
+2000 characters from one call, and keeps the window's moment for each
 unless the window's clock is more than a minute off.
 
 - Errors and warnings of the console, what is thrown and not caught, and
   promises rejected with nobody listening, at `error` or `warn`.
 - `window: started`, with the browser engine, the pixel ratio and the
   window's size, and `window: hidden` and `shown`.
-- A request to the Go side slower than 150 ms, `calls: GET /api/people
-  took 212 ms`, one that failed with why, and more than 60 in one
-  second, which is a loop gone wrong. A request is named by its method
-  and path, never its query, which holds what was typed in a search.
+- A call to the Go side slower than 150 ms, `calls: People took 212
+  ms`, one that failed with why, and more than 60 in one second, which
+  is a loop gone wrong. A call is named by its method alone, never its
+  arguments, which hold what was typed in a search.
 - An act that took over 150 ms from the hand to the first frame drawn
   after it, at `warn`, with how much of that time the window was still
   busy with something else before it heard the act.
@@ -196,8 +196,8 @@ put right and offers none.
 
 | Level | What it is for |
 | --- | --- |
-| `error` | something failed: a run that could not be saved, a request that failed, a panic, an error in the window |
-| `warn` | something went wrong and the app carried on: a search that failed, a check for updates that failed, a request slower than 150 ms, an act slower than 150 ms to reach the screen, what the window said went wrong |
+| `error` | something failed: a run that could not be saved, a call that failed, a panic, an error in the window |
+| `warn` | something went wrong and the app carried on: a search that failed, a check for updates that failed, a call slower than 150 ms, an act slower than 150 ms to reach the screen, what the window said went wrong |
 | `info` | the acts, the app starting, a run starting and ending, a channel picked, a toast that said what was done |
 | `debug` | the steps between: every check of a run, a search stopped, the title bar measured |
 | `trace` | lines that come with every step of something that repeats |
@@ -317,8 +317,8 @@ itself after two minutes without a word, issue #58.
    and Wails's, the engine's and the API's lines in the same file.
    Panics, the standard log, the rule in `.golangci.yml`, and every check
    of a run.
-2. Done. The window's lines and acts, `web/src/lib/said.ts`, over
-   `/api/log` where FrameFairy has Wails bindings, see
+2. Done. The window's lines and acts, `web/src/lib/said.ts`, with the
+   calls `Said` and `Acted`, as FrameFairy has them, see
    [api.md](api.md).
 3. Done. Settings, Logs.
 4. Done in #24. Report a Problem takes the log along.

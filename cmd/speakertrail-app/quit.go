@@ -12,8 +12,8 @@ import (
 )
 
 // Ported from FrameFairy's cmd/framefairy-app/quit.go at abb9007, issue
-// #17. What differs: the question is taken away over POST /api/quit/stay
-// rather than a Wails binding, the question carries how long it stays,
+// #17. What differs: the question is taken away by the call StayOpen,
+// the question carries how long it stays,
 // a logout, restart or shutdown of the Mac quits without asking, and
 // closeDown stops what Speaker Trail starts, a run, a draft, a judging,
 // a download of a model, a dictation and a build waiting to go in place.

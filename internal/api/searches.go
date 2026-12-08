@@ -73,7 +73,7 @@ func searchOf(s *store.Search, y store.SearchYield) searchJSON {
 // searches lists the profile searches in the order runs take them, see
 // store.Data.InRunOrder, those whose words hold q if it is given. The
 // counts are of every search, whatever q is.
-// searchesJSON is what Searches shows, GET /api/sources.
+// searchesJSON is what Searches shows.
 type searchesJSON struct {
 	Sources []searchJSON `json:"sources"`
 	// All is how many searches there are, LedToConnections how many

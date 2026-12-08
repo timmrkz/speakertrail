@@ -239,7 +239,7 @@ func TestNothingIsUsedWhileThePageIsBeingTold(t *testing.T) {
 	<-done
 }
 
-// The page asks /api/chrome while window events are measured too. An
+// The page calls Chrome while window events are measured too. An
 // answer measured before a newer one was taken is not given, the newer
 // one is.
 func TestThePageIsNeverAnsweredAnOlderMeasurement(t *testing.T) {
@@ -271,8 +271,8 @@ func TestThePageIsNeverAnsweredAnOlderMeasurement(t *testing.T) {
 	}
 }
 
-// Window events come in on goroutines of their own, while the page asks
-// at /api/chrome. A storm of them with a fullscreen trip in the middle
+// Window events come in on goroutines of their own, while the page
+// calls Chrome. A storm of them with a fullscreen trip in the middle
 // leaves the interface told what the window is at the end, with nothing
 // told twice in a row.
 func TestTheWatchIsUsedFromSeveralGoroutinesAtOnce(t *testing.T) {

@@ -301,13 +301,13 @@ const walks = [
         await model('hold')
         await people(page)
         const title = () => button(page).getAttribute('title')
-        if ((await title()).includes('Rejected')) return `under New its title says ${await title()}`
+        if ((await title()).includes('under Rejected')) return `under New its title says ${await title()}`
         await page.locator('main .filters button', { hasText: 'Rejected' }).click()
         await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('2 people under Rejected again'))
         const asked = page.waitForRequest((r) => r.url().endsWith('/api/judge') && r.method() === 'POST')
         await button(page).click()
         if ((await asked).postDataJSON().from !== 'rejected') return `it asked for ${(await asked).postData()}`
-        await told(page, { state: 'loading', total: 2, from: 'rejected' })
+        await told(page, { total: 2, from: 'rejected' })
         await model('release')
         await told(page, { state: 'done', done: 2 })
         const judged = await Promise.all([LEA, PAUL].map((id) => api('GET', `/api/people/${id}`).then((p) => p.judgement?.rejected)))

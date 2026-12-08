@@ -168,10 +168,13 @@ func (a backupsAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			failed(http.StatusConflict, err)
 			return
 		}
-		st := k.State()
-		answer(w, http.StatusOK, st)
-		// A folder that holds no backup of today gets one now.
-		go func() { _, _, _ = k.Daily() }()
+		// A folder that holds no backup of today gets one, before the
+		// answer. Made after it, the event that says so could reach the
+		// window first, and the answer then put back the empty folder.
+		if _, _, err := k.Daily(); err != nil {
+			theLog.line(zerolog.WarnLevel, "backups").Err(err).Msg("no backup could be made in the folder picked")
+		}
+		answer(w, http.StatusOK, k.State())
 	case "POST /api/backups/show":
 		st := k.State()
 		target := st.Folder

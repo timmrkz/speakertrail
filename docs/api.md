@@ -507,6 +507,23 @@ The two the window says the log with are sent as they are, never timed
 or said themselves. Every other request the window makes is timed, see
 What the window says in LOGGING.md.
 
+## Backups
+
+`/api/backups` is answered by the app itself, not by `internal/api`. See
+[backup.md](backup.md) and `cmd/speakertrail-app/backups.go`.
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/backups` | where the backups stand, `{"folder": "…", "shown": "iCloud Drive/Speaker Trail Backups", "chosen": false, "busy": false, "failed": "…", "backups": [{"name": "Speaker Trail 2026-12-08 at 22.15.03.zip", "made": "2026-12-08T22:15:03+01:00", "bytes": 412000}], "unreadable": "…"}`, newest first |
+| `POST /api/backups/now` | makes a backup now and answers the state, 409 with why it failed |
+| `POST /api/backups/folder` | `{"default": false}` asks for a folder in the open box, `true` goes back to iCloud Drive, and answers the state. A folder without a backup from today gets one |
+| `POST /api/backups/show` | shows the newest backup in Finder, or the folder while it holds none |
+| `GET /api/backups/look?name=…` | what a backup in the folder holds, `{"app": "0.1.0-pr202.abc1234", "made": "…", "version": 1, "people": 412, "searches": 37, "sum": "…"}`, 409 for a name that is no backup there |
+| `POST /api/backups/restore` | `{"name": "…"}` backs up what is here, puts the backup in place for the next start, quits and opens again. 409 while a run goes |
+
+Where the backups stand is sent again whenever it changes, as the Wails
+event `backups`, so a backup made by the hourly look shows at once.
+
 ## The title bar and the window's colour
 
 `GET /api/chrome` is answered by the app itself, not by `internal/api`.

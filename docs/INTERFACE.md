@@ -97,7 +97,9 @@ walk.
   rubric scores them as it scores Tim's. Only what `wire` takes from
   the window around it is a stand-in: the open box hands over a
   screenshot it made, the report window is the page the walk opens at
-  `/report`, Finder only counts what it was asked to show, the title bar
+  `/report`, Finder only counts what it was asked to show, the folder
+  picked for backups is `Picked` in the home folder, opening the app
+  again after Restore is only counted, the title bar
   is where macOS put it on Tim's Mac, Chrome has three invented
   profiles, which the app reads where Chrome keeps them, and only counts
   the links it opens, and the microphone and the speech model hear
@@ -143,7 +145,8 @@ walk.
   starts from an empty report, `POST /bridge/show-fails`, `{"why": "…"}`,
   makes Finder fail once, so what the app answers then is its own,
   `GET /bridge/made` gives the reports on the Desktop and what was shown
-  in Finder and the links opened in Chrome, `POST /bridge/exa/hold`
+  in Finder and the links opened in Chrome, and each time Restore asked
+  to open the app again, `POST /bridge/exa/hold`
   holds every request to Exa until `POST /bridge/exa/release`, so a walk
   sees a read on its way without waiting on the clock, `POST
   /bridge/speech` puts the speech model in place for Dictate, `POST

@@ -58,6 +58,9 @@ all.
 | A copy of the language model's judgements and how long the last took, by profile link, from which the app brings back what another build dropped | `~/Library/Application Support/Speaker Trail/judgements.json` |
 | The Exa key | `~/Library/Application Support/Speaker Trail/exa-key`, readable only by your account |
 | The channel the app follows | `~/Library/Application Support/Speaker Trail/updates.json` |
+| The folder backups go in, and the last backup made | `~/Library/Application Support/Speaker Trail/backups.json` |
+| The backups, once a day | `iCloud Drive/Speaker Trail Backups`, or the folder picked in Settings, see [backup.md](backup.md) |
+| A backup waiting to be restored, and the files before the last restore | `~/Library/Application Support/Speaker Trail/restore` and `before-restore` |
 | Builds downloaded to update to | `~/Library/Caches/Speaker Trail/builds` |
 | The speech models Dictate hears with, and the language model that drafts first messages | `~/Library/Application Support/Speaker Trail/models` |
 | llama-server, built once by make | `.build/llama` in the repository, never committed |
@@ -65,8 +68,8 @@ all.
 
 The file is written whole on every change, to a new file that then takes
 the old one's place, so a crash in the middle leaves the last good file.
-It holds real names, so it stays on this Mac and never goes into the
-repository. `SPEAKERTRAIL_DIR` names another folder for the file, for a
+It holds real names, so it never goes into the repository. It leaves
+this Mac only in Tim's own backups, see [backup.md](backup.md). `SPEAKERTRAIL_DIR` names another folder for the file, for a
 try that should not touch the real one.
 
 ## Targets

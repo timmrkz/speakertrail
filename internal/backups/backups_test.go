@@ -89,6 +89,21 @@ func TestTheDefaultFolderIsInICloudDriveWhenTheMacHasIt(t *testing.T) {
 	}
 }
 
+func TestTheFolderIsShownAsFinderNamesIt(t *testing.T) {
+	home := "/Users/erfunden"
+	for folder, want := range map[string]string{
+		"/Users/erfunden/Library/Mobile Documents/com~apple~CloudDocs/Speaker Trail Backups": "iCloud Drive/Speaker Trail Backups",
+		"/Users/erfunden/Library/Mobile Documents/com~apple~CloudDocs":                       "iCloud Drive",
+		"/Users/erfunden/Documents/Speaker Trail Backups":                                    "~/Documents/Speaker Trail Backups",
+		"/Volumes/Stick/Backups": "/Volumes/Stick/Backups",
+		"/Users/erfundene":       "/Users/erfundene",
+	} {
+		if got := shown(folder, home); got != want {
+			t.Errorf("%s is shown as %q, want %q", folder, got, want)
+		}
+	}
+}
+
 func TestADailyBackupIsMadeOncePerDayAndOnlyAfterAChange(t *testing.T) {
 	k, c := keeper(t)
 	if _, made, err := k.Daily(); made || err != nil {

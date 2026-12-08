@@ -968,6 +968,36 @@ export interface LogStatus {
   toasts: { at: number; text: string }[]
 }
 
+// Where the backups stand, as backups.State in internal/backups: the
+// folder they go in, as Finder names it, whether Tim picked it, whether
+// one is being made, why the last failed, and those in the folder,
+// newest first. The app sends it again as it changes, as the event
+// backups. See docs/backup.md.
+export interface BackupsState {
+  folder: string
+  shown: string
+  chosen: boolean
+  busy: boolean
+  failed?: string
+  backups: Backup[]
+  unreadable?: string
+}
+
+export interface Backup {
+  name: string
+  made: string
+  bytes: number
+}
+
+// What a backup holds, store.About, for Tim to see before he restores it.
+export interface BackupAbout {
+  app: string
+  made: string
+  version: number
+  people: number
+  searches: number
+}
+
 // The log's own requests are sent as they are, never timed or said: a
 // line about the request that carries lines would be one more line to
 // carry, without end.
@@ -985,6 +1015,15 @@ export const api = {
   // Every file of the log goes, after Settings asked. It gives the log as
   // it is then: the one line that says so.
   removeAppLog: () => request<LogStatus>('DELETE', '/api/log'),
+  backups: () => request<BackupsState>('GET', '/api/backups'),
+  backUpNow: () => request<BackupsState>('POST', '/api/backups/now', {}),
+  // Asks for a folder in the Mac's open box, or with useDefault goes
+  // back to iCloud Drive.
+  pickBackupFolder: (useDefault: boolean) => request<BackupsState>('POST', '/api/backups/folder', { default: useDefault }),
+  showBackups: () => request<void>('POST', '/api/backups/show', {}),
+  lookAtBackup: (name: string) => request<BackupAbout>('GET', `/api/backups/look${qs({ name })}`),
+  // The app quits and opens again with the backup in place.
+  restoreBackup: (name: string) => request<void>('POST', '/api/backups/restore', { name }),
   people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; judge: JudgeCount; filter: PeopleFilter }>('GET', `/api/people${qs(q)}`),
   addPeople: (text: string) => request<Added>('POST', '/api/people', { text }),
   person: (id: number) => request<PersonDetail>('GET', `/api/people/${id}`),

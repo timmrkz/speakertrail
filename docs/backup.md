@@ -1,0 +1,107 @@
+# Backups
+
+What Tim made in Speaker Trail, his people, his searches, his settings
+and the language model's verdicts, lives in three files on his Mac. Tim
+chose on 8 December 2026 that the app copies them once a day into a
+folder, iCloud Drive unless he picks another, so they survive a lost Mac
+and move to a new one. Settings, Backups shows them and restores one.
+
+## What a backup holds
+
+A backup is one zip, like `Speaker Trail 2026-12-08 at 22.15.03.zip`,
+named the way macOS names a screenshot, in the Mac's own time. It holds:
+
+| File | What |
+| --- | --- |
+| `speakertrail.json` | people, searches, runs, exclusions, settings, the template of a first message, rounds |
+| `profile-texts.json` | the text of each person's profile |
+| `judgements.json` | the copy of the language model's verdicts, see `store.JudgementsName` |
+| `about.json` | which build made it and when, how many people and searches it holds, and the SHA-256 of the three files |
+
+`store.Backup` reads the three under the store's lock, so they are one
+moment of the data, never one file from before a change and one from
+after. The list is `store.Files`, which a build on trial keeps too, see
+[UPDATES.md](UPDATES.md).
+
+Left out on purpose, since each is pasted once or comes back by itself:
+
+| Not in a backup | Why |
+| --- | --- |
+| the Exa key, `exa-key` | a paid key in plain text has no place in a cloud folder. On a new Mac, paste it in Settings, Exa, once |
+| the models, `models/` | gigabytes, downloaded again in Settings |
+| builds, `~/Library/Caches/Speaker Trail` | downloaded again on Updates |
+| the log, `~/Library/Logs/Speaker Trail` | about this Mac, not about Tim's work |
+| `updates.json`, `backups.json`, `update-before/`, `report/` | this Mac's own state. The new Mac follows main and backs up to iCloud Drive until told otherwise |
+| where LinkedIn opens | it is in `speakertrail.json`, so it comes along. A new Mac may name its Chrome profile folders otherwise, then pick it again in Settings |
+
+## When a backup is made
+
+`internal/backups`. The app looks when it opens and then every hour.
+It makes one when the folder holds none from today and the files
+changed since the last, by their SHA-256. A day without a change makes
+none. Back up now makes one at once, whatever the day.
+
+A backup is written to a hidden file in the folder and then renamed, so
+the folder never holds half of one. Old ones thin out:
+
+- every backup of the last 7 days stays
+- of the last 30 days, the newest of each day
+- before that, the newest of each month, for good
+
+That is about 40 files after a year, a few megabytes each at most. Only
+files named as a backup are ever removed. Whatever else is in the folder
+stays.
+
+## Where they go
+
+| Mac | Folder |
+| --- | --- |
+| with iCloud Drive | `iCloud Drive/Speaker Trail Backups`, which is `~/Library/Mobile Documents/com~apple~CloudDocs/Speaker Trail Backups` |
+| without | `~/Documents/Speaker Trail Backups` |
+| Tim picked one with Change | that one, until Use default |
+
+The folder picked is kept in `backups.json` in the app's folder, with the
+SHA-256 of the last backup. It is a file of its own, as `updates.json`
+is, so a build Tim tries that knows no backups never drops it.
+
+iCloud Drive means Tim's people leave the Mac, into his own iCloud.
+Until 8 December 2026 they never did. Tim chose it for the backups. The
+first time the app writes there, macOS may ask whether Speaker Trail
+may use iCloud Drive. Since every build is signed with Tim's Developer
+ID, the answer holds across updates.
+
+## Restore
+
+Each backup in Settings has Restore, shown under the pointer. It asks
+first, saying how many people and searches the backup holds. Then:
+
+1. The app refuses while a run goes, as Relaunch does on Updates.
+2. The files as they are now are backed up, so the restore can be taken
+   back by restoring that one. If that backup fails, nothing is
+   restored. On a new Mac with nothing yet, there is nothing to back up.
+3. The backup is checked: a zip with `speakertrail.json` that can be
+   read, of a version this build knows, with texts and judgements that
+   are JSON. A backup made by a newer Speaker Trail is refused, as the
+   app's file is, see `store.Version`.
+4. Its files wait in `restore/` in the app's folder, written whole and
+   then renamed into place.
+5. The app quits and opens again, by a step of its own that waits for it
+   to be gone, `reopen.go`, the way Relaunch opens a new build.
+6. `store.Open` puts the waiting files in place before it reads the
+   app's file. The files as they were go to `before-restore/` first. A
+   file the backup lacks is removed, so verdicts of the people before
+   never land on the people restored. Cut short by a crash, it is
+   finished the next time the app opens.
+
+The data in memory is never swapped under a run or a judgement. The app
+starts again with the backup.
+
+## On a new Mac
+
+1. Sign in to the same iCloud and let iCloud Drive sync.
+2. Install Speaker Trail and open it.
+3. In Settings, Backups lists the backups in iCloud Drive. Restore the
+   newest. The app opens again with everything in it.
+4. Paste the Exa key in Settings, Exa, and download the models.
+
+A backup kept elsewhere, on a stick say: Change to its folder first.

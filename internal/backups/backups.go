@@ -85,8 +85,11 @@ type Keeper struct {
 
 // State is where the backups stand, as Settings shows it.
 type State struct {
-	// Folder is where they go, and Chosen whether Tim picked it.
+	// Folder is where they go, and Chosen whether Tim picked it. Shown
+	// is the folder as Finder names it, like "iCloud Drive/Speaker Trail
+	// Backups" or "~/Documents/Speaker Trail Backups".
 	Folder string `json:"folder"`
+	Shown  string `json:"shown"`
 	Chosen bool   `json:"chosen"`
 	// Busy says a backup or a restore is being made now.
 	Busy bool `json:"busy"`
@@ -206,7 +209,7 @@ func (k *Keeper) SetFolder(folder string) error {
 func (k *Keeper) State() State {
 	folder, chosen := k.Folder()
 	k.mu.Lock()
-	st := State{Folder: folder, Chosen: chosen, Busy: k.busy, Failed: k.failed}
+	st := State{Folder: folder, Shown: shown(folder, k.Home), Chosen: chosen, Busy: k.busy, Failed: k.failed}
 	k.mu.Unlock()
 	list, err := list(folder)
 	switch {
@@ -219,6 +222,24 @@ func (k *Keeper) State() State {
 		st.Backups = []Entry{}
 	}
 	return st
+}
+
+// shown is folder as Finder names it: in iCloud Drive from there, in the
+// home folder from ~, and elsewhere whole.
+func shown(folder, home string) string {
+	if home == "" {
+		return folder
+	}
+	if rel, err := filepath.Rel(filepath.Join(home, iCloudDrive), folder); err == nil && !strings.HasPrefix(rel, "..") {
+		if rel == "." {
+			return "iCloud Drive"
+		}
+		return filepath.Join("iCloud Drive", rel)
+	}
+	if rel, err := filepath.Rel(home, folder); err == nil && !strings.HasPrefix(rel, "..") {
+		return filepath.Join("~", rel)
+	}
+	return folder
 }
 
 func (k *Keeper) tell() {

@@ -38,6 +38,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -139,6 +140,9 @@ type bridge struct {
 	// grounds every colour a window was given, its name and the colour,
 	// "app #12141f", see ground.go.
 	grounds []string
+	// reopened counts the times Restore asked to open the app again once
+	// it quit, see backups.go.
+	reopened int
 	// showFails is why the next file Finder is asked to show is not
 	// shown, when a walk asked for that, see /bridge/show-fails.
 	showFails string
@@ -223,12 +227,17 @@ func openBridge(t *testing.T) *bridge {
 		// home, see bridge_backups_test.go.
 		pickFolder: func() (string, error) { return filepath.Join(home, "Picked"), nil },
 		home:       home,
-		reopen:     func() error { return nil },
-		clipboard:  b.clipboard,
-		show:       b.show,
-		speech:     func(string) (speech.Recognizer, error) { return sayingSpeech{}, nil },
-		mic:        func() microphone { return &playingMicrophone{samples: tone(2)} },
-		quit:       func() {},
+		reopen: func() error {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			b.reopened++
+			return nil
+		},
+		clipboard: b.clipboard,
+		show:      b.show,
+		speech:    func(string) (speech.Recognizer, error) { return sayingSpeech{}, nil },
+		mic:       func() microphone { return &playingMicrophone{samples: tone(2)} },
+		quit:      func() {},
 		ground: func(window string, colour application.RGBA) {
 			b.mu.Lock()
 			defer b.mu.Unlock()
@@ -622,7 +631,9 @@ func (b *bridge) handler(dist string) http.Handler {
 		answer(w, http.StatusOK, lines)
 	})
 	// What the app has made of the walk so far: the reports on the
-	// Desktop and what was shown in Finder.
+	// Desktop, what was shown in Finder, the links opened, the colours of
+	// the windows, and "app" for each time Restore asked to open the app
+	// again.
 	mux.HandleFunc("GET /bridge/made", func(w http.ResponseWriter, _ *http.Request) {
 		found, _ := filepath.Glob(filepath.Join(b.home, "Desktop", "*.zip"))
 		reports := []string{}
@@ -636,8 +647,9 @@ func (b *bridge) handler(dist string) http.Handler {
 		}
 		opened := append([]string{}, b.opened...)
 		grounds := append([]string{}, b.grounds...)
+		reopened := slices.Repeat([]string{"app"}, b.reopened)
 		b.mu.Unlock()
-		answer(w, http.StatusOK, map[string][]string{"reports": reports, "shown": shown, "opened": opened, "grounds": grounds})
+		answer(w, http.StatusOK, map[string][]string{"reports": reports, "shown": shown, "opened": opened, "grounds": grounds, "reopened": reopened})
 	})
 	mux.Handle("/", unloaded(handler(os.DirFS(dist), b.wired.api), os.Stdout))
 	return mux

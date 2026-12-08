@@ -359,6 +359,18 @@ func detailPerson(d *store.Data, p *store.Person, now time.Time) personDetail {
 	return out
 }
 
+// judgeJSON is whom Judge on People judges on the list People shows, so
+// the window says the count Go decides. List is new or rejected, the list
+// it goes down, see store.JudgeListOf. Total is how many it judges, First
+// how many of them for the first time on this brief and text. Tim, 8
+// December 2026, of 191 with 92 under New: "So where does the one hundred
+// ninety one come from?"
+type judgeJSON struct {
+	List  string `json:"list"`
+	Total int    `json:"total"`
+	First int    `json:"first"`
+}
+
 // linksJSON is what a search for links holds: how many profiles are new
 // to the app, who is here already, by id, and how many other links,
 // like a company page.
@@ -392,16 +404,9 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		// Links is set when the search holds links, see linksJSON. The
 		// people are then whom the links lead to, under any filter.
 		Links *linksJSON `json:"links"`
-		// ToJudge is how many people under New Judge on People judges for
-		// the first time on this brief and text, see
-		// store.Data.JudgeCounts.
-		ToJudge int `json:"to_judge"`
-		// JudgeAgain is how many there it judges once more, so Judge
-		// works whenever someone is open.
-		JudgeAgain int `json:"judge_again"`
-		// JudgeRejected is how many under Rejected it judges after New,
-		// on a new brief or text, see store.Data.JudgeOnPeople.
-		JudgeRejected int `json:"judge_rejected"`
+		// Judge is whom Judge on People judges on the list shown, see
+		// judgeJSON.
+		Judge judgeJSON `json:"judge"`
 		// Filter is the filter the people are of: the one asked for, or
 		// with first the first that has someone, see store.ShowPeople.
 		Filter string `json:"filter"`
@@ -418,7 +423,8 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		}
 		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Filter: q.Get("filter"), Now: now,
 			First: q.Get("first") == "true"})
-		out.ToJudge, out.JudgeAgain, out.JudgeRejected = d.JudgeCounts(now)
+		out.Judge.List = store.JudgeListOf(out.Filter)
+		out.Judge.Total, out.Judge.First = d.JudgeCount(out.Filter, now)
 		if len(profiles) > 0 || other > 0 {
 			out.Links = &linksJSON{Here: []int64{}, Other: other}
 			people = people[:0]

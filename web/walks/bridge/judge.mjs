@@ -72,8 +72,9 @@ const walks = [
   {
     // Tim's choice of 5 December 2026: "Only the list I'm on". Since 6
     // December 2026 New is the only list of the open, all of them, so
-    // Judge goes down New from any list, to whom it found longest ago.
-    name: 'Judge goes down New alone, from any list, and its title says so',
+    // Judge goes down New from any list but Rejected, to whom it found
+    // longest ago.
+    name: 'Judge goes down New alone, from any list but Rejected, and its title says so',
     async run(page) {
       await model('unload')
       await model('hold')
@@ -286,6 +287,43 @@ const walks = [
       await model('release')
       if (busy.x + busy.width > 390 || after[0] > after[1]) return `judging, the button runs to ${busy.x + busy.width} and the page is ${after[0]} px wide`
       return ''
+    },
+  },
+  {
+    // Tim, 8 December 2026, of Judging 2 of 191 with 92 under New: "where
+    // does the one hundred ninety one come from?" He chose "The list I'm
+    // on": under New Judge counts and judges New alone, and under
+    // Rejected whom the model or the app turned down on an older brief.
+    name: 'Judge counts and judges the list it is on, New or Rejected',
+    async run(page) {
+      const brief = (await api('GET', '/api/settings')).settings.find((x) => x.key === 'judge_brief').value
+      await api('PATCH', '/api/settings/judge_brief', { value: `${brief}\n\nMakers only.` })
+      try {
+        await model('hold')
+        await people(page)
+        const title = () => button(page).getAttribute('title')
+        if ((await title()).includes('under Rejected')) return `under New its title says ${await title()}`
+        await page.locator('main .filters button', { hasText: 'Rejected' }).click()
+        await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('2 people under Rejected again'))
+        if (!(await title()).includes('never whom you rejected yourself')) return `under Rejected its title says ${await title()}`
+        const asked = page.waitForRequest((r) => r.url().endsWith('/api/judge') && r.method() === 'POST')
+        await button(page).click()
+        const body = (await asked).postDataJSON()
+        if (body.from !== 'open' || body.filter !== 'rejected') return `it asked for ${(await asked).postData()}`
+        await told(page, { total: 2, from: 'rejected' })
+        // Its title says which list it goes down, whichever list shows.
+        await page.locator('main .filters button', { hasText: 'New' }).click()
+        await page.waitForFunction(() => / of 2 under Rejected/.test(document.querySelector('.list-pane .controls button.judge')?.title ?? ''))
+        await page.locator('main .filters button', { hasText: 'Rejected' }).click()
+        await model('release')
+        await told(page, { state: 'done', done: 2 })
+        const judged = await Promise.all([LEA, PAUL].map((id) => api('GET', `/api/people/${id}`).then((p) => p.judgement?.rejected)))
+        if (judged.some((r) => r !== true)) return `the trainer and the coach, judged again, are rejected ${JSON.stringify(judged)}`
+        await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.startsWith('Nobody under Rejected waits'))
+        return ''
+      } finally {
+        await api('PATCH', '/api/settings/judge_brief', { value: brief })
+      }
     },
   },
 ]

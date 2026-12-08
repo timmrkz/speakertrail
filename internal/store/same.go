@@ -359,7 +359,10 @@ func (p *Person) join(o *Person) {
 	case o.Draft != "" && o.Draft != p.Draft:
 		p.Notes = joinText(p.Notes, o.Draft)
 	}
-	if o.Rejected() {
+	// Tim's own rejection of either holds for both. A copy the model or
+	// the app rejected brings that rejection on its judgement or its cut,
+	// never in the review, which would undo his.
+	if o.LinkedIn.Review == "rejected" {
 		p.LinkedIn.Review = o.LinkedIn.Review
 	}
 	// The earlier rejection stays, as Rejected showed it.
@@ -371,6 +374,7 @@ func (p *Person) join(o *Person) {
 		j := *o.Judgement
 		p.Judgement = &j
 	}
+	keepOwnRejection(p)
 	// Tim opening one copy again holds for both, otherwise the app's cut
 	// of either stays, and the next CutLongTail reads it again.
 	if a := o.AutoRejected; a != nil && (p.AutoRejected == nil || a.TakenBack) {

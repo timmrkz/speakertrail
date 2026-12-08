@@ -865,7 +865,7 @@ See `internal/judge`.
 | Request | What it does |
 | --- | --- |
 | `GET /api/judge` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
-| `POST /api/judge` | `{"from": "open"}` judges everyone with a profile text once under New, from the top as People shows it, Judge on People, `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
+| `POST /api/judge` | `{"from": "open", "filter": "new"}` is Judge on People, down the list People shows, `store.Data.JudgeList`: under any list but Rejected everyone with a profile text once under New, from the top as People shows it, and under Rejected whom the model or the app rejected and the model has not judged on the brief and text there are now, a job `from` `rejected`. `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
 | `POST /api/judge/cancel` | `{}` stops the judging, 204. Whom it judged keeps the verdict. 409 when none is under way |
 | `POST /api/judge/take-back` | `{}` opens again everyone the model rejected, Take back in Settings, one step of Undo, and answers `{"taken_back": 12}`. The model never rejects them again |
 
@@ -889,7 +889,7 @@ asked, `store.JudgeVersion`, all three in `Judgement.Of`, but
 not for Tim's decisions since, which would ask for everyone each time.
 
 Judge on People works whenever someone is new. It goes once down New as
-People shows it, from the top, whichever list Tim is on, each person
+People shows it, from the top, from any list but Rejected, each person
 with a profile text once,
 whether judged already, `store.Data.ToJudgeAgain`, or not,
 `store.Data.ToJudge`, see `store.Data.JudgeOnPeople`. Tim, 5 December
@@ -900,8 +900,23 @@ through it and then it's done." Asked that evening whether Judge on
 New should judge only whom New shows, he chose "Only the list I'm on".
 Since 6 December 2026 New is the only list of the open. Whom the model
 or the app rejected waits under Rejected, judged again only on a new
-brief or profile text, after New, so a looser brief opens whom it no
-longer turns down. While
+brief or profile text, and only by Judge under Rejected,
+`store.Data.JudgeUnderRejected`, so a looser brief opens whom it no
+longer turns down. Whom Tim rejected himself it never judges there, nor
+whom the age cut. His own rejection always wins over the model's: a
+person he rejects loses the model's no, and a copy of someone he
+rejected brings its judgement but never undoes his review, and opening
+the file or bringing a judgement back from `judgements.json` keeps his
+too, so judging never opens them,
+`store.keepOwnRejection`. Tim, 8 December 2026: "the people that I
+rejected don't have to be suggested again because I made the
+decision." Until 8 December 2026 Judge went on to Rejected after
+New, and Tim saw "Judging 2 of 191" with 92 under New: "So where does
+the one hundred ninety one come from?" He chose "The list I'm on", so
+Judge counts the list it goes down, Rejected under Rejected and New
+under any other, `store.JudgeListOf`. Under Connected and Snoozed it
+still goes down New, as since 6 December 2026. The title under Rejected
+says why it judges fewer than Rejected holds. While
 it judges, the button says how far it is, "Judging 12 of 104", and its
 title about how long is left. The model
 answers with some chance in it, so one profile can get yes once and
@@ -956,11 +971,11 @@ and their row says Not judged, with how to give the app the text in its
 title (Tim, 4 December 2026: "Why is then there no label"). A page Tim
 pastes on someone open has them judged at once, `from` `paste`. The person shows the
 judgement as Who they are, see
-[fit-score.md](fit-score.md#1-who-they-are). `GET /api/people` says how
-many people on the list asked for Judge judges for the first time on
-this brief and text, `to_judge`, how many it judges once more, `judge_again`, and how
-many under Rejected it judges after them on a new brief or text,
-`judge_rejected`. Why is the model's,
+[fit-score.md](fit-score.md#1-who-they-are). `GET /api/people` says whom
+Judge judges on the list it answers, `judge`, `{ "list": "new",
+"total": 12, "first": 4 }`: the list it goes down, how many, and how
+many of them for the first time on this brief and text,
+`store.Data.JudgeCount`. Why is the model's,
 untrusted, and shown as text. The app's log names the person by id and
 the verdict, never the why.
 

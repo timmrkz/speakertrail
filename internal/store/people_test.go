@@ -210,7 +210,7 @@ func TestJoinKeepsWhenSnoozedAndRejected(t *testing.T) {
 	}
 }
 
-// Judge goes down New alone, whichever list Tim is on, the newest day
+// Judge goes down New alone, under any list but Rejected, the newest day
 // first, down to whom it found longest ago. Tim's choice of 5 December
 // 2026: "Only the list I'm on", and since 6 December 2026 New is the only
 // list of the open, all of them.

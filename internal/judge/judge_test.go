@@ -292,7 +292,7 @@ func (r *rig) judgement(id int64) *store.Judgement {
 func TestJudgeOpenPeople(t *testing.T) {
 	r := newRig(t)
 	ids := r.people(t)
-	job, err := r.j.Open()
+	job, err := r.j.Open("new")
 	if err != nil || job.Total != 3 || job.From != "open" || job.Ended() {
 		t.Fatalf("Open = %+v, %v", job, err)
 	}
@@ -328,7 +328,7 @@ func TestJudgeOpenPeople(t *testing.T) {
 	// Judged on this brief and text, everyone under New is judged once
 	// more, and the answers add up. Whom judging rejected waits under
 	// Rejected.
-	if job, _ := r.j.Open(); job.Total != 1 {
+	if job, _ := r.j.Open("new"); job.Total != 1 {
 		t.Errorf("judged again: %+v", job)
 	}
 	r.j.Wait()
@@ -338,16 +338,34 @@ func TestJudgeOpenPeople(t *testing.T) {
 	if j := r.judgement(ids[1]); j == nil || len(j.Each) != 0 || j.Verdict != store.No || !j.Rejected {
 		t.Errorf("the trainer was judged again: %+v", j)
 	}
-	// A new brief asks for everyone open again, and whom it rejected
-	// itself, so a looser brief can open them.
+	// A new brief asks for everyone under New again, and only them, so
+	// the count is of the list Tim is on. Tim, 8 December 2026, of 191
+	// with 92 under New: "where does the one hundred ninety one come
+	// from?"
 	err = r.st.Update(func(d *store.Data) error {
 		return d.SetSetting(store.JudgeBrief, json.RawMessage(`"You help Tim find guests for My First Memory. Makers only."`), t0)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if job, _ := r.j.Open(); job.Total != 3 {
-		t.Errorf("after a new brief: %+v", job)
+	if job, _ := r.j.Open("new"); job.Total != 1 {
+		t.Errorf("under New after a new brief: %+v", job)
+	}
+	r.j.Wait()
+	// Under Rejected it judges whom judging rejected, so a looser brief
+	// can open them.
+	job, err = r.j.Open("rejected")
+	if err != nil || job.Total != 2 || job.From != "rejected" {
+		t.Errorf("under Rejected after a new brief: %+v, %v", job, err)
+	}
+	r.j.Wait()
+	r.st.Read(func(d *store.Data) {
+		if trainer := d.Person(ids[1]); !d.Judged(trainer) {
+			t.Errorf("the trainer was not judged on the new brief under Rejected: %+v", trainer.Judgement)
+		}
+	})
+	if job, _ := r.j.Open("rejected"); job.Total != 0 {
+		t.Errorf("under Rejected once judged on the brief: %+v", job)
 	}
 	r.j.Wait()
 	// Every change was told, and the last is what Now says.
@@ -425,7 +443,7 @@ func TestCloseStopsJudgingForGood(t *testing.T) {
 	if _, err := r.j.Start("open", ids); !errors.Is(err, ErrClosed) {
 		t.Errorf("Start after Close: %v", err)
 	}
-	if _, err := r.j.Open(); !errors.Is(err, ErrClosed) {
+	if _, err := r.j.Open("new"); !errors.Is(err, ErrClosed) {
 		t.Errorf("Judge after Close: %v", err)
 	}
 	r.j.Wait()
@@ -441,7 +459,7 @@ func TestCloseStopsJudgingForGood(t *testing.T) {
 func TestNoModel(t *testing.T) {
 	r := newRig(t)
 	r.j.Model = func() (language.Model, string, error) { return language.Model{}, "", ErrNoModel }
-	if _, err := r.j.Open(); !errors.Is(err, ErrNoModel) {
+	if _, err := r.j.Open("new"); !errors.Is(err, ErrNoModel) {
 		t.Errorf("Open without a model: %v", err)
 	}
 }
@@ -457,7 +475,7 @@ func TestJudgingFromSeveralGoroutines(t *testing.T) {
 		wg.Go(func() {
 			switch i % 4 {
 			case 0:
-				_, _ = r.j.Open()
+				_, _ = r.j.Open("new")
 			case 1:
 				_, _ = r.j.Start("run", ids)
 			case 2:
@@ -545,7 +563,7 @@ func TestTimsNoteOnWhomHeDecidedOnStaysOut(t *testing.T) {
 		t.Fatalf("Decided = %+v, %v", job, err)
 	}
 	r.j.Wait()
-	if _, err := r.j.Open(); err != nil {
+	if _, err := r.j.Open("new"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -604,7 +622,7 @@ func TestWhomTheModelTurnsDownIsRejectedUntilTakenBack(t *testing.T) {
 	r := newRig(t)
 	ids := r.people(t)
 	trainer := ids[1]
-	if _, err := r.j.Open(); err != nil {
+	if _, err := r.j.Open("new"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -637,7 +655,7 @@ func TestWhomTheModelTurnsDownIsRejectedUntilTakenBack(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.j.Open(); err != nil {
+	if _, err := r.j.Open("new"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -655,7 +673,7 @@ func TestALooserBriefOpensWhomItNoLongerTurnsDown(t *testing.T) {
 	r := newRig(t)
 	ids := r.people(t)
 	trainer := ids[1]
-	if _, err := r.j.Open(); err != nil {
+	if _, err := r.j.Open("new"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -670,7 +688,8 @@ func TestALooserBriefOpensWhomItNoLongerTurnsDown(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.j.Open(); err != nil {
+	// Judge under Rejected judges them on the new brief.
+	if _, err := r.j.Open("rejected"); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()
@@ -720,7 +739,7 @@ func TestJudgeWorksDownTheListFromTheTop(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.j.Open(); err != nil {
+		if _, err := r.j.Open("new"); err != nil {
 			t.Fatal(err)
 		}
 		r.j.Wait()

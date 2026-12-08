@@ -478,20 +478,30 @@ func TestJudgeCountsAreNewsWithoutWords(t *testing.T) {
 		return nil
 	})
 	type peopleJSON struct {
-		People  []personJSON
-		Filter  string `json:"filter"`
-		ToJudge int    `json:"to_judge"`
+		People []personJSON
+		Filter string    `json:"filter"`
+		Judge  judgeJSON `json:"judge"`
 	}
 	var people peopleJSON
 	call(t, a, "GET", "/api/people?filter=new", "", &people)
-	if people.Filter != "new" || people.ToJudge != 2 || len(people.People) != 2 || people.People[1].Name != "Probe Altfund" ||
+	if people.Filter != "new" || people.Judge != (judgeJSON{List: "new", Total: 2, First: 2}) || len(people.People) != 2 || people.People[1].Name != "Probe Altfund" ||
 		people.People[1].Day == nil || *people.People[1].Day < 28 {
 		t.Errorf("on New: %+v", people)
 	}
 	people = peopleJSON{}
 	call(t, a, "GET", "/api/people?filter=new&q=Altfund&first=true", "", &people)
-	if people.Filter != "new" || people.ToJudge != 2 || len(people.People) != 1 || people.People[0].Day != nil {
+	if people.Filter != "new" || people.Judge.Total != 2 || len(people.People) != 1 || people.People[0].Day != nil {
 		t.Errorf("with words: %+v", people)
+	}
+	// Judge counts the list Tim is on: Rejected under Rejected, New under
+	// any other. Tim, 8 December 2026: "So where does the one hundred
+	// ninety one come from?"
+	for filter, want := range map[string]judgeJSON{"rejected": {List: "rejected"}, "connected": {List: "new", Total: 2, First: 2}} {
+		people = peopleJSON{}
+		call(t, a, "GET", "/api/people?filter="+filter, "", &people)
+		if people.Judge != want {
+			t.Errorf("Judge under %s: %+v, want %+v", filter, people.Judge, want)
+		}
 	}
 }
 

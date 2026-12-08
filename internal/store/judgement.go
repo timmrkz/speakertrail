@@ -489,6 +489,22 @@ func (d *Data) Reviewed(p *Person, review string, now time.Time) {
 		takeBack(p, now)
 	}
 	p.LinkedIn.Review, p.UpdatedAt = review, now
+	keepOwnRejection(p)
+}
+
+// keepOwnRejection takes the model's no off whom Tim rejected himself,
+// so his is the one that counts, wherever a person is written or read:
+// Reviewed, Person.join, fill and readJudgements. Left on, the model's
+// no would stand once he takes his own back, and until 8 December 2026
+// opening the file read the two together as the model's and opened him.
+// Tim, 8 December 2026: "the people that I rejected don't have to be
+// suggested again because I made the decision."
+func keepOwnRejection(p *Person) {
+	if j := p.Judgement; j != nil && j.Rejected && p.LinkedIn.Review == "rejected" {
+		c := *j
+		c.Rejected = false
+		p.Judgement = &c
+	}
 }
 
 // KeptJudgeTimes is how many of the last judgements are kept to tell the
@@ -618,38 +634,85 @@ func (d *Data) ToJudge(now time.Time) []int64 {
 	return out
 }
 
-// JudgeOnPeople is whom Judge on People judges, in one pass down New as
-// People shows it: everyone there with a profile text, judged already or
-// not, each once, see ToJudge and ToJudgeAgain. Tim, 5 December 2026, of
-// a Judge that went through whom it had not judged and then started at
-// the top again: "I would really prefer if that would be deterministic in
-// a way, so that there's just one list and it goes through it and then
-// it's done", and that evening he chose "Only the list I'm on". After
-// New, whom the model or the app rejected is judged again, only on a new
-// brief or text, as it was under All, so a looser brief opens whom it no
-// longer turns down. Since 6 December 2026 there is no list of everyone
-// open, so Judge goes down New whichever list Tim is on.
+// JudgeOnPeople is whom Judge on People judges under New, in one pass
+// down New as People shows it: everyone there with a profile text,
+// judged already or not, each once, see ToJudge and ToJudgeAgain. Tim, 5
+// December 2026, of a Judge that went through whom it had not judged and
+// then started at the top again: "I would really prefer if that would be
+// deterministic in a way, so that there's just one list and it goes
+// through it and then it's done", and that evening he chose "Only the
+// list I'm on". Whom the model or the app rejected is judged again only
+// from Rejected, see JudgeUnderRejected. Tim, 8 December 2026, of a Judge
+// on New that counted 191 with 92 under New, since it went on to Rejected
+// after them: "So where does the one hundred ninety one come from?"
 func (d *Data) JudgeOnPeople(now time.Time) []int64 {
 	want := map[int64]bool{}
 	for _, id := range append(d.ToJudge(now), d.ToJudgeAgain(now)...) {
 		want[id] = true
 	}
+	return d.judgeDown("new", now, func(p *Person) bool { return want[p.ID] })
+}
+
+// JudgeUnderRejected is whom Judge on People judges under Rejected, down
+// the list as People shows it: whom the model or the app rejected and the
+// model has not judged on the brief and text there are now, so a looser
+// brief opens whom it no longer turns down. Whom Tim rejected himself it
+// never judges, nor whom the age cut.
+func (d *Data) JudgeUnderRejected(now time.Time) []int64 {
+	hidden, brief := d.Hidden(), d.Brief()
+	return d.judgeDown("rejected", now, func(p *Person) bool {
+		return JudgingRejected(p) && judgeable(p, now, hidden, brief)
+	})
+}
+
+// judgeDown is the ids of whom the list of filter shows and judge holds
+// for, from the top.
+func (d *Data) judgeDown(filter string, now time.Time, judge func(p *Person) bool) []int64 {
 	var out []int64
-	for _, filter := range []string{"new", "rejected"} {
-		list, _, _ := d.ListPeople(PeopleQuery{Filter: filter, Now: now})
-		for _, p := range list {
-			if want[p.ID] && (filter == "new" || JudgingRejected(p)) {
-				out = append(out, p.ID)
-			}
+	list, _, _ := d.ListPeople(PeopleQuery{Filter: filter, Now: now})
+	for _, p := range list {
+		if judge(p) {
+			out = append(out, p.ID)
 		}
 	}
 	return out
 }
 
+// JudgeListOf is the list Judge on People goes down when People shows
+// filter: Rejected under Rejected, New under any other. Tim chose "The
+// list I'm on" on 8 December 2026, and under Connected and Snoozed it
+// goes down New, as it did since 6 December 2026.
+func JudgeListOf(filter string) string {
+	if filter == "rejected" {
+		return "rejected"
+	}
+	return "new"
+}
+
+// JudgeList is whom Judge on People judges when People shows filter, see
+// JudgeListOf, JudgeOnPeople and JudgeUnderRejected.
+func (d *Data) JudgeList(filter string, now time.Time) []int64 {
+	if JudgeListOf(filter) == "rejected" {
+		return d.JudgeUnderRejected(now)
+	}
+	return d.JudgeOnPeople(now)
+}
+
+// JudgeCount is how many people JudgeList gives, and how many of them
+// for the first time on this brief and text, without sorting, since
+// People asks for it with every read.
+func (d *Data) JudgeCount(filter string, now time.Time) (total, first int) {
+	fresh, again, rejected := d.JudgeCounts(now)
+	if JudgeListOf(filter) == "rejected" {
+		return rejected, rejected
+	}
+	return fresh + again, fresh
+}
+
 // JudgeCounts is how many people Judge on People judges, as
-// JudgeOnPeople does, in one pass without sorting, since People asks for
-// it with every read: for the first time on this brief and text, once
-// more, and under Rejected after New.
+// JudgeOnPeople and JudgeUnderRejected do, in one pass without sorting,
+// since People asks for it with every read: under New for the first time
+// on this brief and text and once more, and under Rejected.
 func (d *Data) JudgeCounts(now time.Time) (first, again, rejected int) {
 	hidden, brief := d.Hidden(), d.Brief()
 	for _, p := range d.People {

@@ -203,10 +203,13 @@ func TestAReportSaysWhomTheJudgingRejected(t *testing.T) {
 	}
 }
 
-// A file from a build that kept the model's rejection in the review too
-// opens with the review open again, so the model's no stays its own and
-// never counts as Tim's. Tim's and a round's rejections stay.
-func TestAFileWithTheModelsRejectionInTheReviewOpensIt(t *testing.T) {
+// A file with a rejection in the review and the model's no beside it
+// opens with the review's rejection, Tim's or a round's, and the model's
+// no taken off, so judging never opens them. Until 8 December 2026 it
+// opened the review instead, for builds of pull request 151 before 2
+// December 2026, and so opened Tim's own rejections. Tim, 8 December
+// 2026: "the people that I rejected don't have to be suggested again".
+func TestAFileWithTheModelsRejectionBesideTimsKeepsHis(t *testing.T) {
 	model := &Person{ID: 1, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/probe-1", Review: "rejected"},
 		Judgement: &Judgement{Verdict: No, Why: "Coaching.", Rejected: true}}
 	byTim := &Person{ID: 2, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/probe-2", Review: "rejected"},
@@ -215,8 +218,8 @@ func TestAFileWithTheModelsRejectionInTheReviewOpensIt(t *testing.T) {
 		Judgement: &Judgement{Verdict: No, Why: "Coaching.", Rejected: true}}
 	d := &Data{People: []*Person{model, byTim, round}, Rounds: []*Round{{N: 1, At: t0, Rejected: []int64{3}}}}
 	d.fill()
-	if model.LinkedIn.Review != "confirmed" || !JudgingRejected(model) || !model.Rejected() || d.Decided(model) {
-		t.Errorf("the model's: review %q, its own %v, Tim's %v", model.LinkedIn.Review, JudgingRejected(model), d.Decided(model))
+	if model.LinkedIn.Review != "rejected" || JudgingRejected(model) || model.Judgement.Rejected || !model.Rejected() || !d.Decided(model) {
+		t.Errorf("both: review %q, the model's %v, Tim's %v", model.LinkedIn.Review, JudgingRejected(model), d.Decided(model))
 	}
 	if byTim.LinkedIn.Review != "rejected" || !d.Decided(byTim) || round.LinkedIn.Review != "rejected" || !d.RoundRejected(3) {
 		t.Errorf("Tim's review %q, the round's %q", byTim.LinkedIn.Review, round.LinkedIn.Review)
@@ -695,21 +698,38 @@ func TestJudgeOnPeopleGoesOnceDownNew(t *testing.T) {
 	if slices.Contains(got, rejected.ID) || slices.Contains(got, older.ID) {
 		t.Errorf("judges %v, with whom the model or the age rejected", got)
 	}
-	// A new brief judges whom the model rejected again, after New, so a
-	// looser one opens them.
+	if got := d.JudgeUnderRejected(t0); len(got) != 0 {
+		t.Errorf("under Rejected on the same brief: %v", got)
+	}
+	// A new brief judges whom the model rejected again, from Rejected
+	// alone, so a looser one opens them and New counts only New. Tim, 8
+	// December 2026, of 191 with 92 under New: "where does the one
+	// hundred ninety one come from?"
 	if err := d.SetSetting(JudgeBrief, json.RawMessage(`"Makers only."`), t0); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.JudgeOnPeople(t0); len(got) != 3 || got[2] != rejected.ID {
-		t.Errorf("on a new brief: %v, want %d last", got, rejected.ID)
+	if got := d.JudgeOnPeople(t0); len(got) != 2 || slices.Contains(got, rejected.ID) {
+		t.Errorf("under New on a new brief: %v, without %d", got, rejected.ID)
+	}
+	if got := d.JudgeUnderRejected(t0); !slices.Equal(got, []int64{rejected.ID}) {
+		t.Errorf("under Rejected on a new brief: %v, want %d", got, rejected.ID)
 	}
 	if first, again, under := d.JudgeCounts(t0); first != 2 || again != 0 || under != 1 {
 		t.Errorf("counts on a new brief: %d, %d, %d", first, again, under)
 	}
+	// Whom Tim rejected himself it never judges under Rejected.
+	d.Reviewed(judged, "rejected", t0)
+	if got := d.JudgeUnderRejected(t0); !slices.Equal(got, []int64{rejected.ID}) {
+		t.Errorf("under Rejected with one Tim rejected: %v, want %d", got, rejected.ID)
+	}
 	// New has no cutoff in days, so a week on Judge still goes to them,
 	// the rejected too.
-	if got := d.JudgeOnPeople(t0.Add(8 * 24 * time.Hour)); len(got) != 3 || got[2] != rejected.ID {
-		t.Errorf("a week later on a new brief: %v, want %d last", got, rejected.ID)
+	later := t0.Add(8 * 24 * time.Hour)
+	if got := d.JudgeOnPeople(later); !slices.Equal(got, []int64{fresh.ID}) {
+		t.Errorf("a week later under New on a new brief: %v", got)
+	}
+	if got := d.JudgeUnderRejected(later); !slices.Equal(got, []int64{rejected.ID}) {
+		t.Errorf("a week later under Rejected on a new brief: %v, want %d", got, rejected.ID)
 	}
 }
 
@@ -830,5 +850,126 @@ func TestAnEarlierCutOnTheJudgementIsTakenOff(t *testing.T) {
 	}
 	if !d.People[2].Judgement.Rejected || !d.People[3].Judgement.Rejected {
 		t.Error("the model's no or one Tim took back changed")
+	}
+}
+
+// Whom Tim rejected himself stays rejected whatever judging does: Judge
+// never takes them, Compare's verdict leaves them alone, and neither
+// opening the file again nor joining a copy the model rejected opens
+// them. Whom the model rejected is judged again on a new brief. Tim, 8
+// December 2026: "the people that I rejected don't have to be suggested
+// again because I made the decision. But if profiles got rejected by the
+// judgment process itself, then those can be revisited eventually."
+func TestTimsRejectionOutlastsJudging(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	add := func(n int) *Person {
+		p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-wahl-%d", n), Name: fmt.Sprintf("Probe Wahl%d", n), Headline: fmt.Sprintf("Inhaberin, Probe Atelier %d", n),
+			City: "Köln", BornAbout: 1996, AgeReason: "Bachelor", LastActive: t0.Add(-48 * time.Hour), Text: fmt.Sprintf("# Probe Wahl%d\n\nAtelier.", n)}, s, 0, t0)
+		return p
+	}
+	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	stray := all
+	stray.Excluded = true
+	judge := func(p *Person, c Checks, at time.Time) {
+		d.Judge(p, Judgement{Verdict: c.Verdict(), Why: "Probe.", Of: JudgedOf(d.Brief(), p.LinkedIn.Text), Checks: &c, At: at}, at)
+	}
+	tims := func(p *Person) bool { return p.LinkedIn.Review == "rejected" && !JudgingRejected(p) && p.Rejected() }
+
+	// Tim rejects one, and Compare's verdict, worth asking, leaves him
+	// rejected.
+	mine, models, other := add(1), add(2), add(3)
+	d.Reviewed(mine, "rejected", t0)
+	judge(mine, all, t0)
+	// The model rejects one, and then Tim rejects them himself too.
+	judge(models, stray, t0)
+	d.Reviewed(models, "rejected", t0)
+	// A copy of Tim's the model rejected later, joined into his.
+	judge(other, stray, t0.Add(time.Hour))
+	copyOf := add(4)
+	d.Reviewed(copyOf, "rejected", t0)
+	copyOf.join(other)
+	for _, p := range []*Person{mine, models, copyOf} {
+		if !tims(p) {
+			t.Errorf("%s: review %q, judging rejected %v, want Tim's own", p.Name, p.LinkedIn.Review, JudgingRejected(p))
+		}
+	}
+	// A new brief and the file opened again.
+	if err := d.SetSetting(JudgeBrief, json.RawMessage(`"Makers only."`), t0); err != nil {
+		t.Fatal(err)
+	}
+	d.fill()
+	for _, p := range []*Person{mine, models, copyOf} {
+		if !tims(p) {
+			t.Errorf("%s after the file opened again: review %q, judging rejected %v, want Tim's own", p.Name, p.LinkedIn.Review, JudgingRejected(p))
+		}
+		if slices.Contains(d.JudgeList("new", t0), p.ID) || slices.Contains(d.JudgeList("rejected", t0), p.ID) {
+			t.Errorf("%s is judged again", p.Name)
+		}
+	}
+	// Whom the model rejected alone is judged again on the new brief.
+	if !slices.Equal(d.JudgeList("rejected", t0), []int64{other.ID}) {
+		t.Errorf("under Rejected: %v, want the model's own %d", d.JudgeList("rejected", t0), other.ID)
+	}
+}
+
+// A file where Tim rejected someone the model had turned down too keeps
+// his rejection however often the app opens it, whether the model's no
+// is in the file or comes back from the copy in JudgementsName. Builds
+// before 8 December 2026 could write both side by side, and opening
+// read them as the model's and opened him.
+func TestOpeningKeepsTimsRejectionBesideTheModels(t *testing.T) {
+	dir := t.TempDir()
+	st := open(t, dir)
+	var both, restored int64
+	if err := st.Update(func(d *Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		for i, id := range []*int64{&both, &restored} {
+			p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-beides-%d", i), Name: fmt.Sprintf("Probe Beides%d", i), City: "Köln"}, s, 0, t0)
+			*id = p.ID
+			d.Judge(p, Judgement{Verdict: No, Why: "Coaching.", At: t0}, t0)
+			// Tim's rejection beside the model's, as such a build wrote it.
+			p.LinkedIn.Review = "rejected"
+			if !p.Judgement.Rejected {
+				t.Fatalf("the model's no did not reject: %+v", p.Judgement)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The second loses its judgement in the one file, as a build without
+	// judgements saves it, and the copy brings it back.
+	path := filepath.Join(dir, FileName)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file map[string]any
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range file["people"].([]any) {
+		if int64(p.(map[string]any)["id"].(float64)) == restored {
+			delete(p.(map[string]any), "judgement")
+		}
+	}
+	if raw, err = json.Marshal(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for n := range 3 {
+		st := open(t, dir)
+		st.Read(func(d *Data) {
+			for _, id := range []int64{both, restored} {
+				p := d.Person(id)
+				if p.LinkedIn.Review != "rejected" || JudgingRejected(p) || p.Judgement.Rejected || !d.Decided(p) {
+					t.Errorf("open %d, person %d: review %q, the model's %v, want Tim's own", n+1, id, p.LinkedIn.Review, JudgingRejected(p))
+				}
+			}
+		})
 	}
 }

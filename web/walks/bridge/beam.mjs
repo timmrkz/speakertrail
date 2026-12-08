@@ -6,7 +6,7 @@
 // Each walk holds the call the control waits on, so nothing waits on the
 // clock. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, callPath } from '../lib/bridge.mjs'
 
 // What is wrong with where the beam of work in hand lies, for every beam
 // on screen, said in words, or nothing when every beam is right. The
@@ -126,7 +126,7 @@ const walks = [
     viewport: { width: 1280, height: 900 },
     async run(page) {
       // The speech model is not downloaded, as on a new Mac.
-      const letGo = await hold(page, '/api/speech/install')
+      const letGo = await hold(page, callPath('InstallSpeechModel'))
       await page.goto(`${url}/app/settings`)
       // Found by its place, since its words change to Starting.
       const download = page.locator('.speech button.act')
@@ -144,7 +144,7 @@ const walks = [
     name: 'Updates: the beam of Check runs on its line',
     viewport: { width: 1280, height: 900 },
     async run(page) {
-      const letGo = await hold(page, '/api/updates/check')
+      const letGo = await hold(page, callPath('CheckForUpdates'))
       await page.goto(`${url}/app/updates`)
       // Found by its place, since its words change to Checking.
       const check = page.locator('main button.act')
@@ -182,7 +182,7 @@ const walks = [
       await bridge.holdExa()
       await start.click()
       await start.filter({ hasText: 'Stop' }).locator(':scope > .beam').waitFor()
-      const letGo = await hold(page, '/api/runs/*/stop')
+      const letGo = await hold(page, callPath('StopRun'))
       const seen = await start.evaluate((b) => new Promise((done) => {
         b.click()
         requestAnimationFrame(() => done({ says: b.innerText.trim(), beam: !!b.querySelector(':scope > .beam') }))
@@ -190,7 +190,7 @@ const walks = [
       letGo()
       await bridge.releaseExa()
       await start.filter({ hasText: 'Run' }).waitFor()
-      await page.unroute('**/api/runs/*/stop')
+      await page.unroute(`**${callPath('StopRun')}`)
       if (seen.says !== 'Stopping' || !seen.beam) return `the frame of the click shows ${JSON.stringify(seen)}`
       return ''
     },
@@ -199,7 +199,7 @@ const walks = [
     name: 'A person: the beam of LinkedIn opening runs on its line',
     viewport: { width: 1280, height: 900 },
     async run(page) {
-      const letGo = await hold(page, '/api/people/1001/linkedin')
+      const letGo = await hold(page, callPath('OpenLinkedin'))
       await page.goto(`${url}/app/people/1001`)
       // Found by its link, since its words change to Opening.
       const open = page.locator('a.btn[href*="linkedin.com"]')
@@ -217,7 +217,7 @@ const walks = [
       // The speech model is there, so Dictate hears.
       await bridge.speech()
       await page.goto(`${url}/report`)
-      await page.evaluate(() => fetch('/api/report/send', { method: 'POST', body: '{}' }))
+      await page.evaluate(() => window.__call('ReportProblem', ''))
       await page.reload()
       await page.locator('textarea.telling').click()
       await page.keyboard.type('It froze.')
@@ -229,7 +229,7 @@ const walks = [
       await page.waitForFunction(() => document.querySelector('button.dictate')?.getAttribute('aria-label') === 'Dictate')
       if (wrong) return wrong
 
-      let letGo = await hold(page, '/api/report/pick')
+      let letGo = await hold(page, callPath('AttachPictures'))
       const attach = page.locator('button.attach')
       await attach.click()
       wrong = await measured(page, attach, 'Attach')
@@ -237,7 +237,7 @@ const walks = [
       await page.locator('.pictures figure').waitFor()
       if (wrong) return wrong
 
-      letGo = await hold(page, '/api/report/send')
+      letGo = await hold(page, callPath('ReportProblem'))
       const make = page.locator('button.make')
       await make.click()
       wrong = await measured(page, make, 'Report')

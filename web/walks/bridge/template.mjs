@@ -5,7 +5,7 @@
 // changes in internal/store/template.go. `make bridge-walks` runs them,
 // and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, callPath, argsOf } from '../lib/bridge.mjs'
 
 const tpl = (page) => page.locator('section.template')
 const part = (page, name) => tpl(page).locator('details.part').filter({ has: page.locator(`summary .name:text-is("${name}")`) })
@@ -13,13 +13,13 @@ const toastUndo = (page) => page.locator('.toast button').filter({ hasText: 'Und
 // Undo or Redo from the Edit menu, which the app hands the page as the
 // event undo, see menu.go.
 const menu = (page, how) => bridge.menu(page, how)
-const saved = (page, name) => page.evaluate((name) => fetch('/api/template').then((r) => r.json()).then((t) => t.parts.find((p) => p.name === name)?.variations), name)
+const saved = (page, name) => page.evaluate((name) => window.__call('Template').then((t) => t.parts.find((p) => p.name === name)?.variations), name)
 const example = (page) => tpl(page).locator('.example-text')
 
 async function settings(page) {
   // Every walk starts from Tim's first template.
   await page.goto(`${url}/app/settings`)
-  await page.evaluate(() => fetch('/api/template', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' }))
+  await page.evaluate(() => window.__call('ResetTemplate'))
   await page.reload()
   await tpl(page).locator('details.part').first().waitFor()
   await page.waitForFunction(() => document.querySelector('section.template .example-text')?.textContent?.includes('[reason]'))
@@ -155,7 +155,7 @@ const walks0 = [
       const focused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
       if (focused !== 'Variation 2 of opener') return `after Tab the focus is on ${focused}`
       await boxes.nth(1).blur()
-      await page.waitForFunction(() => fetch('/api/template').then((r) => r.json()).then((t) => {
+      await page.waitForFunction(() => window.__call('Template').then((t) => {
         const v = t.parts.find((p) => p.name === 'opener').variations
         return v[0] === 'erstens' && v[1] === 'zweitens'
       }))
@@ -210,7 +210,7 @@ const walks0 = [
         return { stopped: e.defaultPrevented, asked }
       }, message)
       if (left.stopped) return 'the window took the paste from the box'
-      if (left.asked.some((u) => u.includes('/api/people'))) return `the paste asked the app ${left.asked.join(', ')}`
+      if (left.asked.some((u) => /\/bridge\/call\/(People|Person|PastePage|PasteProfile|AddPeople)$/.test(u))) return `the paste asked the app ${left.asked.join(', ')}`
       // A synthetic paste puts no text in, so the text goes in as the
       // browser puts a paste in.
       const put = (text) => page.evaluate((text) => {
@@ -243,7 +243,8 @@ const walks0 = [
       let sent = 0
       let hit
       const asked = new Promise((r) => (hit = r))
-      await page.route('**/api/template/parts/origin', async (route) => {
+      await page.route(`**${callPath('PutTemplatePart')}`, async (route) => {
+        if (argsOf(route.request())[0] !== 'origin') return route.continue()
         sent++
         hit()
         await held
@@ -274,7 +275,7 @@ const walks0 = [
       // count of saves says, since a save would be counted before it went.
       await box.focus()
       await box.blur()
-      await page.unroute('**/api/template/parts/origin')
+      await page.unroute(`**${callPath('PutTemplatePart')}`)
       if (sent !== 2) return `leaving the empty box saved ${sent - 2} times`
       if ((await saved(page, 'origin')).length !== 5) return 'the empty box added a variation'
 
@@ -383,7 +384,7 @@ const walks0 = [
       await tpl(page).locator('.field-error').filter({ hasText: 'cannot name a part' }).waitFor()
       // A name a part has already is refused, and that part keeps its
       // variations, where adding it gave it one empty variation (#109).
-      const parts = () => page.evaluate(async () => JSON.stringify((await (await fetch('/api/template')).json()).parts))
+      const parts = () => page.evaluate(async () => JSON.stringify((await window.__call('Template')).parts))
       const before = await parts()
       await tpl(page).locator('#new-part').fill('signoff')
       await tpl(page).locator('#new-part').press('Enter')
@@ -405,7 +406,7 @@ const walks0 = [
       const box = part(page, 'signoff').locator('li.variation:not(.add) textarea').first()
       await box.fill('Bis bald, Tim')
       await box.blur()
-      await page.waitForFunction(async () => (await fetch('/api/template').then((r) => r.json())).changed)
+      await page.waitForFunction(async () => (await window.__call('Template')).changed)
       await tpl(page).locator('button.reset').click()
       await tpl(page).locator('button.reset').waitFor({ state: 'detached' })
       if ((await box.inputValue()) !== 'Liebe Grüße, Tim') return `after the reset it reads ${await box.inputValue()}`

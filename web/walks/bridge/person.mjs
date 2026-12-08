@@ -1,22 +1,22 @@
 // Walks through the person view against the real Go side, in Chromium.
 // `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge, callPath } from '../lib/bridge.mjs'
+import { url, bridge, ask, call, callPath, argsOf, isAnswer, isCall, failCall } from '../lib/bridge.mjs'
 import { drawn, quiet } from '../lib/settled.mjs'
 
-const review = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).then((r) => r.json()).then((p) => p.profiles[0].review), id)
+const review = (page, id) => page.evaluate((id) => window.__call('Person', id).then((p) => p.profiles[0].review), id)
 
 // Undo or Redo from the Edit menu, which the app hands the page as the
 // event undo, see menu.go.
 const menu = (page, how) => bridge.menu(page, how)
-const person = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).then((r) => r.json()), id)
+const person = (page, id) => page.evaluate((id) => window.__call('Person', id), id)
 // The message connecting with a person drafted, in once the draft is over.
 const drafted = (page) => page.waitForFunction(() => {
   const t = document.querySelector('.first-message textarea')
   return t && !t.readOnly && t.value.startsWith('Hallo') && !document.querySelector('.person button.connect[aria-busy="true"]')
 })
 const keepDraft = (page, id, draft) =>
-  page.evaluate(([id, draft]) => fetch(`/api/people/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft }) }), [id, draft])
+  page.evaluate(([id, draft]) => window.__call('PatchPerson', id, { draft }), [id, draft])
 // A first message as long as the ones the app drafts, invented.
 const message = 'Hallo Mara,\n\nschön mit dir vernetzt zu sein. Du bist mir aufgefallen, weil du ein Keramikstudio neben dem Studium aufgebaut hast.\n\nDaher würde ich dich gern in meinen Podcast einladen, um deine Geschichte als Gründerin zu erzählen. Die erste Frage ist immer: was ist deine erste Erinnerung?\n\nWenn du Lust hast, lass uns die Tage einen kurzen Video Call machen.\n\nLiebe Grüße, Tim'
 
@@ -109,11 +109,11 @@ const walks = [
     name: 'The first message box stays when it is emptied, and what is written in it is kept',
     async run(page) {
       // The walk before wrote a message of its own.
-      await fetch(`${url}/api/people/1003`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft: '' }) })
+      await call('PatchPerson', 1003, { draft: '' })
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.person .actions a.btn').waitFor()
       // Opening them drafts nothing, only Connect does.
-      const none = await page.evaluate(() => fetch('/api/drafts').then((r) => r.json()).then((all) => !all.some((j) => j.person_id === 1003)))
+      const none = await page.evaluate(() => window.__call('DraftJobs').then((all) => !all.some((j) => j.person_id === 1003)))
       if (!none) return 'opening them started a draft'
       // Connecting drafts the message with the language model, see
       // bridge_language_test.go.
@@ -135,7 +135,7 @@ const walks = [
       await page.waitForFunction(() => document.querySelector('.first-message .state')?.textContent === 'Saved')
       if ((await person(page, 1003)).draft !== 'Hallo Mara, ich schreibe selbst.') return 'what was written in the empty box was not kept'
       await keepDraft(page, 1003, '')
-      await page.evaluate(() => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connected: false }) }))
+      await page.evaluate(() => window.__call('PatchPerson', 1003, { connected: false }))
       await page.goto(`${url}/app/people/1002`)
       await page.locator('.person .actions a.btn').waitFor()
       await keepDraft(page, 1002, '')
@@ -189,7 +189,7 @@ const walks = [
       await page.waitForFunction(() => document.querySelector('.first-message .state')?.textContent === 'Saved')
       if ((await person(page, 1003)).draft !== sent) return 'the pasted first message was not kept as it was'
       await keepDraft(page, 1003, '')
-      await page.evaluate(() => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: '' }) }))
+      await page.evaluate(() => window.__call('PatchPerson', 1003, { notes: '' }))
       return ''
     },
   },
@@ -206,7 +206,7 @@ const walks = [
       await site.locator('textarea').press('Control+C')
       await site.close()
       await page.goto(`${url}/app/people/1003`)
-      await page.evaluate(() => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: '' }) }))
+      await page.evaluate(() => window.__call('PatchPerson', 1003, { notes: '' }))
       await page.reload()
       const notes = page.locator('#notes-1003')
       await notes.click()
@@ -264,8 +264,8 @@ const walks = [
     async run(page) {
       let release
       const held = new Promise((r) => (release = r))
-      await page.route((u) => u.pathname === '/api/people/1004', async (route) => {
-        if (route.request().method() === 'GET') await held
+      await page.route(`**${callPath('Person')}`, async (route) => {
+        if (argsOf(route.request())[0] === 1004) await held
         return route.continue()
       })
       await page.goto(`${url}/app/people`)
@@ -275,7 +275,7 @@ const walks = [
       await page.locator('#person-row-1000').click()
       const name = page.locator('.detail-top .person-name')
       await page.waitForFunction((n) => document.querySelector('.detail-top .person-name')?.textContent === n, want)
-      const late = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/people/1004')
+      const late = page.waitForResponse((r) => isAnswer(r, 'Person') && argsOf(r.request())[0] === 1004)
       release()
       await late
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
@@ -426,10 +426,10 @@ const walks = [
         if (now.top < 30) wrong.push(`${at} the person is back at the top`)
       }
       // Leaving the field saves what was typed, which then goes again.
-      const saving = page.waitForResponse((r) => r.url().endsWith('/api/people/1003') && r.request().method() === 'PATCH')
+      const saving = page.waitForResponse((r) => isCall(r.request(), 'PatchPerson') && argsOf(r.request())[0] === 1003)
       await page.evaluate(() => document.activeElement?.blur())
       await saving
-      await page.evaluate((notes) => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes }) }), was.notes)
+      await page.evaluate((notes) => window.__call('PatchPerson', 1003, { notes }), was.notes)
       return wrong.join('\n\t')
     },
   },
@@ -565,7 +565,7 @@ const walks = [
           await page.keyboard.press('ControlOrMeta+End')
           const typed = ' Escape keeps this'
           await page.keyboard.type(typed)
-          const saving = page.waitForResponse((r) => r.url().endsWith('/api/people/1003') && r.request().method() === 'PATCH')
+          const saving = page.waitForResponse((r) => isCall(r.request(), 'PatchPerson') && argsOf(r.request())[0] === 1003)
           await page.keyboard.press('Escape')
           await drawn(page)
           const after = await page.evaluate(() => {
@@ -578,7 +578,7 @@ const walks = [
             wrong.push(`${where}: ${stuck}`)
             await page.evaluate(() => document.activeElement?.blur())
             await drawn(page)
-            await page.evaluate(([key, value]) => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [key]: value }) }), [key, was[key]])
+            await page.evaluate(([key, value]) => window.__call('PatchPerson', 1003, { [key]: value }), [key, was[key]])
             continue
           }
           await saving
@@ -587,7 +587,7 @@ const walks = [
           if (after.on !== want) wrong.push(`${where}: after the first Escape the keyboard is on ${after.on}, not ${want}`)
           await page.keyboard.press('Escape')
           await page.waitForFunction(() => location.pathname === '/app/people')
-          await page.evaluate(([key, value]) => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [key]: value }) }), [key, was[key]])
+          await page.evaluate(([key, value]) => window.__call('PatchPerson', 1003, { [key]: value }), [key, was[key]])
         }
       }
       // Beside the list the keyboard is on the person's row, so the arrow
@@ -644,7 +644,7 @@ const walks = [
         await page.locator(state).filter({ hasText: /^Saved$/ }).waitFor()
         if ((await tops()) !== before) wrong.push(`with Saved over ${field} the page moved:\n\t${await tops()}\n\twas ${before}`)
       }
-      await page.evaluate(([notes, draft]) => fetch('/api/people/1008', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes, draft }) }), [was.notes, was.draft])
+      await page.evaluate(([notes, draft]) => window.__call('PatchPerson', 1008, { notes, draft }), [was.notes, was.draft])
       return wrong.join('\n\t')
     },
   },
@@ -685,13 +685,13 @@ const walks = [
         if (m.x < f.x || m.x + m.width > f.x + f.width || m.y < f.y || m.y + m.height > f.y + f.height) wrong.push(`at ${w} px the microphone is not inside the notes`)
         const pad = await notes.evaluate((t) => parseFloat(getComputedStyle(t).paddingRight))
         if (f.x + f.width - pad > m.x) wrong.push(`at ${w} px the words run under the microphone`)
-        const listening = page.waitForResponse((r) => r.url().endsWith('/api/listen'))
+        const listening = page.waitForResponse((r) => r.url().endsWith(callPath('Listen')))
         await mic.click()
         if ((await mic.getAttribute('aria-label')) !== 'Stop') wrong.push(`at ${w} px Dictate says ${await mic.getAttribute('aria-label')} while it listens`)
         await listening
         await away()
         if (!(await shown())) wrong.push(`at ${w} px the microphone hides while it listens`)
-        const saved = page.waitForResponse((r) => r.url().endsWith('/api/people/1006') && r.request().method() === 'PATCH')
+        const saved = page.waitForResponse((r) => isCall(r.request(), 'PatchPerson') && argsOf(r.request())[0] === 1006)
         await page.keyboard.press(key)
         await page.waitForFunction(() => document.querySelector('.person .mic button.dictate')?.getAttribute('aria-label') === 'Dictate')
         if (await shown()) wrong.push(`at ${w} px the microphone stays with the pointer away once the dictation ended`)
@@ -706,7 +706,7 @@ const walks = [
         const wide = await page.evaluate(() => document.scrollingElement.scrollWidth - innerWidth)
         if (wide > 0) wrong.push(`at ${w} px the page is ${wide} px wider than the window`)
         await page.evaluate(() => document.activeElement?.blur())
-        await page.evaluate((notes) => fetch('/api/people/1006', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes }) }), was)
+        await page.evaluate((notes) => window.__call('PatchPerson', 1006, { notes }), was)
       }
       return wrong.join('\n\t')
     },
@@ -768,8 +768,8 @@ const walks = [
     async run(page) {
       let answer
       const answered = new Promise((done) => (answer = done))
-      await page.route('**/api/profiles/*', async (route) => {
-        if (route.request().method() === 'PATCH') await answered
+      await page.route(`**${callPath('PatchProfile')}`, async (route) => {
+        await answered
         return route.fallback()
       })
       await page.goto(`${url}/app/people/1001`)
@@ -783,7 +783,7 @@ const walks = [
       if (seen.pressed !== 'false' || seen.busy !== 'true' || !seen.beam || !seen.title.startsWith('Rejecting')) wrong.push(`the frame of the click shows ${JSON.stringify(seen)}`)
       answer()
       await page.locator('button[aria-label="Not this person"][aria-pressed="true"]').waitFor()
-      await page.unroute('**/api/profiles/*')
+      await page.unroute(`**${callPath('PatchProfile')}`)
       // Left as the walks after it expect, not rejected.
       await notThem.click()
       await page.locator('button[aria-label="Not this person"][aria-pressed="false"]').waitFor()
@@ -806,8 +806,8 @@ const walks = [
       if (text !== 'LinkedIn') return `the button says ${text} once the answer is in`
       // What goes wrong next says its own words, not LinkedIn's (the
       // review of #124).
-      await page.route('**/api/people/1002', (route) => route.request().method() === 'PATCH'
-        ? route.fulfill({ status: 500, json: { error: 'The file could not be written.' } })
+      await page.route(`**${callPath('PatchPerson')}`, (route) => argsOf(route.request())[0] === 1002
+        ? failCall(route, 'The file could not be written.')
         : route.fallback())
       await page.locator('.actions button.connect').click()
       await line.filter({ hasText: 'The file could not be written.' }).waitFor()
@@ -821,8 +821,8 @@ const walks = [
     // #124).
     name: 'Notes the app could not save say so over them, and typing takes it away',
     async run(page) {
-      await page.route('**/api/people/1004', (route) => route.request().method() === 'PATCH'
-        ? route.fulfill({ status: 500, json: { error: 'The file could not be written.' } })
+      await page.route(`**${callPath('PatchPerson')}`, (route) => argsOf(route.request())[0] === 1004
+        ? failCall(route, 'The file could not be written.')
         : route.fallback())
       await page.goto(`${url}/app/people/1004`)
       const notes = page.locator('#notes-1004')
@@ -837,7 +837,7 @@ const walks = [
       await notes.press('End')
       await page.keyboard.type('.')
       await line.waitFor({ state: 'detached' })
-      await page.unroute('**/api/people/1004')
+      await page.unroute(`**${callPath('PatchPerson')}`)
       await notes.fill('')
       await notes.blur()
       return ''
@@ -850,8 +850,8 @@ const walks = [
     // put right, so it offers Report. The next click takes it away.
     name: 'Connect the app refuses says so under the row of buttons, with Report and no toast',
     async run(page) {
-      await page.route('**/api/people/1003', (route) => route.request().method() === 'PATCH'
-        ? route.fulfill({ status: 500, json: { error: 'The file could not be written.' } })
+      await page.route(`**${callPath('PatchPerson')}`, (route) => argsOf(route.request())[0] === 1003
+        ? failCall(route, 'The file could not be written.')
         : route.fallback())
       await page.goto(`${url}/app/people/1003`)
       const connect = page.locator('.actions button.connect')
@@ -862,11 +862,11 @@ const walks = [
       if (said !== 'The file could not be written. Report') return `the line says ${JSON.stringify(said)}`
       if (await page.locator('.toast').count()) return 'a toast shows too'
       if ((await connect.innerText()).trim() !== 'Connect') return 'Connect did not go back'
-      const about = page.waitForRequest((r) => r.url().endsWith('/api/report/about'))
+      const about = page.waitForRequest((r) => r.url().endsWith(callPath('ReportAbout')))
       await line.getByRole('button', { name: 'Report' }).click()
-      const body = JSON.parse((await about).postData() ?? '{}')
-      if (body.text !== 'The file could not be written.') return `Report sent ${JSON.stringify(body)}`
-      await page.unroute('**/api/people/1003')
+      const [text] = argsOf(await about)
+      if (text !== 'The file could not be written.') return `Report sent ${JSON.stringify(text)}`
+      await page.unroute(`**${callPath('PatchPerson')}`)
       await connect.click()
       await page.locator('.actions button.connect[aria-pressed="true"]').waitFor()
       if (await line.count()) return 'the line stays after Connect worked'
@@ -883,8 +883,8 @@ const walks = [
     async run(page) {
       let answer
       const answered = new Promise((done) => (answer = done))
-      await page.route('**/api/people/1003', async (route) => {
-        if (route.request().method() !== 'PATCH') return route.fallback()
+      await page.route(`**${callPath('PatchPerson')}`, async (route) => {
+        if (argsOf(route.request())[0] !== 1003) return route.fallback()
         await answered
         return route.fallback()
       })
@@ -899,10 +899,10 @@ const walks = [
       if (seen.says !== 'Connecting' || seen.pressed !== 'false' || seen.busy !== 'true') wrong.push(`the frame of the click shows ${JSON.stringify(seen)}`)
       answer()
       await page.locator('.actions button.connect[aria-pressed="true"]').waitFor()
-      await page.unroute('**/api/people/1003')
+      await page.unroute(`**${callPath('PatchPerson')}`)
       if (!(await person(page, 1003)).connected) wrong.push('the app did not take it')
       // Left as the walks after it expect, not connected.
-      await page.evaluate(() => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connected: false }) }))
+      await page.evaluate(() => window.__call('PatchPerson', 1003, { connected: false }))
       return wrong.join(', ')
     },
   },
@@ -996,7 +996,7 @@ const walks = [
       await connect.waitFor()
       const was = await connected()
       await connect.click()
-      await page.waitForFunction(async (was) => (await fetch('/api/people/1002').then((r) => r.json())).connected !== was, was)
+      await page.waitForFunction(async (was) => (await window.__call('Person', 1002)).connected !== was, was)
       await page.goto(`${url}/app/searches`)
       await page.locator('main').waitFor()
       await menu(page, 'undo')
@@ -1053,7 +1053,7 @@ const walks = [
       const typed = await notes.inputValue()
       // Out of the field, onto the page, as a click beside it does.
       await page.evaluate(() => document.activeElement.blur())
-      await page.waitForFunction(async (typed) => (await fetch('/api/people/1003').then((r) => r.json())).notes === typed, typed)
+      await page.waitForFunction(async (typed) => (await window.__call('Person', 1003)).notes === typed, typed)
         .catch(() => { throw new Error('the notes were not saved on leaving the field') })
       await menu(page, 'undo')
       await page.waitForFunction((was) => [...document.querySelectorAll('.detail-pane textarea')].at(-1).value === was, was)
@@ -1077,7 +1077,7 @@ const walks = [
       await page.keyboard.press('End')
       await page.keyboard.type(' saved')
       await page.evaluate(() => document.activeElement.blur())
-      await page.waitForFunction(async () => (await fetch('/api/people/1003').then((r) => r.json())).notes.endsWith(' saved'))
+      await page.waitForFunction(async () => (await window.__call('Person', 1003)).notes.endsWith(' saved'))
       await menu(page, 'undo')
       await page.waitForFunction(() => ![...document.querySelectorAll('.detail-pane textarea')].at(-1).value.endsWith(' saved'))
       await notes.click()
@@ -1103,7 +1103,7 @@ const walks = [
       await connect.waitFor()
       const was = await connected()
       await connect.click()
-      await page.waitForFunction(async (was) => (await fetch('/api/people/1006').then((r) => r.json())).connected !== was, was)
+      await page.waitForFunction(async (was) => (await window.__call('Person', 1006)).connected !== was, was)
       const notes = page.locator('.detail-pane textarea').last()
       await notes.click()
       const before = await notes.inputValue()
@@ -1131,8 +1131,8 @@ const walks = [
     name: 'New puts the best fit first in each day, and a person says what their fit adds up to',
     async run(page) {
       await page.goto(`${url}/app/people`)
-      const set = (v) => page.evaluate((v) => fetch('/api/settings/home_city', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: v }) }).then((r) => r.status), v)
-      if ((await set('Cologne')) !== 200) return 'Where you are did not take Cologne'
+      const set = (v) => ask('PatchSetting', 'home_city', v)
+      if (!(await set('Cologne')).ok) return 'Where you are did not take Cologne'
       try {
         await page.reload()
         await page.locator('.prow').first().waitFor()
@@ -1256,8 +1256,7 @@ const walks = [
     // and stretched that area to the list's whole length.
     name: 'With a long list, only the list and the person scroll, never the page round them',
     async run(page) {
-      await page.route((u) => u.pathname === '/api/people', async (route) => {
-        if (route.request().method() !== 'GET') return route.continue()
+      await page.route(`**${callPath('People')}`, async (route) => {
         const r = await route.fetch()
         const body = await r.json()
         if (!body.people.length) return route.fulfill({ response: r, json: body })

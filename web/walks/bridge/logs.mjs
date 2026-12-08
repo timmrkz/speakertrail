@@ -2,7 +2,7 @@
 // the window tells the log, read from the log's file, and Settings, Logs.
 // `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, call, isAnswer, isCall, argsOf } from '../lib/bridge.mjs'
 
 // What the log holds of the window since the walk began: its acts, one
 // line each written the moment the window tells of it, before any line it
@@ -29,7 +29,7 @@ async function heard() {
 // walks run side by side.
 async function until(page, ok) {
   for (;;) {
-    const next = page.waitForResponse((r) => /\/api\/log\/(said|acted)$/.test(r.url()))
+    const next = page.waitForResponse((r) => isAnswer(r, 'Said') || isAnswer(r, 'Acted'))
     // A wait no longer needed ends with the page, and says nothing.
     next.catch(() => {})
     const h = await heard()
@@ -49,11 +49,11 @@ const walks = [
       // log the lines an act sets off carry its id too.
       const ids = []
       page.on('request', (r) => {
-        if (r.method() === 'POST' && r.url().endsWith('/api/log/acted')) ids.push(JSON.parse(r.postData() ?? '{}').id)
+        if (isCall(r, 'Acted')) ids.push(argsOf(r)[0]?.id)
       })
       await page.goto(`${url}/app/people`)
       await page.locator('.prow').first().waitFor()
-      const names = await page.evaluate(() => fetch('/api/people').then((r) => r.json()).then((d) => d.people.flatMap((p) => [p.name, p.headline ?? ''].filter(Boolean))))
+      const names = await call('People', {}).then((d) => d.people.flatMap((p) => [p.name, p.headline ?? ''].filter(Boolean)))
       await page.locator('.prow').nth(1).click()
       await page.locator('.detail-pane .person').waitFor()
       await page.locator('.detail-pane .person-name').click()
@@ -104,7 +104,7 @@ const walks = [
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto(`${url}/app/people`)
       await page.locator('.prow').first().waitFor()
-      const names = await page.evaluate(() => fetch('/api/people').then((r) => r.json()).then((d) => d.people.flatMap((p) => [p.name, p.headline ?? ''].filter(Boolean))))
+      const names = await call('People', {}).then((d) => d.people.flatMap((p) => [p.name, p.headline ?? ''].filter(Boolean)))
       await page.locator('.prow').nth(1).click()
       const sheet = page.locator('.sheet[role=dialog]')
       await sheet.waitFor()
@@ -144,8 +144,7 @@ const walks = [
       await page.setViewportSize({ width: 390, height: 844 })
       // A toast that ran out, as the window says it to the log.
       await page.goto(`${url}/app/settings`)
-      await page.evaluate(() => fetch('/api/log/said', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify([{ at: Date.now(), level: 'warn', toast: true, text: 'Could not reach the app. Try again.' }]) }))
+      await page.evaluate(() => window.__call('Said', [{ at: Date.now(), level: 'warn', toast: true, text: 'Could not reach the app. Try again.' }]))
       await page.reload()
       const head = page.locator('section.group:has(h2:text-is("Logs")) .desc')
       await head.filter({ hasText: 'line' }).waitFor()
@@ -154,7 +153,7 @@ const walks = [
       if ((await page.locator('.logged .text').innerText()).trim() !== 'Could not reach the app. Try again.') return 'the toast that ran out is not listed'
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
       if (wide > 0) return `the page is ${wide} px wider than the window`
-      const show = page.waitForRequest((r) => r.url().endsWith('/api/log/show') && r.method() === 'POST')
+      const show = page.waitForRequest((r) => isCall(r, 'ShowAppLog'))
       await page.getByRole('button', { name: "Show the app's log in folder" }).click()
       await show
       await page.getByRole('button', { name: "Remove the app's log" }).click()

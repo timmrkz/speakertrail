@@ -35,8 +35,8 @@ export async function asking(page) {
 export async function reads(page) {
   await page.addInitScript(() => {
     window.__read = {}
-    // The app reads an answer's body as text or as JSON, see send in
-    // src/lib/api.ts.
+    // The app reads an answer's body as text or as JSON, see Call in
+    // web/bridge/runtime.ts.
     for (const how of ['text', 'json']) {
       const body = Response.prototype[how]
       Response.prototype[how] = function () {

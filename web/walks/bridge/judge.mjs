@@ -10,8 +10,9 @@
 // so nothing waits on the clock. The walks build on each other, in
 // order. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, call, isAnswer, isCall, argsOf } from '../lib/bridge.mjs'
 
+// api asks the bridge's own routes, under /bridge/.
 async function api(method, path, body) {
   const r = await fetch(`${url}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
   if (!r.ok) throw new Error(`${method} ${path} answered ${r.status}: ${await r.text()}`)
@@ -64,7 +65,7 @@ const walks = [
       await told(page, { state: 'cancelled' })
       await shows(page, 'Judge')
       await model('release')
-      const judged = await Promise.all([LEA, IDA, BEN].map((id) => api('GET', `/api/people/${id}`).then((p) => p.judgement)))
+      const judged = await Promise.all([LEA, IDA, BEN].map((id) => call('Person', id).then((p) => p.judgement)))
       if (judged.some(Boolean)) return `the stopped judging judged ${JSON.stringify(judged)}`
       return ''
     },
@@ -192,11 +193,11 @@ const walks = [
       const notThem = page.getByRole('button', { name: 'Not this person' })
       if (!(await notThem.getAttribute('title')).includes('language model')) return `its title says ${await notThem.getAttribute('title')}`
       // The line goes at once, and the app has it once its answer is back.
-      const taken = page.waitForResponse((r) => r.url().includes(`/api/profiles/${LEA}`) && r.request().method() === 'PATCH')
+      const taken = page.waitForResponse((r) => isAnswer(r, 'PatchProfile') && argsOf(r.request())[0] === LEA)
       await notThem.click()
       await line.waitFor({ state: 'detached' })
       await taken
-      const p = await api('GET', `/api/people/${LEA}`)
+      const p = await call('Person', LEA)
       if (p.profiles[0].review !== 'confirmed' || p.judgement.rejected) return `the app has ${JSON.stringify([p.profiles[0].review, p.judgement])}`
       await api('POST', '/bridge/menu/undo')
       await line.waitFor()
@@ -218,7 +219,7 @@ const walks = [
       await page.locator('.agreement').getByRole('button', { name: 'Take back' }).click()
       await page.waitForFunction(() => ![...document.querySelectorAll('.agreement .said')].some((x) => x.innerText.startsWith('It turned down')))
       if (await page.getByRole('dialog').count()) return 'Take back asked first, though Undo takes it back'
-      const reviews = () => Promise.all([LEA, PAUL].map((id) => api('GET', `/api/people/${id}`).then((p) => p.profiles[0].review)))
+      const reviews = () => Promise.all([LEA, PAUL].map((id) => call('Person', id).then((p) => p.profiles[0].review)))
       if ((await reviews()).some((r) => r !== 'confirmed')) return `the trainer and the coach are ${JSON.stringify(await reviews())}`
       await api('POST', '/bridge/menu/undo')
       // Undo rejects them again and opens the first person it changed, as
@@ -296,8 +297,8 @@ const walks = [
     // Rejected whom the model or the app turned down on an older brief.
     name: 'Judge counts and judges the list it is on, New or Rejected',
     async run(page) {
-      const brief = (await api('GET', '/api/settings')).settings.find((x) => x.key === 'judge_brief').value
-      await api('PATCH', '/api/settings/judge_brief', { value: `${brief}\n\nMakers only.` })
+      const brief = (await call('Settings')).find((x) => x.key === 'judge_brief').value
+      await call('PatchSetting', 'judge_brief', `${brief}\n\nMakers only.`)
       try {
         await model('hold')
         await people(page)
@@ -306,10 +307,10 @@ const walks = [
         await page.locator('main .filters button', { hasText: 'Rejected' }).click()
         await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('2 people under Rejected again'))
         if (!(await title()).includes('never whom you rejected yourself')) return `under Rejected its title says ${await title()}`
-        const asked = page.waitForRequest((r) => r.url().endsWith('/api/judge') && r.method() === 'POST')
+        const asked = page.waitForRequest((r) => isCall(r, 'Judge'))
         await button(page).click()
-        const body = (await asked).postDataJSON()
-        if (body.from !== 'open' || body.filter !== 'rejected') return `it asked for ${(await asked).postData()}`
+        const [from, filter] = argsOf(await asked)
+        if (from !== 'open' || filter !== 'rejected') return `it asked for ${from} and ${filter}`
         await told(page, { total: 2, from: 'rejected' })
         // Its title says which list it goes down, whichever list shows.
         await page.locator('main .filters button', { hasText: 'New' }).click()
@@ -317,12 +318,12 @@ const walks = [
         await page.locator('main .filters button', { hasText: 'Rejected' }).click()
         await model('release')
         await told(page, { state: 'done', done: 2 })
-        const judged = await Promise.all([LEA, PAUL].map((id) => api('GET', `/api/people/${id}`).then((p) => p.judgement?.rejected)))
+        const judged = await Promise.all([LEA, PAUL].map((id) => call('Person', id).then((p) => p.judgement?.rejected)))
         if (judged.some((r) => r !== true)) return `the trainer and the coach, judged again, are rejected ${JSON.stringify(judged)}`
         await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.startsWith('Nobody under Rejected waits'))
         return ''
       } finally {
-        await api('PATCH', '/api/settings/judge_brief', { value: brief })
+        await call('PatchSetting', 'judge_brief', brief)
       }
     },
   },

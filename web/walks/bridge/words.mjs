@@ -4,7 +4,7 @@
 // 4 December 2026, after a person he remembered by their profile could
 // not be found by it. `make bridge-walks` runs it, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, call, isAnswer, argsOf } from '../lib/bridge.mjs'
 
 const browser = await chromium.launch()
 let failed = 0
@@ -70,9 +70,8 @@ await walk('A name finds the person, and the row says what they do, as without a
 // where All stood.
 await walk('A search shows the first filter with someone, and goes back once emptied', async (page) => {
   const pressed = (label) => page.locator('main .filters button[aria-pressed="true"]', { hasText: label })
-  const all = await page.request.get(`${url}/api/people?q=paul`)
-  const paul = (await all.json()).people[0].id
-  await page.request.patch(`${url}/api/people/${paul}`, { data: { connected: true } })
+  const paul = (await call('People', { q: 'paul' })).people[0].id
+  await call('PatchPerson', paul, { connected: true })
   try {
     await page.goto(`${url}/app/people`)
     await page.locator('main .prow').first().waitFor()
@@ -101,14 +100,14 @@ await walk('A search shows the first filter with someone, and goes back once emp
     await pressed('Connected').waitFor()
     await page.locator('main .filters button', { hasText: 'Snoozed' }).click()
     await pressed('Snoozed').waitFor()
-    const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/people' && !new URL(r.url()).searchParams.get('q'))
+    const asked = page.waitForResponse((r) => isAnswer(r, 'People') && !argsOf(r.request())[0]?.q)
     await field.fill('')
     await asked
     await page.locator('main .rows-wrap', { hasText: 'Nobody snoozed' }).waitFor()
     if (!(await pressed('Snoozed').count())) return 'the emptied search left Snoozed, which was picked while searching'
     return ''
   } finally {
-    await page.request.patch(`${url}/api/people/${paul}`, { data: { connected: false } })
+    await call('PatchPerson', paul, { connected: false })
   }
 })
 

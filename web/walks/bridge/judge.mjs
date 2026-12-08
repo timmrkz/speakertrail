@@ -72,8 +72,9 @@ const walks = [
   {
     // Tim's choice of 5 December 2026: "Only the list I'm on". Since 6
     // December 2026 New is the only list of the open, all of them, so
-    // Judge goes down New from any list, to whom it found longest ago.
-    name: 'Judge goes down New alone, from any list, and its title says so',
+    // Judge goes down New from any list but Rejected, to whom it found
+    // longest ago.
+    name: 'Judge goes down New alone, from any list but Rejected, and its title says so',
     async run(page) {
       await model('unload')
       await model('hold')
@@ -304,10 +305,16 @@ const walks = [
         if ((await title()).includes('under Rejected')) return `under New its title says ${await title()}`
         await page.locator('main .filters button', { hasText: 'Rejected' }).click()
         await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('2 people under Rejected again'))
+        if (!(await title()).includes('never whom you rejected yourself')) return `under Rejected its title says ${await title()}`
         const asked = page.waitForRequest((r) => r.url().endsWith('/api/judge') && r.method() === 'POST')
         await button(page).click()
-        if ((await asked).postDataJSON().from !== 'rejected') return `it asked for ${(await asked).postData()}`
+        const body = (await asked).postDataJSON()
+        if (body.from !== 'open' || body.filter !== 'rejected') return `it asked for ${(await asked).postData()}`
         await told(page, { total: 2, from: 'rejected' })
+        // Its title says which list it goes down, whichever list shows.
+        await page.locator('main .filters button', { hasText: 'New' }).click()
+        await page.waitForFunction(() => / of 2 under Rejected/.test(document.querySelector('.list-pane .controls button.judge')?.title ?? ''))
+        await page.locator('main .filters button', { hasText: 'Rejected' }).click()
         await model('release')
         await told(page, { state: 'done', done: 2 })
         const judged = await Promise.all([LEA, PAUL].map((id) => api('GET', `/api/people/${id}`).then((p) => p.judgement?.rejected)))

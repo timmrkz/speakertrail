@@ -124,28 +124,22 @@ func (j *Judger) Now() *Job {
 	return &out
 }
 
-// Open is Judge on People under New, or any list but Rejected: one pass
-// down New as People shows it, each person with a profile text once,
-// judged already or not, see store.Data.JudgeOnPeople. So Judge works
-// whenever someone is new, and each judgement adds to the ones before
-// (Tim, 5 December 2026).
-func (j *Judger) Open() (Job, error) {
+// Open is Judge on People, down the list Tim is on, filter, see
+// store.Data.JudgeList: under any list but Rejected one pass down New as
+// People shows it, each person with a profile text once, judged already
+// or not, so Judge works whenever someone is new, and each judgement adds
+// to the ones before (Tim, 5 December 2026). Under Rejected whom the
+// model or the app rejected and the model has not judged on the brief and
+// text there are now, and the job is from rejected.
+func (j *Judger) Open(filter string) (Job, error) {
 	var ids []int64
 	j.Store.Read(func(d *store.Data) {
-		ids = d.JudgeOnPeople(j.now())
+		ids = d.JudgeList(filter, j.now())
 	})
+	if store.JudgeListOf(filter) == "rejected" {
+		return j.Start("rejected", ids)
+	}
 	return j.Start("open", ids)
-}
-
-// Rejected is Judge on People under Rejected: whom the model or the app
-// rejected and the model has not judged on the brief and text there are
-// now, down the list, see store.Data.JudgeUnderRejected.
-func (j *Judger) Rejected() (Job, error) {
-	var ids []int64
-	j.Store.Read(func(d *store.Data) {
-		ids = d.JudgeUnderRejected(j.now())
-	})
-	return j.Start("rejected", ids)
 }
 
 // Run judges whom a run found new or read the profile of, who is open

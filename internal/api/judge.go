@@ -109,13 +109,15 @@ func (a *API) takeBackJudged(w http.ResponseWriter, r *http.Request) {
 	send(w, http.StatusOK, map[string]int{"taken_back": n})
 }
 
-// startJudging starts judging: from open, Judge on People down New, see
-// store.Data.JudgeOnPeople, from rejected, Judge on People under
-// Rejected, see store.Data.JudgeUnderRejected, or from decided, everyone Tim decided on, to see
+// startJudging starts judging: from open, Judge on People down the list
+// People shows, see store.Data.JudgeList, or from decided, everyone Tim decided on, to see
 // how often the model agrees with him.
 func (a *API) startJudging(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		From string `json:"from"`
+		// Filter is the list People shows, which says what open judges,
+		// see store.Data.JudgeList.
+		Filter string `json:"filter"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -128,13 +130,11 @@ func (a *API) startJudging(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch in.From {
 	case "open":
-		job, err = a.Judge.Open()
-	case "rejected":
-		job, err = a.Judge.Rejected()
+		job, err = a.Judge.Open(in.Filter)
 	case "decided":
 		job, err = a.Judge.Decided()
 	default:
-		fail(w, http.StatusBadRequest, "from is open, rejected or decided")
+		fail(w, http.StatusBadRequest, "from is open or decided")
 		return
 	}
 	if err != nil {

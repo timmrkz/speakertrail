@@ -662,6 +662,37 @@ func (d *Data) judgeDown(filter string, now time.Time, judge func(p *Person) boo
 	return out
 }
 
+// JudgeListOf is the list Judge on People goes down when People shows
+// filter: Rejected under Rejected, New under any other. Tim chose "The
+// list I'm on" on 8 December 2026, and under Connected and Snoozed it
+// goes down New, as it did since 6 December 2026.
+func JudgeListOf(filter string) string {
+	if filter == "rejected" {
+		return "rejected"
+	}
+	return "new"
+}
+
+// JudgeList is whom Judge on People judges when People shows filter, see
+// JudgeListOf, JudgeOnPeople and JudgeUnderRejected.
+func (d *Data) JudgeList(filter string, now time.Time) []int64 {
+	if JudgeListOf(filter) == "rejected" {
+		return d.JudgeUnderRejected(now)
+	}
+	return d.JudgeOnPeople(now)
+}
+
+// JudgeCount is how many people JudgeList gives, and how many of them
+// for the first time on this brief and text, without sorting, since
+// People asks for it with every read.
+func (d *Data) JudgeCount(filter string, now time.Time) (total, first int) {
+	fresh, again, rejected := d.JudgeCounts(now)
+	if JudgeListOf(filter) == "rejected" {
+		return rejected, rejected
+	}
+	return fresh + again, fresh
+}
+
 // JudgeCounts is how many people Judge on People judges, as
 // JudgeOnPeople and JudgeUnderRejected do, in one pass without sorting,
 // since People asks for it with every read: under New for the first time

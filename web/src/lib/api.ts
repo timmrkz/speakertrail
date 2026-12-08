@@ -223,6 +223,16 @@ export interface Judgement {
 
 // The judging under way, or the last, see docs/api.md, Judging. It comes
 // as the event judge each time it moves on.
+// Whom Judge on People judges on the list People shows, as Go decides:
+// list is the list it goes down, Rejected under Rejected and New under any
+// other, total how many, first how many of them for the first time on this
+// brief and text.
+export interface JudgeCount {
+  list: 'new' | 'rejected'
+  total: number
+  first: number
+}
+
 export interface JudgeJob {
   state: 'loading' | 'judging' | 'done' | 'failed' | 'cancelled'
   // What started it: Judge on People, a run, or Compare in Settings.
@@ -975,7 +985,7 @@ export const api = {
   // Every file of the log goes, after Settings asked. It gives the log as
   // it is then: the one line that says so.
   removeAppLog: () => request<LogStatus>('DELETE', '/api/log'),
-  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; to_judge: number; judge_again: number; judge_rejected: number; filter: PeopleFilter }>('GET', `/api/people${qs(q)}`),
+  people: (q: PeopleQuery) => request<{ people: Person[]; counts: Record<PeopleFilter, number>; links: LinksFound | null; judge: JudgeCount; filter: PeopleFilter }>('GET', `/api/people${qs(q)}`),
   addPeople: (text: string) => request<Added>('POST', '/api/people', { text }),
   person: (id: number) => request<PersonDetail>('GET', `/api/people/${id}`),
   // Keeps a LinkedIn page Tim copied in Chrome as a person's profile.
@@ -1085,7 +1095,7 @@ export const api = {
   judging: () => request<Judging>('GET', '/api/judge'),
   // Judge the open people not judged yet, or everyone Tim decided on.
   // Judge on People works down the list in the order sort gives it.
-  judge: (from: 'open' | 'rejected' | 'decided') => request<JudgeJob>('POST', '/api/judge', { from }),
+  judge: (from: 'open' | 'decided', filter?: PeopleFilter) => request<JudgeJob>('POST', '/api/judge', { from, filter }),
   stopJudging: () => request<void>('POST', '/api/judge/cancel', {}),
   // Open again everyone the model rejected. It never rejects them again.
   takeBackJudged: () => request<{ taken_back: number }>('POST', '/api/judge/take-back', {}),

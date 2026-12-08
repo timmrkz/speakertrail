@@ -1,7 +1,7 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
   import { tick, untrack } from 'svelte'
-  import { api, type LinksFound, type PeopleFilter, type Person, type PersonDetail as Detail } from '../lib/api'
+  import { api, type JudgeCount, type LinksFound, type PeopleFilter, type Person, type PersonDetail as Detail } from '../lib/api'
   import { fmtAbout, fmtLeft, fmtUntil, plural } from '../lib/format'
   import { pageKey, typing } from '../lib/keys'
   import { sheet } from '../lib/sheet'
@@ -43,10 +43,8 @@
   // its own words.
   let linksFor = $state<string | null>(null)
 
-  // How many open people the language model has still to judge.
-  let toJudge = $state(0)
-  let judgeAgain = $state(0)
-  let judgeRejected = $state(0)
+  // Whom Judge judges on the list shown, as Go decides, see JudgeCount.
+  let judgeCount = $state<JudgeCount>({ list: 'new', total: 0, first: 0 })
 
   // New words show the first filter, left to right, that has someone,
   // when the one Tim picked has nobody, rather than leaving him on an
@@ -108,9 +106,7 @@
       }
     }
     counts = r.counts
-    toJudge = r.to_judge
-    judgeAgain = r.judge_again
-    judgeRejected = r.judge_rejected
+    judgeCount = r.judge
     // An answer to a search since changed says nothing of this one.
     if (params.q === query) {
       links = r.links
@@ -154,12 +150,6 @@
     judgedAt = judgeWatch.judged
     untrack(() => people.run(fetchPeople({ q: query, filter }), { quiet: true }))
   })
-  // Judge judges the list Tim is on: Rejected under Rejected, New under
-  // any other, so its count is of the list he sees. Tim, 8 December 2026,
-  // of 191 with 92 under New: "where does the one hundred ninety one come
-  // from?"
-  let underRejected = $derived(filter === 'rejected')
-  let judgeNone = $derived(underRejected ? !judgeRejected : !toJudge && !judgeAgain)
   // How far it is shows on the button itself, not only in its title.
   // Tim, 5 December 2026: "The overview for the progress is like really
   // bad. I don't know what's happening."
@@ -168,27 +158,34 @@
     const j = judgeJob
     if (j) {
       const left = j.seconds_left !== null ? `, ${fmtLeft(j.seconds_left)}` : ''
-      return `${j.state === 'loading' ? 'Loading the language model' : `Judging ${j.done} of ${j.total}${left}`}. Click to stop. Whom it judged keeps the verdict`
+      const where = j.from === 'rejected' ? ' under Rejected' : j.from === 'open' ? ' under New' : ''
+      return `${j.state === 'loading' ? 'Loading the language model' : `Judging ${j.done} of ${j.total}${where}${left}`}. Click to stop. Whom it judged keeps the verdict`
     }
-    // Under Rejected, whom the model or the app turned down and the model
-    // has not judged on the brief there is now, so a looser one opens
-    // them.
-    if (underRejected) {
-      if (!judgeRejected) return `Nobody under Rejected waits to be judged. Whom the model or the app turned down is judged again here after a change to the brief`
-      return `Have the language model judge ${plural(judgeRejected, 'person', 'people')} under Rejected again, on the brief as it is now, from the top down. Whom it no longer turns down moves to New. It reads each profile on this Mac, a few seconds each`
+    // Judge judges the list Tim is on, Rejected under Rejected and New
+    // under any other, as Go decides, so its count is of a list he sees.
+    // Tim, 8 December 2026, of 191 with 92 under New: "where does the one
+    // hundred ninety one come from?" Under Rejected it judges whom the
+    // model or the app turned down and the model has not judged on the
+    // brief there is now, so a looser one opens them, and the title says
+    // why that is fewer than Rejected holds (Tim: "there are 600 people in
+    // rejected. Why are only 99 judged?").
+    const n = judgeCount.total
+    if (judgeCount.list === 'rejected') {
+      const whom = `It judges only whom the language model or the app turned down on an earlier brief, never whom you rejected yourself or whom the age ruled out`
+      if (!n) return `Nobody under Rejected waits to be judged. ${whom}, once the brief changes`
+      return `Have the language model judge ${plural(n, 'person', 'people')} under Rejected again, on the brief as it is now, from the top down. ${whom}. Whom it no longer turns down moves to New. It reads each profile on this Mac, a few seconds each`
     }
     // Judge works whenever someone is open: one pass down the list, whom
     // it judged already among the rest, and the answers add up (Tim, 5
     // December 2026).
-    const n = toJudge + judgeAgain
     if (!n) return `Nobody under New has a profile to judge. New people are judged after each run`
-    const fresh = toJudge && judgeAgain ? `, ${toJudge} of them for the first time` : ''
+    const fresh = judgeCount.first && judgeCount.first < n ? `, ${judgeCount.first} of them for the first time` : ''
     return `Have the language model judge ${plural(n, 'person', 'people')}, from the top of New down, once each${fresh}: worth asking, maybe, or not for the podcast, and why. Each judgement adds to the ones before. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
   })
   function judgeAct() {
     // From the top of the list as it shows, so the row it judges is where
     // Tim looks (Tim, 2 December 2026).
-    void (judgeJob ? judgeWatch.stop() : judgeWatch.start(underRejected ? 'rejected' : 'open'))
+    void (judgeJob ? judgeWatch.stop() : judgeWatch.start('open', filter))
   }
 
   // What adding or a pasted profile changed, or Undo and Redo in the Edit
@@ -663,7 +660,7 @@
           {#if runWatch.working}<Busy fraction={runShare(going)} />{/if}
           <Icon name={mode === 'add' || mode === 'none' ? 'plus' : mode === 'open' ? 'chevron' : going ? 'stop' : 'run'} />{runLabel}
         </button>
-        <button class="btn judge" type="button" onclick={judgeAct} disabled={judgeWatch.busy || (!judgeJob && judgeNone)}
+        <button class="btn judge" type="button" onclick={judgeAct} disabled={judgeWatch.busy || (!judgeJob && !judgeCount.total)}
           title={judgeTitle} aria-label={judgeLabel}>
           {#if judgeJob}<Busy fraction={judgeJob.fraction} />{/if}
           <Icon name="judge" />{judgeLabel}

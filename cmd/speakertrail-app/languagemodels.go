@@ -69,7 +69,7 @@ type LanguageState struct {
 // download would do, err when this Mac or this build cannot. Why says
 // what stands in the way, empty when nothing does.
 type LanguageStanding struct {
-	Mark string `json:"mark"`
+	Mark string `json:"mark" ts:"'ok' | 'warn' | 'err'"`
 	Why  string `json:"why"`
 }
 

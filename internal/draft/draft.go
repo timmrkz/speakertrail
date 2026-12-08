@@ -62,7 +62,7 @@ type Job struct {
 	Error string `json:"error,omitempty"`
 	// Fix says what in Settings fixes the failure, when something there
 	// does: FixExaKey, FixLanguageModel or FixTemplate.
-	Fix string `json:"fix,omitempty"`
+	Fix string `json:"fix,omitempty" ts:"'exa_key' | 'language_model' | 'template'"`
 	// Problem says why a draft that is done lacks the model's part: its
 	// answer did not fit the schema, so the message has … there for Tim
 	// to write.

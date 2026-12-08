@@ -96,7 +96,7 @@ with `dorny/paths-filter`. As in FrameFairy.
 
 | Changed | Starts |
 | --- | --- |
-| Go: any file outside `web/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `web/` Go reads, its Go files, `web/dist/.keep`, `web/.npmrc`, `web/package.json` and `web/src/lib/events.ts`, the filter `goread` | `go`, `make lint` and `make unit`, `bridge`, `make bridge-walks`, and `macos`, the app built on a Mac and its Go tests |
+| Go: any file outside `web/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `web/` Go reads, its Go files, `web/dist/.keep`, `web/.npmrc`, `web/package.json` and `web/src/lib/shapes.ts`, the filter `goread` | `go`, `make lint` and `make unit`, `bridge`, `make bridge-walks`, and `macos`, the app built on a Mac and its Go tests |
 | the interface: `web/`, the Makefile and `.github/workflows/` | `web`, `make interface` and the interface built, and `bridge`. Not `macos`, since the build of the pull request in `builds.yml` makes the app with its interface on a Mac already, and a Mac is scarce |
 | only the docs, `docs/`, any `.md`, `.claude/` | nothing |
 

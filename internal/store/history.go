@@ -59,7 +59,7 @@ var ErrChangedSince = errors.New("this has changed since, so it cannot be taken 
 // Thing is what one change reaches, and what an undo of it shows.
 type Thing struct {
 	// Kind is person, search, exclusion, template, points or setting.
-	Kind string `json:"kind"`
+	Kind string `json:"kind" ts:"'person' | 'people' | 'search' | 'exclusion' | 'template' | 'points' | 'setting'"`
 	// ID is the person's, the search's or the exclusion's.
 	ID int64 `json:"id,omitempty"`
 	// Key is the setting's.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	apipkg "github.com/timmrkz/speakertrail/internal/api"
 	"github.com/timmrkz/speakertrail/internal/updates"
 )
 
@@ -29,7 +30,7 @@ func (u updatesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	c := u.get()
 	if c == nil {
-		answer(w, http.StatusServiceUnavailable, map[string]string{"error": "Not ready yet"})
+		refuse(w, http.StatusServiceUnavailable, "Not ready yet")
 		return
 	}
 	switch r.Method + " " + r.URL.Path {
@@ -46,17 +47,17 @@ func (u updatesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Channel string `json:"channel"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-			answer(w, http.StatusBadRequest, map[string]string{"error": "The request is not valid JSON"})
+			refuse(w, http.StatusBadRequest, "The request is not valid JSON")
 			return
 		}
 		if err := c.Follow(body.Channel); err != nil {
-			answer(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			refuse(w, http.StatusConflict, err.Error())
 			return
 		}
 		answer(w, http.StatusOK, c.State())
 	case "POST /api/updates/relaunch":
 		if err := c.Restart(); err != nil {
-			answer(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			refuse(w, http.StatusConflict, err.Error())
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -64,21 +65,27 @@ func (u updatesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Only the running build's commit, never one the interface names.
 		link := updates.CommitURL(buildCommit)
 		if link == "" {
-			answer(w, http.StatusConflict, map[string]string{"error": "This build was made on this Mac and has no commit"})
+			refuse(w, http.StatusConflict, "This build was made on this Mac and has no commit")
 			return
 		}
 		if u.open == nil {
-			answer(w, http.StatusConflict, map[string]string{"error": errors.New("there is no browser to open it in").Error()})
+			refuse(w, http.StatusConflict, errors.New("there is no browser to open it in").Error())
 			return
 		}
 		if err := u.open(link); err != nil {
-			answer(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			refuse(w, http.StatusConflict, err.Error())
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	default:
-		answer(w, http.StatusNotFound, map[string]string{"error": "No such endpoint"})
+		refuse(w, http.StatusNotFound, "No such endpoint")
 	}
+}
+
+// refuse answers a request that failed, with why, as the API does, see
+// api.Failure.
+func refuse(w http.ResponseWriter, status int, why string) {
+	answer(w, status, apipkg.Failure{Error: why})
 }
 
 func answer(w http.ResponseWriter, status int, v any) {

@@ -122,7 +122,7 @@ type UpdateState struct {
 	// warn, err or none. Standing is the line under the build.
 	Following      string         `json:"following"`
 	FollowingLabel string         `json:"followingLabel"`
-	Tone           string         `json:"tone"`
+	Tone           string         `json:"tone" ts:"'' | 'warn' | 'err'"`
 	Standing       UpdateStanding `json:"standing"`
 }
 

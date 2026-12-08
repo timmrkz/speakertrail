@@ -28,7 +28,7 @@ const quitAgain = 3 * time.Second
 // app is on its way out. FrameFairy sends the word alone, and its
 // interface kept its own 3000 ms, a second copy of quitAgain.
 type Quitting struct {
-	What string `json:"what"`
+	What string `json:"what" ts:"'ask' | 'going'"`
 	MS   int64  `json:"ms,omitempty"`
 }
 
@@ -193,7 +193,7 @@ type quitAPI struct{ leave *leaving }
 func (q quitAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method+" "+r.URL.Path != "POST /api/quit/stay" {
-		answer(w, http.StatusNotFound, map[string]string{"error": "No such endpoint"})
+		refuse(w, http.StatusNotFound, "No such endpoint")
 		return
 	}
 	q.leave.stay()

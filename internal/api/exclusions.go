@@ -24,6 +24,13 @@ type exclusionsJSON struct {
 	Hiding     int             `json:"hiding"`
 }
 
+// exclusionAddedJSON is every exclusion, with the phrase just added as it
+// was kept.
+type exclusionAddedJSON struct {
+	exclusionsJSON
+	Added string `json:"added"`
+}
+
 // listExclusions lists the exclusions in the order of their phrases. Who
 // two of them match counts for the first.
 func listExclusions(d *store.Data) exclusionsJSON {
@@ -74,10 +81,7 @@ func (a *API) addExclusion(w http.ResponseWriter, r *http.Request) {
 	}
 	// With the phrase as it was kept, so the window says what it leaves
 	// out in the app's words.
-	var out struct {
-		exclusionsJSON
-		Added string `json:"added"`
-	}
+	var out exclusionAddedJSON
 	a.Store.Read(func(d *store.Data) { out.exclusionsJSON = listExclusions(d) })
 	out.Added = added
 	send(w, http.StatusCreated, out)

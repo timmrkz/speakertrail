@@ -1,40 +1,55 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
+
+	"github.com/timmrkz/speakertrail/internal/shapes"
 )
 
-// The window listens for exactly the events the app sends, by the names
-// in events.go and web/src/lib/events.ts, held to each other both ways.
-// Every send in the app's Go goes by a name from the list, never one
-// written out where it is sent, so a name changed on one side alone fails
-// here rather than in a window that waits for nothing (#109). That every
-// Events.On in the window goes by a name from events.ts is the window's
-// own test, events.test.ts.
+// shapesFile is the window's types, made from Go.
+const shapesFile = "../../web/src/lib/shapes.ts"
+
+// The window's types are made from the Go types the app sends, and the
+// events from events.go with what each carries, so a name or a field
+// changed in Go alone fails here rather than in a window that reads
+// what is not there (#109). Where the file differs from what Go makes,
+// the test writes it anew, outside CI, and fails until it is committed.
+// That every Events.On in the window goes by a name from AppEvent is the
+// window's own test, events.test.ts.
 //
-// On the real disk: the app's own source and the window's.
-func TestTheWindowHearsWhatTheAppSends(t *testing.T) {
-	ts, err := os.ReadFile("../../web/src/lib/events.ts")
+// On the real disk: the window's source.
+func TestTheWindowsShapesAreMadeFromGo(t *testing.T) {
+	made, err := shapes.TypeScript(windowShapes(), sent)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var window []string
-	for _, m := range regexp.MustCompile(`(?m)^\s+\w+: '([a-z-]+)',$`).FindAllStringSubmatch(string(ts), -1) {
-		window = append(window, m[1])
+	have, err := os.ReadFile(shapesFile)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
 	}
-	app := slices.Clone(sent)
-	slices.Sort(app)
-	slices.Sort(window)
-	if !slices.Equal(app, window) {
-		t.Errorf("the app sends %v, the window names %v", app, window)
+	if bytes.Equal(have, made) {
+		return
 	}
+	if os.Getenv("CI") == "" {
+		if err := os.WriteFile(shapesFile, made, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Errorf("%s was not what Go makes, and is written anew: commit it", shapesFile)
+		return
+	}
+	t.Errorf("%s is not what Go makes: run make test and commit what it writes", shapesFile)
+}
 
-	// Every send in Go goes by a name from events.go.
+// Every send in the app's Go goes by a name from events.go, never one
+// written out where it is sent.
+//
+// On the real disk: the app's own source.
+func TestEveryEventIsSentByItsName(t *testing.T) {
 	written := regexp.MustCompile(`(?:Emit|EmitEvent|emit)\("`)
 	goFiles, err := filepath.Glob("*.go")
 	if err != nil {

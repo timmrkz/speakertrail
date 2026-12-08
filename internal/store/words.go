@@ -85,7 +85,7 @@ func closeness(p *Person, words []find.Word) (int, bool) {
 // headline and city do not show, so the row can say why they are there.
 // In is roles, notes or profile.
 type Match struct {
-	In string `json:"in"`
+	In string `json:"in" ts:"'roles' | 'notes' | 'profile'"`
 	find.Passage
 }
 

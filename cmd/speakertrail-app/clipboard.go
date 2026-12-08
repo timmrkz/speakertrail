@@ -23,7 +23,7 @@ func (a clipboardAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
-		answer(w, http.StatusMethodNotAllowed, map[string]string{"error": "Only POST"})
+		refuse(w, http.StatusMethodNotAllowed, "Only POST")
 		return
 	}
 	var body struct {
@@ -33,7 +33,7 @@ func (a clipboardAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.set(body.Text) {
-		answer(w, http.StatusInternalServerError, map[string]string{"error": "The Mac did not take it on the clipboard. Select the text and press Cmd+C."})
+		refuse(w, http.StatusInternalServerError, "The Mac did not take it on the clipboard. Select the text and press Cmd+C.")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

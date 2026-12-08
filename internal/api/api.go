@@ -59,7 +59,7 @@ func New(st *store.Store, e *engine.Engine, keys Keys, log *slog.Logger) *API {
 	a := &API{Store: st, Engine: e, Keys: keys, Log: log, mux: http.NewServeMux()}
 	m := a.mux
 	m.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
-		send(w, http.StatusOK, map[string]bool{"logged_in": true})
+		send(w, http.StatusOK, meJSON{LoggedIn: true})
 	})
 	m.HandleFunc("GET /api/people", a.people)
 	m.HandleFunc("POST /api/people", a.addPeople)
@@ -130,8 +130,22 @@ func send(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// meJSON says the window is let in, always, since nothing outside the app
+// reaches the API.
+type meJSON struct {
+	LoggedIn bool `json:"logged_in"`
+}
+
+// Failure is what a request that failed answers: why, in words the
+// window shows, and whether a choice in Settings is what it needs, like
+// where LinkedIn opens.
+type Failure struct {
+	Error  string `json:"error"`
+	Choose bool   `json:"choose,omitempty"`
+}
+
 func fail(w http.ResponseWriter, status int, msg string) {
-	send(w, status, map[string]string{"error": msg})
+	send(w, status, Failure{Error: msg})
 }
 
 func (a *API) internal(w http.ResponseWriter, r *http.Request, err error) {

@@ -96,10 +96,7 @@ func (a *API) addTemplatePart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var added string
-	var out struct {
-		templateJSON
-		Added string `json:"added"`
-	}
+	var out templateAddedJSON
 	if a.edit(w, r, store.TemplateThing(), func(d *store.Data) error {
 		var err error
 		if added, err = d.AddTemplatePart(body.Name); err != nil {
@@ -110,6 +107,19 @@ func (a *API) addTemplatePart(w http.ResponseWriter, r *http.Request) {
 	}) {
 		send(w, http.StatusOK, out)
 	}
+}
+
+// templateAddedJSON is the template, with the name the part just added
+// was given.
+type templateAddedJSON struct {
+	templateJSON
+	Added string `json:"added"`
+}
+
+// exampleJSON is a first message put together from the template, for
+// Example in Settings.
+type exampleJSON struct {
+	Text string `json:"text"`
 }
 
 // putTemplatePart gives a part its variations, or adds it at at.
@@ -161,5 +171,5 @@ func (a *API) templateExample(w http.ResponseWriter, r *http.Request) {
 	for _, f := range store.TemplateFields {
 		fields[f.Name] = "[" + f.Name + "]"
 	}
-	send(w, http.StatusOK, map[string]string{"text": t.Expand(fields, rand.New(rand.NewPCG(seed, 0)).IntN)})
+	send(w, http.StatusOK, exampleJSON{Text: t.Expand(fields, rand.New(rand.NewPCG(seed, 0)).IntN)})
 }

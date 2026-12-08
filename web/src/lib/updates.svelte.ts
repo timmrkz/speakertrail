@@ -8,9 +8,7 @@
 // is the app's to say, unlike FrameFairy (Tim, 7 December 2026, #109).
 // See docs/UPDATES.md.
 
-import { Events } from '@wailsio/runtime'
-import { api, type UpdateStanding, type UpdateState } from './api'
-import { AppEvent } from './events'
+import { api, AppEvent, on, type UpdateStanding, type UpdateState } from './api'
 
 // A check that finds nothing is over in a tenth of a second, which is a
 // flash nobody can read. So looking is shown for at least this long.
@@ -132,9 +130,9 @@ export class Updates {
 
   // Listens from the start of the workspace until it closes.
   listen(): () => void {
-    const off = Events.On(AppEvent.updates, (ev) => {
+    const off = on(AppEvent.updates, (u) => {
       this.#told++
-      this.heard(ev.data as UpdateState)
+      this.heard(u)
     })
     this.ask()
     return () => {

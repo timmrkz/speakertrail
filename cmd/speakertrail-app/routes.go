@@ -92,7 +92,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	api.Handle("/api/log/", logs)
 	// The speech models in Settings, fetched and removed there, see
 	// speechmodels.go. Where a download stands is the event speech.
-	voices := newSpeechModels(speech.Dir(dir), func(st SpeechState) { sh.emit(eventSpeech, st) })
+	voices := newSpeechModels(speech.Dir(dir), func(st SpeechState) { sh.emit(eventSpeech.with(st)) })
 	api.Handle("/api/speech", speechAPI{s: voices})
 	api.Handle("/api/speech/", speechAPI{s: voices})
 	// The language model that drafts first messages, fetched and removed
@@ -102,7 +102,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	// The model is loaded as the app starts and kept until it quits, so
 	// every draft writes at once, Tim's choice on 21 November 2026.
 	w.writer = &language.Host{Log: theLog.slog("language", zerolog.TraceLevel), Notes: language.NotesDir(dir), Always: true}
-	writers := newLanguageModels(language.Dir(dir), w.writer, func(st LanguageState) { sh.emit(eventLanguage, st) })
+	writers := newLanguageModels(language.Dir(dir), w.writer, func(st LanguageState) { sh.emit(eventLanguage.with(st)) })
 	w.writers = writers
 	// Gemma is the file FrameFairy uses too, so a Mac that has it in
 	// FrameFairy's folder takes it from there rather than downloading it.
@@ -134,7 +134,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 			return reader, nil
 		},
 		Await: e.AwaitRead,
-		Told:  func(j draft.Job) { sh.emit(eventDraft, j) },
+		Told:  func(j draft.Job) { sh.emit(eventDraft.with(j)) },
 		Log:   theLog.slog("draft", zerolog.TraceLevel),
 	}
 	// A failed draft says nothing any more once a run read the profile
@@ -152,26 +152,26 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 			return m, path, err
 		},
 		Check: func(m language.Model) error { return language.Check(m, writers.dir) },
-		Told:  func(j judge.Job) { sh.emit(eventJudge, j) },
+		Told:  func(j judge.Job) { sh.emit(eventJudge.with(j)) },
 		Log:   theLog.slog("judge", zerolog.TraceLevel),
 	}
 	e.Ended = answers.Judge.Run
 	// Where the run stands is told each time it moves on, the event run,
 	// so the window follows it without asking (#109).
-	e.Moved = func() { sh.emit(eventRun, answers.RunNow()) }
+	e.Moved = func() { sh.emit(eventRun.with(answers.RunNow())) }
 	// Report a Problem in a window of its own, with Dictate, see bugs.go,
 	// report.go and listen.go. The speech model is loaded on the first
 	// press of Dictate and kept until it is removed or the app quits.
 	w.host = &speech.Host{Open: sh.speech}
 	voices.hearing, voices.letGo = w.host.Held, w.host.KeepNone
 	w.dictate = &listening{host: w.host, models: voices, mic: sh.mic,
-		say:  func(d Dictation) { sh.emit(eventDictation, d) },
-		loud: func(n Loudness) { sh.emit(eventLoudness, n) },
+		say:  func(d Dictation) { sh.emit(eventDictation.with(d)) },
+		loud: func(n Loudness) { sh.emit(eventLoudness.with(n)) },
 	}
 	w.report = newReporting(afero.NewOsFs(), filepath.Join(dir, "report"))
 	w.report.stop = w.dictate.CancelListening
-	w.report.told = func(open bool) { sh.emit(eventReportWindow, open) }
-	w.report.said = func(d ReportDraft) { sh.emit(eventReportDraft, d) }
+	w.report.told = func(open bool) { sh.emit(eventReportWindow.with(open)) }
+	w.report.said = func(d ReportDraft) { sh.emit(eventReportDraft.with(d)) }
 	w.report.pick = sh.pick
 	reports := reportMaker{report: w.report, st: e.Store, show: sh.show}
 	api.Handle("/api/report", reportAPI{r: w.report, make: reports.ReportProblem})
@@ -192,7 +192,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	w.leave = &leaving{
 		asked:  func() bool { return ups.Load().relaunchingNow() },
 		system: quitBySystem,
-		say:    func(what string) { sh.emit(eventQuit, quitSaid(what)) },
+		say:    func(what string) { sh.emit(eventQuit.with(quitSaid(what))) },
 		stop:   w.stop,
 		quit:   sh.quit,
 	}

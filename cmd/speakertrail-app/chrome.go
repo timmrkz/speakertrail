@@ -276,7 +276,7 @@ func (a chromeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
-		answer(w, http.StatusMethodNotAllowed, map[string]string{"error": "Only GET"})
+		refuse(w, http.StatusMethodNotAllowed, "Only GET")
 		return
 	}
 	get := a.get

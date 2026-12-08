@@ -160,19 +160,19 @@ func TestWhatHasNoNameIsRefused(t *testing.T) {
 }
 
 type twin struct {
-	base
-	other
+	left
+	right
 }
 
-type other struct {
-	ID int64 `json:"id"`
-}
+type left struct{ X int }
+
+type right struct{ X int }
 
 // Two fields of one name as deep as each other are left out by
 // encoding/json, so the shape refuses them rather than guess.
 func TestTwoFieldsOfOneNameAreRefused(t *testing.T) {
 	if _, err := TypeScript([]Shape{Of[twin]("Twin")}, nil); err == nil {
-		t.Error("two fields named id were taken")
+		t.Error("two fields named X were taken")
 	}
 }
 

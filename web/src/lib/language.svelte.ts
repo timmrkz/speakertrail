@@ -3,9 +3,7 @@
 // the event language whenever that changes, and this is asked once when a
 // screen that shows it opens and after each press. The same as the speech
 // models, see speech.svelte.ts and cmd/speakertrail-app/languagemodels.go.
-import { Events } from '@wailsio/runtime'
-import { api, type LanguageModel, type LanguageState } from './api'
-import { AppEvent } from './events'
+import { api, AppEvent, on, type LanguageModel, type LanguageState } from './api'
 
 class LanguageWatch {
   state = $state<LanguageState>({ models: [], folder: '', server: false, standing: { mark: 'ok', why: '' }, seq: 0 })
@@ -37,7 +35,7 @@ class LanguageWatch {
   // stops following, for the screen's effect to call.
   watch(): () => void {
     if (this.users++ === 0) {
-      this.off = Events.On(AppEvent.language, (ev) => this.take(ev.data as LanguageState))
+      this.off = on(AppEvent.language, (st) => this.take(st))
     }
     this.read()
     return () => {

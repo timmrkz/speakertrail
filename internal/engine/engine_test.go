@@ -1949,3 +1949,171 @@ func TestOnReadHearsEachReadOnceItEnded(t *testing.T) {
 		t.Errorf("heard %v, want both, Ida with her profile kept", heard)
 	}
 }
+
+// Each step of a run is told as it happens, with what it changed in
+// place, so the window hears where the run stands without asking (#109):
+// it starts, a search is asked and done, and it ends, the last word once
+// its end is saved and no run goes. Start's word and the first worker's
+// may come in either order, since both are told with nothing held, so
+// what is held is what the window keeps: the newest word after each step.
+func TestMovedTellsEveryStepOfARun(t *testing.T) {
+	f := &finder{profiles: invented, hold: make(chan struct{}), started: make(chan string, 4)}
+	e, st := newEngine(t, f)
+	type seen struct {
+		going   int64
+		asking  int
+		checks  int
+		endSave bool
+	}
+	var mu sync.Mutex
+	var heard []seen
+	// What is heard is worked out and kept under one lock, so heard is in
+	// the order the words were worked out, as seq orders them for the
+	// window.
+	e.Moved = func() {
+		mu.Lock()
+		defer mu.Unlock()
+		going, now := e.Going()
+		s := seen{going: going, asking: len(now)}
+		st.Read(func(d *store.Data) {
+			if len(d.Runs) > 0 {
+				r := d.Runs[len(d.Runs)-1]
+				s.checks, s.endSave = len(r.Checks), !r.FinishedAt.IsZero()
+			}
+		})
+		heard = append(heard, s)
+	}
+	last := func() seen {
+		mu.Lock()
+		defer mu.Unlock()
+		return heard[len(heard)-1]
+	}
+	id, _, err := e.Start("manual", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The search is being asked, and told before it was.
+	<-f.started
+	if got := last(); got != (seen{going: id, asking: 1}) {
+		t.Errorf("while the search is asked the newest word is %+v", got)
+	}
+	close(f.hold)
+	e.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Contains(heard, seen{going: id, checks: 1}) {
+		t.Errorf("the search done was not told: %+v", heard)
+	}
+	if got := heard[len(heard)-1]; got != (seen{endSave: true, checks: 1}) {
+		t.Errorf("the last word is %+v, want the end saved and no run going", got)
+	}
+}
+
+// A profile being read, and its read ended, are told: the window shows
+// the row being read, and then what the read found.
+func TestMovedTellsAProfileReadAndItsEnd(t *testing.T) {
+	f := &finder{readHold: make(chan struct{}), started: make(chan string, 4), read: map[string]search.Profile{ida.URL: ida}}
+	e, st := newEngine(t, f)
+	type seen struct {
+		going   int64
+		reading int
+		reads   int
+	}
+	var mu sync.Mutex
+	var heard []seen
+	e.Moved = func() {
+		mu.Lock()
+		defer mu.Unlock()
+		going, _ := e.Going()
+		reading, _ := e.Reading()
+		s := seen{going: going, reading: len(reading)}
+		st.Read(func(d *store.Data) {
+			if len(d.Runs) > 0 {
+				s.reads = len(d.Runs[len(d.Runs)-1].Reads)
+			}
+		})
+		heard = append(heard, s)
+	}
+	out, err := e.Add(ida.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-f.started
+	mu.Lock()
+	if got := heard[len(heard)-1]; got != (seen{going: out.Run, reading: 1}) {
+		t.Errorf("while the profile is read the newest word is %+v", got)
+	}
+	mu.Unlock()
+	close(f.readHold)
+	e.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Contains(heard, seen{going: out.Run, reads: 1}) {
+		t.Errorf("the read ended untold, before the run's end: %+v", heard)
+	}
+}
+
+// Links that join the going run, a profile read, and Undo taking them
+// out again are told too, since each changes what the run reads.
+func TestMovedTellsLinksJoiningAndLeaving(t *testing.T) {
+	f := &finder{hold: make(chan struct{}), started: make(chan string, 4), read: map[string]search.Profile{ida.URL: ida}}
+	e, _ := newEngine(t, f)
+	var told atomic.Int32
+	e.Moved = func() { told.Add(1) }
+	if _, _, err := e.Start("manual", 0); err != nil {
+		t.Fatal(err)
+	}
+	<-f.started
+	before := told.Load()
+	if _, err := e.Add("https://www.linkedin.com/in/neu-hier-4"); err != nil {
+		t.Fatal(err)
+	}
+	if told.Load() == before {
+		t.Error("links joined the run untold")
+	}
+	before = told.Load()
+	if _, err := e.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	if told.Load() == before {
+		t.Error("Undo took links out of the run untold")
+	}
+	close(f.hold)
+	e.Wait()
+}
+
+// Moved is told from every goroutine that moves a run, while runs start,
+// stop and take links from several at once, and asks the engine where
+// the run stands as it is told, which must hold nothing.
+func TestMovedFromSeveralGoroutines(t *testing.T) {
+	f := &finder{profiles: invented, read: map[string]search.Profile{ida.URL: ida}}
+	e, st := newEngine(t, f)
+	var told atomic.Int32
+	e.Moved = func() {
+		e.Going()
+		e.Reading()
+		st.Read(func(*store.Data) {})
+		told.Add(1)
+	}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			if id, _, err := e.Start("manual", 0); err == nil && i%2 == 0 {
+				e.Stop(id)
+			}
+		})
+		wg.Go(func() {
+			if _, err := e.Add(fmt.Sprintf("https://www.linkedin.com/in/probe-%d %s", i, ida.URL)); err != nil {
+				t.Errorf("Add: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	e.Wait()
+	if told.Load() == 0 {
+		t.Error("nothing was told")
+	}
+	if going, _ := e.Going(); going != 0 {
+		t.Errorf("run %d still goes", going)
+	}
+}

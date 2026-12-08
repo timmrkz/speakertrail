@@ -43,7 +43,7 @@
   // A search Undo or Redo changed comes into view once the list holds it.
   $effect(() => {
     const ids = (searches.data?.sources ?? []).map((s) => s.id)
-    const t = undoHistory.reveal((t) => t.kind === 'search' && ids.includes(t.id))
+    const t = undoHistory.reveal((t) => t.kind === 'search' && ids.includes(t.id ?? 0))
     if (t?.kind !== 'search') return
     void tick().then(() => {
       const row = document.querySelector<HTMLElement>(`li.search[data-id="${t.id}"]`)

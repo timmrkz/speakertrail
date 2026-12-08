@@ -26,6 +26,22 @@ import (
 //	POST /api/report/clear          lets go of the draft, gives the empty one
 //	PUT  /api/report/people         {"people": true} takes People along, gives the draft
 //	POST /api/report/send           {"what": "…"} makes the report, with People when the draft takes them, gives {"path": "~/Desktop/…"}
+//
+// ReportWindow says whether the report window is open.
+type ReportWindow struct {
+	Open bool `json:"open"`
+}
+
+// ReportMade is where the report was made, with the home folder as ~.
+type ReportMade struct {
+	Path string `json:"path"`
+}
+
+// Listening is the recording Dictate started, which what it hears names.
+type Listening struct {
+	Recording int `json:"recording"`
+}
+
 type reportAPI struct {
 	r    *reporting
 	make func(what string) (string, error)
@@ -59,7 +75,7 @@ func (a reportAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			answer(w, http.StatusBadRequest, map[string]string{"error": "The request is not valid JSON"})
+			refuse(w, http.StatusBadRequest, "The request is not valid JSON")
 			return
 		}
 	} else if (r.Method == http.MethodPost || r.Method == http.MethodPut) && !readBody(w, r, reportBodyMax, &body) {
@@ -69,7 +85,7 @@ func (a reportAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/report":
 		answer(w, http.StatusOK, a.r.ReportDraft())
 	case "GET /api/report/window":
-		answer(w, http.StatusOK, map[string]bool{"open": a.r.ReportWindowOpen()})
+		answer(w, http.StatusOK, ReportWindow{Open: a.r.ReportWindowOpen()})
 	case "GET /api/report/picture":
 		a.r.servePicture(w, r)
 	case "POST /api/report/open":
@@ -80,7 +96,7 @@ func (a reportAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case "PUT /api/report/text":
 		if err := a.r.SaveReportText(body.Text); err != nil {
-			answer(w, http.StatusInternalServerError, map[string]string{"error": sentence(err.Error())})
+			refuse(w, http.StatusInternalServerError, sentence(err.Error()))
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -99,12 +115,12 @@ func (a reportAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "POST /api/report/send":
 		path, err := a.make(body.What)
 		if err != nil {
-			answer(w, http.StatusInternalServerError, map[string]string{"error": sentence(err.Error())})
+			refuse(w, http.StatusInternalServerError, sentence(err.Error()))
 			return
 		}
-		answer(w, http.StatusOK, map[string]string{"path": tildePath(path)})
+		answer(w, http.StatusOK, ReportMade{Path: tildePath(path)})
 	default:
-		answer(w, http.StatusNotFound, map[string]string{"error": "Not found"})
+		refuse(w, http.StatusNotFound, "Not found")
 	}
 }
 
@@ -125,7 +141,7 @@ func (a listenAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
-		answer(w, http.StatusMethodNotAllowed, map[string]string{"error": "Only POST"})
+		refuse(w, http.StatusMethodNotAllowed, "Only POST")
 		return
 	}
 	var body struct {
@@ -140,14 +156,14 @@ func (a listenAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/listen":
 		id, err := a.l.Listen()
 		if err != nil {
-			answer(w, http.StatusConflict, map[string]string{"error": sentence(err.Error())})
+			refuse(w, http.StatusConflict, sentence(err.Error()))
 			return
 		}
-		answer(w, http.StatusOK, map[string]int{"recording": id})
+		answer(w, http.StatusOK, Listening{Recording: id})
 	case "/api/listen/stop":
 		d, err := a.l.StopListening()
 		if err != nil {
-			answer(w, http.StatusConflict, map[string]string{"error": sentence(err.Error())})
+			refuse(w, http.StatusConflict, sentence(err.Error()))
 			return
 		}
 		answer(w, http.StatusOK, d)
@@ -161,7 +177,7 @@ func (a listenAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.l.CancelListening()
 		w.WriteHeader(http.StatusNoContent)
 	default:
-		answer(w, http.StatusNotFound, map[string]string{"error": "Not found"})
+		refuse(w, http.StatusNotFound, "Not found")
 	}
 }
 
@@ -173,6 +189,6 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
 	if err == nil || errors.Is(err, io.EOF) {
 		return true
 	}
-	answer(w, http.StatusBadRequest, map[string]string{"error": "The request is not valid JSON"})
+	refuse(w, http.StatusBadRequest, "The request is not valid JSON")
 	return false
 }

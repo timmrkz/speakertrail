@@ -65,6 +65,15 @@ func (a *API) chosen() store.Where {
 	return w
 }
 
+// linkedinJSON is where LinkedIn opens, whether that profile is still
+// there, and every browser with its profiles to choose from.
+type linkedinJSON struct {
+	App      string        `json:"app"`
+	Folder   string        `json:"folder"`
+	Known    bool          `json:"known"`
+	Browsers []browserJSON `json:"browsers"`
+}
+
 // linkedin answers where LinkedIn opens and the choices there are.
 func (a *API) linkedin(w http.ResponseWriter, r *http.Request) {
 	found := a.browsers()
@@ -77,7 +86,7 @@ func (a *API) linkedin(w http.ResponseWriter, r *http.Request) {
 			known = known || (b.App == at.App && p.Folder == at.Folder)
 		}
 	}
-	send(w, http.StatusOK, map[string]any{"app": at.App, "folder": at.Folder, "known": known, "browsers": found})
+	send(w, http.StatusOK, linkedinJSON{App: at.App, Folder: at.Folder, Known: known, Browsers: found})
 }
 
 // setLinkedin chooses the browser profile LinkedIn opens in. Only a
@@ -164,5 +173,5 @@ func (a *API) openLinkedin(w http.ResponseWriter, r *http.Request) {
 // choose answers that LinkedIn cannot open until Tim chooses where in
 // Settings. The interface goes by choose, never by the words.
 func choose(w http.ResponseWriter, msg string) {
-	send(w, http.StatusConflict, map[string]any{"error": msg, "choose": true})
+	send(w, http.StatusConflict, Failure{Error: msg, Choose: true})
 }

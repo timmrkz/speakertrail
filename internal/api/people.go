@@ -15,8 +15,14 @@ type profileJSON struct {
 	ID       int64  `json:"id"`
 	Platform string `json:"platform"`
 	URL      string `json:"url"`
-	Review   string `json:"review"`
+	Review   review `json:"review"`
 }
+
+// review is how Tim reviewed a profile: open, confirmed or rejected.
+type review string
+
+// reviews are what a profile's review can be.
+var reviews = []review{"open", "confirmed", "rejected"}
 
 type linkedInJSON struct {
 	// URL is the profile, null with the rest once it is rejected. The
@@ -273,11 +279,11 @@ func listPerson(p *store.Person, fit int, verdict string, now time.Time) personJ
 		// A person has one profile, so it goes by the person's id.
 		// Whom the language model rejected shows rejected, and opening
 		// the profile takes that back, see store.Data.Reviewed.
-		review := l.Review
+		r := review(l.Review)
 		if store.JudgingRejected(p) {
-			review = "rejected"
+			r = "rejected"
 		}
-		out.Profiles = append(out.Profiles, profileJSON{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: review})
+		out.Profiles = append(out.Profiles, profileJSON{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: r})
 		if !p.Rejected() {
 			lj := &linkedInJSON{URL: l.URL, AgeReason: l.AgeReason, Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
 			if l.BornAbout != 0 {
@@ -381,36 +387,49 @@ type linksJSON struct {
 	// Act is what Run turns into: add for profiles new to the app, open
 	// for the one person a link leads to who is here, none for links that
 	// add nobody, see actOf.
-	Act string `json:"act"`
+	Act linkAct `json:"act"`
 }
+
+// linkAct is what Run turns into for links: add, open or none.
+type linkAct string
+
+const (
+	actAdd  linkAct = "add"
+	actOpen linkAct = "open"
+	actNone linkAct = "none"
+)
 
 // actOf is what adding links does, the same for the search that holds
 // them and for Add.
-func actOf(isNew int, here []int64, other int) string {
+func actOf(isNew int, here []int64, other int) linkAct {
 	switch {
 	case isNew > 0:
-		return "add"
+		return actAdd
 	case len(here) == 1 && other == 0:
-		return "open"
+		return actOpen
 	}
-	return "none"
+	return actNone
+}
+
+// peopleJSON is the list People shows, GET /api/people.
+type peopleJSON struct {
+	People []personJSON `json:"people"`
+	// Counts are how many people each list holds, by its filter.
+	Counts map[string]int `json:"counts" ts:"Record<PeopleFilter, number>"`
+	// Links is set when the search holds links, see linksJSON. The
+	// people are then whom the links lead to, under any filter.
+	Links *linksJSON `json:"links"`
+	// Judge is whom Judge on People judges on the list shown, see
+	// judgeJSON.
+	Judge judgeJSON `json:"judge"`
+	// Filter is the filter the people are of: the one asked for, or
+	// with first the first that has someone, see store.ShowPeople.
+	Filter string `json:"filter" ts:"PeopleFilter"`
 }
 
 func (a *API) people(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	var out struct {
-		People []personJSON   `json:"people"`
-		Counts map[string]int `json:"counts"`
-		// Links is set when the search holds links, see linksJSON. The
-		// people are then whom the links lead to, under any filter.
-		Links *linksJSON `json:"links"`
-		// Judge is whom Judge on People judges on the list shown, see
-		// judgeJSON.
-		Judge judgeJSON `json:"judge"`
-		// Filter is the filter the people are of: the one asked for, or
-		// with first the first that has someone, see store.ShowPeople.
-		Filter string `json:"filter"`
-	}
+	var out peopleJSON
 	var err error
 	profiles, other := engine.Links(q.Get("q"))
 	reading, waiting := a.Engine.Reading()
@@ -466,6 +485,21 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 	send(w, http.StatusOK, out)
 }
 
+// addedJSON is what came of adding links, POST /api/people.
+type addedJSON struct {
+	engine.Added
+	// Open is the person for People to open: the one the links lead
+	// to who was here already, when they add nobody new, or the one
+	// they add, when they lead to nobody else (#115).
+	Open int64 `json:"open,omitempty"`
+	// Wait says why the profiles wait for the next run, like a missing
+	// Exa key.
+	Wait string `json:"wait,omitempty"`
+	// Drafting says the first message to the one person the links
+	// lead to is being drafted, see draft.Drafter.Linked.
+	Drafting bool `json:"drafting"`
+}
+
 // addPeople adds the people behind the LinkedIn links in a text, as
 // connected, and has a run read their profiles. Without a key or budget
 // they are added all the same, and wait says why their profiles wait
@@ -480,17 +514,7 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 	// Where Undo stood, so the draft the links start becomes part of their step.
 	mark := a.Store.Mark()
 	added, err := a.Engine.Add(in.Text)
-	out := struct {
-		engine.Added
-		// Open is the person for People to open: the one the links lead
-		// to who was here already, when they add nobody new, or the one
-		// they add, when they lead to nobody else (#115).
-		Open int64  `json:"open,omitempty"`
-		Wait string `json:"wait,omitempty"`
-		// Drafting says the first message to the one person the links
-		// lead to is being drafted, see draft.Drafter.Linked.
-		Drafting bool `json:"drafting"`
-	}{Added: added}
+	out := addedJSON{Added: added}
 	if actOf(len(added.New), added.Here, added.Other) == "open" {
 		out.Open = added.Here[0]
 	}
@@ -642,12 +666,17 @@ func (a *API) paste(w http.ResponseWriter, r *http.Request, mark, id int64, text
 		fail(w, http.StatusNotFound, "Not found")
 		return
 	}
-	send(w, http.StatusOK, struct {
-		Person   *personDetail `json:"person"`
-		Named    bool          `json:"named"`
-		Drafting bool          `json:"drafting"`
-		Added    bool          `json:"added"`
-	}{out, named, drafting, added})
+	send(w, http.StatusOK, pastedJSON{*out, named, drafting, added})
+}
+
+// pastedJSON is the answer to a paste: the person now, whether the page
+// gave their name, whether the paste started their first message, and
+// whether the page added them, someone new.
+type pastedJSON struct {
+	Person   personDetail `json:"person"`
+	Named    bool         `json:"named"`
+	Drafting bool         `json:"drafting"`
+	Added    bool         `json:"added"`
 }
 
 // judgePasted has the language model judge whom Tim pasted the page of,
@@ -749,7 +778,7 @@ func (a *API) patchProfile(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if body.Review != "confirmed" && body.Review != "rejected" && body.Review != "open" {
+	if !slices.Contains(reviews, review(body.Review)) {
 		fail(w, http.StatusBadRequest, "review must be open, confirmed or rejected")
 		return
 	}

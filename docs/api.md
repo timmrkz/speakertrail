@@ -5,13 +5,26 @@ app, behind its window, and nothing outside the app can reach it, so there
 is no login. `internal/api` answers it.
 
 All times are RFC 3339 strings in UTC. Errors are always
-`{"error": "message"}` with a fitting status code. POST, PATCH and PUT take
+`{"error": "message"}` with a fitting status code, `Failure`. POST, PATCH and PUT take
 only JSON with `Content-Type: application/json`, anything else gets 415.
 
-The shapes are the ones the interface knew from the server that ran in
-Docker, so some fields say little in the app: a person has no appearances,
-a search has no URL. They are there so the interface needs no second set of
-types.
+Every shape the app sends, an answer or a Wails event, is a Go type named
+once for the window, in `api.Shapes` in `internal/api/shapes.go` and
+`windowShapes` in `cmd/speakertrail-app/shapes.go`, and every event in
+`cmd/speakertrail-app/events.go` with the type it carries. The window's
+types in `web/src/lib/shapes.ts` are made from them by `internal/shapes`,
+never written by hand: `TestTheWindowsShapesAreMadeFromGo` writes the file
+anew when Go changed, outside CI, and fails until it is committed. A
+struct inside a shape that has no name of its own fails it too. Every
+answer the tests and the walks send is held to a name as well, by the
+`TestMain` of `internal/api` and of `cmd/speakertrail-app`. Which shape
+each request answers is said once, in `api.ts`. A string that takes only
+a few values is a named Go type with constants, given to the window as a
+union with `shapes.Union`. See
+[the decision](decisions/2026-12-08-the-windows-shapes-come-from-go.md).
+
+Some fields say little in the app, left from the server that ran in
+Docker: a person has no appearances, a search has no URL.
 
 ## People
 
@@ -391,8 +404,14 @@ connections, the most first, and take turns. A kind with more searches paused th
 added still going, or with words of an exclusion, is left alone. Only when
 no kind is left to spread is there nothing to search.
 
-`GET /api/runs/current` answers `{"run": null, "took_seconds": 50}` or the
-going run in `run`. `took_seconds` is the middle of how long the last 5
+`GET /api/runs/current` answers `{"run": null, "took_seconds": 50,
+"seq": 7}` or the going run in `run`. The app sends the same, `RunNow`,
+as the Wails event `run` each time the going run moves on: it starts, a
+search is asked or a profile read, or ends being, links join it or Undo
+takes them out, and it ends, once its end is saved. The window asks once
+when a screen that shows the run opens, and after Run or Add, and
+otherwise only listens. Stop takes the run as its own answer gives it. `seq` is higher for each than for the one before,
+so the window keeps the newest of an answer and an event that cross. `took_seconds` is the middle of how long the last 5
 runs by hand took that ran to their end, null until one did. The going
 run comes with
 `progress`: how many searches it asks, `checks` and `checks_done`, how

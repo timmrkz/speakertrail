@@ -154,6 +154,13 @@ func (a *API) applyRound(w http.ResponseWriter, r *http.Request) {
 	send(w, http.StatusCreated, out)
 }
 
+// takenBackJSON is what taking a round back did, with every round after
+// it, see store.TakenBack.
+type takenBackJSON struct {
+	store.TakenBack
+	roundsJSON
+}
+
 // takeBackRound undoes the newest round, and answers what it did and
 // every round.
 func (a *API) takeBackRound(w http.ResponseWriter, r *http.Request) {
@@ -179,10 +186,7 @@ func (a *API) takeBackRound(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	out := struct {
-		store.TakenBack
-		roundsJSON
-	}{TakenBack: did}
+	out := takenBackJSON{TakenBack: did}
 	a.Store.Read(func(d *store.Data) { out.roundsJSON = listRounds(d) })
 	send(w, http.StatusOK, out)
 }

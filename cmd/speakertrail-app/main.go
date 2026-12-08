@@ -141,13 +141,13 @@ func main() {
 	// /api/updates once when it starts and after a click, and hears the
 	// rest. See web/src/lib/updates.svelte.ts.
 	c := newUpdating(app.Updater, app.Quit, dir, e.CloseIfIdle, func(u UpdateState) {
-		app.Event.Emit(eventUpdates, u)
+		app.Event.Emit(eventUpdates.with(u))
 	})
 	ups.Store(c)
 	// The log as Settings shows it, while Settings is open, as lines are
 	// written, about once a second at most, as the event applog. See
 	// watch in applog.go.
-	go theLog.watch(func(st LogStatus) { app.Event.Emit(eventAppLog, st) },
+	go theLog.watch(func(st LogStatus) { app.Event.Emit(eventAppLog.with(st)) },
 		func() <-chan time.Time { return time.After(time.Second) })
 	c.start()
 	// Undo and Redo in Edit go to the page, see menu.go.
@@ -168,7 +168,7 @@ func main() {
 	// than chosen, the way FrameFairy does it. The page hears it on the
 	// event called chrome whenever it changes, see lib/chrome.svelte.ts.
 	appWindow.Store(window)
-	w.chrome.Store(watchChrome(func(c Chrome) { app.Event.Emit(eventChrome, c) }, window))
+	w.chrome.Store(watchChrome(func(c Chrome) { app.Event.Emit(eventChrome.with(c)) }, window))
 	// The report window goes when the app's window does, see bugs.go.
 	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		leave.closing()
@@ -180,7 +180,7 @@ func main() {
 			closed()
 		}, func(rw *application.WebviewWindow) {
 			reportWindow.Store(rw)
-			w.reportChrome.Store(watchChrome(func(c Chrome) { app.Event.Emit(eventChromeReport, c) }, rw))
+			w.reportChrome.Store(watchChrome(func(c Chrome) { app.Event.Emit(eventChromeReport.with(c)) }, rw))
 		})
 	}
 	if err := app.Run(); err != nil {
@@ -323,7 +323,7 @@ func handler(ui fs.FS, api http.Handler) http.Handler {
 			}
 			theLog.line(zerolog.ErrorLevel, "api").Str("path", r.URL.Path).Str("stack", string(debug.Stack())).
 				Msgf("the window's request stopped unexpectedly: %v", caught)
-			said, _ := json.Marshal(map[string]string{"error": fmt.Sprintf("the request stopped unexpectedly: %v", caught)})
+			said, _ := json.Marshal(apipkg.Failure{Error: fmt.Sprintf("the request stopped unexpectedly: %v", caught)})
 			http.Error(w, string(said), http.StatusInternalServerError)
 		}()
 		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {

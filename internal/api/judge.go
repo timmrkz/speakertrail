@@ -92,6 +92,12 @@ func (a *API) judging(w http.ResponseWriter, r *http.Request) {
 	send(w, http.StatusOK, out)
 }
 
+// takenBackJudgedJSON is how many people taking back the model's no
+// opened again.
+type takenBackJudgedJSON struct {
+	TakenBack int `json:"taken_back"`
+}
+
 // takeBackJudged opens again everyone the model's no rejected, so it
 // never rejects them again, and says how many. Undo in the Edit menu
 // takes it back.
@@ -106,7 +112,7 @@ func (a *API) takeBackJudged(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.Log.Info("the language model's rejections were taken back", "people", n)
-	send(w, http.StatusOK, map[string]int{"taken_back": n})
+	send(w, http.StatusOK, takenBackJudgedJSON{TakenBack: n})
 }
 
 // startJudging starts judging: from open, Judge on People down the list

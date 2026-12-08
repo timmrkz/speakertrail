@@ -489,6 +489,21 @@ func (d *Data) Reviewed(p *Person, review string, now time.Time) {
 		takeBack(p, now)
 	}
 	p.LinkedIn.Review, p.UpdatedAt = review, now
+	keepOwnRejection(p)
+}
+
+// keepOwnRejection takes the model's rejection off whom Tim rejected
+// himself, so his is the one that counts. Left on, opening the file read
+// both as a rejection of builds before 2 December 2026 and opened his,
+// see fill, and the model judged them again on a new brief. Tim, 8
+// December 2026: "the people that I rejected don't have to be suggested
+// again because I made the decision."
+func keepOwnRejection(p *Person) {
+	if j := p.Judgement; j != nil && j.Rejected && p.LinkedIn.Review == "rejected" {
+		c := *j
+		c.Rejected = false
+		p.Judgement = &c
+	}
 }
 
 // KeptJudgeTimes is how many of the last judgements are kept to tell the

@@ -903,7 +903,13 @@ or the app rejected waits under Rejected, judged again only on a new
 brief or profile text, and only by Judge under Rejected,
 `store.Data.JudgeUnderRejected`, so a looser brief opens whom it no
 longer turns down. Whom Tim rejected himself it never judges there, nor
-whom the age cut. Until 8 December 2026 Judge went on to Rejected after
+whom the age cut. His own rejection always wins over the model's: a
+person he rejects loses the model's no, and a copy of someone he
+rejected brings its judgement but never undoes his review, so opening
+the file cannot read his as the model's and open them,
+`store.keepOwnRejection`. Tim, 8 December 2026: "the people that I
+rejected don't have to be suggested again because I made the
+decision." Until 8 December 2026 Judge went on to Rejected after
 New, and Tim saw "Judging 2 of 191" with 92 under New: "So where does
 the one hundred ninety one come from?" He chose "The list I'm on", so
 Judge counts the list it goes down, Rejected under Rejected and New

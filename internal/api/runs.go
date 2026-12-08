@@ -16,37 +16,38 @@ type nowJSON struct {
 	Since time.Time `json:"since"`
 }
 
-// progressJSON says how far a going run is: the searches it asks, the
-// profiles of people added from links it reads, and no lookups.
+// progressJSON says how far a going run is: the searches it asks and the
+// profiles of people added from links it reads.
 type progressJSON struct {
-	Checks          int       `json:"checks"`
-	ChecksDone      int       `json:"checks_done"`
-	Reads           int       `json:"reads"`
-	ReadsDone       int       `json:"reads_done"`
-	ReadsExpected   int       `json:"reads_expected"`
-	Lookups         int       `json:"lookups"`
-	LookupsDone     int       `json:"lookups_done"`
-	LookupsExpected int       `json:"lookups_expected"`
-	Now             []nowJSON `json:"now"`
-	SecondsLeft     *int64    `json:"seconds_left"`
+	Checks        int `json:"checks"`
+	ChecksDone    int `json:"checks_done"`
+	Reads         int `json:"reads"`
+	ReadsDone     int `json:"reads_done"`
+	ReadsExpected int `json:"reads_expected"`
+	// Done and Of count the searches asked and profiles read, of all the
+	// run will do, as New or Connected shows them while it goes. Of
+	// counts the reads the run expects, so it does not jump back each
+	// time links join it.
+	Done int `json:"done"`
+	Of   int `json:"of"`
+	// Fraction is Done of Of, from 0 to 1, or -1 while there is nothing to
+	// count, for the fill of Stop (#109).
+	Fraction    float64   `json:"fraction"`
+	Now         []nowJSON `json:"now"`
+	SecondsLeft *int64    `json:"seconds_left"`
 }
 
 type runJSON struct {
-	ID               int64         `json:"id"`
-	Kind             string        `json:"kind"`
-	State            string        `json:"state"`
-	PagesRead        int           `json:"pages_read"`
-	ReadsFailed      int           `json:"reads_failed"`
-	StartupsLookedUp int           `json:"startups_looked_up"`
-	LookupsFailed    int           `json:"lookups_failed"`
-	Progress         *progressJSON `json:"progress"`
-	StartedAt        time.Time     `json:"started_at"`
-	FinishedAt       *time.Time    `json:"finished_at"`
-	SourcesChecked   int           `json:"sources_checked"`
-	EventsFound      int           `json:"events_found"`
-	EventsNew        int           `json:"events_new"`
-	PeopleNew        int           `json:"people_new"`
-	Errors           int           `json:"errors"`
+	ID             int64         `json:"id"`
+	Kind           string        `json:"kind"`
+	State          string        `json:"state"`
+	ReadsFailed    int           `json:"reads_failed"`
+	Progress       *progressJSON `json:"progress"`
+	StartedAt      time.Time     `json:"started_at"`
+	FinishedAt     *time.Time    `json:"finished_at"`
+	SourcesChecked int           `json:"sources_checked"`
+	PeopleNew      int           `json:"people_new"`
+	Errors         int           `json:"errors"`
 }
 
 // recentChecks is how many of the last checks say how long one takes.
@@ -87,6 +88,10 @@ func runOf(d *store.Data, r *store.Run, going int64, now, reading map[int64]time
 	if out.State == "going" {
 		pr := &progressJSON{Checks: len(r.Searches), ChecksDone: len(r.Checks), Reads: len(r.Links), ReadsDone: len(r.Reads), Now: []nowJSON{}}
 		pr.ReadsExpected = pr.Reads
+		pr.Done, pr.Of, pr.Fraction = pr.ChecksDone+pr.ReadsDone, pr.Checks+max(pr.Reads, pr.ReadsExpected), -1
+		if pr.Of > 0 {
+			pr.Fraction = min(1, float64(pr.Done)/float64(pr.Of))
+		}
 		for id, since := range now {
 			label := ""
 			if s := d.Search(id); s != nil {
@@ -149,18 +154,51 @@ func (a *API) runs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) currentRun(w http.ResponseWriter, r *http.Request) {
+	going, _ := a.Engine.Going()
+	out := struct {
+		Run *runJSON `json:"run"`
+		// Took is about how long a run by hand took lately, in seconds,
+		// null until one finished, which Run says under the pointer
+		// (#109).
+		Took *int64 `json:"took_seconds"`
+	}{Run: a.runNow(going)}
+	a.Store.Read(func(d *store.Data) { out.Took = took(d.Runs) })
+	send(w, http.StatusOK, out)
+}
+
+// lastRuns is how many of the last runs by hand say how long one takes.
+const lastRuns = 5
+
+// took is the middle of how long the last runs by hand took that ran to
+// their end, in seconds, or nil when none did.
+func took(runs []*store.Run) *int64 {
+	var secs []int64
+	for i := len(runs) - 1; i >= 0 && len(secs) < lastRuns; i-- {
+		r := runs[i]
+		if r.Kind == "manual" && r.Ended == "" && !r.FinishedAt.IsZero() {
+			secs = append(secs, int64(r.FinishedAt.Sub(r.StartedAt).Seconds()))
+		}
+	}
+	if len(secs) == 0 {
+		return nil
+	}
+	slices.Sort(secs)
+	mid := secs[len(secs)/2]
+	return &mid
+}
+
+// runNow is the run with id as it stands now, nil when there is none.
+func (a *API) runNow(id int64) *runJSON {
 	going, now := a.Engine.Going()
 	reading, _ := a.Engine.Reading()
-	var out struct {
-		Run *runJSON `json:"run"`
-	}
+	var out *runJSON
 	a.Store.Read(func(d *store.Data) {
-		if run := d.Run(going); run != nil {
+		if run := d.Run(id); run != nil {
 			v := runOf(d, run, going, now, reading)
-			out.Run = &v
+			out = &v
 		}
 	})
-	send(w, http.StatusOK, out)
+	return out
 }
 
 func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
@@ -181,7 +219,10 @@ func (a *API) stopRun(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusConflict, "That run is not going")
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	// The run as it ended, so the window shows the app's answer rather
+	// than a stopped run it made up (#108). Stop returns once the end is
+	// saved.
+	send(w, http.StatusOK, map[string]*runJSON{"run": a.runNow(id)})
 }
 
 type checkJSON struct {
@@ -189,8 +230,6 @@ type checkJSON struct {
 	Source      any    `json:"source"`
 	Mode        string `json:"mode"`
 	HTTPStatus  int    `json:"http_status"`
-	EventsFound int    `json:"events_found"`
-	EventsKept  int    `json:"events_kept"`
 	PeopleFound int    `json:"people_found"`
 	Error       string `json:"error"`
 	DurationMS  int64  `json:"duration_ms"`
@@ -264,8 +303,11 @@ func (a *API) settings(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) patchSetting(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
+	// The window sends text, as Tim typed it, and Go reads it by the
+	// setting's kind. A value, JSON of the setting's kind, is taken too.
 	var body struct {
 		Value json.RawMessage `json:"value"`
+		Text  *string         `json:"text"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -275,7 +317,14 @@ func (a *API) patchSetting(w http.ResponseWriter, r *http.Request) {
 		if _, ok := d.Setting(key); !ok {
 			return errNotFound
 		}
-		if err := d.SetSetting(key, body.Value, a.Store.Now()); err != nil {
+		value := body.Value
+		if body.Text != nil {
+			var err error
+			if value, err = store.SettingText(key, *body.Text); err != nil {
+				return errBad{err}
+			}
+		}
+		if err := d.SetSetting(key, value, a.Store.Now()); err != nil {
 			return errBad{err}
 		}
 		out, _ = d.Setting(key)

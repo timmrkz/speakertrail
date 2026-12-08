@@ -114,6 +114,16 @@ type UpdateState struct {
 	// Detail is what the system said, as it said it, for a report.
 	Problem string `json:"problem"`
 	Detail  string `json:"detail"`
+	// Seq is higher for every change than for the one before, so the
+	// window keeps the newer of an answer and an event.
+	Seq int64 `json:"seq"`
+	// What the window shows of it, filled in by see: the channel
+	// followed, its name in the list, and the colour the list wears,
+	// warn, err or none. Standing is the line under the build.
+	Following      string         `json:"following"`
+	FollowingLabel string         `json:"followingLabel"`
+	Tone           string         `json:"tone"`
+	Standing       UpdateStanding `json:"standing"`
 }
 
 // settle keeps the state saying one thing. A channel followed that has
@@ -124,6 +134,7 @@ type UpdateState struct {
 // way out while the page said its pull request was closed. Every change to
 // the state ends here, so the two can never disagree.
 func (s *UpdateState) settle() {
+	s.Seq++
 	if s.Gone == "" {
 		return
 	}
@@ -139,6 +150,9 @@ type UpdateChannel struct {
 	// Conflict is true for a pull request that no longer merges into
 	// main. Its build can still be installed, see updates.Build.
 	Conflict bool `json:"conflict"`
+	// Label is how the list names it, see channelName, with ", conflicts"
+	// for a pull request that no longer merges.
+	Label string `json:"label"`
 }
 
 // updating finds, fetches and installs a newer build, through Wails'
@@ -410,6 +424,7 @@ func (c *updating) State() UpdateState {
 	defer c.mu.Unlock()
 	s := c.state
 	s.Channels = append([]UpdateChannel(nil), c.state.Channels...)
+	s.see()
 	return s
 }
 
@@ -596,6 +611,22 @@ func (c *updating) changeIn(round int, f func(*UpdateState)) {
 		// Asked again under the lock, since a pick may have landed between.
 		if c.round == round {
 			f(s)
+		}
+	})
+}
+
+// pressCheck answers Check on the Updates page at once with a check
+// under way, so the window shows only what the app says (#108). A build
+// that does not update itself, follows nothing, has a channel that is
+// gone, or a build ready or downloading stays as it is, and the answer
+// says so.
+func (c *updating) pressCheck() {
+	if c.u == nil {
+		return
+	}
+	c.change(func(s *UpdateState) {
+		if s.Off == "" && s.Gone == "" && updates.Followed(s.Picked, c.own) != "" && s.Phase != "ready" && s.Phase != "downloading" {
+			s.Phase, s.Problem, s.Detail = "checking", "", ""
 		}
 	})
 }

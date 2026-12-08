@@ -86,6 +86,32 @@ func (a *API) changeTemplate(w http.ResponseWriter, r *http.Request, fn func(d *
 	}
 }
 
+// addTemplatePart adds a part named as Tim typed it, with one empty
+// variation, and answers the template with the name it was given.
+func (a *API) addTemplatePart(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	var added string
+	var out struct {
+		templateJSON
+		Added string `json:"added"`
+	}
+	if a.edit(w, r, store.TemplateThing(), func(d *store.Data) error {
+		var err error
+		if added, err = d.AddTemplatePart(body.Name); err != nil {
+			return errBad{errors.New(draft.Sentence(err.Error()))}
+		}
+		out.templateJSON, out.Added = templateOf(d), added
+		return nil
+	}) {
+		send(w, http.StatusOK, out)
+	}
+}
+
 // putTemplatePart gives a part its variations, or adds it at at.
 func (a *API) putTemplatePart(w http.ResponseWriter, r *http.Request) {
 	var body struct {

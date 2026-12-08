@@ -6,6 +6,7 @@
 // the other has left. See cmd/speakertrail-app/speechmodels.go.
 import { Events } from '@wailsio/runtime'
 import { api, type SpeechModel, type SpeechState } from './api'
+import { AppEvent } from './events'
 
 class SpeechWatch {
   state = $state<SpeechState>({ models: [], folder: '' })
@@ -30,7 +31,7 @@ class SpeechWatch {
   // stops following, for the screen's effect to call.
   watch(): () => void {
     if (this.users++ === 0) {
-      this.off = Events.On('speech', (ev) => {
+      this.off = Events.On(AppEvent.speech, (ev) => {
         this.state = ev.data as SpeechState
         this.loaded = true
       })

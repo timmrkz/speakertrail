@@ -1,11 +1,9 @@
 // Typed client for the Speaker Trail HTTP API. See docs/api.md.
 // All times are RFC 3339 strings in UTC.
 import { Events } from '@wailsio/runtime'
+import { AppEvent } from './events'
 
-export type EventType = 'pitch' | 'talk' | 'panel' | 'meetup' | 'workshop' | 'conference' | 'sport' | 'other'
-export type EventFormat = 'in_person' | 'online' | 'hybrid'
 export type Fit = 'kept' | 'dropped'
-export type AppearanceRole = 'speaker' | 'panelist' | 'pitch' | 'host' | 'moderator'
 export type PersonFit = 'founder' | 'athlete' | 'maker' | 'creator' | 'other'
 // What a lookup saw of a startup: its website changed lately, it shows no
 // date, nothing changed for a year, it is being wound up, or it is gone.
@@ -14,9 +12,8 @@ export type ProfilePlatform =
   | 'linkedin' | 'instagram' | 'youtube' | 'tiktok' | 'x' | 'website' | 'luma' | 'meetup' | 'podcast' | 'other'
 export type Review = 'open' | 'confirmed' | 'rejected'
 export type SourceStatus = 'candidate' | 'probation' | 'active' | 'retired' | 'manual'
-export type SourceKind =
-  | 'listing' | 'calendar_luma' | 'calendar_meetup' | 'calendar_eventbrite' | 'calendar_ical'
-  | 'organiser_page' | 'profile_page' | 'newsletter' | 'search_query' | 'post_search' | 'profile_search' | 'portfolio' | 'directory'
+// The API still calls a search a source, and its only kind is this.
+export type SourceKind = 'profile_search'
 // What a source's page lists: events, startups for a portfolio, or
 // businesses run by people for a directory.
 export type SourceLists = 'events' | 'startups' | 'businesses'
@@ -25,41 +22,10 @@ export type Health = 'ok' | 'warning' | 'error' | 'never'
 // The lists People shows, each in its own order, see docs/api.md.
 export type PeopleFilter = 'new' | 'connected' | 'rejected' | 'snoozed'
 
-export interface EventPerson {
-  id?: number
-  name: string
-  role: string
-  affiliation: string
-}
-
-export interface PublicEvent {
-  id: number
-  title: string
-  starts_at: string
-  ends_at: string | null
-  city: string
-  venue: string
-  address: string
-  format: EventFormat
-  type: EventType
-  url: string
-  price: string
-  organisers: string[]
-  people: EventPerson[]
-}
-
 export interface SourceRef {
   id: number
   name: string
   url: string
-}
-
-export interface PrivateEvent extends PublicEvent {
-  fit: Fit | null
-  fit_reason: string
-  people: (EventPerson & { id: number })[]
-  sources: SourceRef[]
-  first_seen: string
 }
 
 // Where the app's updates stand, as cmd/speakertrail-app/updates.go says
@@ -71,6 +37,26 @@ export interface UpdateChannel {
   version: string
   // A pull request that no longer merges into main. Its build is still
   // there to try.
+  conflict: boolean
+  // How the channel list names it, like PR #46, conflicts.
+  label: string
+}
+
+// The line under the build on the Updates page, as the app says it, see
+// cmd/speakertrail-app/updatestanding.go.
+export interface UpdateStanding {
+  mark: '' | 'off' | 'look' | 'new' | 'err' | 'warn' | 'ok' | 'idle'
+  head: string
+  more: string
+  // more while a run goes, which Relaunch waits for.
+  waiting?: string
+  // When the newest commit was built while it waits to be signed, and
+  // when the app last checked, said as how long ago.
+  built?: string
+  checked?: string
+  // The dot Updates in the sidebar wears, as app.css's .dot classes.
+  dot: string
+  // Work under way wears the colour of a warning.
   conflict: boolean
 }
 
@@ -119,6 +105,13 @@ export interface UpdateState {
   total: number
   problem: string
   detail: string
+  // Higher for every change than for the one before.
+  seq: number
+  // The channel followed, its name in the list, and the list's colour.
+  following: string
+  followingLabel: string
+  tone: '' | 'warn' | 'err'
+  standing: UpdateStanding
 }
 
 export interface SearchUse {
@@ -162,6 +155,8 @@ export interface Person {
   city: string
   fit: PersonFit
   first_seen: string
+  // The run that brought them in, or 0.
+  run_id: number
   // The fit from 0 to 100, as of now. fit_parts on the person say why.
   fit_score: number
   signals: FitSignal[]
@@ -259,7 +254,7 @@ export interface Judging {
 }
 
 export function onJudge(fn: (j: JudgeJob) => void): () => void {
-  return Events.On('judge', (ev) => fn(ev.data as JudgeJob))
+  return Events.On(AppEvent.judge, (ev) => fn(ev.data as JudgeJob))
 }
 
 // What a search that holds links would add: profiles new to the app, the
@@ -326,6 +321,8 @@ export interface LinkedInFacts {
   url: string
   // The likely year of birth, and the step on the profile that shows it.
   born_about: number | null
+  // About how old they are now, as the fit counts it, null when not known.
+  age: number | null
   age_reason: string
   // The roles held now, like "Gründerin, Studio Beispiel".
   roles: string
@@ -391,12 +388,7 @@ export interface PeopleQuery {
 }
 
 export interface LastCheck {
-  events_found: number
-  // For a portfolio or a directory: the startups or businesses its page
-  // lists, in NRW for a directory.
-  startups_found: number
-  // For a post search: the people in NRW who wrote the posts it found.
-  // For a profile search: the people it kept.
+  // The people it kept.
   people_found: number
   http_status: number
   mode: string
@@ -535,14 +527,14 @@ export interface RunProgress {
   // The reads the run should end with: those queued, and as many more as
   // checks brought lately for the checks still to come.
   reads_expected: number
-  // Lookups of startups from portfolios, and the ones the run should end
-  // with, counting those its portfolio checks still to come will bring.
-  lookups: number
-  lookups_done: number
-  lookups_expected: number
-  // What runs at this moment: a check of a source, a read of an event page
-  // or a lookup of a startup.
-  now: { kind: 'check' | 'read' | 'lookup'; label: string; since: string }[]
+  // The searches asked and profiles read, of all the run will do, and
+  // the one of the other from 0 to 1, or -1 while there is nothing to
+  // count, as the app works them out.
+  done: number
+  of: number
+  fraction: number
+  // What runs at this moment: a check of a search or a read of a profile.
+  now: { kind: 'check' | 'read'; label: string; since: string }[]
   // Measured from how long earlier checks and reads took. Null until there
   // is anything to measure against.
   seconds_left: number | null
@@ -558,28 +550,21 @@ export interface Run {
   // of links Tim added, check for Check now
   kind: 'nightly' | 'manual' | 'add' | 'check'
   state: RunState
-  // Event pages the language model read in this run, and how many of
-  // those reads failed.
-  pages_read: number
+  // Profiles this run could not read.
   reads_failed: number
-  // Startups whose imprint this run looked up, and the lookups that failed.
-  startups_looked_up: number
-  lookups_failed: number
   // How far a going run is. Null once it has ended.
   progress: RunProgress | null
   started_at: string
   finished_at: string | null
   sources_checked: number
-  events_found: number
-  events_new: number
   people_new: number
   errors: number
 }
 
-// What failed in a run, in plain words. One per source for checks, one per
-// reason for reads and lookups. action is the one thing that fixes it.
+// What failed in a run, in plain words. One per search for checks, one
+// per reason for reads. action is the one thing that fixes it.
 export interface RunFailure {
-  what: 'check' | 'read' | 'lookup'
+  what: 'check' | 'read'
   source: (SourceRef & { status: SourceStatus }) | null
   reason: string
   action: '' | 'retire' | 'check'
@@ -592,8 +577,6 @@ export interface Check {
   source: SourceRef
   mode: string
   http_status: number
-  events_found: number
-  events_kept: number
   people_found: number
   error: string
   duration_ms: number
@@ -608,6 +591,10 @@ export interface Setting {
   value: Json
   description: string
   updated_at: string
+  // Which field fits it.
+  kind: 'number' | 'text'
+  // The part of Settings it sits in.
+  group: 'searches' | 'drafts' | 'judging'
   // The least a number setting takes, for its field's arrow keys.
   min?: number
 }
@@ -743,7 +730,12 @@ export interface DraftJob {
   // earlier drafts took. -1 and null before there was one.
   fraction: number
   seconds_left: number | null
+  // Whether it is over: done, failed or cancelled.
+  ended: boolean
+  // Why it failed, while that still stands.
   error?: string
+  // What in Settings fixes the failure, when something there does.
+  fix?: 'exa_key' | 'language_model' | 'template'
   // Why a draft that is done lacks the model's part, with … in its place.
   problem?: string
   // Whether it failed because Exa's index has no copy of their profile.
@@ -773,7 +765,7 @@ export interface FirstMessageTemplate {
 }
 
 export function onDraft(fn: (j: DraftJob) => void): () => void {
-  return Events.On('draft', (ev) => fn(ev.data as DraftJob))
+  return Events.On(AppEvent.draft, (ev) => fn(ev.data as DraftJob))
 }
 
 // What is being written down while somebody dictates: every piece settled
@@ -810,8 +802,7 @@ export interface ReportPicture {
   // a picture. A recording is kept as it came, with no picture and no
   // size, see cmd/speakertrail-app/recording.go.
   recording?: string
-  // Removed by the person and kept to be put back. Never true in a draft
-  // the window is sent, which leaves removed pictures out.
+  // Removed by the person and kept, in its place, to be put back.
   removed?: boolean
 }
 
@@ -819,28 +810,31 @@ export interface ReportPicture {
 // left out.
 export interface ReportDraft {
   text: string
+  // In the order they came, the removed ones too, marked, in their place.
   pictures: ReportPicture[]
+  // How many of them are not removed.
+  attached: number
   // Whether the report takes People along, without names or links.
   people: boolean
   error?: string
 }
 
 export function onLoudness(fn: (n: Loudness) => void): () => void {
-  return Events.On('loudness', (ev) => fn(ev.data as Loudness))
+  return Events.On(AppEvent.loudness, (ev) => fn(ev.data as Loudness))
 }
 
 export function onDictation(fn: (d: Dictation) => void): () => void {
-  return Events.On('dictation', (ev) => fn(ev.data as Dictation))
+  return Events.On(AppEvent.dictation, (ev) => fn(ev.data as Dictation))
 }
 
 // The report window opened or closed, for Bugs in the sidebar.
 export function onReportWindow(fn: (open: boolean) => void): () => void {
-  return Events.On('report-window', (ev) => fn(Boolean(ev.data)))
+  return Events.On(AppEvent.reportWindow, (ev) => fn(Boolean(ev.data)))
 }
 
 // What became of files dropped on the report window.
 export function onReportDraft(fn: (d: ReportDraft) => void): () => void {
-  return Events.On('report-draft', (ev) => fn(ev.data as ReportDraft))
+  return Events.On(AppEvent.reportDraft, (ev) => fn(ev.data as ReportDraft))
 }
 
 // Undo or Redo in the Edit menu, see menu.go. The menu takes Cmd+Z
@@ -848,7 +842,7 @@ export function onReportDraft(fn: (d: ReportDraft) => void): () => void {
 // one Tim is in takes it: Cmd+Z typing in Report a Problem must not take
 // back a change in the app's window behind it. Ported from FrameFairy.
 export function onUndo(fn: (how: 'undo' | 'redo') => void): () => void {
-  return Events.On('undo', (ev) => {
+  return Events.On(AppEvent.undo, (ev) => {
     if (document.hasFocus()) fn(ev.data === 'redo' ? 'redo' : 'undo')
   })
 }
@@ -1004,11 +998,12 @@ export const api = {
   applyRound: (text: string) => request<Rounds>('POST', '/api/rounds', { text }),
   takeBackRound: (n: number) => request<TakenBack>('POST', `/api/rounds/${n}/take-back`, {}),
   pointsToStart: () => request<Rounds>('POST', '/api/points/start', {}),
-  addExclusion: (phrase: string) => request<Exclusions>('POST', '/api/exclusions', { phrase }),
+  // Adds one as typed, and says the phrase as the app kept it.
+  addExclusion: (phrase: string) => request<Exclusions & { added: string }>('POST', '/api/exclusions', { phrase }),
   deleteExclusion: (id: number) => request<Exclusions>('DELETE', `/api/exclusions/${id}`, {}),
   startRun: () => request<{ run_id: number; started: boolean }>('POST', '/api/runs', {}),
-  currentRun: () => request<{ run: Run | null }>('GET', '/api/runs/current').then((r) => r.run),
-  stopRun: (id: number) => request<void>('POST', `/api/runs/${id}/stop`, {}),
+  currentRun: () => request<{ run: Run | null; took_seconds: number | null }>('GET', '/api/runs/current'),
+  stopRun: (id: number) => request<{ run: Run | null }>('POST', `/api/runs/${id}/stop`, {}),
   run: (id: number) => request<{ run: Run; checks: Check[]; failures: RunFailure[] }>('GET', `/api/runs/${id}`),
   settings: () => request<{ settings: Setting[] }>('GET', '/api/settings').then((r) => r.settings),
   // Whether the Exa key is saved, and this month's searches. Never the key.
@@ -1017,7 +1012,8 @@ export const api = {
   // removeKey removes it.
   setKey: (key: string) => request<void>('PUT', '/api/keys/exa', { key }),
   removeKey: () => request<void>('DELETE', '/api/keys/exa'),
-  patchSetting: (key: string, value: Json) => request<Setting>('PATCH', `/api/settings/${encodeURIComponent(key)}`, { value }),
+  // Sends a setting as it was typed. The app reads it by its kind.
+  patchSetting: (key: string, text: string) => request<Setting>('PATCH', `/api/settings/${encodeURIComponent(key)}`, { text }),
   // Where LinkedIn opens: the browser and its profile, and what this Mac has.
   linkedin: () => request<LinkedinWhere>('GET', '/api/linkedin'),
   setLinkedin: (app: string, folder: string) => request<LinkedinWhere>('PUT', '/api/linkedin', { app, folder }),
@@ -1094,6 +1090,9 @@ export const api = {
   // Open again everyone the model rejected. It never rejects them again.
   takeBackJudged: () => request<{ taken_back: number }>('POST', '/api/judge/take-back', {}),
   template: () => request<FirstMessageTemplate>('GET', '/api/template'),
+  // Adds a part named as typed, with one empty variation, and says the
+  // name it was given.
+  addTemplatePart: (name: string) => request<FirstMessageTemplate & { added: string }>('POST', '/api/template/parts', { name }),
   // Gives a part its variations, or adds it at a place.
   putTemplatePart: (name: string, variations: string[], at?: number) =>
     request<FirstMessageTemplate>('PUT', `/api/template/parts/${encodeURIComponent(name)}`, { variations, at }),
@@ -1106,7 +1105,7 @@ export const api = {
   // and gives the draft under way, or nothing when none is needed.
   cancelDraft: (id: number) => request<void>('POST', `/api/people/${id}/draft/cancel`, {}),
   updates: () => request<UpdateState>('GET', '/api/updates'),
-  checkForUpdates: () => request<void>('POST', '/api/updates/check', {}),
+  checkForUpdates: () => request<UpdateState>('POST', '/api/updates/check', {}),
   followChannel: (channel: string) => request<UpdateState>('POST', '/api/updates/follow', { channel }),
   relaunch: () => request<void>('POST', '/api/updates/relaunch', {}),
   openCommit: () => request<void>('POST', '/api/updates/commit', {}),
@@ -1124,6 +1123,6 @@ export interface Quitting {
 }
 
 export function onQuit(fn: (q: Quitting) => void): () => void {
-  return Events.On('quit', (ev) => fn(ev.data as Quitting))
+  return Events.On(AppEvent.quit, (ev) => fn(ev.data as Quitting))
 }
 

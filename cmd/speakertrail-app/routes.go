@@ -92,7 +92,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	api.Handle("/api/log/", logs)
 	// The speech models in Settings, fetched and removed there, see
 	// speechmodels.go. Where a download stands is the event speech.
-	voices := newSpeechModels(speech.Dir(dir), func(st SpeechState) { sh.emit("speech", st) })
+	voices := newSpeechModels(speech.Dir(dir), func(st SpeechState) { sh.emit(eventSpeech, st) })
 	api.Handle("/api/speech", speechAPI{s: voices})
 	api.Handle("/api/speech/", speechAPI{s: voices})
 	// The language model that drafts first messages, fetched and removed
@@ -102,7 +102,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	// The model is loaded as the app starts and kept until it quits, so
 	// every draft writes at once, Tim's choice on 21 November 2026.
 	w.writer = &language.Host{Log: theLog.slog("language", zerolog.TraceLevel), Notes: language.NotesDir(dir), Always: true}
-	writers := newLanguageModels(language.Dir(dir), w.writer, func(st LanguageState) { sh.emit("language", st) })
+	writers := newLanguageModels(language.Dir(dir), w.writer, func(st LanguageState) { sh.emit(eventLanguage, st) })
 	w.writers = writers
 	// Gemma is the file FrameFairy uses too, so a Mac that has it in
 	// FrameFairy's folder takes it from there rather than downloading it.
@@ -134,9 +134,12 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 			return reader, nil
 		},
 		Await: e.AwaitRead,
-		Told:  func(j draft.Job) { sh.emit("draft", j) },
+		Told:  func(j draft.Job) { sh.emit(eventDraft, j) },
 		Log:   theLog.slog("draft", zerolog.TraceLevel),
 	}
+	// A failed draft says nothing any more once a run read the profile
+	// it lacked (#109).
+	e.OnRead(answers.Drafts.ProfileCame)
 	// The same model judges people, one after another, Judge on People
 	// and whom a run found, see internal/judge. Where judging stands is
 	// the event judge.
@@ -149,7 +152,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 			return m, path, err
 		},
 		Check: func(m language.Model) error { return language.Check(m, writers.dir) },
-		Told:  func(j judge.Job) { sh.emit("judge", j) },
+		Told:  func(j judge.Job) { sh.emit(eventJudge, j) },
 		Log:   theLog.slog("judge", zerolog.TraceLevel),
 	}
 	e.Ended = answers.Judge.Run
@@ -159,31 +162,34 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	w.host = &speech.Host{Open: sh.speech}
 	voices.hearing, voices.letGo = w.host.Held, w.host.KeepNone
 	w.dictate = &listening{host: w.host, models: voices, mic: sh.mic,
-		say:  func(d Dictation) { sh.emit("dictation", d) },
-		loud: func(n Loudness) { sh.emit("loudness", n) },
+		say:  func(d Dictation) { sh.emit(eventDictation, d) },
+		loud: func(n Loudness) { sh.emit(eventLoudness, n) },
 	}
 	w.report = newReporting(afero.NewOsFs(), filepath.Join(dir, "report"))
 	w.report.stop = w.dictate.CancelListening
-	w.report.told = func(open bool) { sh.emit("report-window", open) }
-	w.report.said = func(d ReportDraft) { sh.emit("report-draft", d) }
+	w.report.told = func(open bool) { sh.emit(eventReportWindow, open) }
+	w.report.said = func(d ReportDraft) { sh.emit(eventReportDraft, d) }
 	w.report.pick = sh.pick
 	reports := reportMaker{report: w.report, st: e.Store, show: sh.show}
 	api.Handle("/api/report", reportAPI{r: w.report, make: reports.ReportProblem})
 	api.Handle("/api/report/", reportAPI{r: w.report, make: reports.ReportProblem})
 	api.Handle("/api/listen", listenAPI{l: w.dictate})
 	api.Handle("/api/listen/", listenAPI{l: w.dictate})
-	// Nothing the app started outlives it: a run that goes is stopped, the
-	// microphone is closed and the speech model let go, and a build that
-	// is ready goes in place, once, see closeDown. On macOS app.Run never
-	// returns, Cmd+Q ends the process from inside Cocoa once the shutdown
-	// hooks have run, so this has to be one of them.
-	w.stop = sync.OnceFunc(func() { closeDown(e, ups.Load(), w.dictate, w.host, w.writer, answers.Judge) })
+	// Nothing the app started outlives it: a run, a draft, a judging and a
+	// download are stopped, the microphone is closed and the speech model
+	// let go, and a build that is ready goes in place, once, see
+	// closeDown. On macOS app.Run never returns, Cmd+Q ends the process
+	// from inside Cocoa once the shutdown hooks have run, so this has to
+	// be one of them.
+	w.stop = sync.OnceFunc(func() {
+		closeDown(e, ups.Load(), w.dictate, w.host, w.writer, answers.Drafts, answers.Judge, voices.get, writers.get)
+	})
 	// What Cmd+Q does, see quit.go. The hook above stays for whatever ends
 	// the app without asking, a signal from the terminal among them.
 	w.leave = &leaving{
 		asked:  func() bool { return ups.Load().relaunchingNow() },
 		system: quitBySystem,
-		say:    func(what string) { sh.emit("quit", quitSaid(what)) },
+		say:    func(what string) { sh.emit(eventQuit, quitSaid(what)) },
 		stop:   w.stop,
 		quit:   sh.quit,
 	}

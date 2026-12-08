@@ -283,13 +283,24 @@ Where things stand reaches the interface the way it does in FrameFairy:
 the app sends it as the Wails event `updates` every time it changes, and
 the Updates page and the sidebar's dot show what it last sent. The
 interface asks `/api/updates` only when the workspace starts, when the
-Updates page opens, and after a pick the app refused. A click is sent as
-a request:
+Updates page opens, and after a pick the app refused. Unlike FrameFairy,
+the app also says what that means (Tim, 7 December 2026, #109):
+`UpdateState` carries `standing`, the line under the build with its
+`mark`, `head` and `more`, `waiting` for `more` while a run goes, and the
+sidebar's `dot`, and names the channels, `label` on each, `following`
+with `followingLabel`, and `tone`, the colour of the list. Only how long
+ago `standing.built` and `standing.checked` were is said by the window,
+since it goes on changing, see `cmd/speakertrail-app/updatestanding.go`.
+A click is sent as a request, and Check and a pick are answered with
+where things stand, looking or, for a pull request gone, gone. Check
+says Checking with its beam until that answer. Every state carries
+`seq`, higher than the one before, so the window keeps the newer of an
+answer and an event:
 
 | Request | What it does |
 | --- | --- |
 | `GET /api/updates` | where things stand, see `UpdateState` |
-| `POST /api/updates/check` | looks for a newer build now |
+| `POST /api/updates/check` | looks for a newer build now, and answers where things stand |
 | `POST /api/updates/follow` with `{"channel": "pr-9"}` | follows a channel |
 | `POST /api/updates/relaunch` | quits into the build that is ready, 409 while a run goes |
 | `POST /api/updates/commit` | opens the running build's commit on GitHub |

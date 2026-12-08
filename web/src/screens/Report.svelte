@@ -75,23 +75,24 @@
     if (loaded) api.saveReportText(what).catch(() => {})
   }
 
-  // The pictures attached, in the order they came, and the ones removed
-  // a moment ago, by id. A removed one keeps its place, says so and
-  // offers itself back, and then the grid closes over it.
+  // The pictures as the app says the draft holds them, in their order,
+  // the removed ones too, marked, in their place (#108, #109). A picture
+  // removed here keeps its place a moment, says so and offers itself
+  // back, and then the grid closes over it: offered are those still
+  // offering, by id. pressing is the picture whose bin or Put back was
+  // pressed, until the app answers.
   let pictures = $state<ReportPicture[]>([])
-  let removed = $state<Record<string, { picture: ReportPicture }>>({})
+  let attached = $state(0)
+  let offered = $state<Record<string, true>>({})
+  let pressing = $state('')
   let attaching = $state(false)
-  const tiles = $derived.by(() => {
-    const all = [...pictures.map((p) => ({ p, gone: false })), ...Object.values(removed).map((r) => ({ p: r.picture, gone: true }))]
-    return all.sort((a, b) => order(a.p.id) - order(b.p.id))
-  })
-  const order = (id: string) => Number(id.slice(1)) || 0
+  const tiles = $derived(pictures.filter((p) => !p.removed || offered[p.id]).map((p) => ({ p, gone: !!p.removed })))
 
   // Whether there is nothing to report: no words and no pictures. Report
   // and Clear are off then. Words still being written down after a
   // dictation may be on their way, so Report waits for them rather than
   // being off.
-  const nothing = $derived(!what.trim() && pictures.length === 0 && !d.hearing)
+  const nothing = $derived(!what.trim() && attached === 0 && !d.hearing)
   // People says the report takes People along, as people.json: every
   // person with what the person screen shows and the profile text,
   // without names or links, see store.Shared. A report of People alone
@@ -130,9 +131,8 @@
     // The box lets go of the focus as it closes, and the field can only
     // take it, and its undo the words, once it has.
     await tick()
-    const pics = [...pictures]
-    removed = {}
-    pictures = []
+    const pics = pictures.filter((p) => !p.removed)
+    offered = {}
     field.focus({ preventScroll: true })
     const text = !!field.value
     if (text) {
@@ -180,7 +180,6 @@
       if (how === 'redo') {
         if (saving) clearTimeout(saving)
         saving = null
-        pictures = pictures.filter((p) => !c.pics.some((q) => q.id === p.id))
         await before
         try {
           took(await api.clearReport())
@@ -189,7 +188,6 @@
         }
         return
       }
-      pictures = [...pictures, ...c.pics].sort((a, b) => order(a.id) - order(b.id))
       await before
       let last: ReportDraft | null = null
       for (const p of c.pics) {
@@ -213,8 +211,11 @@
   // picture was left out.
   function took(d: ReportDraft) {
     pictures = d.pictures ?? []
+    attached = d.attached ?? 0
     people = !!d.people
-    for (const id of Object.keys(removed)) if (pictures.some((p) => p.id === id)) delete removed[id]
+    // One put back offers nothing any more, and comes back as offering
+    // should it be removed again.
+    for (const id of Object.keys(offered)) if (!pictures.some((p) => p.id === id && p.removed)) delete offered[id]
     if (d.error) oops(d.error.endsWith('.') ? d.error : d.error + '.')
   }
 
@@ -290,37 +291,30 @@
     if (!at || at === document.body) field.focus({ preventScroll: true })
   }
 
+  // The bin and Put back show they are pressed, with the beam, until the
+  // app answers where the picture stands, which the grid then shows.
+  // Turned away, at ten pictures, a picture stands as removed, as the app
+  // says.
   function removePicture(p: ReportPicture) {
     unclear()
-    removed[p.id] = { picture: p }
-    pictures = pictures.filter((q) => q.id !== p.id)
-    newest(() => api.removePicture(p.id)).then(tookNewest, (e) => oops(sentence(e)))
+    pressing = p.id
+    newest(() => api.removePicture(p.id)).then(
+      (d) => {
+        if (d?.pictures.some((q) => q.id === p.id && q.removed)) offered[p.id] = true
+        tookNewest(d)
+      },
+      (e) => oops(sentence(e)),
+    ).finally(() => {
+      if (pressing === p.id) pressing = ''
+    })
   }
 
-  // The picture is back in its place at once, the way a removed one goes
-  // at once. Turned away, at ten pictures, it stands as removed again.
   function putBack(id: string) {
-    const r = removed[id]
-    if (!r) return
     unclear()
-    pictures = [...pictures, r.picture]
-    delete removed[id]
-    const again = () => {
-      if (!pictures.some((p) => p.id === id)) removed[id] = r
-    }
-    newest(() => api.putBackPicture(id)).then(
-      (d) => {
-        // A later change, like Clear, has the say over this picture.
-        if (!d) return
-        took(d)
-        again()
-      },
-      (e) => {
-        pictures = pictures.filter((p) => p.id !== id)
-        again()
-        oops(sentence(e))
-      },
-    )
+    pressing = id
+    newest(() => api.putBackPicture(id)).then(tookNewest, (e) => oops(sentence(e))).finally(() => {
+      if (pressing === id) pressing = ''
+    })
   }
 
   // A picture or a recording pasted into the field is attached, the way
@@ -459,7 +453,7 @@
     if (d.hearing) log('report: Report waits for the last words of the dictation', { level: 'info' })
     await d.writing
     // Nothing was said after all, so there is nothing to report.
-    if (!what.trim() && pictures.length === 0 && !people) {
+    if (!what.trim() && attached === 0 && !people) {
       making = false
       return
     }
@@ -480,7 +474,8 @@
       what = ''
       steps = new Undo()
       pictures = []
-      removed = {}
+      attached = 0
+      offered = {}
       people = false
     } catch (e) {
       oops(sentence(e))
@@ -602,7 +597,7 @@
         {#each tiles as t (t.p.id)}
           <li class="tile" data-id={t.p.id}>
             {#if t.gone}
-              <Removed onputback={() => putBack(t.p.id)} onend={() => delete removed[t.p.id]} />
+              <Removed onputback={() => putBack(t.p.id)} onend={() => delete offered[t.p.id]} busy={pressing === t.p.id} />
             {:else}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
               <figure
@@ -620,8 +615,9 @@
                   <img src={pictureUrl(t.p.id)} alt={t.p.name} draggable="false" />
                 {/if}
               </figure>
-              <button class="btn icon quiet bin" type="button" tabindex="-1" title="Remove" aria-label="Remove {t.p.name}" onclick={() => removePicture(t.p)}>
-                <Icon name="trash" />
+              <button class="btn icon quiet bin" type="button" tabindex="-1" title="Remove" aria-label="Remove {t.p.name}" onclick={() => removePicture(t.p)}
+                aria-busy={pressing === t.p.id} disabled={pressing === t.p.id}>
+                {#if pressing === t.p.id}<Busy />{/if}<Icon name="trash" />
               </button>
             {/if}
           </li>

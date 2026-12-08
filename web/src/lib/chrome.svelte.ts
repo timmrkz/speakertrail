@@ -4,6 +4,7 @@
 // /api/chrome?window=report and the event chrome-report.
 import { Events } from '@wailsio/runtime'
 import { api, type Chrome } from './api'
+import { AppEvent } from './events'
 
 // Where macOS put the title bar and its buttons. All zeros away from
 // macOS, where the system draws its own title bar, and then the bar is
@@ -40,7 +41,7 @@ class TitleBar {
       .chrome(window)
       .then((c) => (this.chrome = c))
       .catch(() => {})
-    return Events.On(window === 'report' ? 'chrome-report' : 'chrome', (ev) => (this.chrome = ev.data as Chrome))
+    return Events.On(window === 'report' ? AppEvent.chromeReport : AppEvent.chrome, (ev) => (this.chrome = ev.data as Chrome))
   }
 }
 

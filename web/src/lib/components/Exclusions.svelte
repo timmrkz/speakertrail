@@ -42,17 +42,23 @@
   let busy = $state(false)
   let field: HTMLInputElement | undefined = $state()
 
-  async function add(input: string): Promise<boolean> {
+  // Adds what was typed, as it is, and says the phrase the app kept, or
+  // nothing when it did not (#109).
+  async function add(input: string): Promise<string> {
     busy = true
     problem.clear()
     try {
-      list.data = await api.addExclusion(input)
-      return true
+      const answer = await api.addExclusion(input)
+      list.data = answer
+      return answer.added
     } catch (err) {
-      // One that is there already is not something that went wrong.
-      if (err instanceof ApiError && err.status === 409) problem.needs(err.message)
-      else problem.say(err)
-      return false
+      // One typed wrong, or there already, is not something that went
+      // wrong.
+      if (err instanceof ApiError && (err.status === 400 || err.status === 409)) {
+        problem.needs(err.message)
+        field?.focus()
+      } else problem.say(err)
+      return ''
     } finally {
       busy = false
     }
@@ -60,15 +66,10 @@
 
   async function submit(e: SubmitEvent) {
     e.preventDefault()
-    const input = phrase.trim()
-    if (!input) {
-      problem.needs('Enter a word or phrase, like Online Marketing')
-      field?.focus()
-      return
-    }
-    if (await add(input)) {
+    const added = await add(phrase)
+    if (added) {
       phrase = ''
-      toast.show(`Leaving out ${input}`)
+      toast.show(`Leaving out ${added}`)
     }
   }
 
@@ -107,7 +108,7 @@
     <form class="add" onsubmit={submit} novalidate>
       <label class="sr-only" for="new-exclusion">New exclusion</label>
       <input bind:this={field} bind:value={phrase} id="new-exclusion" class="input" type="text" placeholder="Online Marketing"
-        autocomplete="off" maxlength="60" aria-invalid={problem.text ? 'true' : undefined} aria-describedby={problem.text ? 'exclusion-err' : undefined} />
+        autocomplete="off" aria-invalid={problem.text ? 'true' : undefined} aria-describedby={problem.text ? 'exclusion-err' : undefined} />
       <button class="btn" type="submit" disabled={busy}><Icon name="plus" />{busy ? 'Adding' : 'Add'}</button>
     </form>
     <ProblemNote of={problem} id="exclusion-err" />

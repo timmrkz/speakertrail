@@ -6,7 +6,9 @@
   // thing is Relaunch once it is here, and Check the rest of the time a
   // channel is followed. A build made on the Mac follows nothing until a
   // channel is chosen, and with nothing to look for there is no Check.
-  // FrameFairy's Updates page, ported as it is. See docs/UPDATES.md.
+  // FrameFairy's Updates page, ported as it is, except that the app says
+  // where things stand and names the channels (Tim, 7 December 2026,
+  // #109). See docs/UPDATES.md.
   import { api } from '../lib/api'
   import { runWatch } from '../lib/run.svelte'
   import { said } from '../lib/said'
@@ -16,7 +18,7 @@
   import Info from '../lib/components/Info.svelte'
   import Pick from '../lib/components/Pick.svelte'
   import Skeleton from '../lib/components/Skeleton.svelte'
-  import { channelName, conflicted as conflictedIn, ended as endedIn, following as followingIn, standing as standingOf, updates } from '../lib/updates.svelte'
+  import { line, updates } from '../lib/updates.svelte'
 
   const update = $derived(updates.shown)
   let restarting = $state(false)
@@ -39,32 +41,19 @@
     return () => clearInterval(tick)
   })
 
-  // A click shows at once. The app's own word that it is looking follows
-  // a moment later and changes nothing.
+  // A click shows at once: Check says Checking with its beam, and a
+  // pick shows the channel in the list, until the app answers with where
+  // things stand, see updates.svelte.ts (#108).
   async function check() {
     if (!update) return
     problem = ''
-    updates.heard({ ...update, phase: 'checking' })
-    try {
-      await api.checkForUpdates()
-    } catch (e) {
-      problem = errorText(e)
-    }
+    problem = await updates.check()
   }
 
-  // A pick shows at once too: the channel in the list and looking under
-  // it, before the app has said a word. Should it say no, what it says
-  // is true is asked for again.
   async function follow(channel: string) {
     if (!update || !channel) return
     problem = ''
-    updates.heard({ ...update, picked: channel, gone: '', ended: '', building: '', built: '', unbuilt: '', next: '', phase: 'checking' })
-    try {
-      await api.followChannel(channel)
-    } catch (e) {
-      problem = errorText(e)
-      updates.ask()
-    }
+    problem = await updates.follow(channel)
   }
 
   async function relaunch() {
@@ -101,25 +90,14 @@
     }
   }
 
-  const following = $derived(followingIn(update))
-  const conflicted = $derived(conflictedIn(update))
-  const ended = $derived(endedIn(update))
+  // The channel list as the app names it. A pull request followed that
+  // has gone stays in the list while it is followed, so the list never
+  // names nothing, and says what became of it.
+  const following = $derived(updates.picking || update?.following || '')
   const options = $derived.by(() => {
-    // A channel is named by what it is, a branch or a pull request by its
-    // number, never by the pull request's title, which is not what is
-    // picked here and made the list as wide as the window. A pull request
-    // that no longer merges into main says so in its name, the way a
-    // merged or closed one does.
-    const listed = (update?.channels ?? []).map((c) => ({
-      value: c.id,
-      label: c.conflict ? `${channelName(c.id)}, conflicts` : channelName(c.id),
-    }))
-    // A pull request followed that has gone stays in the list while it is
-    // followed, so the list never names nothing and says what became of
-    // it: merged, closed or not open, only when a list that was read says it
-    // has gone.
-    if (following && !listed.some((o) => o.value === following)) {
-      listed.push({ value: following, label: update?.gone === following ? `${channelName(following)}, ${ended.word}` : channelName(following) })
+    const listed = (update?.channels ?? []).map((c) => ({ value: c.id, label: c.label }))
+    if (update?.following && !listed.some((o) => o.value === update.following)) {
+      listed.push({ value: update.following, label: update.followingLabel })
     }
     return listed
   })
@@ -128,10 +106,10 @@
   // would stop it half way. The app refuses a Relaunch pressed all the
   // same.
   const working = $derived(runWatch.run ? 'the run' : '')
-  const standing = $derived(standingOf(update, { working, now }))
+  const standing = $derived(line(update?.standing, { working: !!working, now }))
   // What the system said when a check did not get through.
   const detail = $derived(update?.phase === 'failed' ? update.detail : '')
-  const looking = $derived(update?.phase === 'checking')
+  const looking = $derived(updates.checking || !!updates.picking || update?.phase === 'checking')
   const downloading = $derived(update?.phase === 'downloading')
   const short = (commit: string) => commit.slice(0, 7)
 </script>
@@ -170,7 +148,7 @@
               </Info>
             </span>
             <Pick label="Channel" id="channel" value={following} {options} align="right" placeholder="Choose a channel"
-              tone={update.phase === 'gone' ? ended.tone : conflicted ? 'warn' : undefined} disabled={options.length === 0}
+              tone={update.tone || undefined} disabled={options.length === 0}
               title="Where this app updates from: main, or one pull request. It downloads the newest build by itself"
               onpick={(v) => follow(v)} />
           </span>
@@ -204,7 +182,7 @@
             <Icon name="alert" />
           {:else}
             <span class="dot" class:busy={standing.mark === 'look'} class:ready={standing.mark === 'new'}
-              class:warn={conflicted && (standing.mark === 'look' || standing.mark === 'new')}></span>
+              class:warn={update.standing.conflict && (standing.mark === 'look' || standing.mark === 'new')}></span>
           {/if}
         </span>
         <div class="words">

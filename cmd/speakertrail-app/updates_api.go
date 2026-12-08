@@ -38,8 +38,9 @@ func (u updatesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		go c.refreshList()
 		answer(w, http.StatusOK, c.State())
 	case "POST /api/updates/check":
+		c.pressCheck()
 		go c.checkNow()
-		w.WriteHeader(http.StatusNoContent)
+		answer(w, http.StatusOK, c.State())
 	case "POST /api/updates/follow":
 		var body struct {
 			Channel string `json:"channel"`

@@ -468,7 +468,7 @@ func youngerPart(p FitPerson, say bool) Part {
 		part.Why = "Age not known"
 		return part
 	}
-	age := p.Now.Year() - p.BornAbout
+	age := Age(p.BornAbout, p.Now)
 	// Points whole first, so no fraction near a half rounds the wrong way.
 	part.Points = int(math.Round(math.Max(float64(-2*most), math.Min(float64(most), float64(most*(OldUntil-age))/float64(OldUntil-YoungUntil)))))
 	part.Mark = mark(part.Points, most, true)
@@ -763,4 +763,13 @@ func Posts(text string) (posts []time.Time, since, until time.Time, known bool) 
 	}
 	slices.SortFunc(posts, func(a, b time.Time) int { return b.Compare(a) })
 	return posts, since, until, known
+}
+
+// Age is about how old someone born about bornAbout is now, the age the
+// fit counts and People shows, or 0 when it is not known.
+func Age(bornAbout int, now time.Time) int {
+	if bornAbout <= 0 {
+		return 0
+	}
+	return now.Year() - bornAbout
 }

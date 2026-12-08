@@ -381,6 +381,18 @@ const walks0 = [
       await tpl(page).locator('#new-part').fill('Big Part')
       await tpl(page).locator('#new-part').press('Enter')
       await tpl(page).locator('.field-error').filter({ hasText: 'cannot name a part' }).waitFor()
+      // A name a part has already is refused, and that part keeps its
+      // variations, where adding it gave it one empty variation (#109).
+      const parts = () => page.evaluate(async () => JSON.stringify((await (await fetch('/api/template')).json()).parts))
+      const before = await parts()
+      await tpl(page).locator('#new-part').fill('signoff')
+      await tpl(page).locator('#new-part').press('Enter')
+      await tpl(page).locator('.field-error').filter({ hasText: 'There is a part named signoff already' }).waitFor()
+      if ((await parts()) !== before) return 'adding signoff again changed the template'
+      // No name says what it needs, in the app's words.
+      await tpl(page).locator('#new-part').fill('  ')
+      await tpl(page).locator('#new-part').press('Enter')
+      await tpl(page).locator('.field-error').filter({ hasText: 'Name the part, like wave' }).waitFor()
       return ''
     },
   },

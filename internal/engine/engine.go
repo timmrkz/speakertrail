@@ -114,9 +114,22 @@ type Engine struct {
 	mu    sync.Mutex
 	going *going
 	// closed counts those who closed the engine and have not reopened it:
-	// Relaunch, while it puts a new build in place, so no run starts. A
-	// count, not a flag, so one reopen never lifts another's close.
+	// Relaunch, while it puts a new build in place, so no run starts, and
+	// Close, for good. A count, not a flag, so one reopen never lifts
+	// another's close.
 	closed int
+	// readEnded hears each person whose read by a run ended, see OnRead.
+	readEnded func(personID int64)
+}
+
+// OnRead has fn hear each person whose profile a run read, or tried to,
+// once that read ended, so a draft that failed for want of that profile
+// says nothing any more, see draft.Drafter.ProfileCame. fn runs on the
+// run's goroutine, with nothing held.
+func (e *Engine) OnRead(fn func(personID int64)) {
+	e.mu.Lock()
+	e.readEnded = fn
+	e.mu.Unlock()
 }
 
 // job is one search to ask, or one person whose profile to read.
@@ -748,6 +761,21 @@ func nameless(p *store.Person, page string) bool {
 	return p != nil && linkedin.Words(p.LinkedIn.URL) == "" && (p.Name == p.LinkedIn.Handle || search.SameName(page, p.Name, ""))
 }
 
+// Close stops the going run, returns once it ended, and starts none after
+// it, so no run writes the app's file once the app has closed, even one a
+// request already on its way would start (#169). Closing twice, or from
+// several goroutines, is the same.
+func (e *Engine) Close() {
+	e.mu.Lock()
+	e.closed++
+	g := e.going
+	e.mu.Unlock()
+	if g != nil {
+		g.cancel()
+		<-g.done
+	}
+}
+
 // Stop ends the going run. What it did not get to waits for the next
 // run. It returns once the run has ended.
 func (e *Engine) Stop(id int64) bool {
@@ -993,7 +1021,11 @@ func (e *Engine) read(ctx context.Context, g *going, id int64) {
 		e.mu.Lock()
 		delete(g.reading, id)
 		g.readEnded(id)
+		heard := e.readEnded
 		e.mu.Unlock()
+		if heard != nil {
+			heard(id)
+		}
 	}()
 	if ctx.Err() != nil {
 		return

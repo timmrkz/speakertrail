@@ -544,6 +544,47 @@ func TestNoRunStartsWhileTheAppRelaunches(t *testing.T) {
 	e.Wait()
 }
 
+// Close, as the app closes, stops the run that goes, returns once it
+// ended, and no run starts after it, whether by Run or by links. A
+// request already on its way when the app closed could start one, which
+// wrote the app's file after the bridge removed its folder (#169). The
+// app closes from several goroutines at once when Cmd+Q and the shutdown
+// hook meet.
+func TestCloseStopsRunsForGood(t *testing.T) {
+	f := &finder{hold: make(chan struct{}), started: make(chan string, 16)}
+	e, st := newEngine(t, f)
+	_ = st.Update(func(d *store.Data) error {
+		_, err := d.AddSearch("Yogalehrerin Bonn", 0, t0)
+		return err
+	})
+	if _, _, err := e.Start("manual", 0); err != nil {
+		t.Fatal(err)
+	}
+	<-f.started
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(e.Close)
+	}
+	wg.Wait()
+	if going, _ := e.Going(); going != 0 {
+		t.Errorf("run %d goes after Close", going)
+	}
+	if _, _, err := e.Start("manual", 0); !errors.Is(err, ErrClosed) {
+		t.Errorf("a start after Close said %v, want ErrClosed", err)
+	}
+	if _, err := e.Add("https://www.linkedin.com/in/ida-probe"); !errors.Is(err, ErrClosed) {
+		t.Errorf("links after Close said %v, want ErrClosed", err)
+	}
+	// A look Relaunch made and gave up does not open it again.
+	reopen, _ := e.CloseIfIdle()
+	reopen()
+	if _, _, err := e.Start("manual", 0); !errors.Is(err, ErrClosed) {
+		t.Errorf("a start after Close and a reopen said %v, want ErrClosed", err)
+	}
+	close(f.hold)
+	e.Wait()
+}
+
 // Starts and the look Relaunch makes come from several goroutines at once.
 // Whenever CloseIfIdle says idle, no run goes until reopen.
 func TestCloseIfIdleAndStartFromSeveralGoroutines(t *testing.T) {
@@ -1874,4 +1915,37 @@ func TestARunLeavesWeakSearchesOut(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Each read a run ends is heard once it ended, with the profile kept,
+// so a draft that lacked it hears it at once (#109). Reads run on
+// several goroutines, so the hook is heard from several at once.
+func TestOnReadHearsEachReadOnceItEnded(t *testing.T) {
+	f := &finder{read: map[string]search.Profile{ida.URL: ida}}
+	e, st := newEngine(t, f)
+	var mu sync.Mutex
+	heard := map[int64]bool{}
+	e.OnRead(func(id int64) {
+		var text string
+		st.Read(func(d *store.Data) {
+			if p := d.Person(id); p != nil {
+				text = p.LinkedIn.Text
+			}
+		})
+		mu.Lock()
+		heard[id] = text != ""
+		mu.Unlock()
+	})
+	out, err := e.Add(ida.URL + "/ linkedin.com/in/neu-hier-3")
+	if err != nil || len(out.New) != 2 {
+		t.Fatalf("Add = %+v, %v", out, err)
+	}
+	e.Wait()
+	var idaID int64
+	st.Read(func(d *store.Data) { idaID = d.PersonByProfile(ida.URL).ID })
+	mu.Lock()
+	defer mu.Unlock()
+	if len(heard) != 2 || !heard[idaID] {
+		t.Errorf("heard %v, want both, Ida with her profile kept", heard)
+	}
 }

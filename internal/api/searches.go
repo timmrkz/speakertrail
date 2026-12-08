@@ -12,12 +12,10 @@ import (
 )
 
 type lastCheckJSON struct {
-	EventsFound   int    `json:"events_found"`
-	StartupsFound int    `json:"startups_found"`
-	PeopleFound   int    `json:"people_found"`
-	HTTPStatus    int    `json:"http_status"`
-	Mode          string `json:"mode"`
-	Error         string `json:"error"`
+	PeopleFound int    `json:"people_found"`
+	HTTPStatus  int    `json:"http_status"`
+	Mode        string `json:"mode"`
+	Error       string `json:"error"`
 }
 
 // searchJSON is a profile search in the shape of a source, which is what

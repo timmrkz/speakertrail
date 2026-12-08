@@ -771,6 +771,149 @@ func TestAMessageIsDueOnlyForWhoNeedsIt(t *testing.T) {
 	}
 }
 
+// Close, as the app closes, stops the draft under way and those queued,
+// returns once they ended, and nothing drafts after it, whoever asks. A
+// draft that waited on the run's read of a profile went on to ask Exa
+// and write the app's file once the run stopped, after the app had
+// closed, and the bridge removed the app's folder under it (#169). The
+// app closes from several goroutines at once when Cmd+Q and the shutdown
+// hook meet.
+func TestCloseStopsDraftingForGood(t *testing.T) {
+	r := newRig(t)
+	id := r.person(t, "Mara Beispiel", "")
+	next := r.person(t, "Ida Probe", "")
+	// The run reads their profiles until it stops, which it does as the
+	// app closes. engine.AwaitRead then lets the draft go on without an
+	// error, as if the profile were read.
+	waiting, stopped := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	r.d.Await = func(ctx context.Context, _ int64) (bool, error) {
+		once.Do(func() { close(waiting) })
+		select {
+		case <-ctx.Done():
+		case <-stopped:
+		}
+		return true, nil
+	}
+	if _, _, err := r.d.Due(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.d.Due(next); err != nil {
+		t.Fatal(err)
+	}
+	<-waiting
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(r.d.Close)
+	}
+	wg.Wait()
+	close(stopped)
+	if _, ok, err := r.d.Due(id); ok || err != nil {
+		t.Errorf("Due after Close: %v %v", ok, err)
+	}
+	if _, ok := r.d.Linked(next, 0); ok {
+		t.Error("Linked after Close drafted")
+	}
+	if _, ok := r.d.Pasted(next, 0); ok {
+		t.Error("Pasted after Close drafted")
+	}
+	r.d.Wait()
+	if n := r.finder.asked.Load(); n != 0 {
+		t.Errorf("asked Exa %d times after Close", n)
+	}
+	if n := r.asks.Load(); n != 0 {
+		t.Errorf("asked the model %d times after Close", n)
+	}
+	r.st.Read(func(d *store.Data) {
+		if n := d.Used(engine.Provider, r.clock.Now()); n != 0 {
+			t.Errorf("%d reads of Exa counted after Close", n)
+		}
+		for _, p := range d.People {
+			if p.LinkedIn.Text != "" || p.Draft != "" {
+				t.Errorf("%s was written after Close: %q, %q", p.Name, p.LinkedIn.Text, p.Draft)
+			}
+		}
+	})
+	for _, j := range r.d.Jobs() {
+		if j.State != "cancelled" {
+			t.Errorf("after Close: %+v", j)
+		}
+	}
+}
+
+// A failed draft says what in Settings fixes it, and the window shows
+// that link without reading the words. Once a profile came after it,
+// pasted while no draft could start or read by a run, the failure says
+// nothing any more, so the window need not weigh the times itself (#88,
+// #109).
+func TestAFailureSaysItsFixUntilAProfileCame(t *testing.T) {
+	r := newRig(t)
+	id := r.person(t, "Mara Beispiel", "")
+	r.d.Finder = func() (Finder, error) { return nil, engine.ErrNoKey }
+	r.d.Due(id)
+	r.d.Wait()
+	if j := r.d.Jobs()[0]; j.State != "failed" || !j.Ended || j.Error == "" || j.Fix != FixExaKey {
+		t.Fatalf("without a key: %+v", j)
+	}
+	var mu sync.Mutex
+	var told []Job
+	r.d.Told = func(j Job) { mu.Lock(); told = append(told, j); mu.Unlock() }
+	r.d.Model = func() (language.Model, string, error) { return language.Model{}, "", ErrNoModel }
+	r.clock.Add(time.Minute)
+	if err := r.st.Update(func(d *store.Data) error {
+		d.Paste(d.Person(id), store.Pasted{Text: "Mara Beispiel\n\n## About\n\nIch töpfere in Köln.", Name: "Mara Beispiel"}, r.clock.Now())
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.d.Pasted(id, 0); ok {
+		t.Fatal("a draft started without a model")
+	}
+	// The paste itself tells it, before anyone asks for the list.
+	mu.Lock()
+	if len(told) != 1 || told[0].Error != "" || told[0].PersonID != id || !told[0].Ended {
+		t.Errorf("told %+v, want the failure without why", told)
+	}
+	told = nil
+	mu.Unlock()
+	if j := r.d.Jobs()[0]; j.State != "failed" || !j.Ended || j.Error != "" || j.Fix != "" {
+		t.Errorf("after the paste: %+v", j)
+	}
+
+	// A model that may not be loaded leads to the language model.
+	r.d.Model = func() (language.Model, string, error) { return language.Model{Title: "Test"}, "model.gguf", nil }
+	r.d.Check = func(language.Model) error { return errors.New("the file changed. Remove it in Settings") }
+	other := r.person(t, "Jonas Probe", "# Jonas\n\n## About\n\nB")
+	r.d.Due(other)
+	r.d.Wait()
+	j := r.d.Jobs()[1]
+	if j.PersonID != other || j.State != "failed" || j.Fix != FixLanguageModel {
+		t.Fatalf("a model that may not be loaded: %+v", j)
+	}
+	// A profile a run read after it takes the failure away too, told as
+	// the read ends, so a person open meanwhile shows it at once.
+	r.clock.Add(time.Minute)
+	if err := r.st.Update(func(d *store.Data) error {
+		p := d.Person(other)
+		p.LinkedIn.Text, p.LinkedIn.TextAt = "# Jonas\n\n## About\n\nC", r.clock.Now()
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	told = nil
+	mu.Unlock()
+	r.d.ProfileCame(other)
+	mu.Lock()
+	if len(told) != 1 || told[0].PersonID != other || told[0].Error != "" || told[0].Fix != "" {
+		t.Errorf("after a run read it, told %+v", told)
+	}
+	mu.Unlock()
+	if j := r.d.Jobs()[1]; j.State != "failed" || j.Error != "" || j.Fix != "" {
+		t.Errorf("after a run read it: %+v", j)
+	}
+}
+
 // Without a first name for sure, the greeting goes without one, and no
 // space, comma or … is left where it stood, wherever the template puts
 // the name (Tim, 7 December 2026).

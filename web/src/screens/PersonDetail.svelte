@@ -33,10 +33,9 @@
   // reject and the note with it, so the list opens whom it shows next,
   // and the answer says whether it did. initial is the person as the
   // list already read them, so they open drawn, with no skeleton first.
-  let { id, initial, onupdate, onmoved, onname }: {
+  let { id, initial, onmoved, onname }: {
     id: number
     initial?: PersonDetail
-    onupdate?: (p: PersonDetail) => void
     onmoved?: (next?: boolean) => Promise<boolean> | void
     onname?: (id: number, name: string) => void
   } = $props()
@@ -85,10 +84,7 @@
   })
   function reread() {
     return person.run(() => api.person(id), { quiet: true }).then(() => {
-      if (person.data) {
-        onname?.(person.data.id, person.data.name)
-        onupdate?.(person.data)
-      }
+      if (person.data) onname?.(person.data.id, person.data.name)
     })
   }
 
@@ -146,10 +142,11 @@
   // the reject, and once the app took both the list opens the next
   // person (Tim, 2 December 2026, #155). Where the person stays, as
   // under Rejected, the same button again takes it back (Tim, testing
-  // #67 on 22 November 2026). The button shows it at once and goes back
-  // if the app says no. The rest of the person keeps its look until the
-  // list said whether they stay, so one who leaves is never first drawn
-  // rejected, a flicker Tim saw on 4 December 2026.
+  // #67 on 22 November 2026). The button says at once that it is under
+  // way, with the beam, and shows what the app answers, never a reject
+  // the window made up (#108). The rest of the person keeps its look until
+  // the list said whether they stay, so one who leaves is never first
+  // drawn rejected, a flicker Tim saw on 4 December 2026.
   let reviewing = $state(false)
   let pressing = $state<Review | null>(null)
   async function toggleRejected() {
@@ -167,7 +164,6 @@
       const fresh = await api.person(id)
       if (await onmoved?.(next === 'rejected' && noted)) return
       person.data = fresh
-      onupdate?.(fresh)
     } catch (e) {
       rowProblem.failed(e)
     } finally {
@@ -195,7 +191,6 @@
     needsChoice = false
     try {
       person.data = await api.patchPerson(id, { snooze_months: months })
-      onupdate?.(person.data)
       onmoved?.()
     } catch (e) {
       rowProblem.failed(e)
@@ -298,7 +293,9 @@
   }
 
   // Connected on LinkedIn, or not. The same button again undoes it. It
-  // shows at once and goes back if the app says no. Connecting drafts
+  // says at once that it is under way, Connecting or Taking back, and
+  // shows what the app answers, never a connected the window made up
+  // (#108). Connecting drafts
   // the first message, see draft.Drafter.Due, and while the draft is
   // written Connect carries its beam and fill, the way a download's
   // button does, and a click stops the draft and leaves them connected.
@@ -329,27 +326,23 @@
     }
   }
 
-  let deciding = $state(false)
+  // What Connect asked for, connected or not, until the app answers.
+  let connecting = $state<boolean | null>(null)
   async function toggleConnected() {
     if (drafting) return stopDraft()
-    if (!person.data || deciding) return
-    const before = person.data.connected
-    deciding = true
+    if (!person.data || connecting !== null) return
+    connecting = !person.data.connected
     rowProblem.clear()
     needsChoice = false
-    person.data = { ...person.data, connected: !before }
-    onupdate?.(person.data)
     try {
-      await api.patchPerson(id, { connected: !before })
+      person.data = await api.patchPerson(id, { connected: connecting })
       // Connecting drafts their first message, and taking it back stops
       // the draft, so the box shows it at once, before the event.
       draftWatch.read()
     } catch (e) {
-      person.data = { ...person.data, connected: before }
-      onupdate?.(person.data)
       rowProblem.failed(e)
     } finally {
-      deciding = false
+      connecting = null
       onmoved?.()
     }
   }
@@ -372,11 +365,12 @@
       <div class="top">
         <div class="actions">
           <button class="btn connect good" class:primary={!p.connected} type="button"
-            aria-pressed={p.connected} aria-busy={drafting} disabled={deciding || stopping} onclick={toggleConnected}
+            aria-pressed={p.connected} aria-busy={drafting || connecting !== null} disabled={connecting !== null || stopping} onclick={toggleConnected}
             title={drafting
               ? stopping ? 'Stopping the draft' : 'Writing their first message. Click to stop it. They stay connected'
+              : connecting !== null ? (connecting ? 'Marking them connected' : 'Taking back that you connected')
               : p.connected ? 'Connected on LinkedIn. Click again to take it back' : 'Mark as connected once you connected on LinkedIn. It drafts the first message and counts for the search that found them'}>
-            {#if drafting}<Busy fraction={draftFraction} />{/if}<Icon name={p.connected ? 'check' : 'connect'} />{p.connected ? 'Connected' : 'Connect'}
+            {#if drafting}<Busy fraction={draftFraction} />{:else if connecting !== null}<Busy />{/if}<Icon name={p.connected ? 'check' : 'connect'} />{connecting === true ? 'Connecting' : connecting === false ? 'Taking back' : p.connected ? 'Connected' : 'Connect'}
           </button>
           {#if link}
             <a class="btn" href={link} target="_blank" rel="noopener noreferrer" aria-busy={opening} onclick={openLinkedin}
@@ -393,11 +387,11 @@
               title={p.snoozed_until ? `Snoozed until ${fmtUntil(p.snoozed_until, true)}, then back under New. Bring them back sooner here` : 'Out of reach for now? Snooze them until later. They wait under Snoozed and come back to New on their day'} />
           {/if}
           {#if profile}
-            {@const rejected = (pressing ?? profile.review) === 'rejected'}
-            <button class="btn icon bad" type="button" aria-pressed={rejected} disabled={reviewing} onclick={toggleRejected}
-              title={rejected ? (p.rejected_because || p.judgement?.rejected ? `${p.rejected_because ? `Rejected automatically: ${p.rejected_because}` : 'Rejected by the language model as not for the podcast'}. Click to take it back, and the app never rejects them again` : 'Rejected as not this person. Click again to take it back') : "Not this person. The LinkedIn profile the search found is someone else's"}
+            {@const rejected = profile.review === 'rejected'}
+            <button class="btn icon bad" type="button" aria-pressed={rejected} aria-busy={pressing !== null} disabled={reviewing} onclick={toggleRejected}
+              title={pressing ? (pressing === 'rejected' ? 'Rejecting this profile as not this person' : 'Taking back the reject') : rejected ? (p.rejected_because || p.judgement?.rejected ? `${p.rejected_because ? `Rejected automatically: ${p.rejected_because}` : 'Rejected by the language model as not for the podcast'}. Click to take it back, and the app never rejects them again` : 'Rejected as not this person. Click again to take it back') : "Not this person. The LinkedIn profile the search found is someone else's"}
               aria-label="Not this person">
-              <Icon name="not-them" />
+              {#if pressing}<Busy />{/if}<Icon name="not-them" />
             </button>
           {/if}
         </div>

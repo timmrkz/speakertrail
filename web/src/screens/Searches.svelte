@@ -64,16 +64,12 @@
 
   async function add(e: SubmitEvent) {
     e.preventDefault()
-    const input = newQuery.trim()
-    if (!input) {
-      addProblem.needs('Enter a kind of person and a place, like Yogalehrerin Köln')
-      field?.focus()
-      return
-    }
+    // What was typed goes to the app as it is, which says what is wrong
+    // with it (#109).
     addBusy = true
     addProblem.clear()
     try {
-      const s = await api.addProfileSearch(input)
+      const s = await api.addProfileSearch(newQuery)
       newQuery = ''
       toast.show(`Added ${s.query}`)
       // Where the server puts it, in view.
@@ -85,9 +81,12 @@
           if (row) bringIntoView(row)
         })
     } catch (err) {
-      // One that is there already is not something that went wrong.
-      if (err instanceof ApiError && err.status === 409) addProblem.needs(err.message)
-      else addProblem.say(err)
+      // One typed wrong, or there already, is not something that went
+      // wrong.
+      if (err instanceof ApiError && (err.status === 400 || err.status === 409)) {
+        addProblem.needs(err.message)
+        field?.focus()
+      } else addProblem.say(err)
     } finally {
       addBusy = false
     }
@@ -142,7 +141,7 @@
   <form class="add" onsubmit={add} novalidate>
     <label class="sr-only" for="new-search">New search</label>
     <input bind:this={field} bind:value={newQuery} id="new-search" class="input" type="text" placeholder="Yogalehrerin Köln" autocomplete="off"
-      maxlength="200" aria-invalid={addProblem.text ? 'true' : undefined} aria-describedby={addProblem.text ? 'search-err' : undefined}
+      aria-invalid={addProblem.text ? 'true' : undefined} aria-describedby={addProblem.text ? 'search-err' : undefined}
       title="A kind of person and a place. Exa finds their LinkedIn profiles, and only people in NRW who were active lately and run their own business are kept" />
     <button class="btn primary" type="submit" disabled={addBusy}><Icon name="plus" />{addBusy ? 'Adding' : 'Add'}</button>
   </form>

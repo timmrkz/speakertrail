@@ -781,3 +781,15 @@ func TestTheDaysOfNewGoWhenTheFileOpens(t *testing.T) {
 		}
 	})
 }
+
+// Every setting sits in one of the parts of Settings the window draws,
+// so none is left out of Settings unseen (#109).
+func TestEverySettingHasAPartOfSettings(t *testing.T) {
+	for _, d := range Defaults {
+		switch d.Group {
+		case GroupSearches, GroupDrafts, GroupJudging:
+		default:
+			t.Errorf("%s sits in %q", d.Key, d.Group)
+		}
+	}
+}

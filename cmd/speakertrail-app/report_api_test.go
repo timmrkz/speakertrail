@@ -49,7 +49,7 @@ func TestTheReportWindowWorksTheDraftOverHTTP(t *testing.T) {
 		t.Fatalf("after a paste the draft is %+v", d)
 	}
 	id := d.Pictures[0].ID
-	if d := draft(ask("POST", "/api/report/remove", `{"id":"`+id+`"}`)); len(d.Pictures) != 0 {
+	if d := draft(ask("POST", "/api/report/remove", `{"id":"`+id+`"}`)); d.Attached != 0 || len(d.Pictures) != 1 || !d.Pictures[0].Removed {
 		t.Fatalf("after remove the draft is %+v", d)
 	}
 	if d := draft(ask("POST", "/api/report/put-back", `{"id":"`+id+`"}`)); len(d.Pictures) != 1 {

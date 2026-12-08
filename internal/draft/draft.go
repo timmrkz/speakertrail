@@ -53,7 +53,16 @@ type Job struct {
 	// while there is no earlier draft to measure against.
 	Fraction    float64  `json:"fraction"`
 	SecondsLeft *float64 `json:"seconds_left"`
-	Error       string   `json:"error,omitempty"`
+	// Ended says the job is over: done, failed or cancelled.
+	Ended bool `json:"ended"`
+	// Error says why a failed job failed, while that still stands. A
+	// profile that came after it, like a page Tim pasted, takes it away,
+	// since the profile was what it lacked (Tim's report of 24 November
+	// 2026, #88), see Pasted.
+	Error string `json:"error,omitempty"`
+	// Fix says what in Settings fixes the failure, when something there
+	// does: FixExaKey, FixLanguageModel or FixTemplate.
+	Fix string `json:"fix,omitempty"`
 	// Problem says why a draft that is done lacks the model's part: its
 	// answer did not fit the schema, so the message has … there for Tim
 	// to write.
@@ -67,9 +76,45 @@ type Job struct {
 	Seq int64 `json:"seq"`
 }
 
-// Ended says whether the job is over.
-func (j Job) Ended() bool {
-	return j.State == "done" || j.State == "failed" || j.State == "cancelled"
+// over says whether a job in state is over.
+func over(state string) bool {
+	return state == "done" || state == "failed" || state == "cancelled"
+}
+
+// What in Settings fixes a failed draft, see Job.Fix.
+const (
+	// FixExaKey is the Exa key, and its monthly budget beside it.
+	FixExaKey = "exa_key"
+	// FixLanguageModel is the language model, downloaded or swapped for
+	// a smaller one.
+	FixLanguageModel = "language_model"
+	// FixTemplate is the first message template.
+	FixTemplate = "template"
+)
+
+// fixed is a failure that something in Settings fixes, see Job.Fix.
+type fixed struct {
+	err error
+	fix string
+}
+
+func (f fixed) Error() string { return f.err.Error() }
+func (f fixed) Unwrap() error { return f.err }
+
+// fixIn marks err as fixed by fix in Settings, and leaves nil as it is.
+func fixIn(fix string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fixed{err, fix}
+}
+
+// fixOf is what in Settings fixes err, or "" when nothing there does.
+func fixOf(err error) string {
+	if f, ok := errors.AsType[fixed](err); ok {
+		return f.fix
+	}
+	return ""
 }
 
 // Finder reads one profile from Exa's index, by its link or the name in
@@ -146,6 +191,8 @@ type Drafter struct {
 	untold  []Job
 	telling bool
 	told    *sync.Cond
+	// closed says the app closed, so no draft starts, see Close.
+	closed bool
 }
 
 func (d *Drafter) now() time.Time { return d.Store.Now() }
@@ -165,15 +212,60 @@ func (d *Drafter) log() *slog.Logger {
 }
 
 // Jobs is every draft the app knows of now, the latest of each person.
+// A failure a profile came after, like one a run read, says nothing any
+// more, see Job.Error.
 func (d *Drafter) Jobs() []Job {
 	d.mu.Lock()
-	defer d.mu.Unlock()
+	read := map[int64]time.Time{}
+	d.Store.Read(func(data *store.Data) {
+		for id, j := range d.jobs {
+			if p := data.Person(id); p != nil && j.Error != "" {
+				read[id] = p.LinkedIn.TextAt
+			}
+		}
+	})
+	for id, at := range read {
+		d.outdated(id, at)
+	}
 	out := make([]Job, 0, len(d.jobs))
 	for _, j := range d.jobs {
 		out = append(out, *j)
 	}
+	d.mu.Unlock()
+	d.tell()
 	slices.SortFunc(out, func(a, b Job) int { return a.StartedAt.Compare(b.StartedAt) })
 	return out
+}
+
+// ProfileCame hears that a run read a person's profile, or tried to,
+// engine.Engine.OnRead in the app. A draft of theirs that failed before
+// the profile came says nothing any more, and the window hears it at
+// once, see outdated.
+func (d *Drafter) ProfileCame(personID int64) {
+	var read time.Time
+	d.Store.Read(func(data *store.Data) {
+		if p := data.Person(personID); p != nil {
+			read = p.LinkedIn.TextAt
+		}
+	})
+	d.mu.Lock()
+	d.outdated(personID, read)
+	d.mu.Unlock()
+	d.tell()
+}
+
+// outdated takes away why a person's draft failed once a profile came
+// after it began, read at, since the profile was what it lacked: like
+// a page Tim pasted after Exa had no copy of their profile (Tim's report
+// of 24 November 2026, #88). It stays failed, and says nothing. d.mu is
+// held, and the caller tells the change once it lets go.
+func (d *Drafter) outdated(personID int64, read time.Time) {
+	j, ok := d.jobs[personID]
+	if !ok || j.State != "failed" || j.Error == "" || !read.After(j.StartedAt) {
+		return
+	}
+	j.Error, j.Fix, j.NoCopy = "", "", false
+	d.changed(j)
 }
 
 // Due drafts the first message of a person Tim connected with, when
@@ -216,7 +308,10 @@ func (d *Drafter) Due(personID int64) (j Job, ok bool, err error) {
 	case !found:
 		d.mu.Unlock()
 		return Job{}, false, fmt.Errorf("%w %d", ErrNoPerson, personID)
-	case there && !was.Ended():
+	case d.closed:
+		d.mu.Unlock()
+		return Job{}, false, nil
+	case there && !was.Ended:
 		out := *was
 		d.mu.Unlock()
 		return out, true, nil
@@ -303,21 +398,26 @@ func (d *Drafter) missing(personID, mark int64, link bool) (j Job, ok bool) {
 		}
 	})
 	by.step = d.Store.StepAfter(mark, store.PersonThing(personID))
-	if _, _, err := d.Model(); errors.Is(err, ErrNoModel) {
-		return Job{}, false
-	}
+	_, _, err := d.Model()
 	// What the draft there is says, and the new one starts, under one
 	// hold, so pastes at once start one draft, and none after a draft
-	// that just wrote a message.
+	// that just wrote a message. A failure the paste came after says
+	// nothing any more, also when no draft starts.
 	d.mu.Lock()
+	d.outdated(personID, by.kept)
 	was, there := d.jobs[personID]
 	switch {
-	case there && !was.Ended():
+	case d.closed, errors.Is(err, ErrNoModel):
+		d.mu.Unlock()
+		d.tell()
+		return Job{}, false
+	case there && !was.Ended:
 		out := *was
 		d.mu.Unlock()
 		return out, true
 	case there && was.State == "done", !empty:
 		d.mu.Unlock()
+		d.tell()
 		return Job{}, false
 	}
 	out := d.queued(personID)
@@ -378,7 +478,7 @@ func (d *Drafter) Undone(personID int64) {
 func (d *Drafter) Cancel(personID int64) error {
 	d.mu.Lock()
 	j, ok := d.jobs[personID]
-	if !ok || j.Ended() {
+	if !ok || j.Ended {
 		d.mu.Unlock()
 		return errors.New("no draft is under way for them")
 	}
@@ -396,8 +496,32 @@ func (d *Drafter) Cancel(personID int64) error {
 	return nil
 }
 
-// Wait returns once no draft is queued or under way. The app does not
-// need it, a test does.
+// Close stops the draft under way and those queued, and returns once
+// they ended and every change is told. None starts after it, so no draft
+// writes the app's file once the app has closed: one that waited on a
+// run's read went on to ask Exa and write once the run stopped, and the
+// bridge removed the app's folder under it (#169). Closing twice, or from
+// several goroutines, is the same.
+func (d *Drafter) Close() {
+	d.mu.Lock()
+	d.closed = true
+	for _, cancel := range d.cancel {
+		cancel()
+	}
+	for _, id := range d.queue {
+		if j, ok := d.jobs[id]; ok {
+			j.State, j.Fraction, j.SecondsLeft = "cancelled", -1, nil
+			d.changed(j)
+		}
+	}
+	d.queue = nil
+	d.mu.Unlock()
+	d.tell()
+	d.Wait()
+}
+
+// Wait returns once no draft is queued or under way. Close waits with
+// it, and tests do.
 func (d *Drafter) Wait() {
 	d.mu.Lock()
 	idle := d.idle
@@ -423,7 +547,7 @@ func (d *Drafter) cond() *sync.Cond {
 // changed numbers a change of j and keeps it to be told. d.mu is held.
 func (d *Drafter) changed(j *Job) Job {
 	d.seq++
-	j.Seq = d.seq
+	j.Seq, j.Ended = d.seq, over(j.State)
 	d.untold = append(d.untold, *j)
 	return *j
 }
@@ -508,7 +632,7 @@ func (d *Drafter) run(ctx context.Context, id int64) {
 		case ctx.Err() != nil, errors.Is(err, errGone):
 			j.State, j.Text = "cancelled", ""
 		default:
-			j.State, j.Error, j.NoCopy = "failed", Sentence(err.Error()), errors.Is(err, ErrNoCopy)
+			j.State, j.Error, j.Fix, j.NoCopy = "failed", Sentence(err.Error()), fixOf(err), errors.Is(err, ErrNoCopy)
 		}
 	})
 	if err != nil && ctx.Err() == nil && !errors.Is(err, errGone) {
@@ -569,11 +693,11 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 		return errors.New("this person has no LinkedIn profile to write from")
 	}
 	if err := template.Check(); err != nil {
-		return fmt.Errorf("the first message template in Settings cannot be used: %w", err)
+		return fixIn(FixTemplate, fmt.Errorf("the first message template in Settings cannot be used: %w", err))
 	}
 	m, path, err := d.Model()
 	if err != nil {
-		return err
+		return fixIn(FixLanguageModel, err)
 	}
 	loaded := d.Host.Loaded(path)
 	began := d.now()
@@ -607,6 +731,11 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 				return err
 			}
 		}
+		// The run ends its wait when it stops, as the app closes too, so
+		// a draft stopped meanwhile goes no further.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		person()
 		if !found {
 			return errGone
@@ -628,7 +757,7 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 	message := d.put(template, name, link)
 	if d.Check != nil {
 		if err := d.Check(m); err != nil {
-			return err
+			return fixIn(FixLanguageModel, err)
 		}
 	}
 	d.update(id, func(j *Job) {
@@ -640,7 +769,10 @@ func (d *Drafter) draft(ctx context.Context, id int64) error {
 	})
 	loadStart := d.now()
 	s, release, err := d.Host.Hold(ctx, path)
-	if err != nil {
+	switch {
+	case errors.Is(err, language.ErrNoRoom):
+		return fixIn(FixLanguageModel, err)
+	case err != nil:
 		return err
 	}
 	// A server that stopped answering goes at once, the rest stays for
@@ -743,9 +875,9 @@ func (d *Drafter) read(ctx context.Context, id int64, link string) (string, erro
 	}
 	switch {
 	case errors.Is(err, engine.ErrNoKey):
-		return "", errors.New("the app has no profile text for them yet, and reading it needs the Exa key. Add it in Settings")
+		return "", fixIn(FixExaKey, errors.New("the app has no profile text for them yet, and reading it needs the Exa key. Add it in Settings"))
 	case err != nil:
-		return "", fmt.Errorf("the app reads their profile text from Exa first, and %w", err)
+		return "", fixIn(FixExaKey, fmt.Errorf("the app reads their profile text from Exa first, and %w", err))
 	}
 	reserve := func() (bool, error) {
 		var ok bool
@@ -759,7 +891,7 @@ func (d *Drafter) read(ctx context.Context, id int64, link string) (string, erro
 	case err != nil:
 		return "", err
 	case !ok:
-		return "", engine.ErrNoBudget
+		return "", fixIn(FixExaKey, engine.ErrNoBudget)
 	}
 	prof, err := engine.ReadProfile(ctx, finder, link, reserve)
 	if errors.Is(err, search.ErrNotIndexed) {

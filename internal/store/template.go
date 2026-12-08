@@ -364,6 +364,23 @@ func (t Template) clone() Template {
 	return out
 }
 
+// ErrNoPartName is a new part with no name.
+var ErrNoPartName = errors.New("name the part, like wave. Then use it as #wave# in another part")
+
+// AddTemplatePart adds a new part, named as Tim typed it, with one empty
+// variation, at the end. A part of that name there already stays as it
+// is, rather than lose its variations.
+func (d *Data) AddTemplatePart(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", ErrNoPartName
+	}
+	if d.FirstMessageTemplate().index(name) >= 0 {
+		return "", fmt.Errorf("there is a part named %s already", name)
+	}
+	return name, d.SetTemplatePart(name, []string{""}, -1)
+}
+
 // SetTemplatePart gives a part of the template its variations, a new part
 // at position at, or at the end when at is out of range. A part that
 // exists keeps its place. The template that comes of it must pass Check.

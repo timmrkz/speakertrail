@@ -112,6 +112,14 @@ await walk('A pull request followed that was merged says merged in amber, one cl
     }, colour)
     expect(`${ended}: the list's edge is ${seen.edge}, want ${colour}, ${seen.want}`, seen.edge === seen.want)
     expect(`${ended}: the line's mark is ${seen.mark}, want ${colour}, ${seen.want}`, seen.mark === seen.want)
+    // Check is answered with where things stand, which stays gone, and
+    // the button is Check again rather than Checking for ever (#108).
+    const answered = page.waitForResponse((r) => r.url().endsWith('/api/updates/check'))
+    await page.locator('.status button.act').click()
+    await answered
+    await page.waitForFunction(() => document.querySelector('.status button.act')?.textContent.trim() === 'Check')
+    const after = (await page.locator('.status .words').textContent()).replace(/\s+/g, ' ')
+    expect(`after Check the line says "${after}"`, after.includes(`PR #46 is ${word}`))
     await page.close()
   })
 })
@@ -149,7 +157,7 @@ await walk('A newer commit that is built and waits to be signed says so, and sin
   await page.goto(`${url}/app/updates`)
   await page.waitForFunction(() => /being signed/.test(document.querySelector('.status .words')?.textContent ?? ''))
   const line = (await page.locator('.status .words').textContent()).replace(/\s+/g, ' ').trim()
-  expect(`the line says "${line}"`, /^A newer commit is being signed 98cd3b0 was built at \d\d:\d\d, \d+ min ago, and waits for a Mac on GitHub to sign and publish it\./.test(line) && !line.includes('being built'))
+  expect(`the line says "${line}"`, /^A newer commit is being signed 98cd3b0 waits for a Mac on GitHub to sign and publish it\. .* Built at \d\d:\d\d, \d+ min ago\./.test(line) && !line.includes('being built'))
   await page.close()
 }))
 

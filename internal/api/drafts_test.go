@@ -329,6 +329,11 @@ func newDraftingAPI(t *testing.T) (*API, *engine.Engine, *countedFinder, chan dr
 		Pick: func(int) int { return 0 },
 		Told: func(j draft.Job) { states <- j },
 	}
+	// Nothing writes the test's folder once it ends, as nothing writes
+	// the app's once it closed (#169): the drafts stop first, since one
+	// that waits on the run's read goes on once the run stops.
+	t.Cleanup(e.Close)
+	t.Cleanup(a.Drafts.Close)
 	return a, e, f, states
 }
 
@@ -340,7 +345,7 @@ func reading(t *testing.T, states chan draft.Job) {
 		if j.State == "reading" {
 			return
 		}
-		if j.Ended() {
+		if j.Ended {
 			t.Fatalf("the draft ended before it read: %+v", j)
 		}
 	}
@@ -821,7 +826,7 @@ func TestConnectDraftsAndTakingItBackStops(t *testing.T) {
 			t.Fatalf("connect: %d", code)
 		}
 		// A draft is under way, or the model would never be asked.
-		if jobs := a.Drafts.Jobs(); len(jobs) == 0 || jobs[len(jobs)-1].Ended() {
+		if jobs := a.Drafts.Jobs(); len(jobs) == 0 || jobs[len(jobs)-1].Ended {
 			t.Fatalf("connecting started no draft, before the %s: %+v", takeBack, jobs)
 		}
 		writing := <-asked

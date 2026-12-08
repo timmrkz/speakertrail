@@ -110,8 +110,9 @@ that, the skills listed last show their name without what they are for.
   makes necessary and name every difference, never redesign it (Tim, 13
   and 21 November 2026). Copy from FrameFairy's main as it stands that
   day. Tim's standing exceptions: requests over HTTP `/api` instead of
-  Wails bindings (14 November), the flat look (#45), and updates that
-  download only what changed (#40).
+  Wails bindings (14 November), the flat look (#45), updates that
+  download only what changed (#40), and where updates stand and Report a
+  Problem's details said by Go, not the window (7 December, #109).
 - **Report plainly.** What changed, what to test and how, what is still open.
   Name bugs you found on the way, including your own.
 - **Watch a pull request, quietly.** Subscribe to its events and act on

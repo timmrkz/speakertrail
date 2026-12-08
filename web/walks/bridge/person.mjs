@@ -760,6 +760,37 @@ const walks = [
     },
   },
   {
+    // Not this person says at once that it is under way, with the beam,
+    // and the button is pressed only once the app answered, never a
+    // reject the window made up (#108). The app's answer waits here until
+    // the walk lets it go.
+    name: 'Not this person says it is under way until the app answers',
+    async run(page) {
+      let answer
+      const answered = new Promise((done) => (answer = done))
+      await page.route('**/api/profiles/*', async (route) => {
+        if (route.request().method() === 'PATCH') await answered
+        return route.fallback()
+      })
+      await page.goto(`${url}/app/people/1001`)
+      const notThem = page.getByRole('button', { name: 'Not this person' })
+      await notThem.waitFor()
+      const seen = await notThem.evaluate((b) => new Promise((done) => {
+        b.click()
+        requestAnimationFrame(() => done({ pressed: b.getAttribute('aria-pressed'), busy: b.getAttribute('aria-busy'), beam: !!b.querySelector(':scope > .beam'), title: b.title }))
+      }))
+      const wrong = []
+      if (seen.pressed !== 'false' || seen.busy !== 'true' || !seen.beam || !seen.title.startsWith('Rejecting')) wrong.push(`the frame of the click shows ${JSON.stringify(seen)}`)
+      answer()
+      await page.locator('button[aria-label="Not this person"][aria-pressed="true"]').waitFor()
+      await page.unroute('**/api/profiles/*')
+      // Left as the walks after it expect, not rejected.
+      await notThem.click()
+      await page.locator('button[aria-label="Not this person"][aria-pressed="false"]').waitFor()
+      return wrong.join(', ')
+    },
+  },
+  {
     // Without a choice of where LinkedIn opens, the app says so with a
     // field, and the line leads to Settings. The button is itself again
     // as soon as the answer is in.
@@ -841,6 +872,38 @@ const walks = [
       if (await line.count()) return 'the line stays after Connect worked'
       await connect.click()
       return ''
+    },
+  },
+  {
+    // A click says at once that it is under way, and what the person is
+    // stays as the app last said until its answer replaces it, never a
+    // connected the window made up (#108). The app's answer waits here
+    // until the walk lets it go.
+    name: 'Connect says Connecting until the app answers, then shows what the app says',
+    async run(page) {
+      let answer
+      const answered = new Promise((done) => (answer = done))
+      await page.route('**/api/people/1003', async (route) => {
+        if (route.request().method() !== 'PATCH') return route.fallback()
+        await answered
+        return route.fallback()
+      })
+      await page.goto(`${url}/app/people/1003`)
+      const connect = page.locator('.actions button.connect')
+      await connect.waitFor()
+      const seen = await connect.evaluate((b) => new Promise((done) => {
+        b.click()
+        requestAnimationFrame(() => done({ says: b.innerText.trim(), pressed: b.getAttribute('aria-pressed'), busy: b.getAttribute('aria-busy') }))
+      }))
+      const wrong = []
+      if (seen.says !== 'Connecting' || seen.pressed !== 'false' || seen.busy !== 'true') wrong.push(`the frame of the click shows ${JSON.stringify(seen)}`)
+      answer()
+      await page.locator('.actions button.connect[aria-pressed="true"]').waitFor()
+      await page.unroute('**/api/people/1003')
+      if (!(await person(page, 1003)).connected) wrong.push('the app did not take it')
+      // Left as the walks after it expect, not connected.
+      await page.evaluate(() => fetch('/api/people/1003', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connected: false }) }))
+      return wrong.join(', ')
     },
   },
   {

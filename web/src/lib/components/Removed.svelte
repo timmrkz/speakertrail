@@ -7,7 +7,8 @@
   import Busy from './Busy.svelte'
   import Icon from './Icon.svelte'
 
-  let { onputback, onend }: { onputback?: () => void; onend?: () => void } = $props()
+  // busy says Put it back was pressed and the app has not answered yet.
+  let { onputback, onend, busy = false }: { onputback?: () => void; onend?: () => void; busy?: boolean } = $props()
 
   // How long it can be put back, in seconds, FrameFairy's secondThoughts.
   const secondThoughts = 10
@@ -16,7 +17,7 @@
 <div class="gone">
   <Icon name="trash" />
   <span class="what">Removed</span>
-  <button class="back" type="button" onclick={() => onputback?.()}>Put it back</button>
+  <button class="back" type="button" onclick={() => onputback?.()} aria-busy={busy} disabled={busy}>{busy ? 'Putting it back' : 'Put it back'}</button>
   <Busy drain={secondThoughts} {onend} />
 </div>
 

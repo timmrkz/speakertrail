@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,20 +18,34 @@ type Default struct {
 	Key         string
 	Value       string
 	Description string
+	// Group is the part of Settings it sits in: GroupSearches,
+	// GroupDrafts or GroupJudging.
+	Group string
 }
+
+// The parts of Settings a setting sits in, see Default.Group.
+const (
+	// GroupSearches holds what runs and profile searches take.
+	GroupSearches = "searches"
+	// GroupDrafts holds the prompt a first message is written from, with
+	// the language model that writes it.
+	GroupDrafts = "drafts"
+	// GroupJudging holds the brief the language model judges people by.
+	GroupJudging = "judging"
+)
 
 // Defaults are every setting there is, in the order Settings shows them.
 var Defaults = []Default{
-	{"profile_searches_per_run", "10", "Due profile searches a run takes. Each is one call to Exa"},
-	{"profile_search_results", "25", "Profiles one profile search asks for"},
-	{"profile_search_check_days", "30", "Days between two runs of the same profile search"},
-	{"profile_active_days", "183", "Days within which a person must have been active on LinkedIn to be kept"},
-	{"exa_monthly_searches", "1000", "Exa searches per month. Its free $10 a month covers about 1,400"},
-	{"probation_weeks", "3", "Weeks a new search may find nobody before runs leave it out"},
-	{"retire_after_empty_checks", "4", "Runs in a row without anyone new before a search is left out"},
-	{HomeCity, `""`, "Where you are, a city in NRW like Köln. People nearer to it come first"},
-	{FirstMessagePrompt, mustJSON(DefaultFirstMessagePrompt), "What the language model is asked, to write the portrait and the reason of a first message. The rest comes from the template. {{profile}} is where the profile goes, {{notes}} your notes on them"},
-	{JudgeBrief, mustJSON(DefaultJudgeBrief), "What the language model is told about whom you look for, when it judges a person. Your own decisions so far are added to it as examples"},
+	{"profile_searches_per_run", "10", "Due profile searches a run takes. Each is one call to Exa", GroupSearches},
+	{"profile_search_results", "25", "Profiles one profile search asks for", GroupSearches},
+	{"profile_search_check_days", "30", "Days between two runs of the same profile search", GroupSearches},
+	{"profile_active_days", "183", "Days within which a person must have been active on LinkedIn to be kept", GroupSearches},
+	{"exa_monthly_searches", "1000", "Exa searches per month. Its free $10 a month covers about 1,400", GroupSearches},
+	{"probation_weeks", "3", "Weeks a new search may find nobody before runs leave it out", GroupSearches},
+	{"retire_after_empty_checks", "4", "Runs in a row without anyone new before a search is left out", GroupSearches},
+	{HomeCity, `""`, "Where you are, a city in NRW like Köln. People nearer to it come first", GroupSearches},
+	{FirstMessagePrompt, mustJSON(DefaultFirstMessagePrompt), "What the language model is asked, to write the portrait and the reason of a first message. The rest comes from the template. {{profile}} is where the profile goes, {{notes}} your notes on them", GroupDrafts},
+	{JudgeBrief, mustJSON(DefaultJudgeBrief), "What the language model is told about whom you look for, when it judges a person. Your own decisions so far are added to it as examples", GroupJudging},
 }
 
 // HomeCity is the setting that says where Tim is, the city distances
@@ -163,6 +178,10 @@ type Setting struct {
 	Value       json.RawMessage `json:"value"`
 	Description string          `json:"description"`
 	UpdatedAt   time.Time       `json:"updated_at,omitzero"`
+	// Kind is number or text, so the window picks the field that fits.
+	Kind string `json:"kind"`
+	// Group is the part of Settings it sits in, see Default.Group.
+	Group string `json:"group"`
 	// Min is the least a number setting takes, so the window's arrow
 	// keys step no lower, and nil for any other kind.
 	Min *int `json:"min,omitempty"`
@@ -172,8 +191,9 @@ type Setting struct {
 func (d *Data) AllSettings() []Setting {
 	out := make([]Setting, 0, len(Defaults))
 	for _, def := range Defaults {
-		s := Setting{Key: def.Key, Value: json.RawMessage(def.Value), Description: def.Description}
+		s := Setting{Key: def.Key, Value: json.RawMessage(def.Value), Description: def.Description, Kind: "text", Group: def.Group}
 		if kindOf(s.Value) == "number" {
+			s.Kind = "number"
 			least := 0
 			s.Min = &least
 		}
@@ -193,6 +213,24 @@ func (d *Data) Setting(key string) (Setting, bool) {
 		}
 	}
 	return Setting{}, false
+}
+
+// SettingText is a setting as Tim typed it, read by the kind of its
+// default: a number, with a comma or a full stop, or text as it is. The
+// window sends what was typed and shows what this says (#109).
+func SettingText(key, text string) (json.RawMessage, error) {
+	def, ok := defaultOf(key)
+	if !ok {
+		return nil, fmt.Errorf("there is no setting %s", key)
+	}
+	if kindOf(json.RawMessage(def.Value)) != "number" {
+		return json.RawMessage(mustJSON(text)), nil
+	}
+	n, err := strconv.ParseFloat(strings.Replace(strings.TrimSpace(text), ",", ".", 1), 64)
+	if err != nil || math.IsInf(n, 0) || math.IsNaN(n) {
+		return nil, fmt.Errorf("%s takes a number", key)
+	}
+	return json.RawMessage(strconv.FormatFloat(n, 'f', -1, 64)), nil
 }
 
 // SetSetting changes a setting. The value must be of the same kind as its

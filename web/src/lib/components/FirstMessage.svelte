@@ -177,15 +177,15 @@
     void shown
     if (field) fitNow(field)
   })
-  // A draft that failed before their profile came, like one Exa had no
-  // copy for, says nothing once Tim pasted the page: it is no longer how
-  // they stand (Tim's report of 24 November 2026, #88).
-  const stale = $derived(!!job && !!person.profile_read_at && new Date(person.profile_read_at) > new Date(job.started_at))
-  // Nor does one that says what the person says above it already, that
+  // A failed draft says why while the app says that still stands, see
+  // docs/api.md, Drafts. Not when the person says it above already, that
   // Exa has no copy of their profile, which a draft started by adding
   // their link often ends with (#115).
   const told = $derived(person.read === 'not_indexed' && !!job?.no_copy)
-  const failed = $derived(job?.state === 'failed' && !stale && !told ? (job.error ?? 'The draft stopped.') : '')
+  const failed = $derived(job?.state === 'failed' && !told ? (job.error ?? '') : '')
+  // Where in Settings the failure is fixed, when it is.
+  const fixAt = { exa_key: '/app/settings', language_model: '/app/settings#language', template: '/app/settings' } as const
+  const fix = $derived(job?.state === 'failed' && job.fix ? fixAt[job.fix] : '')
   // A draft the model's answer did not fit has … where its part goes, and
   // says why until the next draft.
   const problem = $derived(job?.state === 'done' ? (job.problem ?? '') : '')
@@ -238,10 +238,9 @@
     {:else}
       <ProblemNote of={says} over>
         {#if failed}
-          <!-- A failure that needs the Exa key leads to the top of
-               Settings, where the key is, and any other to the language
-               model. -->
-          <span class="failed">{failed}{#if failed.includes('Settings')}{' '}<a href={failed.includes('Exa') ? '/app/settings' : '/app/settings#language'}>Open Settings</a>{/if}</span>
+          <!-- A failure something in Settings fixes leads there, as the
+               app says. -->
+          <span class="failed">{failed}{#if fix}{' '}<a href={fix}>Open Settings</a>{/if}</span>
         {:else if says.text === problem}
           <span class="failed">{problem}</span>
         {:else}

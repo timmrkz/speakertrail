@@ -77,6 +77,8 @@ async function open(page, id) {
     await page.locator('.person button.connect[aria-pressed="false"]:not([disabled])').waitFor()
   }
   await connect.click()
+  // Connecting until the app answers, then connected (#108).
+  await page.locator('.person button.connect[aria-pressed="true"]').waitFor()
 }
 
 // A draft written from start to end, the whole message, Tim's to change.

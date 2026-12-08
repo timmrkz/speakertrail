@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -152,6 +153,14 @@ func TestARunFromStartToPeople(t *testing.T) {
 	}
 	if day := people.People[0].Day; day == nil || *day != 0 {
 		t.Errorf("found today, on day %v", day)
+	}
+	// About how old she is comes from the app, as the fit counts it.
+	if l := people.People[0].LinkedIn; l == nil || l.Age == nil || *l.Age != t0.Year()-*l.BornAbout {
+		t.Errorf("linkedin = %+v", l)
+	}
+	// The run that found them says so, so People marks them as its own.
+	if got := people.People[0].RunID; got != started.RunID {
+		t.Errorf("found by run %d, says run %d", started.RunID, got)
 	}
 	p := people.People[0]
 	if p.Name != "Lea Beispiel" || p.LinkedIn == nil || p.LinkedIn.BornAbout == nil || len(p.Profiles) != 1 {
@@ -483,5 +492,149 @@ func TestJudgeCountsAreNewsWithoutWords(t *testing.T) {
 	call(t, a, "GET", "/api/people?filter=new&q=Altfund&first=true", "", &people)
 	if people.Filter != "new" || people.ToJudge != 2 || len(people.People) != 1 || people.People[0].Day != nil {
 		t.Errorf("with words: %+v", people)
+	}
+}
+
+// Stop answers the run as it ended, so the window shows the app's answer
+// rather than a stopped run it made up (#108).
+func TestStopAnswersTheStoppedRun(t *testing.T) {
+	a, e, f, _ := newDraftingAPI(t)
+	if code := call(t, a, "POST", "/api/people", `{"text":"https://www.linkedin.com/in/ida-probe"}`, nil); code != http.StatusOK {
+		t.Fatalf("add: %d", code)
+	}
+	id, _ := e.Going()
+	if id == 0 {
+		t.Fatal("the links started no run")
+	}
+	// How far it is comes from the app, the fill of Stop and the count New
+	// or Connected shows (#109).
+	var current struct{ Run *runJSON }
+	call(t, a, "GET", "/api/runs/current", "", &current)
+	if p := current.Run.Progress; p == nil || p.Done != 0 || p.Of != 1 || p.Fraction != 0 {
+		t.Errorf("the run going reads one profile, and says %+v", p)
+	}
+	var stopped struct{ Run *runJSON }
+	if code := call(t, a, "POST", "/api/runs/"+itoa(id)+"/stop", `{}`, &stopped); code != http.StatusOK {
+		t.Fatalf("stop: %d", code)
+	}
+	if r := stopped.Run; r == nil || r.ID != id || r.State != "stopped" || r.FinishedAt == nil {
+		t.Errorf("stop answered %+v", r)
+	}
+	close(f.gate)
+	if code := call(t, a, "POST", "/api/runs/"+itoa(id)+"/stop", `{}`, nil); code != http.StatusConflict {
+		t.Errorf("stop of a run that ended: %d", code)
+	}
+}
+
+// How long a run takes, which Run says under the pointer, is measured
+// from the last runs by hand that ran to their end, never guessed
+// (#109). One stopped, or another kind, says nothing about it.
+func TestHowLongARunTakesIsMeasured(t *testing.T) {
+	run := func(kind, ended string, secs int) *store.Run {
+		return &store.Run{Kind: kind, Ended: ended, StartedAt: t0, FinishedAt: t0.Add(time.Duration(secs) * time.Second)}
+	}
+	if got := took(nil); got != nil {
+		t.Errorf("with no run, %d s", *got)
+	}
+	if got := took([]*store.Run{run("add", "", 9), run("manual", "stopped", 3)}); got != nil {
+		t.Errorf("with no run by hand to its end, %d s", *got)
+	}
+	runs := []*store.Run{run("manual", "", 600), run("manual", "", 40), run("manual", "", 50), run("add", "", 5),
+		run("manual", "", 60), run("manual", "stopped", 1), run("manual", "", 70), run("manual", "", 45)}
+	if got := took(runs); got == nil || *got != 50 {
+		t.Errorf("the last five took 40, 50, 60, 70 and 45 s, and it says %v", got)
+	}
+	a, _, _ := newAPI(t)
+	var current struct {
+		Took *int64 `json:"took_seconds"`
+	}
+	call(t, a, "GET", "/api/runs/current", "", &current)
+	if current.Took != nil {
+		t.Errorf("before any run, %d s", *current.Took)
+	}
+}
+
+// The window sends a setting as Tim typed it and shows what Go says, so
+// a number with a comma, a word for a number and the kind and part of
+// Settings each setting has are Go's alone (#109).
+func TestASettingIsReadAsTyped(t *testing.T) {
+	a, _, _ := newAPI(t)
+	var set store.Setting
+	if code := call(t, a, "PATCH", "/api/settings/profile_searches_per_run", `{"text":" 12 "}`, &set); code != http.StatusOK || string(set.Value) != "12" || set.Kind != "number" || set.Group != store.GroupSearches {
+		t.Errorf("12: %d %+v", code, set)
+	}
+	var refused struct{ Error string }
+	if code := call(t, a, "PATCH", "/api/settings/profile_searches_per_run", `{"text":"1,5"}`, &refused); code != http.StatusBadRequest || refused.Error != "profile_searches_per_run takes a whole number" {
+		t.Errorf("1,5: %d %q", code, refused.Error)
+	}
+	if code := call(t, a, "PATCH", "/api/settings/profile_searches_per_run", `{"text":"many"}`, &refused); code != http.StatusBadRequest || refused.Error != "profile_searches_per_run takes a number" {
+		t.Errorf("many: %d %q", code, refused.Error)
+	}
+	if code := call(t, a, "PATCH", "/api/settings/home_city", `{"text":"Bonn"}`, &set); code != http.StatusOK || string(set.Value) != `"Bonn"` || set.Kind != "text" {
+		t.Errorf("Bonn: %d %+v", code, set)
+	}
+	var all struct{ Settings []store.Setting }
+	call(t, a, "GET", "/api/settings", "", &all)
+	groups := map[string]string{}
+	for _, s := range all.Settings {
+		groups[s.Key] = s.Group
+	}
+	if groups[store.FirstMessagePrompt] != store.GroupDrafts || groups[store.JudgeBrief] != store.GroupJudging || groups["probation_weeks"] != store.GroupSearches {
+		t.Errorf("groups %v", groups)
+	}
+}
+
+// A new part is named as Tim typed it, and Go says what is wrong with the
+// name: none at all, or one a part has already, whose variations stay.
+func TestAPartIsAddedByTheNameTyped(t *testing.T) {
+	a, _, _ := newAPI(t)
+	var added struct {
+		Parts []struct {
+			Name       string
+			Variations []string
+		}
+		Added string
+	}
+	if code := call(t, a, "POST", "/api/template/parts", `{"name":"  wave "}`, &added); code != http.StatusOK || added.Added != "wave" ||
+		added.Parts[len(added.Parts)-1].Name != "wave" || len(added.Parts[len(added.Parts)-1].Variations) != 1 {
+		t.Fatalf("wave: %d %+v", code, added)
+	}
+	var refused struct{ Error string }
+	if code := call(t, a, "POST", "/api/template/parts", `{"name":"  "}`, &refused); code != http.StatusBadRequest || refused.Error != "Name the part, like wave. Then use it as #wave# in another part." {
+		t.Errorf("no name: %d %q", code, refused.Error)
+	}
+	var before struct {
+		Parts []struct {
+			Name       string
+			Variations []string
+		}
+	}
+	call(t, a, "GET", "/api/template", "", &before)
+	if code := call(t, a, "POST", "/api/template/parts", `{"name":"origin"}`, &refused); code != http.StatusBadRequest || refused.Error != "There is a part named origin already." {
+		t.Errorf("origin again: %d %q", code, refused.Error)
+	}
+	var after struct {
+		Parts []struct {
+			Name       string
+			Variations []string
+		}
+	}
+	call(t, a, "GET", "/api/template", "", &after)
+	if !reflect.DeepEqual(before, after) {
+		t.Errorf("adding origin again changed the template")
+	}
+}
+
+// An exclusion is sent as typed, and the answer says the phrase as kept,
+// which the window's toast names.
+func TestAnExclusionSaysThePhraseItKept(t *testing.T) {
+	a, _, _ := newAPI(t)
+	var added struct{ Added string }
+	if code := call(t, a, "POST", "/api/exclusions", `{"phrase":"  Töpfern   Lernen "}`, &added); code != http.StatusCreated || added.Added != "Töpfern Lernen" {
+		t.Errorf("%d %q", code, added.Added)
+	}
+	var refused struct{ Error string }
+	if code := call(t, a, "POST", "/api/exclusions", `{"phrase":"   "}`, &refused); code != http.StatusBadRequest || refused.Error != "Enter a word or phrase, like Online Marketing" {
+		t.Errorf("blank: %d %q", code, refused.Error)
 	}
 }

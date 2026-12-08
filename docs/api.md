@@ -146,11 +146,12 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
       "headline": "Gründerin, Studio Beispiel",
       "city": "Köln",
       "first_seen": "2026-11-10T18:00:00Z",
+      "run_id": 3,
       "fit_score": 64,
       "connected": false,
       "signals": [{ "key": "founder", "label": "Founded something", "for": true, "passage": "Gründerin", "found_in": "LinkedIn" }],
       "profiles": [{ "id": 7, "platform": "linkedin", "url": "https://www.linkedin.com/in/lea-beispiel", "review": "" }],
-      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age_reason": "Bachelor finished 2022", "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
+      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age": 25, "age_reason": "Bachelor finished 2022", "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
       "snoozed_until": null,
       "back": false,
       "day": 0
@@ -163,6 +164,10 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
 ```
 
 `connected` says whether Tim connected with the person on LinkedIn.
+`run_id` is the run that brought them in, by a search or a link, or 0.
+People marks whom the going run, or the one that just ended, brought.
+`age` in `linkedin` is about how old they are now, from `born_about`, as
+the fit counts it, null when not known.
 `fit_score` is their fit from 0 to 100, worked out as of now and never
 kept, see [fit-score.md](fit-score.md).
 `linkedin` is null once the profile is rejected. Its link stays in
@@ -271,8 +276,9 @@ undo takes back the page and the draft, and a redo does both again
 `POST /api/people/profile` with `{"text": "…", "links": ["…"], "open":
 7}` keeps a page pasted anywhere on People as the profile of the
 person it belongs to, and answers as the call above, so the window opens
-them. `links` are the links in the HTML Chrome copied with the page,
-`open` the person open, or 0. The page is theirs whose profile link it
+them. `links` are every link in the HTML Chrome copied with the page,
+of which the app takes the first 5000 profile links, `open` the person
+open, or 0. The page is theirs whose profile link it
 holds most often, since its own link stands in many of its links, like
 `/in/mara-beispiel/overlay/contact-info/`, and others' in a few. A link
 it holds less often counts when the name on the page is theirs too.
@@ -385,15 +391,21 @@ connections, the most first, and take turns. A kind with more searches paused th
 added still going, or with words of an exclusion, is left alone. Only when
 no kind is left to spread is there nothing to search.
 
-`GET /api/runs/current` answers `{"run": null}` or the going run, with
+`GET /api/runs/current` answers `{"run": null, "took_seconds": 50}` or the
+going run in `run`. `took_seconds` is the middle of how long the last 5
+runs by hand took that ran to their end, null until one did. The going
+run comes with
 `progress`: how many searches it asks, `checks` and `checks_done`, how
-many profiles it reads, `reads` and `reads_done`, which are being asked or
-read now and since when, and `seconds_left`, measured from the last 200
+many profiles it reads, `reads` and `reads_done`, `done` of `of` for both
+together, with the reads it expects, and `fraction`, the one of the
+other from 0 to 1, or -1 while there is nothing to count, which are being
+asked or read now and since when, and `seconds_left`, measured from the last 200
 searches asked and the last 200 profiles read. `seconds_left` is null until there is something to
 measure.
 
-`POST /api/runs/{id}/stop` stops a going run and answers 204, or 409 when
-that run is not going.
+`POST /api/runs/{id}/stop` stops a going run and answers `{"run": …}`,
+the run as it ended, once its end is saved, or 409 when that run is not
+going.
 
 `GET /api/runs` lists the last 50 runs, newest first. `GET /api/runs/{id}`
 gives one, with its `checks` and its `failures`.
@@ -416,10 +428,16 @@ is Where you are, the city in NRW the fit measures distances from, empty
 until Tim sets it. It takes a city the app knows in any spelling, like
 `"Cologne"`, and keeps its German name, `"Köln"`. Any other place gets
 400. Where LinkedIn opens is not one of them, it has its own endpoints
-below. `PATCH /api/settings/{key}` with `{"value": 5}` changes one. A
-value of the wrong kind gets 400, so does a negative number, and a part
-of a number where the setting counts whole ones, like `2.5` days. An
-unknown key gets 404.
+below. `PATCH /api/settings/{key}` with `{"text": "5"}` changes one, as
+Tim typed it: the app reads it by the setting's `kind`, `number` or
+`text`, a number with a full stop or a comma. `{"value": 5}`, JSON of
+the setting's kind, does the same. Text that is no number gets 400 with
+words the window shows, so does a value of the wrong kind, a negative
+number, and a part of a number where the setting counts whole ones,
+like `2.5` days. An unknown key gets 404. Each setting says its `group`,
+the part of Settings it sits in: `searches`, `drafts` for `hook_prompt`
+with the language model, or `judging` for `judge_brief`. The window
+checks nothing itself (#109).
 
 `GET /api/keys` says whether the Exa key is saved and how many searches
 this month used, never the key itself:
@@ -560,8 +578,10 @@ Someone two exclusions match counts for the first.
 `POST /api/exclusions` with `{"phrase": "Personal Branding"}` adds one and
 answers every exclusion the same way, with 201, since a new one may take
 people from the others. The phrase keeps its words, with single spaces
-between them, at most 60 characters. The same phrase twice answers 409,
-one without a word 400.
+between them, at most 60 characters, and `added` says it as it was
+kept. The same phrase twice answers 409, one without a word or longer
+than 60 characters 400, with words the window shows. The window sends
+what was typed as it is, and so does adding a search (#109).
 
 `DELETE /api/exclusions/{id}` removes one and answers every exclusion
 left, with 200. The people it hid come back, or count for another that
@@ -752,7 +772,7 @@ starts one too, connected or not, see [People](#people).
 A draft is
 
 ```json
-{ "id": "draft-3", "person_id": 7, "state": "writing", "model": "Gemma 4 26B A4B", "text": "Hallo Lea, danke", "started_at": "2026-11-19T14:00:00Z", "fraction": 0.6, "seconds_left": 4, "seq": 12 }
+{ "id": "draft-3", "person_id": 7, "state": "writing", "model": "Gemma 4 26B A4B", "text": "Hallo Lea, danke", "started_at": "2026-11-19T14:00:00Z", "fraction": 0.6, "seconds_left": 4, "ended": false, "seq": 12 }
 ```
 
 `state` is `queued`, `reading` (their profile from Exa, when the app has
@@ -771,8 +791,15 @@ message then has `…` where the model's parts go, for Tim to write, and
 copy of their profile, which the person shows already, so the draft
 need not say it again.
 `fraction` and `seconds_left` come from how long earlier drafts took, -1
-and null before there was one. `error` says why a draft failed, in a
-sentence that can go on screen. `seq` is higher for every change than for
+and null before there was one. `ended` is true once it is `done`,
+`failed` or `cancelled`. `error` says why a draft failed, in a
+sentence that can go on screen, while that still stands: a profile that
+came after the draft began, like a page Tim pasted or one a run read,
+takes it away, told as the event `draft` at once, and the draft stays
+`failed` with no `error` (#88). `fix` says what in
+Settings fixes the failure, when something there does: `exa_key` for
+the Exa key or its monthly budget, `language_model` for the model and
+`template` for the first message template. `seq` is higher for every change than for
 the one before it, of any draft, so the window keeps the newer of the
 answer to `GET /api/drafts` and the event, whichever arrives last.
 
@@ -1011,6 +1038,7 @@ a new line in it. An empty variation is one added and then emptied.
 | Request | What it does |
 | --- | --- |
 | `GET /api/template` | the template, below, origin first and the other parts by name, whatever their place in the file |
+| `POST /api/template/parts` | `{"name": "wave"}` adds a part of that name, as typed, with one empty variation, at the end, and answers the template with `added`, the name it was given. A name that is empty, wrong, or a part's already gets 400 with why, and the part there keeps its variations |
 | `PUT /api/template/parts/{name}` | `{"variations": ["Hallo", ""], "at": 2}` gives the part its variations, or adds it at `at` in the file, at the end without one. A part that is there keeps its place there |
 | `DELETE /api/template/parts/{name}` | takes the part out. 404 for a part that is not there |
 | `DELETE /api/template` | puts Tim's first template back |
@@ -1047,7 +1075,7 @@ answer 409 with a sentence the window shows over the field of the report.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/report` | the draft, `{"text": "…", "pictures": [{"id": "p1", "name": "Screenshot….png", "width": 1440, "height": 900}], "people": false}`. A screen recording has `"recording": "mov"`, the ending it is kept under, and no size. Pictures removed a moment ago are left out |
+| `GET /api/report` | the draft, `{"text": "…", "pictures": [{"id": "p1", "name": "Screenshot….png", "width": 1440, "height": 900}], "attached": 1, "people": false}`. A screen recording has `"recording": "mov"`, the ending it is kept under, and no size. Pictures removed are in it in their place with `"removed": true`, so the window offers one back where it was, and `attached` counts the rest. The window neither orders the pictures nor counts them itself (#109) |
 | `GET /api/report/window` | `{"open": true}` while the report window is open |
 | `POST /api/report/open` | `{"how": "bugs"}` opens the report window, or brings it to the front |
 | `POST /api/report/about` | `{"text": "…"}` opens it with the words of a toast after what was written |

@@ -60,7 +60,7 @@ class DraftWatch {
 
 export const draftWatch = new DraftWatch()
 
-// Whether a draft is under way, not yet over.
+// Whether a draft is under way, not yet over, as the app says.
 export function underWay(j: DraftJob | undefined): j is DraftJob {
-  return !!j && j.state !== 'done' && j.state !== 'failed' && j.state !== 'cancelled'
+  return !!j && !j.ended
 }

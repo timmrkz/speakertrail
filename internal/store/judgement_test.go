@@ -966,7 +966,7 @@ func TestOpeningKeepsTimsRejectionBesideTheModels(t *testing.T) {
 		st.Read(func(d *Data) {
 			for _, id := range []int64{both, restored} {
 				p := d.Person(id)
-				if p.LinkedIn.Review != "rejected" || JudgingRejected(p) || !d.Decided(p) {
+				if p.LinkedIn.Review != "rejected" || JudgingRejected(p) || p.Judgement.Rejected || !d.Decided(p) {
 					t.Errorf("open %d, person %d: review %q, the model's %v, want Tim's own", n+1, id, p.LinkedIn.Review, JudgingRejected(p))
 				}
 			}

@@ -905,8 +905,9 @@ brief or profile text, and only by Judge under Rejected,
 longer turns down. Whom Tim rejected himself it never judges there, nor
 whom the age cut. His own rejection always wins over the model's: a
 person he rejects loses the model's no, and a copy of someone he
-rejected brings its judgement but never undoes his review, so opening
-the file cannot read his as the model's and open them,
+rejected brings its judgement but never undoes his review, and opening
+the file or bringing a judgement back from `judgements.json` keeps his
+too, so judging never opens them,
 `store.keepOwnRejection`. Tim, 8 December 2026: "the people that I
 rejected don't have to be suggested again because I made the
 decision." Until 8 December 2026 Judge went on to Rejected after

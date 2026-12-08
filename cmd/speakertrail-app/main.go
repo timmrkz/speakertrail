@@ -52,6 +52,9 @@ func main() {
 	// language model, and left llama-server running with 16 GB once for
 	// every Relaunch.
 	installIfAsked()
+	// Started again after Restore, to open the app once it has quit, see
+	// reopen.go.
+	reopenIfAsked()
 	go tidyTemp(os.TempDir(), time.Now())
 	if folder := stagingFolder(); folder != "" {
 		go tidyTemp(folder, time.Now())
@@ -73,6 +76,7 @@ func main() {
 	// made after them, since its window is served by them, so each asks
 	// for it as it is used.
 	var app *application.App
+	home, _ := os.UserHomeDir()
 	// The app's window and the report window while it is open, for the
 	// colour the page asks for, see ground.go.
 	var appWindow, reportWindow atomic.Pointer[application.WebviewWindow]
@@ -91,6 +95,16 @@ func main() {
 				AddFilter("Screenshots and recordings", "*.png;*.jpg;*.jpeg;"+recordingPattern()).
 				PromptForMultipleSelection()
 		},
+		pickFolder: func() (string, error) {
+			return app.Dialog.OpenFile().
+				SetTitle("Choose where backups go").
+				CanChooseFiles(false).
+				CanChooseDirectories(true).
+				CanCreateDirectories(true).
+				PromptForSingleSelection()
+		},
+		home:      home,
+		reopen:    startReopen,
 		clipboard: func(text string) bool { return app.Clipboard.SetText(text) },
 		show:      showInFolder,
 		speech:    asr.OpenOne,
@@ -150,6 +164,9 @@ func main() {
 	go theLog.watch(func(st LogStatus) { app.Event.Emit(eventAppLog, st) },
 		func() <-chan time.Time { return time.After(time.Second) })
 	c.start()
+	// A backup now when one is due, and a look every hour, see
+	// backups.go.
+	w.backups.every(func() <-chan time.Time { return time.After(backupEvery) })
 	// Undo and Redo in Edit go to the page, see menu.go.
 	app.Menu.SetApplicationMenu(appMenu(app))
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{

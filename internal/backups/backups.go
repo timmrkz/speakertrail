@@ -58,6 +58,9 @@ const (
 // ErrBusy says a backup or a restore is being made already.
 var ErrBusy = errors.New("a backup is being made already")
 
+// ErrClosed says the app is on its way out and makes no more backups.
+var ErrClosed = errors.New("the app is quitting")
+
 // Keeper makes the backups. It is safe to use from several goroutines.
 type Keeper struct {
 	Store *store.Store
@@ -74,7 +77,10 @@ type Keeper struct {
 
 	mu     sync.Mutex
 	busy   bool
+	closed bool
 	failed string
+	// work is the backup or restore being made, which Close waits for.
+	work sync.WaitGroup
 }
 
 // State is where the backups stand, as Settings shows it.
@@ -225,14 +231,28 @@ func (k *Keeper) tell() {
 func (k *Keeper) start() error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if k.closed {
+		return ErrClosed
+	}
 	if k.busy {
 		return ErrBusy
 	}
 	k.busy = true
+	k.work.Add(1)
 	return nil
 }
 
+// Close lets the backup being made finish and makes none after it, so
+// nothing writes once the app has stopped everything (#169).
+func (k *Keeper) Close() {
+	k.mu.Lock()
+	k.closed = true
+	k.mu.Unlock()
+	k.work.Wait()
+}
+
 func (k *Keeper) end(err error) {
+	defer k.work.Done()
 	k.mu.Lock()
 	k.busy = false
 	if err != nil {
@@ -282,7 +302,7 @@ func (k *Keeper) Daily() (Entry, bool, error) {
 		return Entry{}, false, nil
 	}
 	e, err := k.BackUp()
-	if errors.Is(err, ErrBusy) {
+	if errors.Is(err, ErrBusy) || errors.Is(err, ErrClosed) {
 		return Entry{}, false, nil
 	}
 	return e, err == nil, err

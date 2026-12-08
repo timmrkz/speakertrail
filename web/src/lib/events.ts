@@ -17,4 +17,5 @@ export const AppEvent = {
   reportDraft: 'report-draft',
   quit: 'quit',
   undo: 'undo',
+  backups: 'backups',
 } as const

@@ -169,6 +169,10 @@ func openBridge(t *testing.T) *bridge {
 	if err := os.MkdirAll(filepath.Join(home, "Desktop"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// The folder a walk picks for backups, see shell.pickFolder below.
+	if err := os.MkdirAll(filepath.Join(home, "Picked"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	theLog.open(filepath.Join(home, "logs", "app.log"))
 	t.Cleanup(theLog.close)
 	// The app's file holds invented people and searches before the app
@@ -212,14 +216,19 @@ func openBridge(t *testing.T) *bridge {
 	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa, model: newInventedModel(t), st: e.Store}
 	answers.Browsers = openingChrome{Mac: answers.Browsers.(apipkg.Mac), b: b}
 	b.wired = wire(answers, e, dir, shell{
-		emit:      b.bus.emit,
-		openURL:   func(string) error { return nil },
-		pick:      b.pick,
-		clipboard: b.clipboard,
-		show:      b.show,
-		speech:    func(string) (speech.Recognizer, error) { return sayingSpeech{}, nil },
-		mic:       func() microphone { return &playingMicrophone{samples: tone(2)} },
-		quit:      func() {},
+		emit:    b.bus.emit,
+		openURL: func(string) error { return nil },
+		pick:    b.pick,
+		// The folder picked for backups is one the walk made, Picked in
+		// home, see bridge_backups_test.go.
+		pickFolder: func() (string, error) { return filepath.Join(home, "Picked"), nil },
+		home:       home,
+		reopen:     func() error { return nil },
+		clipboard:  b.clipboard,
+		show:       b.show,
+		speech:     func(string) (speech.Recognizer, error) { return sayingSpeech{}, nil },
+		mic:        func() microphone { return &playingMicrophone{samples: tone(2)} },
+		quit:       func() {},
 		ground: func(window string, colour application.RGBA) {
 			b.mu.Lock()
 			defer b.mu.Unlock()

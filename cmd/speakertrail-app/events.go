@@ -37,8 +37,10 @@ const (
 	eventQuit event = "quit"
 	// eventUndo is Undo or Redo in the Edit menu, "undo" or "redo".
 	eventUndo event = "undo"
+	// eventBackups is where the backups stand, backups.State.
+	eventBackups event = "backups"
 )
 
 // sent is every event the app sends.
 var sent = []event{eventUpdates, eventAppLog, eventChrome, eventChromeReport, eventSpeech, eventLanguage,
-	eventDraft, eventJudge, eventDictation, eventLoudness, eventReportWindow, eventReportDraft, eventQuit, eventUndo}
+	eventDraft, eventJudge, eventDictation, eventLoudness, eventReportWindow, eventReportDraft, eventQuit, eventUndo, eventBackups}

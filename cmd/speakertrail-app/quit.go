@@ -150,12 +150,13 @@ func (l *leaving) closing() {
 // stopped, the language model let go, a run that goes is stopped, and
 // what it did not get to waits for the next run, a judging is stopped
 // once the run's end may have started one, a download of a model is
-// stopped, and what arrived stays for the next, and a build that is
+// stopped, and what arrived stays for the next, a backup being made is
+// finished and the hourly look for one ends, and a build that is
 // ready goes in place once the app is gone, see installOnQuit. None of
 // them starts again after it, so nothing writes the app's folder once it
 // returns (#169). main runs it once, as the shutdown hook and as what
 // Cmd+Q stops. A part that is to stop on the way out stops here.
-func closeDown(e *engine.Engine, c *updating, l *listening, h *speech.Host, w *language.Host, d *draft.Drafter, j *judge.Judger, fetches ...*downloads) {
+func closeDown(e *engine.Engine, c *updating, l *listening, h *speech.Host, w *language.Host, d *draft.Drafter, j *judge.Judger, b *backing, fetches ...*downloads) {
 	if l != nil {
 		l.CancelListening()
 	}
@@ -179,6 +180,8 @@ func closeDown(e *engine.Engine, c *updating, l *listening, h *speech.Host, w *l
 	for _, f := range fetches {
 		f.close()
 	}
+	// A backup being made is finished, and none is made after it.
+	b.stop()
 	c.installOnQuit()
 }
 

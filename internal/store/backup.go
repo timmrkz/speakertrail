@@ -3,6 +3,8 @@ package store
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +21,10 @@ import (
 // nothing else. The Exa key, the models, the builds and the log stay out,
 // since each is pasted once or downloaded again, see docs/backup.md.
 var Files = []string{FileName, TextsName, JudgementsName}
+
+// ErrNothingYet says there is nothing to back up, since the app has
+// written nothing yet, as on a new Mac.
+var ErrNothingYet = errors.New("there is nothing to back up yet")
 
 // AboutName is the file inside a backup that says what it holds.
 const AboutName = "about.json"
@@ -56,6 +62,8 @@ type About struct {
 	Version  int `json:"version"`
 	People   int `json:"people"`
 	Searches int `json:"searches"`
+	// Sum is the SHA-256 of the files in it, see Store.Sum.
+	Sum string `json:"sum,omitempty"`
 }
 
 // Backup writes the app's files as they are now to w, as a zip, with
@@ -63,28 +71,9 @@ type About struct {
 // they are the same moment of the data, never one from before a change
 // and one from after. app is the app's version.
 func (s *Store) Backup(w io.Writer, app string) (About, error) {
-	var about About
-	got := map[string][]byte{}
-	var err error
-	s.Read(func(d *Data) {
-		about = About{App: app, Made: s.now().UTC(), Version: d.Version, People: len(d.People), Searches: len(d.Searches)}
-		for _, name := range Files {
-			b, rerr := os.ReadFile(filepath.Join(filepath.Dir(s.path), name))
-			switch {
-			case errors.Is(rerr, fs.ErrNotExist):
-			case rerr != nil:
-				err = rerr
-				return
-			default:
-				got[name] = b
-			}
-		}
-	})
+	about, got, err := s.files(app)
 	if err != nil {
 		return About{}, err
-	}
-	if got[FileName] == nil {
-		return About{}, errors.New("there is nothing to back up yet")
 	}
 	z := zip.NewWriter(w)
 	add := func(name string, body []byte) error {
@@ -113,6 +102,56 @@ func (s *Store) Backup(w io.Writer, app string) (About, error) {
 		return About{}, err
 	}
 	return about, nil
+}
+
+// Sum is the SHA-256 of the app's files as they are now, the same as
+// About.Sum of a backup made now. A backup is due only when it changed.
+func (s *Store) Sum() (string, error) {
+	about, _, err := s.files("")
+	return about.Sum, err
+}
+
+// files reads the app's files under the lock, with what a backup of them
+// says of itself.
+func (s *Store) files(app string) (About, map[string][]byte, error) {
+	var about About
+	got := map[string][]byte{}
+	var err error
+	s.Read(func(d *Data) {
+		about = About{App: app, Made: s.now().UTC(), Version: d.Version, People: len(d.People), Searches: len(d.Searches)}
+		for _, name := range Files {
+			b, rerr := os.ReadFile(filepath.Join(filepath.Dir(s.path), name))
+			switch {
+			case errors.Is(rerr, fs.ErrNotExist):
+			case rerr != nil:
+				err = rerr
+				return
+			default:
+				got[name] = b
+			}
+		}
+	})
+	if err != nil {
+		return About{}, nil, err
+	}
+	if got[FileName] == nil {
+		return About{}, nil, ErrNothingYet
+	}
+	about.Sum = sumOf(got)
+	return about, got, nil
+}
+
+// sumOf is the SHA-256 of the files, each by its name and length, so two
+// files never add up to the same as one.
+func sumOf(files map[string][]byte) string {
+	h := sha256.New()
+	for _, name := range Files {
+		if b, ok := files[name]; ok {
+			fmt.Fprintf(h, "%s %d\n", name, len(b))
+			h.Write(b)
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // backup is a backup read and checked: what it says of itself and its
@@ -193,6 +232,7 @@ func readBackup(r io.ReaderAt, size int64) (backup, error) {
 		b.about.Made = made
 	}
 	b.about.Version, b.about.People, b.about.Searches = d.Version, len(d.People), len(d.Searches)
+	b.about.Sum = sumOf(b.files)
 	return b, nil
 }
 

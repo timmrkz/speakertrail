@@ -11,6 +11,7 @@ export const AppEvent = {
   language: 'language',
   draft: 'draft',
   judge: 'judge',
+  run: 'run',
   dictation: 'dictation',
   loudness: 'loudness',
   reportWindow: 'report-window',

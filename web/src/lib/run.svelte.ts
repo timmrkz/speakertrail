@@ -1,18 +1,17 @@
 // The run that is going, one for the whole workspace, so every screen and
-// the pulsing dot show the same state without a refresh. Start and Stop
-// live here too and show at once that they are under way, in busy, until
-// the app's answer replaces it. The run shown is always one the app sent,
-// never one made up here (#108).
+// the pulsing dot show the same state without a refresh. The app sends
+// the event run each time the going run moves on, and where runs stand
+// is asked once when a screen that shows them opens, and after a press
+// (#109). Start and Stop live here too and show at once that they are
+// under way, in busy, until the app's answer replaces it. The run shown
+// is always one the app sent, never one made up here (#108).
 
-import { api, type Added, type Run } from './api'
+import { api, onRun, type Added, type Run, type RunNow } from './api'
 import { draftWatch } from './drafts.svelte'
 import { fmtElapsed, fmtLeft, plural, runBrought } from './format'
 import { navigate, router } from './router.svelte'
 import { Problem } from './problem.svelte'
 import { toast } from './toast.svelte'
-
-const GOING_MS = 2000
-const QUIET_MS = 5000
 
 class RunWatch {
   // The run that is going, or null.
@@ -22,7 +21,7 @@ class RunWatch {
   // About how long a run by hand took lately, in seconds, as the app
   // measured it, or null until one finished.
   took = $state<number | null>(null)
-  // Counts every answer while a run goes, so lists can follow along.
+  // Counts every word of the run the app sent, so lists can follow along.
   tick = $state(0)
   // A press of Start, Stop or Add the app has not answered yet.
   busy = $state<'' | 'starting' | 'stopping' | 'adding'>('')
@@ -33,46 +32,46 @@ class RunWatch {
   // People says under Run, where it was asked for, see
   // lib/problem.svelte.ts.
   problem = new Problem()
-  private timer: ReturnType<typeof setTimeout> | undefined
   private users = 0
+  private off: (() => void) | undefined
+  // The seq of the newest word of the app taken, see take.
   private seq = 0
 
   // Screens that show the run call this and the function it returns on
-  // leaving. The watch polls while anyone looks.
+  // leaving. The watch follows the event run while anyone looks.
   watch(): () => void {
-    this.users++
-    if (this.users === 1) {
-      document.addEventListener('visibilitychange', this.onVisible)
-      void this.poll()
+    if (this.users++ === 0) {
+      this.off = onRun((now) => this.take(now))
+      void this.read()
     }
     return () => {
-      this.users--
-      if (this.users === 0) {
-        clearTimeout(this.timer)
-        document.removeEventListener('visibilitychange', this.onVisible)
+      if (--this.users === 0) {
+        this.off?.()
+        this.off = undefined
       }
     }
   }
 
-  private onVisible = () => {
-    if (document.visibilityState === 'visible') void this.poll()
-  }
-
-  async poll(): Promise<void> {
-    clearTimeout(this.timer)
-    const mine = ++this.seq
+  // Asks where runs stand, as a screen that shows them opens and after a
+  // press, so the press's busy ends with the app's run in its place. A
+  // read that fails keeps what is shown, and the next event puts it
+  // right.
+  async read(): Promise<void> {
     try {
-      const now = await api.currentRun()
-      if (mine !== this.seq || this.busy) return
-      this.took = now.took_seconds
-      this.settle(now.run)
+      this.take(await api.currentRun())
     } catch {
-      // Keep what is shown. The next answer puts it right.
-    } finally {
-      if (mine === this.seq && this.users > 0 && document.visibilityState === 'visible') {
-        this.timer = setTimeout(() => void this.poll(), this.run || this.busy ? GOING_MS : QUIET_MS)
-      }
+      // Keep what is shown.
     }
+  }
+
+  // Takes where runs stand, from an answer or the event, unless the app
+  // said something newer already: an answer and an event can cross on
+  // their way.
+  private take(now: RunNow) {
+    if (now.seq <= this.seq) return
+    this.seq = now.seq
+    this.took = now.took_seconds
+    this.settle(now.run)
   }
 
   // Work in hand, for the pulsing dot and the beam on Run: a run that
@@ -86,6 +85,8 @@ class RunWatch {
   // sent it, so People reads its list once more, and no toast says what it
   // brought.
   private settle(run: Run | null) {
+    // A run that ended never goes again, whatever word of it is late.
+    if (run && run.id === this.ended?.id) return
     const before = this.run
     this.run = run
     this.tick++
@@ -109,13 +110,11 @@ class RunWatch {
     try {
       const r = await api.startRun()
       if (!r.started) toast.show('A run is already going')
-      await this.current()
+      await this.read()
     } catch (e) {
       this.problem.say(e)
     } finally {
       this.busy = ''
-      this.seq++
-      void this.poll()
     }
   }
 
@@ -147,7 +146,7 @@ class RunWatch {
     try {
       const r = await api.addPeople(text)
       // The run the links started or joined shows before Adding ends.
-      if (r.run) await this.current()
+      if (r.run) await this.read()
       if (!r.open || r.new.length) this.added = r
       navigate(r.open ? `/app/people/${r.open}` : '/app/people')
       // The draft shows at once on the person, before the app's first
@@ -169,8 +168,6 @@ class RunWatch {
       return null
     } finally {
       this.busy = ''
-      this.seq++
-      void this.poll()
     }
   }
 
@@ -191,20 +188,6 @@ class RunWatch {
       this.problem.failed(e)
     } finally {
       this.busy = ''
-      this.seq++
-      void this.poll()
-    }
-  }
-
-  // Reads the run that goes now, while a press waits for it, so the
-  // press's busy ends with the app's run in its place. A read that fails
-  // leaves it to the next poll.
-  private async current(): Promise<void> {
-    const mine = ++this.seq
-    const now = await api.currentRun().catch(() => undefined)
-    if (now !== undefined && mine === this.seq) {
-      this.took = now.took_seconds
-      this.settle(now.run)
     }
   }
 }

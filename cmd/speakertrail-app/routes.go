@@ -156,6 +156,9 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 		Log:   theLog.slog("judge", zerolog.TraceLevel),
 	}
 	e.Ended = answers.Judge.Run
+	// Where the run stands is told each time it moves on, the event run,
+	// so the window follows it without asking (#109).
+	e.Moved = func() { sh.emit(eventRun, answers.RunNow()) }
 	// Report a Problem in a window of its own, with Dictate, see bugs.go,
 	// report.go and listen.go. The speech model is loaded on the first
 	// press of Dictate and kept until it is removed or the app quits.

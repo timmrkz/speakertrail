@@ -124,8 +124,10 @@
   })
 
   // While a run goes, new people come in without a refresh: the list reads
-  // again every few seconds, with every answer while a profile in it is
-  // read, and once more when the run ends.
+  // again as the run moves on, at most every few seconds, more often while
+  // a profile in it is read, and once more when the run ends. A move
+  // within those seconds reads at their end, so the last never goes
+  // unread.
   $effect(() => runWatch.watch())
   let lastLive = 0
   let reading = $derived(!!people.data?.some((p) => p.read === 'reading' || p.read === 'waiting'))
@@ -133,10 +135,17 @@
     void runWatch.tick
     void runWatch.ended
     if (!runWatch.run && !runWatch.ended) return
-    const t = Date.now()
-    if (runWatch.run && t - lastLive < (untrack(() => reading) ? 1500 : 4000)) return
-    lastLive = t
-    untrack(() => people.run(fetchPeople({ q: query, filter }), { quiet: true }))
+    const live = () => {
+      lastLive = Date.now()
+      untrack(() => people.run(fetchPeople({ q: query, filter }), { quiet: true }))
+    }
+    const wait = runWatch.run ? lastLive + (untrack(() => reading) ? 1500 : 4000) - Date.now() : 0
+    if (wait <= 0) {
+      live()
+      return
+    }
+    const t = setTimeout(live, wait)
+    return () => clearTimeout(t)
   })
 
   // The language model judges people one after another, Judge here or

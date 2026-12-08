@@ -25,6 +25,9 @@ const (
 	eventDraft event = "draft"
 	// eventJudge is the judging under way, judge.Job.
 	eventJudge event = "judge"
+	// eventRun is where runs stand, each time the going run moves on,
+	// api.RunNow.
+	eventRun event = "run"
 	// eventDictation and eventLoudness are what Dictate heard, and how
 	// loud, Dictation and Loudness.
 	eventDictation event = "dictation"
@@ -41,4 +44,4 @@ const (
 
 // sent is every event the app sends.
 var sent = []event{eventUpdates, eventAppLog, eventChrome, eventChromeReport, eventSpeech, eventLanguage,
-	eventDraft, eventJudge, eventDictation, eventLoudness, eventReportWindow, eventReportDraft, eventQuit, eventUndo}
+	eventDraft, eventJudge, eventRun, eventDictation, eventLoudness, eventReportWindow, eventReportDraft, eventQuit, eventUndo}

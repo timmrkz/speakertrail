@@ -154,16 +154,35 @@ func (a *API) runs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) currentRun(w http.ResponseWriter, r *http.Request) {
+	send(w, http.StatusOK, a.RunNow())
+}
+
+// RunNow is where runs stand: the going run, or none, and how long one
+// takes. GET /api/runs/current answers it, and the app sends it as the
+// event run each time the going run moves on, see engine.Engine.Moved,
+// so the window follows a run without asking (#109).
+type RunNow struct {
+	Run *runJSON `json:"run"`
+	// Took is about how long a run by hand took lately, in seconds,
+	// null until one finished, which Run says under the pointer.
+	Took *int64 `json:"took_seconds"`
+	// Seq counts every RunNow, so the window keeps the newest of an
+	// answer and an event that cross on their way, or two events told
+	// from two goroutines at once.
+	Seq int64 `json:"seq"`
+}
+
+// RunNow says where runs stand now, from any goroutine. Each is worked
+// out after the one before, so a higher Seq never says less than a
+// lower one.
+func (a *API) RunNow() RunNow {
+	a.runMu.Lock()
+	defer a.runMu.Unlock()
+	a.runSeq++
 	going, _ := a.Engine.Going()
-	out := struct {
-		Run *runJSON `json:"run"`
-		// Took is about how long a run by hand took lately, in seconds,
-		// null until one finished, which Run says under the pointer
-		// (#109).
-		Took *int64 `json:"took_seconds"`
-	}{Run: a.runNow(going)}
+	out := RunNow{Run: a.runNow(going), Seq: a.runSeq}
 	a.Store.Read(func(d *store.Data) { out.Took = took(d.Runs) })
-	send(w, http.StatusOK, out)
+	return out
 }
 
 // lastRuns is how many of the last runs by hand say how long one takes.

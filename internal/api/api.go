@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/timmrkz/speakertrail/internal/draft"
@@ -45,6 +46,9 @@ type API struct {
 	Judge *judge.Judger
 	Log   *slog.Logger
 	mux   *http.ServeMux
+	// runMu keeps one RunNow at a time, and runSeq counts them.
+	runMu  sync.Mutex
+	runSeq int64
 }
 
 // New builds the handler.

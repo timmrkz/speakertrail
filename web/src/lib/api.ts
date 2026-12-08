@@ -571,6 +571,21 @@ export interface Run {
   errors: number
 }
 
+// Where runs stand: the going run or none, and about how long a run by
+// hand took lately, in seconds, null until one finished. seq counts
+// every one the app worked out, so the newest wins when an answer and
+// the event run cross.
+export interface RunNow {
+  run: Run | null
+  took_seconds: number | null
+  seq: number
+}
+
+// The app sends where runs stand each time the going run moves on.
+export function onRun(fn: (now: RunNow) => void): () => void {
+  return Events.On(AppEvent.run, (ev) => fn(ev.data as RunNow))
+}
+
 // What failed in a run, in plain words. One per search for checks, one
 // per reason for reads. action is the one thing that fixes it.
 export interface RunFailure {
@@ -1012,7 +1027,7 @@ export const api = {
   addExclusion: (phrase: string) => request<Exclusions & { added: string }>('POST', '/api/exclusions', { phrase }),
   deleteExclusion: (id: number) => request<Exclusions>('DELETE', `/api/exclusions/${id}`, {}),
   startRun: () => request<{ run_id: number; started: boolean }>('POST', '/api/runs', {}),
-  currentRun: () => request<{ run: Run | null; took_seconds: number | null }>('GET', '/api/runs/current'),
+  currentRun: () => request<RunNow>('GET', '/api/runs/current'),
   stopRun: (id: number) => request<{ run: Run | null }>('POST', `/api/runs/${id}/stop`, {}),
   run: (id: number) => request<{ run: Run; checks: Check[]; failures: RunFailure[] }>('GET', `/api/runs/${id}`),
   settings: () => request<{ settings: Setting[] }>('GET', '/api/settings').then((r) => r.settings),

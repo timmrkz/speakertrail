@@ -517,6 +517,7 @@ func (s *Store) readJudgements() (bool, error) {
 	for _, p := range s.data.People {
 		if j := f.Judgements[p.LinkedIn.URL]; j != nil && p.Judgement == nil && p.LinkedIn.URL != "" {
 			p.Judgement = j
+			keepOwnRejection(p)
 			s.restored.People = append(s.restored.People, p.ID)
 		}
 	}
@@ -729,13 +730,13 @@ func (d *Data) fill() {
 			p.Connected, p.ConnectedAt = true, p.DecidedAt
 		}
 		p.Decision, p.DecidedAt = "", time.Time{}
-		// Builds of pull request 151 before 2 December 2026, 15:10, kept
-		// the language model's rejection in the profile's review too. It
-		// lives on the judgement alone, so the review opens again, or the
-		// model's no would count as Tim's own.
-		if j := p.Judgement; j != nil && j.Rejected && !j.TakenBack && !p.Connected && p.LinkedIn.Review == "rejected" && !d.RoundRejected(p.ID) {
-			p.LinkedIn.Review = "confirmed"
-		}
+		// A rejection in the review is Tim's own, or a round's, and wins
+		// over the model's no. Until 8 December 2026 this opened the
+		// review again, for builds of pull request 151 before 2 December
+		// 2026, 15:10, which kept the model's rejection there too. Every
+		// open since did that, and it opened Tim's own rejection of
+		// someone the model had turned down too.
+		keepOwnRejection(p)
 		// Builds of pull request 182 before 5 December 2026, 19:00,
 		// rejected a judgement whose verdict was not no, for an age over
 		// 40 or a low fit. The app's own rejection lives on the person

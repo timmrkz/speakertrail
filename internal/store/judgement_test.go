@@ -203,10 +203,13 @@ func TestAReportSaysWhomTheJudgingRejected(t *testing.T) {
 	}
 }
 
-// A file from a build that kept the model's rejection in the review too
-// opens with the review open again, so the model's no stays its own and
-// never counts as Tim's. Tim's and a round's rejections stay.
-func TestAFileWithTheModelsRejectionInTheReviewOpensIt(t *testing.T) {
+// A file with a rejection in the review and the model's no beside it
+// opens with the review's rejection, Tim's or a round's, and the model's
+// no taken off, so judging never opens them. Until 8 December 2026 it
+// opened the review instead, for builds of pull request 151 before 2
+// December 2026, and so opened Tim's own rejections. Tim, 8 December
+// 2026: "the people that I rejected don't have to be suggested again".
+func TestAFileWithTheModelsRejectionBesideTimsKeepsHis(t *testing.T) {
 	model := &Person{ID: 1, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/probe-1", Review: "rejected"},
 		Judgement: &Judgement{Verdict: No, Why: "Coaching.", Rejected: true}}
 	byTim := &Person{ID: 2, LinkedIn: LinkedIn{URL: "https://www.linkedin.com/in/probe-2", Review: "rejected"},
@@ -215,8 +218,8 @@ func TestAFileWithTheModelsRejectionInTheReviewOpensIt(t *testing.T) {
 		Judgement: &Judgement{Verdict: No, Why: "Coaching.", Rejected: true}}
 	d := &Data{People: []*Person{model, byTim, round}, Rounds: []*Round{{N: 1, At: t0, Rejected: []int64{3}}}}
 	d.fill()
-	if model.LinkedIn.Review != "confirmed" || !JudgingRejected(model) || !model.Rejected() || d.Decided(model) {
-		t.Errorf("the model's: review %q, its own %v, Tim's %v", model.LinkedIn.Review, JudgingRejected(model), d.Decided(model))
+	if model.LinkedIn.Review != "rejected" || JudgingRejected(model) || model.Judgement.Rejected || !model.Rejected() || !d.Decided(model) {
+		t.Errorf("both: review %q, the model's %v, Tim's %v", model.LinkedIn.Review, JudgingRejected(model), d.Decided(model))
 	}
 	if byTim.LinkedIn.Review != "rejected" || !d.Decided(byTim) || round.LinkedIn.Review != "rejected" || !d.RoundRejected(3) {
 		t.Errorf("Tim's review %q, the round's %q", byTim.LinkedIn.Review, round.LinkedIn.Review)
@@ -908,5 +911,65 @@ func TestTimsRejectionOutlastsJudging(t *testing.T) {
 	// Whom the model rejected alone is judged again on the new brief.
 	if !slices.Equal(d.JudgeList("rejected", t0), []int64{other.ID}) {
 		t.Errorf("under Rejected: %v, want the model's own %d", d.JudgeList("rejected", t0), other.ID)
+	}
+}
+
+// A file where Tim rejected someone the model had turned down too keeps
+// his rejection however often the app opens it, whether the model's no
+// is in the file or comes back from the copy in JudgementsName. Builds
+// before 8 December 2026 could write both side by side, and opening
+// read them as the model's and opened him.
+func TestOpeningKeepsTimsRejectionBesideTheModels(t *testing.T) {
+	dir := t.TempDir()
+	st := open(t, dir)
+	var both, restored int64
+	if err := st.Update(func(d *Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		for i, id := range []*int64{&both, &restored} {
+			p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-beides-%d", i), Name: fmt.Sprintf("Probe Beides%d", i), City: "Köln"}, s, 0, t0)
+			*id = p.ID
+			d.Judge(p, Judgement{Verdict: No, Why: "Coaching.", At: t0}, t0)
+			// Tim's rejection beside the model's, as such a build wrote it.
+			p.LinkedIn.Review = "rejected"
+			if !p.Judgement.Rejected {
+				t.Fatalf("the model's no did not reject: %+v", p.Judgement)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The second loses its judgement in the one file, as a build without
+	// judgements saves it, and the copy brings it back.
+	path := filepath.Join(dir, FileName)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file map[string]any
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range file["people"].([]any) {
+		if int64(p.(map[string]any)["id"].(float64)) == restored {
+			delete(p.(map[string]any), "judgement")
+		}
+	}
+	if raw, err = json.Marshal(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for n := range 3 {
+		st := open(t, dir)
+		st.Read(func(d *Data) {
+			for _, id := range []int64{both, restored} {
+				p := d.Person(id)
+				if p.LinkedIn.Review != "rejected" || JudgingRejected(p) || !d.Decided(p) {
+					t.Errorf("open %d, person %d: review %q, the model's %v, want Tim's own", n+1, id, p.LinkedIn.Review, JudgingRejected(p))
+				}
+			}
+		})
 	}
 }

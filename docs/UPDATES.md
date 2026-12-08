@@ -90,7 +90,7 @@ then on every build comes from GitHub.
    the record of #130, and 47 of 48 on 4 December under 2 minutes.
    Nothing in it runs the app, and Apple's tools sign and check programs
    for Apple silicon on either. The build runs on an Intel Mac too,
-   `macos-15-intel`, and makes the app for Apple silicon, see
+   `macos-26-intel`, and makes the app for Apple silicon, see
    [BUILD.md](BUILD.md#the-language-model). CI's `macos` job stays on
    Apple silicon, since it runs the tests it builds. And once a
    build left its zip, `supersede`, on Linux,

@@ -141,12 +141,13 @@ jobs:
     # Makefile's MAC_ARCH. From 30 November 2026 GitHub's Apple silicon
     # Macs kept one build in five waiting 5 or 10 minutes, and cancelled
     # some after 15 minutes without one, while the publish on the Intel
-    # Mac waited over 2 minutes once in 48, #160. macos-15-intel, not the
-    # publish's macos-26-intel, because its Xcode 16 links the app against
-    # the macOS 15 SDK, as the Apple silicon macos-15 did. Linked against
-    # macOS 26's, the window would take macOS 26's new look. Back to Apple
-    # silicon is this line alone.
-    runs-on: macos-15-intel
+    # Mac waited over 2 minutes once in 48, #160. macos-26-intel, as the
+    # publish, since #178: its Xcode 26 links the app against the macOS 26
+    # SDK, so on macOS 26 the window takes macOS 26's look, its title bar,
+    # corners and controls. macos-15-intel's Xcode 16 linked it against
+    # the macOS 15 SDK, the old look. Back to Apple silicon is this line
+    # alone.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     concurrency:
       group: builds-build-${{ needs.which.outputs.channel }}

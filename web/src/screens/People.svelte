@@ -66,7 +66,7 @@
     filter = f
   }
   // setQuery sets the words, and an emptied search goes back to the
-  // filter Tim picked, with one request for both.
+  // filter Tim picked, with one call for both.
   function setQuery(v: string) {
     if (!v.trim()) {
       movedFor = ''
@@ -614,7 +614,7 @@
   // click (Tim, 2 December 2026, #155). With nobody left the person
   // closes. A rejected person still in the list, as under Connected,
   // stays open, and so does another person Tim opened meanwhile. Any
-  // answer to the same list counts, since an older request's is never
+  // answer to the same list counts, since an older call's is never
   // shown once the list asked again. Another search, order or filter
   // meanwhile is another list, where the place says nothing. A list the
   // app could not read keeps the person open.

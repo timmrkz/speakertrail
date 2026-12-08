@@ -68,6 +68,6 @@ const (
 	reportDraftEvent  event[ReportDraft] = "report-draft"
 	// quitEvent is what Cmd+Q asks or says.
 	quitEvent event[Quitting] = "quit"
-	// undoEvent is Undo or Redo in the Edit menu, "undo" or "redo".
-	undoEvent event[string] = "undo"
+	// undoEvent is Undo or Redo in the Edit menu.
+	undoEvent event[undoHow] = "undo"
 )

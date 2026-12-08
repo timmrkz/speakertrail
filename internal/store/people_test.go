@@ -95,7 +95,7 @@ func TestEachListShowsTheLastFirst(t *testing.T) {
 			}
 		}
 	}
-	order := func(filter string) []int64 {
+	order := func(filter Filter) []int64 {
 		var out []int64
 		s.Read(func(d *Data) {
 			list, _, err := d.ListPeople(PeopleQuery{Filter: filter, Now: clock})

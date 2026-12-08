@@ -20,6 +20,15 @@ import (
 // web/src/lib/fieldundo.ts, and anywhere else, or in a field showing
 // what the app put in with no step of its own, the app takes back the
 // last change Tim made, see internal/store/history.go.
+// undoHow is what the Edit menu asks the page to do.
+type undoHow string
+
+// Undo and Redo in the Edit menu.
+const (
+	undoIt undoHow = "undo"
+	redoIt undoHow = "redo"
+)
+
 func appMenu(app *application.App) *application.Menu {
 	menu := application.NewMenu()
 	if runtime.GOOS != "windows" {
@@ -27,15 +36,15 @@ func appMenu(app *application.App) *application.Menu {
 	}
 	menu.AddRole(application.FileMenu)
 	edit := menu.AddSubmenu("Edit")
-	tell := func(how string) {
+	tell := func(how undoHow) {
 		if w := app.Window.Current(); w != nil {
 			undoEvent.to(emitterFunc(w.EmitEvent), how)
 		}
 	}
-	edit.Add("Undo").SetAccelerator("CmdOrCtrl+z").OnClick(func(*application.Context) { tell("undo") })
+	edit.Add("Undo").SetAccelerator("CmdOrCtrl+z").OnClick(func(*application.Context) { tell(undoIt) })
 	// Redo is Cmd+Y, the key most people know it by, and Ctrl+Y on Linux,
 	// as in FrameFairy and as Tim asked, #71. Shift+Cmd+Z is not bound.
-	edit.Add("Redo").SetAccelerator("CmdOrCtrl+y").OnClick(func(*application.Context) { tell("redo") })
+	edit.Add("Redo").SetAccelerator("CmdOrCtrl+y").OnClick(func(*application.Context) { tell(redoIt) })
 	edit.AddSeparator()
 	edit.AddRole(application.Cut)
 	edit.AddRole(application.Copy)

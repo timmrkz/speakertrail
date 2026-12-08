@@ -51,7 +51,7 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	var people struct {
 		People []struct{ ID int64 } `json:"people"`
 	}
-	for _, filter := range []string{"new", "connected", "rejected", "snoozed"} {
+	for _, filter := range store.Filters {
 		list, err := w.People(apipkg.PeopleQuery{Filter: filter})
 		keep(list, err)
 		into(t, list, &people)

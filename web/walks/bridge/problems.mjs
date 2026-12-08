@@ -179,7 +179,7 @@ const walks0 = [
       await field.press('Enter')
       await seen
       // The model judges Lea, and the list reads again, quietly.
-      const started = await ask('Judge', 'open', '')
+      const started = await ask('Judge', 'new')
       if (!started.ok) return `Judge failed: ${started.body.message}`
       await page.waitForFunction(() => window.__said?.judge?.state === 'done')
       letGo()

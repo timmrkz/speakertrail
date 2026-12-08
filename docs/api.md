@@ -882,7 +882,8 @@ See `internal/judge`.
 | Call | What it does |
 | --- | --- |
 | `Judging()` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
-| `Judge(from, filter)` | `Judge('open', 'new')` is Judge on People, down the list People shows, `store.Data.JudgeList`: under any list but Rejected everyone with a profile text once under New, from the top as People shows it, and under Rejected whom the model or the app rejected and the model has not judged on the brief and text there are now, a job `from` `rejected`. `Judge('decided', '')` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. Refused with why when no language model is downloaded |
+| `Judge(filter)` | `Judge('new')` is Judge on People, down the list People shows, `store.Data.JudgeList`: under any list but Rejected everyone with a profile text once under New, from the top as People shows it, and under Rejected whom the model or the app rejected and the model has not judged on the brief and text there are now, a job `from` `rejected`. Answers the job at once. Refused with why when no language model is downloaded, or for a filter People does not have |
+| `JudgeDecided()` | everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once, refused as `Judge` is |
 | `StopJudging()` | stops the judging. Whom it judged keeps the verdict. Refused when none is under way |
 | `TakeBackJudged()` | opens again everyone the model rejected, Take back in Settings, one step of Undo, and answers `{"taken_back": 12}`. The model never rejects them again |
 

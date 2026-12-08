@@ -36,7 +36,9 @@ func TestEveryCallReachesItsMethod(t *testing.T) {
 		t.Errorf("api.ts does not call the service by the name Wails gives its methods in the app, %s<Method>", boundAs)
 	}
 	service := reflect.TypeFor[*SpeakerTrail]()
+	called := map[string]bool{}
 	for _, c := range apiCalls(t) {
+		called[c.method] = true
 		m, ok := service.MethodByName(c.method)
 		if !ok {
 			t.Errorf("api.ts:%d calls %s, which the service does not have", c.line, c.method)
@@ -45,6 +47,14 @@ func TestEveryCallReachesItsMethod(t *testing.T) {
 		if takes := takes(m.Type); takes != c.args {
 			t.Errorf("api.ts:%d calls %s with %d argument(s), the method takes %d",
 				c.line, c.method, c.args, takes)
+		}
+	}
+	// Wails binds every exported method, those of the embedded api.API
+	// among them, so one the window never calls is a way in nobody
+	// meant, and a method for Go's own use belongs unexported.
+	for m := range service.Methods() {
+		if !called[m.Name] {
+			t.Errorf("the window can call %s, which api.ts never calls", m.Name)
 		}
 	}
 }

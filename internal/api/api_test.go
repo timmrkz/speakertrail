@@ -463,7 +463,7 @@ func TestJudgeCountsAreNewsWithoutWords(t *testing.T) {
 	// Judge counts the list Tim is on: Rejected under Rejected, New under
 	// any other. Tim, 8 December 2026: "So where does the one hundred
 	// ninety one come from?"
-	for filter, want := range map[string]judgeJSON{"rejected": {List: "rejected"}, "connected": {List: "new", Total: 2, First: 2}} {
+	for filter, want := range map[store.Filter]judgeJSON{"rejected": {List: "rejected"}, "connected": {List: "new", Total: 2, First: 2}} {
 		people = peopleJSON{}
 		into(&people)(a.People(PeopleQuery{Filter: filter}))
 		if people.Judge != want {

@@ -174,6 +174,14 @@ func (c *channel) compare(g reflect.Type, t *tsType, where string, goSends bool)
 func (c *channel) values(g reflect.Type, members []tsMember, where string) {
 	want := goConstants(g)
 	if len(want) == 0 {
+		// A union in api.ts over a Go string with no constants holds
+		// values nothing in Go names, and nothing holds them true.
+		for _, m := range members {
+			if m.literal {
+				c.errorf("%s: api.ts reads a union, %q among it, where Go has %s with no constants", where, m.value, g)
+				return
+			}
+		}
 		return
 	}
 	var got []string

@@ -309,8 +309,8 @@ const walks = [
         if (!(await title()).includes('never whom you rejected yourself')) return `under Rejected its title says ${await title()}`
         const asked = page.waitForRequest((r) => isCall(r, 'Judge'))
         await button(page).click()
-        const [from, filter] = argsOf(await asked)
-        if (from !== 'open' || filter !== 'rejected') return `it asked for ${from} and ${filter}`
+        const [filter] = argsOf(await asked)
+        if (filter !== 'rejected') return `it asked for ${filter}`
         await told(page, { total: 2, from: 'rejected' })
         // Its title says which list it goes down, whichever list shows.
         await page.locator('main .filters button', { hasText: 'New' }).click()

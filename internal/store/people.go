@@ -453,7 +453,18 @@ func (p *Person) Rejected() bool {
 // see ShowPeople. There is no list of everyone open and no order to
 // pick: Tim, 6 December 2026, dropped All and the order, and New holds
 // whom All did, with no cutoff in days.
-var Filters = []string{"new", "connected", "rejected", "snoozed"}
+var Filters = []Filter{FilterNew, FilterConnected, FilterRejected, FilterSnoozed}
+
+// Filter is one of the lists People shows, see Filters.
+type Filter string
+
+// The lists People shows.
+const (
+	FilterNew       Filter = "new"
+	FilterConnected Filter = "connected"
+	FilterRejected  Filter = "rejected"
+	FilterSnoozed   Filter = "snoozed"
+)
 
 // Day is how many whole days of 24 hours ago the person came in, as New
 // divides its list: 0 for the last 24 hours, 1 for the 24 before, and so
@@ -534,15 +545,16 @@ func fitOf(p *Person, home string, now time.Time, sigs []rubric.Signal) rubric.F
 
 // PeopleQuery is what People asks for.
 type PeopleQuery struct {
-	Q, Filter string
-	Now       time.Time
+	Q      string
+	Filter Filter
+	Now    time.Time
 	// First asks, when there are words and Filter has nobody with them,
 	// for the first filter of Filters that has someone, see ShowPeople.
 	First bool
 }
 
 // ListPeople is ShowPeople without the filter it shows.
-func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
+func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[Filter]int, error) {
 	people, counts, _, err := d.ShowPeople(q)
 	return people, counts, err
 }
@@ -571,12 +583,16 @@ func (d *Data) ListPeople(q PeopleQuery) ([]*Person, map[string]int, error) {
 // Whom an exclusion leaves out is in no list, unless Tim connected with
 // them. They stay in the file, so removing the exclusion brings them
 // back.
-func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]int, filter string, err error) {
+func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[Filter]int, filter Filter, err error) {
 	if q.Filter == "" {
-		q.Filter = "new"
+		q.Filter = FilterNew
 	}
 	if !slices.Contains(Filters, q.Filter) {
-		return nil, nil, "", fmt.Errorf("filter must be %s", strings.Join(Filters, ", "))
+		names := make([]string, len(Filters))
+		for i, f := range Filters {
+			names[i] = string(f)
+		}
+		return nil, nil, "", fmt.Errorf("filter must be %s", strings.Join(names, ", "))
 	}
 	words := find.Words(q.Q)
 	// close is how close each person listed is to the words, see
@@ -585,12 +601,12 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 	if len(words) > 0 {
 		close = map[*Person]int{}
 	}
-	counts = map[string]int{}
+	counts = map[Filter]int{}
 	hidden := d.Hidden()
 	// first says the list may turn to another filter, so the people of
 	// each are kept until it is known which.
 	first := q.First && len(words) > 0
-	lists := map[string][]*Person{}
+	lists := map[Filter][]*Person{}
 	for _, p := range d.People {
 		if _, out := hidden[p.ID]; out {
 			continue
@@ -604,11 +620,11 @@ func (d *Data) ShowPeople(q PeopleQuery) (people []*Person, counts map[string]in
 		}
 		snoozed := p.Snoozed(q.Now)
 		open := !p.Connected && !p.Rejected() && !snoozed
-		in := map[string]bool{
-			"new":       open,
-			"connected": p.Connected,
-			"snoozed":   snoozed,
-			"rejected":  !p.Connected && p.Rejected(),
+		in := map[Filter]bool{
+			FilterNew:       open,
+			FilterConnected: p.Connected,
+			FilterSnoozed:   snoozed,
+			FilterRejected:  !p.Connected && p.Rejected(),
 		}
 		for f, ok := range in {
 			if ok {

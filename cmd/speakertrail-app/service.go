@@ -267,11 +267,21 @@ func (s *SpeakerTrail) OpenCommit() error {
 
 // The window around the page.
 
-// Chrome is where macOS put the title bar and its buttons, of window,
-// "app" or "report". Nothing before the window is made.
-func (s *SpeakerTrail) Chrome(window string) Chrome {
+// windowName is which window a call is about, the app's or Report a
+// Problem's.
+type windowName string
+
+// The windows of the app.
+const (
+	windowApp    windowName = "app"
+	windowReport windowName = "report"
+)
+
+// Chrome is where macOS put the title bar and its buttons, of window.
+// Nothing before the window is made.
+func (s *SpeakerTrail) Chrome(window windowName) Chrome {
 	at := s.chrome
-	if window == "report" {
+	if window == windowReport {
 		at = s.reportChrome
 	}
 	if c := at.Load(); c != nil {
@@ -280,15 +290,14 @@ func (s *SpeakerTrail) Chrome(window string) Chrome {
 	return Chrome{}
 }
 
-// Ground tells window, "app" or "report", whether the page shows dark,
-// for the colour it shows where the page has not painted yet, see
-// ground.go.
-func (s *SpeakerTrail) Ground(window string, dark bool) {
-	if window != "report" {
-		window = "app"
+// Ground tells window whether the page shows dark, for the colour it
+// shows where the page has not painted yet, see ground.go.
+func (s *SpeakerTrail) Ground(window windowName, dark bool) {
+	if window != windowReport {
+		window = windowApp
 	}
 	if s.sh.ground != nil {
-		s.sh.ground(window, ground(dark))
+		s.sh.ground(string(window), ground(dark))
 	}
 }
 

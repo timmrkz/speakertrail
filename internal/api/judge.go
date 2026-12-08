@@ -1,6 +1,7 @@
 package api
 
 import (
+	"slices"
 	"time"
 
 	"github.com/timmrkz/speakertrail/internal/judge"
@@ -116,23 +117,29 @@ func (a *API) TakeBackJudged() (takenBackJudgedJSON, error) {
 	return takenBackJudgedJSON{TakenBack: n}, nil
 }
 
-// Judge starts judging: from open, Judge on People down the list People
-// shows, filter, see store.Data.JudgeList, or from decided, everyone Tim
-// decided on, to see how often the model agrees with him.
-func (a *API) Judge(from, filter string) (judge.Job, error) {
+// Judge starts Judge on People, down the list People shows under
+// filter, see store.Data.JudgeList.
+func (a *API) Judge(filter store.Filter) (judge.Job, error) {
 	if a.Judger == nil {
 		return judge.Job{}, refused(errNoJudge)
 	}
-	var job judge.Job
-	var err error
-	switch from {
-	case "open":
-		job, err = a.Judger.Open(filter)
-	case "decided":
-		job, err = a.Judger.Decided()
-	default:
-		return judge.Job{}, refused("from is open or decided")
+	if !slices.Contains(store.Filters, filter) {
+		return judge.Job{}, refused("Judge goes down one of the lists on People")
 	}
+	return judged(a.Judger.Open(filter))
+}
+
+// JudgeDecided judges everyone Tim decided on, Compare in Settings, to
+// see how often the model agrees with him.
+func (a *API) JudgeDecided() (judge.Job, error) {
+	if a.Judger == nil {
+		return judge.Job{}, refused(errNoJudge)
+	}
+	return judged(a.Judger.Decided())
+}
+
+// judged is the job a judging started, or why it did not start.
+func judged(job judge.Job, err error) (judge.Job, error) {
 	if err != nil {
 		return judge.Job{}, refused(judge.Sentence(err.Error()))
 	}

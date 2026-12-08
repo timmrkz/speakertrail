@@ -43,13 +43,17 @@ zerolog it is, as in FrameFairy. It allocates nothing per line, has a
 trace level below debug, and takes slog's lines. Wails, which runs the
 app's window, logs through slog, and so do the engine and the API. Their
 lines go into the same file that way: Wails's from `info` up, since its
-debug lines are one for every call and file the window asks for, and the engine's
+debug lines are one for every call and file the window asks for, and
+a call's carries its arguments and answer, which name people, and the engine's
 and the API's from `trace` up.
 
 A panic Wails catches, in a call of the window among them, is an
 `error` line from `wails` with its `stack`, and the app goes on. A panic
 in what the window loads, which Wails does not recover, fails that load
-and is an `error` line from `app` with its `path` and `stack`.
+and is an `error` line from `app` with its `path` and `stack`. A call
+that fails, a refusal or "Not found" too, is an `error` line from
+`wails` with what the window is told, beside the window's own `calls: …
+failed` line. What the window is told never names a person.
 
 What a library or net/http says through Go's standard log is a `warn`
 line from `app`, since nobody reads the standard error of a Mac app

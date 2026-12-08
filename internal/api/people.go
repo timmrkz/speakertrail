@@ -21,8 +21,15 @@ type profileJSON struct {
 // review is how Tim reviewed a profile: open, confirmed or rejected.
 type review string
 
+// What a profile's review can be.
+const (
+	reviewOpen      review = "open"
+	reviewConfirmed review = "confirmed"
+	reviewRejected  review = "rejected"
+)
+
 // reviews are what a profile's review can be.
-var reviews = []review{"open", "confirmed", "rejected"}
+var reviews = []review{reviewOpen, reviewConfirmed, reviewRejected}
 
 type linkedInJSON struct {
 	// URL is the profile, null with the rest once it is rejected. The
@@ -372,9 +379,9 @@ func detailPerson(d *store.Data, p *store.Person, now time.Time) personDetail {
 // December 2026, of 191 with 92 under New: "So where does the one hundred
 // ninety one come from?"
 type judgeJSON struct {
-	List  string `json:"list"`
-	Total int    `json:"total"`
-	First int    `json:"first"`
+	List  store.Filter `json:"list"`
+	Total int          `json:"total"`
+	First int          `json:"first"`
 }
 
 // linksJSON is what a search for links holds: how many profiles are new
@@ -415,7 +422,7 @@ func actOf(isNew int, here []int64, other int) linkAct {
 type peopleJSON struct {
 	People []personJSON `json:"people"`
 	// Counts are how many people each list holds, by its filter.
-	Counts map[string]int `json:"counts" ts:"Record<PeopleFilter, number>"`
+	Counts map[store.Filter]int `json:"counts"`
 	// Links is set when the search holds links, see linksJSON. The
 	// people are then whom the links lead to, under any filter.
 	Links *linksJSON `json:"links"`
@@ -424,16 +431,16 @@ type peopleJSON struct {
 	Judge judgeJSON `json:"judge"`
 	// Filter is the filter the people are of: the one asked for, or
 	// with first the first that has someone, see store.ShowPeople.
-	Filter string `json:"filter" ts:"PeopleFilter"`
+	Filter store.Filter `json:"filter"`
 }
 
 // PeopleQuery is what People asks for, see docs/api.md: the words of the
 // search, the filter, and with words, first, the first filter that has
 // someone when filter has nobody.
 type PeopleQuery struct {
-	Q      string `json:"q"`
-	Filter string `json:"filter"`
-	First  bool   `json:"first"`
+	Q      string       `json:"q"`
+	Filter store.Filter `json:"filter"`
+	First  bool         `json:"first"`
 }
 
 // People is the people People shows, see store.ShowPeople.
@@ -726,8 +733,8 @@ func (a *API) PatchPerson(id int64, patch personPatch) (personDetail, error) {
 // by their profile, so it is confirmed unless Tim says otherwise. A draft
 // of someone whose profile Tim rejects stops, since they get none, and
 // the next person's draft need not wait for it.
-func (a *API) PatchProfile(id int64, how string) error {
-	if !slices.Contains(reviews, review(how)) {
+func (a *API) PatchProfile(id int64, how review) error {
+	if !slices.Contains(reviews, how) {
 		return refused("review must be open, confirmed or rejected")
 	}
 	if err := a.edit(store.PersonThing(id), func(d *store.Data) error {
@@ -735,7 +742,7 @@ func (a *API) PatchProfile(id int64, how string) error {
 		if p == nil || p.LinkedIn.URL == "" {
 			return errNotFound
 		}
-		d.Reviewed(p, how, a.Store.Now())
+		d.Reviewed(p, string(how), a.Store.Now())
 		return nil
 	}); err != nil {
 		return err

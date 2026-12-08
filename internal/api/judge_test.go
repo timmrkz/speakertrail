@@ -41,7 +41,7 @@ func TestJudgePeople(t *testing.T) {
 		connected, rejected, guessed = c.ID, r.ID, g.ID
 		return nil
 	})
-	if _, err := a.Judge("open", ""); !Refused(err) {
+	if _, err := a.Judge(store.FilterNew); !Refused(err) {
 		t.Errorf("without judging: %v", err)
 	}
 	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
@@ -59,16 +59,16 @@ func TestJudgePeople(t *testing.T) {
 		},
 	}
 	var refused struct{ Error string }
-	if err := into(&refused)(a.Judge("open", "")); !Refused(err) ||
+	if err := into(&refused)(a.Judge(store.FilterNew)); !Refused(err) ||
 		!strings.HasPrefix(refused.Error, "Download a language model in Settings first") {
 		t.Errorf("without a model: %v %v", err, refused)
 	}
 	a.Judger.Model = func() (language.Model, string, error) { return m, "/models/" + m.Name, nil }
-	if _, err := a.Judge("everyone", ""); !Refused(err) {
-		t.Errorf("from everyone: %v", err)
+	if _, err := a.Judge("everyone"); !Refused(err) {
+		t.Errorf("down everyone: %v", err)
 	}
 	var job judge.Job
-	if err := into(&job)(a.Judge("open", "")); err != nil || job.Total != 2 {
+	if err := into(&job)(a.Judge(store.FilterNew)); err != nil || job.Total != 2 {
 		t.Fatalf("Judge: %v %+v", err, job)
 	}
 	a.Judger.Wait()
@@ -126,7 +126,7 @@ func TestJudgePeople(t *testing.T) {
 	into(&took)(a.TakeBackJudged())
 	// Check it against his decisions: whom he connected with and whom he
 	// rejected himself, never whom a round rejected.
-	if err := into(&job)(a.Judge("decided", "")); err != nil || job.Total != 2 {
+	if err := into(&job)(a.JudgeDecided()); err != nil || job.Total != 2 {
 		t.Fatalf("decided: %v %+v", err, job)
 	}
 	a.Judger.Wait()
@@ -151,7 +151,7 @@ func TestJudgePeople(t *testing.T) {
 	if want := (agreementJSON{Unjudged: 2}); got.Agreement != want {
 		t.Errorf("after a new brief %+v, want %+v", got.Agreement, want)
 	}
-	if err := into(&job)(a.Judge("decided", "")); err != nil || job.Total != 2 {
+	if err := into(&job)(a.JudgeDecided()); err != nil || job.Total != 2 {
 		t.Fatalf("decided again: %v %+v", err, job)
 	}
 	a.Judger.Wait()

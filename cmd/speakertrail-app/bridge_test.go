@@ -670,8 +670,8 @@ func (b *bridge) handler(dist string) http.Handler {
 	// Undo or Redo in the Edit menu, which tells the window as appMenu
 	// does, see menu.go.
 	mux.HandleFunc("POST /bridge/menu/{how}", func(w http.ResponseWriter, r *http.Request) {
-		how := r.PathValue("how")
-		if how != "undo" && how != "redo" {
+		how := undoHow(r.PathValue("how"))
+		if how != undoIt && how != redoIt {
 			http.Error(w, `{"error":"undo or redo"}`, http.StatusBadRequest)
 			return
 		}

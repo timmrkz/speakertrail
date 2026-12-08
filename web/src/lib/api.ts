@@ -283,9 +283,10 @@ export const api = {
   drafts: () => call<DraftJob[]>('DraftJobs'),
   cancelDraft: (id: number) => call<void>('CancelDraft', id),
   judging: () => call<Judging>('Judging'),
-  // Judge the open people not judged yet, or everyone Tim decided on.
-  // Judge on People works down the list in the order filter gives it.
-  judge: (from: 'open' | 'decided', filter: PeopleFilter | '') => call<JudgeJob>('Judge', from, filter),
+  // Judge on People works down the list People shows under filter, in
+  // its order. Judge decided judges everyone Tim decided on.
+  judge: (filter: PeopleFilter) => call<JudgeJob>('Judge', filter),
+  judgeDecided: () => call<JudgeJob>('JudgeDecided'),
   stopJudging: () => call<void>('StopJudging'),
   // Open again everyone the model rejected. It never rejects them again.
   takeBackJudged: () => call<JudgedTakenBack>('TakeBackJudged'),
@@ -465,7 +466,7 @@ export type FixAction = '' | 'retire' | 'check'
 
 // internal/api.judgeJSON
 export interface JudgeCount {
-  list: string
+  list: PeopleFilter
   total: number
   first: number
 }

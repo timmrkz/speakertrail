@@ -399,8 +399,8 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		// JudgeAgain is how many there it judges once more, so Judge
 		// works whenever someone is open.
 		JudgeAgain int `json:"judge_again"`
-		// JudgeRejected is how many under Rejected it judges after New,
-		// on a new brief or text, see store.Data.JudgeOnPeople.
+		// JudgeRejected is how many it judges under Rejected, on a new
+		// brief or text, see store.Data.JudgeUnderRejected.
 		JudgeRejected int `json:"judge_rejected"`
 		// Filter is the filter the people are of: the one asked for, or
 		// with first the first that has someone, see store.ShowPeople.

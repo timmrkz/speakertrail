@@ -154,6 +154,12 @@
     judgedAt = judgeWatch.judged
     untrack(() => people.run(fetchPeople({ q: query, filter }), { quiet: true }))
   })
+  // Judge judges the list Tim is on: Rejected under Rejected, New under
+  // any other, so its count is of the list he sees. Tim, 8 December 2026,
+  // of 191 with 92 under New: "where does the one hundred ninety one come
+  // from?"
+  let underRejected = $derived(filter === 'rejected')
+  let judgeNone = $derived(underRejected ? !judgeRejected : !toJudge && !judgeAgain)
   // How far it is shows on the button itself, not only in its title.
   // Tim, 5 December 2026: "The overview for the progress is like really
   // bad. I don't know what's happening."
@@ -164,22 +170,25 @@
       const left = j.seconds_left !== null ? `, ${fmtLeft(j.seconds_left)}` : ''
       return `${j.state === 'loading' ? 'Loading the language model' : `Judging ${j.done} of ${j.total}${left}`}. Click to stop. Whom it judged keeps the verdict`
     }
+    // Under Rejected, whom the model or the app turned down and the model
+    // has not judged on the brief there is now, so a looser one opens
+    // them.
+    if (underRejected) {
+      if (!judgeRejected) return `Nobody under Rejected waits to be judged. Whom the model or the app turned down is judged again here after a change to the brief`
+      return `Have the language model judge ${plural(judgeRejected, 'person', 'people')} under Rejected again, on the brief as it is now, from the top down. Whom it no longer turns down moves to New. It reads each profile on this Mac, a few seconds each`
+    }
     // Judge works whenever someone is open: one pass down the list, whom
     // it judged already among the rest, and the answers add up (Tim, 5
     // December 2026).
     const n = toJudge + judgeAgain
-    if (!n && !judgeRejected) return `Nobody under New has a profile to judge. New people are judged after each run`
+    if (!n) return `Nobody under New has a profile to judge. New people are judged after each run`
     const fresh = toJudge && judgeAgain ? `, ${toJudge} of them for the first time` : ''
-    // Whom the model or the app rejected is judged again only on a new
-    // brief or text, after New, and the title says so, since the beam is
-    // out of sight under Rejected then.
-    const rejected = judgeRejected ? `${n ? ', then ' : ''}${plural(judgeRejected, 'person', 'people')} under Rejected, on the new brief` : ''
-    return `Have the language model judge ${n ? `${plural(n, 'person', 'people')}, from the top of New down, once each${fresh}` : ''}${rejected}: worth asking, maybe, or not for the podcast, and why. Each judgement adds to the ones before. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
+    return `Have the language model judge ${plural(n, 'person', 'people')}, from the top of New down, once each${fresh}: worth asking, maybe, or not for the podcast, and why. Each judgement adds to the ones before. Whom it turns down, or finds too old or too weak a fit, moves to Rejected. It reads each profile on this Mac, a few seconds each`
   })
   function judgeAct() {
-    // From the top of New as it shows, so the row it judges is where Tim
-    // looks (Tim, 2 December 2026), and only down New (5 December 2026).
-    void (judgeJob ? judgeWatch.stop() : judgeWatch.start('open'))
+    // From the top of the list as it shows, so the row it judges is where
+    // Tim looks (Tim, 2 December 2026).
+    void (judgeJob ? judgeWatch.stop() : judgeWatch.start(underRejected ? 'rejected' : 'open'))
   }
 
   // What adding or a pasted profile changed, or Undo and Redo in the Edit
@@ -654,7 +663,7 @@
           {#if runWatch.working}<Busy fraction={runShare(going)} />{/if}
           <Icon name={mode === 'add' || mode === 'none' ? 'plus' : mode === 'open' ? 'chevron' : going ? 'stop' : 'run'} />{runLabel}
         </button>
-        <button class="btn judge" type="button" onclick={judgeAct} disabled={judgeWatch.busy || (!judgeJob && !toJudge && !judgeAgain && !judgeRejected)}
+        <button class="btn judge" type="button" onclick={judgeAct} disabled={judgeWatch.busy || (!judgeJob && judgeNone)}
           title={judgeTitle} aria-label={judgeLabel}>
           {#if judgeJob}<Busy fraction={judgeJob.fraction} />{/if}
           <Icon name="judge" />{judgeLabel}

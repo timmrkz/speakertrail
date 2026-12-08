@@ -288,6 +288,37 @@ const walks = [
       return ''
     },
   },
+  {
+    // Tim, 8 December 2026, of Judging 2 of 191 with 92 under New: "where
+    // does the one hundred ninety one come from?" He chose "The list I'm
+    // on": under New Judge counts and judges New alone, and under
+    // Rejected whom the model or the app turned down on an older brief.
+    name: 'Judge counts and judges the list it is on, New or Rejected',
+    async run(page) {
+      const brief = (await api('GET', '/api/settings')).settings.find((x) => x.key === 'judge_brief').value
+      await api('PATCH', '/api/settings/judge_brief', { value: `${brief}\n\nMakers only.` })
+      try {
+        await model('hold')
+        await people(page)
+        const title = () => button(page).getAttribute('title')
+        if ((await title()).includes('Rejected')) return `under New its title says ${await title()}`
+        await page.locator('main .filters button', { hasText: 'Rejected' }).click()
+        await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('2 people under Rejected again'))
+        const asked = page.waitForRequest((r) => r.url().endsWith('/api/judge') && r.method() === 'POST')
+        await button(page).click()
+        if ((await asked).postDataJSON().from !== 'rejected') return `it asked for ${(await asked).postData()}`
+        await told(page, { state: 'loading', total: 2, from: 'rejected' })
+        await model('release')
+        await told(page, { state: 'done', done: 2 })
+        const judged = await Promise.all([LEA, PAUL].map((id) => api('GET', `/api/people/${id}`).then((p) => p.judgement?.rejected)))
+        if (judged.some((r) => r !== true)) return `the trainer and the coach, judged again, are rejected ${JSON.stringify(judged)}`
+        await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.startsWith('Nobody under Rejected waits'))
+        return ''
+      } finally {
+        await api('PATCH', '/api/settings/judge_brief', { value: brief })
+      }
+    },
+  },
 ]
 
 const browser = await chromium.launch()

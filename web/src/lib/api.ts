@@ -226,7 +226,7 @@ export interface Judgement {
 export interface JudgeJob {
   state: 'loading' | 'judging' | 'done' | 'failed' | 'cancelled'
   // What started it: Judge on People, a run, or Compare in Settings.
-  from: 'open' | 'run' | 'paste' | 'decided'
+  from: 'open' | 'rejected' | 'run' | 'paste' | 'decided'
   // Whom it judges now, missing between two.
   person_id?: number
   done: number
@@ -1085,7 +1085,7 @@ export const api = {
   judging: () => request<Judging>('GET', '/api/judge'),
   // Judge the open people not judged yet, or everyone Tim decided on.
   // Judge on People works down the list in the order sort gives it.
-  judge: (from: 'open' | 'decided') => request<JudgeJob>('POST', '/api/judge', { from }),
+  judge: (from: 'open' | 'rejected' | 'decided') => request<JudgeJob>('POST', '/api/judge', { from }),
   stopJudging: () => request<void>('POST', '/api/judge/cancel', {}),
   // Open again everyone the model rejected. It never rejects them again.
   takeBackJudged: () => request<{ taken_back: number }>('POST', '/api/judge/take-back', {}),

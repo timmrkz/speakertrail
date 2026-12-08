@@ -47,7 +47,7 @@ class JudgeWatch {
     if (ended) void this.read()
   }
 
-  async start(from: 'open' | 'decided') {
+  async start(from: 'open' | 'rejected' | 'decided') {
     if (this.busy) return
     this.busy = true
     this.problem.clear()

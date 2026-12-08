@@ -20,7 +20,8 @@ type Job struct {
 	// State is loading (the model), judging, done, failed or cancelled.
 	State string `json:"state"`
 	// From says what started it: open, Judge on People, once down New,
-	// see store.Data.JudgeOnPeople, run, the people a run found, paste, a
+	// see store.Data.JudgeOnPeople, rejected, Judge on People under
+	// Rejected, see store.Data.JudgeUnderRejected, run, the people a run found, paste, a
 	// person whose page Tim pasted, or decided, the people Tim decided
 	// on, to see how often the model agrees.
 	From string `json:"from"`
@@ -123,16 +124,28 @@ func (j *Judger) Now() *Job {
 	return &out
 }
 
-// Open is Judge on People: one pass down New as People shows it, each
-// person with a profile text once, judged already or not, see
-// store.Data.JudgeOnPeople. So Judge works whenever someone is new, and
-// each judgement adds to the ones before (Tim, 5 December 2026).
+// Open is Judge on People under New, or any list but Rejected: one pass
+// down New as People shows it, each person with a profile text once,
+// judged already or not, see store.Data.JudgeOnPeople. So Judge works
+// whenever someone is new, and each judgement adds to the ones before
+// (Tim, 5 December 2026).
 func (j *Judger) Open() (Job, error) {
 	var ids []int64
 	j.Store.Read(func(d *store.Data) {
 		ids = d.JudgeOnPeople(j.now())
 	})
 	return j.Start("open", ids)
+}
+
+// Rejected is Judge on People under Rejected: whom the model or the app
+// rejected and the model has not judged on the brief and text there are
+// now, down the list, see store.Data.JudgeUnderRejected.
+func (j *Judger) Rejected() (Job, error) {
+	var ids []int64
+	j.Store.Read(func(d *store.Data) {
+		ids = d.JudgeUnderRejected(j.now())
+	})
+	return j.Start("rejected", ids)
 }
 
 // Run judges whom a run found new or read the profile of, who is open

@@ -338,16 +338,34 @@ func TestJudgeOpenPeople(t *testing.T) {
 	if j := r.judgement(ids[1]); j == nil || len(j.Each) != 0 || j.Verdict != store.No || !j.Rejected {
 		t.Errorf("the trainer was judged again: %+v", j)
 	}
-	// A new brief asks for everyone open again, and whom it rejected
-	// itself, so a looser brief can open them.
+	// A new brief asks for everyone under New again, and only them, so
+	// the count is of the list Tim is on. Tim, 8 December 2026, of 191
+	// with 92 under New: "where does the one hundred ninety one come
+	// from?"
 	err = r.st.Update(func(d *store.Data) error {
 		return d.SetSetting(store.JudgeBrief, json.RawMessage(`"You help Tim find guests for My First Memory. Makers only."`), t0)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if job, _ := r.j.Open(); job.Total != 3 {
-		t.Errorf("after a new brief: %+v", job)
+	if job, _ := r.j.Open(); job.Total != 1 {
+		t.Errorf("under New after a new brief: %+v", job)
+	}
+	r.j.Wait()
+	// Under Rejected it judges whom judging rejected, so a looser brief
+	// can open them.
+	job, err = r.j.Rejected()
+	if err != nil || job.Total != 2 || job.From != "rejected" {
+		t.Errorf("under Rejected after a new brief: %+v, %v", job, err)
+	}
+	r.j.Wait()
+	r.st.Read(func(d *store.Data) {
+		if trainer := d.Person(ids[1]); !d.Judged(trainer) {
+			t.Errorf("the trainer was not judged on the new brief under Rejected: %+v", trainer.Judgement)
+		}
+	})
+	if job, _ := r.j.Rejected(); job.Total != 0 {
+		t.Errorf("under Rejected once judged on the brief: %+v", job)
 	}
 	r.j.Wait()
 	// Every change was told, and the last is what Now says.
@@ -670,7 +688,8 @@ func TestALooserBriefOpensWhomItNoLongerTurnsDown(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.j.Open(); err != nil {
+	// Judge under Rejected judges them on the new brief.
+	if _, err := r.j.Rejected(); err != nil {
 		t.Fatal(err)
 	}
 	r.j.Wait()

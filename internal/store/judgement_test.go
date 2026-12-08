@@ -695,21 +695,38 @@ func TestJudgeOnPeopleGoesOnceDownNew(t *testing.T) {
 	if slices.Contains(got, rejected.ID) || slices.Contains(got, older.ID) {
 		t.Errorf("judges %v, with whom the model or the age rejected", got)
 	}
-	// A new brief judges whom the model rejected again, after New, so a
-	// looser one opens them.
+	if got := d.JudgeUnderRejected(t0); len(got) != 0 {
+		t.Errorf("under Rejected on the same brief: %v", got)
+	}
+	// A new brief judges whom the model rejected again, from Rejected
+	// alone, so a looser one opens them and New counts only New. Tim, 8
+	// December 2026, of 191 with 92 under New: "where does the one
+	// hundred ninety one come from?"
 	if err := d.SetSetting(JudgeBrief, json.RawMessage(`"Makers only."`), t0); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.JudgeOnPeople(t0); len(got) != 3 || got[2] != rejected.ID {
-		t.Errorf("on a new brief: %v, want %d last", got, rejected.ID)
+	if got := d.JudgeOnPeople(t0); len(got) != 2 || slices.Contains(got, rejected.ID) {
+		t.Errorf("under New on a new brief: %v, without %d", got, rejected.ID)
+	}
+	if got := d.JudgeUnderRejected(t0); !slices.Equal(got, []int64{rejected.ID}) {
+		t.Errorf("under Rejected on a new brief: %v, want %d", got, rejected.ID)
 	}
 	if first, again, under := d.JudgeCounts(t0); first != 2 || again != 0 || under != 1 {
 		t.Errorf("counts on a new brief: %d, %d, %d", first, again, under)
 	}
+	// Whom Tim rejected himself it never judges under Rejected.
+	d.Reviewed(judged, "rejected", t0)
+	if got := d.JudgeUnderRejected(t0); !slices.Equal(got, []int64{rejected.ID}) {
+		t.Errorf("under Rejected with one Tim rejected: %v, want %d", got, rejected.ID)
+	}
 	// New has no cutoff in days, so a week on Judge still goes to them,
 	// the rejected too.
-	if got := d.JudgeOnPeople(t0.Add(8 * 24 * time.Hour)); len(got) != 3 || got[2] != rejected.ID {
-		t.Errorf("a week later on a new brief: %v, want %d last", got, rejected.ID)
+	later := t0.Add(8 * 24 * time.Hour)
+	if got := d.JudgeOnPeople(later); !slices.Equal(got, []int64{fresh.ID}) {
+		t.Errorf("a week later under New on a new brief: %v", got)
+	}
+	if got := d.JudgeUnderRejected(later); !slices.Equal(got, []int64{rejected.ID}) {
+		t.Errorf("a week later under Rejected on a new brief: %v, want %d", got, rejected.ID)
 	}
 }
 

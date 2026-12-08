@@ -110,7 +110,8 @@ func (a *API) takeBackJudged(w http.ResponseWriter, r *http.Request) {
 }
 
 // startJudging starts judging: from open, Judge on People down New, see
-// store.Data.JudgeOnPeople, or from decided, everyone Tim decided on, to see
+// store.Data.JudgeOnPeople, from rejected, Judge on People under
+// Rejected, see store.Data.JudgeUnderRejected, or from decided, everyone Tim decided on, to see
 // how often the model agrees with him.
 func (a *API) startJudging(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -128,10 +129,12 @@ func (a *API) startJudging(w http.ResponseWriter, r *http.Request) {
 	switch in.From {
 	case "open":
 		job, err = a.Judge.Open()
+	case "rejected":
+		job, err = a.Judge.Rejected()
 	case "decided":
 		job, err = a.Judge.Decided()
 	default:
-		fail(w, http.StatusBadRequest, "from is open or decided")
+		fail(w, http.StatusBadRequest, "from is open, rejected or decided")
 		return
 	}
 	if err != nil {

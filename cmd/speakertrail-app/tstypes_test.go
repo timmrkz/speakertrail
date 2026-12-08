@@ -28,6 +28,9 @@ type tsMember struct {
 	// name is the type a ref names, and partial says it is in Partial<>.
 	name    string
 	partial bool
+	// literal is a string written out, like 'new', and value its text.
+	literal bool
+	value   string
 }
 
 type tsField struct {
@@ -270,8 +273,9 @@ func (p *tsParser) primary() (*tsType, error) {
 		if end < 0 {
 			return nil, fmt.Errorf("a string does not end in %q", p.text)
 		}
+		value := rest[1 : 1+end]
 		p.at += end + 2
-		return one(tsMember{kind: "string"})
+		return one(tsMember{kind: "string", literal: true, value: value})
 	}
 	if n := tsNumber.FindString(rest); n != "" {
 		p.at += len(n)

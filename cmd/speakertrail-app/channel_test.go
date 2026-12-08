@@ -4,10 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"maps"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -141,6 +148,8 @@ func (c *channel) compare(g reflect.Type, t *tsType, where string, goSends bool)
 		}
 	}
 	switch kind {
+	case "string":
+		c.values(g, members, where)
 	case "array":
 		for _, m := range members {
 			c.compare(g.Elem(), m.elem, where+"[]", goSends)
@@ -156,6 +165,98 @@ func (c *channel) compare(g reflect.Type, t *tsType, where string, goSends bool)
 			c.object(g, m, where, goSends)
 		}
 	}
+}
+
+// values holds a choice to Go: a Go string type with constants, like
+// standingMark, is written in api.ts as a union of exactly its values,
+// 'ok' | 'warn' | 'err', so a value Go adds, or one it drops, fails here
+// rather than reach a window that does not know it.
+func (c *channel) values(g reflect.Type, members []tsMember, where string) {
+	want := goConstants(g)
+	if len(want) == 0 {
+		return
+	}
+	var got []string
+	for _, m := range members {
+		if !m.literal {
+			c.errorf("%s: Go sends %s, only %s, api.ts reads any string", where, g, strings.Join(want, ", "))
+			return
+		}
+		got = append(got, m.value)
+	}
+	slices.Sort(got)
+	got = slices.Compact(got)
+	if !slices.Equal(got, want) {
+		c.errorf("%s: %s takes %q in Go, api.ts %q", where, g, want, got)
+	}
+}
+
+// constantsOf are the values of the string constants of every named type
+// of a package, read from its source, by type name, sorted.
+var constantsOf = sync.OnceValue(func() map[string][]string {
+	out := map[string][]string{}
+	err := filepath.WalkDir("../..", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == "node_modules" || strings.HasPrefix(d.Name(), ".")) && path != "../.." {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		pkg := modulePath + "/" + filepath.ToSlash(filepath.Dir(strings.TrimPrefix(path, "../../")))
+		for _, decl := range f.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok || gd.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				vs := spec.(*ast.ValueSpec)
+				typ, ok := vs.Type.(*ast.Ident)
+				if !ok {
+					continue
+				}
+				for _, v := range vs.Values {
+					lit, ok := v.(*ast.BasicLit)
+					if !ok || lit.Kind != token.STRING {
+						continue
+					}
+					s, err := strconv.Unquote(lit.Value)
+					if err != nil {
+						return err
+					}
+					key := pkg + "." + typ.Name
+					out[key] = append(out[key], s)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		panic(err)
+	}
+	for k, v := range out {
+		slices.Sort(v)
+		out[k] = slices.Compact(v)
+	}
+	return out
+})
+
+// modulePath is the module every package of ours is in.
+const modulePath = "github.com/timmrkz/speakertrail"
+
+// goConstants are the values of g's string constants, or none for a type
+// that has none, or that is not ours.
+func goConstants(g reflect.Type) []string {
+	if g.Name() == "" || !strings.HasPrefix(g.PkgPath(), modulePath) {
+		return nil
+	}
+	return constantsOf()[g.PkgPath()+"."+g.Name()]
 }
 
 // tsKindOf is the kind of TypeScript type a Go type is written as in

@@ -252,5 +252,8 @@ to it is the sign, made measurable:
 - Take it up too when the reader of TypeScript needs one more rule
   beyond the four of the port, or a drift reaches Tim that the tests
   let through.
-- A wrong value of a union is the one drift the tests let through
-  today, a case for one more test, not for a generator.
+- A wrong value of a union was the one drift the tests let through.
+  `channel_test.go` now reads the string constants of each Go type from
+  its source and holds the union in `api.ts` to exactly them. It found
+  one at once: `LanguageModel.fit` was read as any string. This is the
+  check simulation 4 would have bought, without the generator.

@@ -26,7 +26,7 @@ written by hand in `api.ts`, as in FrameFairy. Go's tests hold the
 window to Go: `TestEveryCallReachesItsMethod` that each call names a
 bound method with as many arguments, `TestTheInterfaceReadsTheFieldsGoSends`
 that each field a type reads is one Go sends, null where Go can send
-null, `TestEveryEventIsHeardAndEveryHeardEventIsSent` that the events
+null, and a union of strings is exactly the constants of its Go type, `TestEveryEventIsHeardAndEveryHeardEventIsSent` that the events
 in `cmd/speakertrail-app/events.go` are the ones the window listens to,
 and `TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt` that a list
 the window reads is never null. See

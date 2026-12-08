@@ -519,7 +519,7 @@ export interface LanguageModel {
   installed: boolean
   inUse: boolean
   recommended: boolean
-  fit: string
+  fit: ModelFit
   shared: boolean
   loaded: boolean
   loading: boolean
@@ -602,6 +602,9 @@ export interface Loudness {
 
 // internal/store.MatchIn
 export type MatchIn = 'roles' | 'notes' | 'profile'
+
+// internal/language.Fit, what this Mac can do with a model
+export type ModelFit = 'fits' | 'tight' | 'too big' | 'unknown'
 
 // cmd/speakertrail-app.ModelJob
 export interface ModelJob {

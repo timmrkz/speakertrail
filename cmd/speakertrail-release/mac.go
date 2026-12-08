@@ -12,7 +12,7 @@ package main
 //     cgo included, test files too, or
 //   - one of its files, a test too, reads runtime.GOOS or runtime.GOARCH.
 //
-// The Mac is darwin/arm64, GitHub's macos-15 runners and Tim's M2 Max.
+// The Mac is darwin/arm64, GitHub's macos-26 runners and Tim's M2 Max.
 // Linux is linux/amd64, the go job's runner.
 
 import (

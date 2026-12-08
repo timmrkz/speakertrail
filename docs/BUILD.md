@@ -340,11 +340,14 @@ kept builds waiting 5 to 15 minutes from 30 November 2026, see
 [UPDATES.md](UPDATES.md). Nothing in the build runs what it built, except
 llama-server's `--version` for the note beside it, which says nothing
 there. Its Xcode 26 links the app against the macOS 26 SDK, so on macOS
-26 the window takes macOS 26's look, its title bar, corners and
-controls, which an app linked against an older SDK does not get. Until
-#178 the build ran on `macos-15-intel`, whose Xcode 16 linked it against
-the macOS 15 SDK. CI's `macos` job still builds with Xcode 16 on
-`macos-15`, which proves the build and the signing, not the look.
+26 the window takes macOS 26's look, its title bar, corners, menus and
+panels, which an app linked against an older SDK does not get. The
+page's own controls are drawn by the page and do not change. Until #178
+the build ran on `macos-15-intel`, whose Xcode 16 linked it against the
+macOS 15 SDK. CI's `macos` job runs on `macos-26`, Apple silicon, with
+Xcode 26 too, so it builds against the SDK the app ships with. A
+llama-server is built by whichever of the two misses the cache first,
+with Xcode 26 on either.
 `speakertrail-release bundle` refuses a program, llama-server
 or library in the bundle that is not for Apple silicon alone. The two
 caches are named by the app's processor, `ARM64`, so CI's `macos` job on

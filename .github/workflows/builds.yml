@@ -144,9 +144,9 @@ jobs:
     # Mac waited over 2 minutes once in 48, #160. macos-26-intel, as the
     # publish, since #178: its Xcode 26 links the app against the macOS 26
     # SDK, so on macOS 26 the window takes macOS 26's look, its title bar,
-    # corners and controls. macos-15-intel's Xcode 16 linked it against
-    # the macOS 15 SDK, the old look. Back to Apple silicon is this line
-    # alone.
+    # corners, menus and panels. macos-15-intel's Xcode 16 linked it
+    # against the macOS 15 SDK, the old look. Back to Apple silicon is
+    # macos-26 on this line alone. macos-15 would bring back Xcode 16.
     runs-on: macos-26-intel
     timeout-minutes: 45
     concurrency:

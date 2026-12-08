@@ -1,9 +1,6 @@
 package main
 
 import (
-	"encoding/json"
-	"net/http"
-
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -52,36 +49,4 @@ func ground(dark bool) application.RGBA {
 		return groundDark
 	}
 	return groundLight
-}
-
-// groundAPI answers PUT /api/ground, {"dark": true}, which the page sends
-// when it starts and whenever it changes between light and dark, see
-// lib/ground.svelte.ts. ?window=report is the report window's page.
-type groundAPI struct {
-	// set gives the window, "app" or "report", its ground.
-	set func(window string, colour application.RGBA)
-}
-
-func (a groundAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	if r.Method != http.MethodPut {
-		w.Header().Set("Allow", http.MethodPut)
-		refuse(w, http.StatusMethodNotAllowed, "Only PUT")
-		return
-	}
-	var body struct {
-		Dark *bool `json:"dark"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.Dark == nil {
-		refuse(w, http.StatusBadRequest, "Say whether the page is dark")
-		return
-	}
-	window := "app"
-	if r.URL.Query().Get("window") == "report" {
-		window = "report"
-	}
-	if a.set != nil {
-		a.set(window, ground(*body.Dark))
-	}
-	w.WriteHeader(http.StatusNoContent)
 }

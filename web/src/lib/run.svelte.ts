@@ -58,7 +58,7 @@ class RunWatch {
   // right.
   async read(): Promise<void> {
     try {
-      this.take(await api.currentRun())
+      this.take(await api.runNow())
     } catch {
       // Keep what is shown.
     }

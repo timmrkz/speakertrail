@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"net/http"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -26,8 +25,8 @@ import (
 // bridge_test.go. Everything else the routes answer with is the app's
 // own, made by wire for both.
 type shell struct {
-	// emit sends an event to every window, app.Event.Emit.
-	emit func(name string, data any)
+	// tell sends an event to every window, app.Event, see events.go.
+	tell emitter
 	// openURL opens a link in the system's browser.
 	openURL func(url string) error
 	// pick asks for pictures and recordings in the system's open box.
@@ -59,10 +58,11 @@ type SpeakerTrail struct {
 	*apipkg.API
 	// sh is what the service takes from the window around it.
 	sh      shell
-	api     *http.ServeMux
 	report  *reporting
+	reports reportMaker
 	dictate *listening
 	host    *speech.Host
+	voices  *speechModels
 	writer  *language.Host
 	writers *languageModels
 	// ups is where updates stand, set by main once Wails' updater is
@@ -76,33 +76,18 @@ type SpeakerTrail struct {
 	stop func()
 }
 
-// wire makes the service the window calls, and every route it still
-// asks, /api/ and the rest, over the app's file in dir, the same in the
-// app and in the bridge. Only what sh brings differs.
+// wire makes the service the window calls, over the app's file in dir,
+// the same in the app and in the bridge. Only what sh brings differs.
 func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *SpeakerTrail {
-	w := &SpeakerTrail{API: answers, sh: sh, api: http.NewServeMux(), ups: &atomic.Pointer[updating]{},
+	w := &SpeakerTrail{API: answers, sh: sh, ups: &atomic.Pointer[updating]{},
 		chrome: &atomic.Pointer[chromeWatch]{}, reportChrome: &atomic.Pointer[chromeWatch]{}}
-	api, ups := w.api, w.ups
 	// The updates are made once the app is, since Wails' updater is the
-	// app's. The page asks for them through the same handler.
-	api.Handle("/api/updates", updatesAPI{get: ups.Load, open: sh.openURL})
-	api.Handle("/api/updates/", updatesAPI{get: ups.Load, open: sh.openURL})
-	// Where macOS put the title bar and its buttons, once the window is
-	// made, see chrome.go.
-	api.Handle("/api/chrome", chromeAPI{get: w.chrome.Load, report: w.reportChrome.Load})
-	// The light or dark the page shows, for the window's own colour, see
-	// ground.go.
-	api.Handle("/api/ground", groundAPI{set: sh.ground})
-	// The window's lines and acts, and the log as Settings shows it, see
-	// applog_api.go.
-	logs := newLogAPI(theLog, e.Store, sh.show)
-	api.Handle("/api/log", logs)
-	api.Handle("/api/log/", logs)
+	// app's, and main stores them in ups.
+	ups := w.ups
 	// The speech models in Settings, fetched and removed there, see
 	// speechmodels.go. Where a download stands is the event speech.
-	voices := newSpeechModels(speech.Dir(dir), func(st SpeechState) { sh.emit(eventSpeech.with(st)) })
-	api.Handle("/api/speech", speechAPI{s: voices})
-	api.Handle("/api/speech/", speechAPI{s: voices})
+	voices := newSpeechModels(speech.Dir(dir), func(st SpeechState) { speechEvent.to(sh.tell, st) })
+	w.voices = voices
 	// The language model that drafts first messages, fetched and removed
 	// in Settings, see languagemodels.go, and kept loaded between drafts.
 	// Where a download stands is the event language, where a draft
@@ -110,7 +95,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *SpeakerT
 	// The model is loaded as the app starts and kept until it quits, so
 	// every draft writes at once, Tim's choice on 21 November 2026.
 	w.writer = &language.Host{Log: theLog.slog("language", zerolog.TraceLevel), Notes: language.NotesDir(dir), Always: true}
-	writers := newLanguageModels(language.Dir(dir), w.writer, func(st LanguageState) { sh.emit(eventLanguage.with(st)) })
+	writers := newLanguageModels(language.Dir(dir), w.writer, func(st LanguageState) { languageEvent.to(sh.tell, st) })
 	w.writers = writers
 	// Gemma is the file FrameFairy uses too, so a Mac that has it in
 	// FrameFairy's folder takes it from there rather than downloading it.
@@ -126,8 +111,6 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *SpeakerT
 			return nil
 		})
 	}
-	api.Handle("/api/language", languageAPI{s: writers})
-	api.Handle("/api/language/", languageAPI{s: writers})
 	answers.Drafter = &draft.Drafter{Store: e.Store, Host: w.writer, Model: writers.inUse,
 		Check: func(m language.Model) error { return language.Check(m, writers.dir) },
 		Finder: func() (draft.Finder, error) {
@@ -142,7 +125,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *SpeakerT
 			return reader, nil
 		},
 		Await: e.AwaitRead,
-		Told:  func(j draft.Job) { sh.emit(eventDraft.with(j)) },
+		Told:  func(j draft.Job) { draftEvent.to(sh.tell, j) },
 		Log:   theLog.slog("draft", zerolog.TraceLevel),
 	}
 	// A failed draft says nothing any more once a run read the profile
@@ -160,32 +143,28 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *SpeakerT
 			return m, path, err
 		},
 		Check: func(m language.Model) error { return language.Check(m, writers.dir) },
-		Told:  func(j judge.Job) { sh.emit(eventJudge.with(j)) },
+		Told:  func(j judge.Job) { judgeEvent.to(sh.tell, j) },
 		Log:   theLog.slog("judge", zerolog.TraceLevel),
 	}
 	e.Ended = answers.Judger.Run
 	// Where the run stands is told each time it moves on, the event run,
 	// so the window follows it without asking (#109).
-	e.Moved = func() { sh.emit(eventRun.with(answers.RunNow())) }
+	e.Moved = func() { runEvent.to(sh.tell, answers.RunNow()) }
 	// Report a Problem in a window of its own, with Dictate, see bugs.go,
 	// report.go and listen.go. The speech model is loaded on the first
 	// press of Dictate and kept until it is removed or the app quits.
 	w.host = &speech.Host{Open: sh.speech}
 	voices.hearing, voices.letGo = w.host.Held, w.host.KeepNone
 	w.dictate = &listening{host: w.host, models: voices, mic: sh.mic,
-		say:  func(d Dictation) { sh.emit(eventDictation.with(d)) },
-		loud: func(n Loudness) { sh.emit(eventLoudness.with(n)) },
+		say:  func(d Dictation) { dictationEvent.to(sh.tell, d) },
+		loud: func(n Loudness) { loudnessEvent.to(sh.tell, n) },
 	}
 	w.report = newReporting(afero.NewOsFs(), filepath.Join(dir, "report"))
 	w.report.stop = w.dictate.CancelListening
-	w.report.told = func(open bool) { sh.emit(eventReportWindow.with(open)) }
-	w.report.said = func(d ReportDraft) { sh.emit(eventReportDraft.with(d)) }
+	w.report.told = func(open bool) { reportWindowEvent.to(sh.tell, open) }
+	w.report.said = func(d ReportDraft) { reportDraftEvent.to(sh.tell, d) }
 	w.report.pick = sh.pick
-	reports := reportMaker{report: w.report, st: e.Store, show: sh.show}
-	api.Handle("/api/report", reportAPI{r: w.report, make: reports.ReportProblem})
-	api.Handle("/api/report/", reportAPI{r: w.report, make: reports.ReportProblem})
-	api.Handle("/api/listen", listenAPI{l: w.dictate})
-	api.Handle("/api/listen/", listenAPI{l: w.dictate})
+	w.reports = reportMaker{report: w.report, st: e.Store, show: sh.show}
 	// Nothing the app started outlives it: a run, a draft, a judging and a
 	// download are stopped, the microphone is closed and the speech model
 	// let go, and a build that is ready goes in place, once, see
@@ -200,11 +179,9 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *SpeakerT
 	w.leave = &leaving{
 		asked:  func() bool { return ups.Load().relaunchingNow() },
 		system: quitBySystem,
-		say:    func(what quitWord) { sh.emit(eventQuit.with(quitSaid(what))) },
+		say:    func(what quitWord) { quitEvent.to(sh.tell, quitSaid(what)) },
 		stop:   w.stop,
 		quit:   sh.quit,
 	}
-	api.Handle("/api/quit/", quitAPI{leave: w.leave})
-	api.Handle("/", answers)
 	return w
 }

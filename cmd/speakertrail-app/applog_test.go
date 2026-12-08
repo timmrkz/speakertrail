@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -16,9 +17,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/rs/zerolog"
+	apipkg "github.com/timmrkz/speakertrail/internal/api"
 	"github.com/timmrkz/speakertrail/internal/store"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -278,20 +281,14 @@ func TestAPanicWailsCatchesIsInTheAppsLog(t *testing.T) {
 // once. Wails serves each request with no recover, so one ended the app.
 func TestAPanicInARequestIsInTheAppsLog(t *testing.T) {
 	_, read := testLog(t)
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/people" {
-			panic("a person nobody checked")
-		}
-		_, _ = w.Write([]byte(`{}`))
-	})
-	h := handler(nil, api)
+	h := handler(panicky{"people.js": "a person nobody checked"}, nil)
 	var wg sync.WaitGroup
 	codes := make([]int, 8)
 	for i := range codes {
 		wg.Go(func() {
-			path := "/api/settings"
+			path := "/app/people"
 			if i%2 == 0 {
-				path = "/api/people"
+				path = "/people.js"
 			}
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -309,38 +306,49 @@ func TestAPanicInARequestIsInTheAppsLog(t *testing.T) {
 		}
 	}
 	line := find(read(), "the window's request stopped unexpectedly")
-	has(t, line, map[string]any{"level": "error", "from": "api", "path": "/api/people", "msg": "the window's request stopped unexpectedly: a person nobody checked"})
+	has(t, line, map[string]any{"level": "error", "from": "app", "path": "/people.js", "msg": "the window's request stopped unexpectedly: a person nobody checked"})
 	if s, _ := line["stack"].(string); !strings.Contains(s, "goroutine") {
 		t.Errorf("the line has no stack: %v", line)
 	}
 
 	// A handler that ends its response on purpose is no failure, and
 	// net/http goes on to see it.
-	abort := handler(nil, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }))
+	abort := handler(panicky{"runs.js": http.ErrAbortHandler}, nil)
 	func() {
 		defer func() {
 			if caught := recover(); caught != http.ErrAbortHandler {
 				t.Errorf("an aborted response gave %v, want http.ErrAbortHandler again", caught)
 			}
 		}()
-		abort.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/runs", nil))
+		abort.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/runs.js", nil))
 	}()
+}
+
+// panicky is a built interface whose files panic with what they name
+// when opened, and whose index.html is there.
+type panicky map[string]any
+
+func (p panicky) Open(name string) (fs.File, error) {
+	if v, ok := p[name]; ok {
+		panic(v)
+	}
+	return fstest.MapFS{"index.html": {Data: []byte("<!DOCTYPE html>")}}.Open(name)
+}
+
+// logService is the service as far as the log needs it: the people in
+// st, whose names it takes out, and show for Finder.
+func logService(st *store.Store, show func(string) error) *SpeakerTrail {
+	return &SpeakerTrail{API: &apipkg.API{Store: st}, sh: shell{show: show}}
 }
 
 // The window's lines reach the app's log as JSON, each under the moment
 // the window said it, with its level and the start of the app, with what
 // one request may write held to a few hundred lines of a few thousand
-// characters. Several requests at once keep their lines whole. A trace
+// characters. Several calls at once keep their lines whole. A trace
 // line is kept in memory, not in the file.
 func TestSaidWritesTheAppLog(t *testing.T) {
 	_, read := testLog(t)
-	h := handler(nil, newLogAPI(theLog, nobody(t), nil))
-	say := func(lines []SaidLine) int {
-		body, _ := json.Marshal(lines)
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/log/said", bytes.NewReader(body)))
-		return rec.Code
-	}
+	say := logService(nobody(t), nil).Said
 	before := time.Now().Add(-3 * time.Second).Truncate(time.Millisecond) //nolint:forbidigo // said() keeps a moment only within a minute of the real clock
 	say([]SaidLine{
 		{At: float64(before.UnixMilli()), Level: "error", Text: "uncaught: TypeError: x is undefined"},
@@ -358,19 +366,7 @@ func TestSaidWritesTheAppLog(t *testing.T) {
 		wg.Go(func() { say([]SaidLine{{Text: fmt.Sprintf("at once %d %s", i, strings.Repeat("x", 3000))}}) })
 	}
 	wg.Wait()
-	if code := say(nil); code != http.StatusNoContent {
-		t.Errorf("no lines answered %d, want 204", code)
-	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/log/said", strings.NewReader("[{")))
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("half a request answered %d, want 400", rec.Code)
-	}
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/log/said", strings.NewReader(`[{"text":"`+strings.Repeat("y", saidMost)+`"}]`)))
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("a request past %d bytes answered %d, want 400", saidMost, rec.Code)
-	}
+	say(nil)
 
 	lines := read()
 	uncaught := find(lines, "uncaught:")
@@ -407,15 +403,7 @@ func TestSaidWritesTheAppLog(t *testing.T) {
 // goes.
 func TestActsTieTheLinesTheySetOff(t *testing.T) {
 	_, read := testLog(t)
-	h := handler(nil, newLogAPI(theLog, nobody(t), nil))
-	act := func(a Act) {
-		body, _ := json.Marshal(a)
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/log/acted", bytes.NewReader(body)))
-		if rec.Code != http.StatusNoContent {
-			t.Fatalf("an act answered %d", rec.Code)
-		}
-	}
+	act := logService(nobody(t), nil).Acted
 	act(Act{ID: "a7", What: `pressed button "Run"`})
 	api := theLog.slog("api", zerolog.TraceLevel)
 	run := theLog.slog("engine", zerolog.TraceLevel).With("act", theLog.acting())
@@ -454,7 +442,7 @@ func nobody(t *testing.T) *store.Store {
 // button into the log, and with it the name of the person read, issue
 // #104. The Go side takes every person's name and handle out of what the
 // window says and does, however the window marked it, also when several
-// requests come at once.
+// calls come at once.
 func TestTheLogNamesNoPerson(t *testing.T) {
 	_, read := testLog(t)
 	st, err := store.Open(t.TempDir(), nil)
@@ -471,20 +459,12 @@ func TestTheLogNamesNoPerson(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	h := handler(nil, newLogAPI(theLog, st, nil))
-	post := func(path string, v any) {
-		body, _ := json.Marshal(v)
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body)))
-		if rec.Code != http.StatusNoContent {
-			t.Errorf("%s answered %d", path, rec.Code)
-		}
-	}
+	s := logService(st, nil)
 	var wg sync.WaitGroup
 	for i := range 4 {
 		wg.Go(func() {
-			post("/api/log/acted", Act{ID: fmt.Sprintf("a%d", i), What: `pressed button.btn "Reading the profile of Lea Probe. 0 of 1 profile. 3 s so far"`})
-			post("/api/log/said", []SaidLine{{Level: "warn", Text: fmt.Sprintf("calls %d: could not open https://www.linkedin.com/in/lea-probe-7a1 for Leas page", i)}})
+			s.Acted(Act{ID: fmt.Sprintf("a%d", i), What: `pressed button.btn "Reading the profile of Lea Probe. 0 of 1 profile. 3 s so far"`})
+			s.Said([]SaidLine{{Level: "warn", Text: fmt.Sprintf("calls %d: could not open https://www.linkedin.com/in/lea-probe-7a1 for Leas page", i)}})
 		})
 	}
 	wg.Wait()
@@ -525,19 +505,12 @@ func TestTheLogCanBeRemovedWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	var shown []string
-	h := handler(nil, newLogAPI(theLog, nobody(t), func(p string) error { shown = append(shown, p); return nil }))
-	ask := func(method, path string) (int, LogStatus) {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
-		var st LogStatus
-		_ = json.Unmarshal(rec.Body.Bytes(), &st)
-		return rec.Code, st
-	}
-	if _, st := ask(http.MethodGet, "/api/log"); st.Path != path || st.Files != 2 || st.Lines != 4+3 || st.Bytes <= int64(older.Len()) {
+	s := logService(nobody(t), func(p string) error { shown = append(shown, p); return nil })
+	if st := s.AppLog(); st.Path != path || st.Files != 2 || st.Lines != 4+3 || st.Bytes <= int64(older.Len()) {
 		t.Fatalf("the log is %+v, want %s in 2 files with 7 lines", st, path)
 	}
-	if code, _ := ask(http.MethodPost, "/api/log/show"); code != http.StatusNoContent || len(shown) != 1 || shown[0] != path {
-		t.Fatalf("show answered %d and showed %v, want %s", code, shown, path)
+	if err := s.ShowAppLog(); err != nil || len(shown) != 1 || shown[0] != path {
+		t.Fatalf("show failed with %v and showed %v, want %s", err, shown, path)
 	}
 
 	// Lines keep coming while it is removed, from everywhere at once.
@@ -549,10 +522,10 @@ func TestTheLogCanBeRemovedWhole(t *testing.T) {
 			}
 		})
 	}
-	code, after := ask(http.MethodDelete, "/api/log")
+	after, err := s.RemoveAppLog()
 	wg.Wait()
-	if code != http.StatusOK {
-		t.Fatalf("remove answered %d", code)
+	if err != nil {
+		t.Fatalf("remove failed: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "app-2026-10-09T10-00-00.000.log.gz")); !os.IsNotExist(err) {
 		t.Fatalf("the older file of the log is still there, %v", err)

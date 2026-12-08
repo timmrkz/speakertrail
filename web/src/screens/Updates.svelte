@@ -60,7 +60,7 @@
     problem = ''
     restarting = true
     try {
-      await api.relaunch()
+      await api.restartToUpdate()
     } catch (e) {
       restarting = false
       problem = errorText(e)

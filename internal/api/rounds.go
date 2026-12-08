@@ -2,9 +2,7 @@ package api
 
 import (
 	"errors"
-	"net/http"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/timmrkz/speakertrail/internal/rubric"
@@ -118,40 +116,31 @@ func listRounds(d *store.Data) roundsJSON {
 	return out
 }
 
-func (a *API) rounds(w http.ResponseWriter, r *http.Request) {
+// Rounds is every round and the points the fit gives now.
+func (a *API) Rounds() roundsJSON {
 	var out roundsJSON
 	a.Store.Read(func(d *store.Data) { out = listRounds(d) })
-	send(w, http.StatusOK, out)
+	return out
 }
 
-// applyRound applies a round Tim pasted, whole or not at all, and answers
+// ApplyRound applies a round Tim pasted, whole or not at all, and answers
 // every round. What refused it is said as the app's words, never as an
 // error of its own, since Claude may write a line the app does not know.
-func (a *API) applyRound(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Text string `json:"text"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	var refused error
+func (a *API) ApplyRound(text string) (roundsJSON, error) {
+	var no error
 	err := a.Store.Update(func(d *store.Data) error {
 		// A refused round changed nothing, and Update puts back the file
 		// all the same.
-		_, refused = d.ApplyRound(body.Text, a.Store.Now())
-		return refused
+		_, no = d.ApplyRound(text, a.Store.Now())
+		return no
 	})
-	if refused != nil {
-		fail(w, http.StatusBadRequest, capital(refused.Error()))
-		return
+	if no != nil {
+		return roundsJSON{}, refused(capital(no.Error()))
 	}
 	if err != nil {
-		a.internal(w, r, err)
-		return
+		return roundsJSON{}, a.failed(err)
 	}
-	var out roundsJSON
-	a.Store.Read(func(d *store.Data) { out = listRounds(d) })
-	send(w, http.StatusCreated, out)
+	return a.Rounds(), nil
 }
 
 // takenBackJSON is what taking a round back did, with every round after
@@ -161,44 +150,31 @@ type takenBackJSON struct {
 	roundsJSON
 }
 
-// takeBackRound undoes the newest round, and answers what it did and
+// TakeBackRound undoes round n, the newest, and answers what it did and
 // every round.
-func (a *API) takeBackRound(w http.ResponseWriter, r *http.Request) {
-	n, err := strconv.Atoi(r.PathValue("n"))
-	if err != nil {
-		fail(w, http.StatusNotFound, "No such round")
-		return
-	}
+func (a *API) TakeBackRound(n int) (takenBackJSON, error) {
 	var did store.TakenBack
-	var refused error
-	err = a.Store.Update(func(d *store.Data) error {
-		did, refused = d.TakeBackRound(n, a.Store.Now())
-		return refused
+	var no error
+	err := a.Store.Update(func(d *store.Data) error {
+		did, no = d.TakeBackRound(n, a.Store.Now())
+		return no
 	})
 	switch {
-	case errors.Is(refused, store.ErrNotNewest):
-		fail(w, http.StatusConflict, capital(refused.Error()))
-		return
-	case refused != nil:
-		fail(w, http.StatusNotFound, capital(refused.Error()))
-		return
+	case errors.Is(no, store.ErrNotNewest):
+		return takenBackJSON{}, refused(capital(no.Error()))
+	case no != nil:
+		return takenBackJSON{}, &Failure{Why: capital(no.Error()), missing: true}
 	case err != nil:
-		a.internal(w, r, err)
-		return
+		return takenBackJSON{}, a.failed(err)
 	}
-	out := takenBackJSON{TakenBack: did}
-	a.Store.Read(func(d *store.Data) { out.roundsJSON = listRounds(d) })
-	send(w, http.StatusOK, out)
+	return takenBackJSON{TakenBack: did, roundsJSON: a.Rounds()}, nil
 }
 
-// pointsToStart sets the points of the fit where they began, Back to the
+// PointsToStart sets the points of the fit where they began, Back to the
 // start in Rounds, a step Undo takes back, and answers every round.
-func (a *API) pointsToStart(w http.ResponseWriter, r *http.Request) {
+func (a *API) PointsToStart() (roundsJSON, error) {
 	if err := a.Store.Edit(func(d *store.Data) error { d.PointsToStart(); return nil }, store.PointsThing()); err != nil {
-		a.internal(w, r, err)
-		return
+		return roundsJSON{}, a.failed(err)
 	}
-	var out roundsJSON
-	a.Store.Read(func(d *store.Data) { out = listRounds(d) })
-	send(w, http.StatusOK, out)
+	return a.Rounds(), nil
 }

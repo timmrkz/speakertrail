@@ -3,7 +3,6 @@ package main
 import (
 	"archive/tar"
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -12,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	apipkg "github.com/timmrkz/speakertrail/internal/api"
 	"github.com/timmrkz/speakertrail/internal/speech"
 )
 
@@ -189,34 +189,25 @@ func TestSpeechModelsFromSeveralAtOnce(t *testing.T) {
 	}
 }
 
-// The routes answer the way docs/api.md says.
+// The calls answer the way docs/api.md says.
 //
 // On the real disk: the model is unpacked into the models folder.
-func TestSpeechRoutes(t *testing.T) {
+func TestSpeechCalls(t *testing.T) {
 	m := testSpeechModel(t, nil)
 	s, _ := speechFor(t, m)
-	h := speechAPI{s: s}
-	ask := func(method, path, body string) *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
-		return w
+	svc := &SpeakerTrail{voices: s}
+	if st := svc.Speech(); len(st.Models) != 1 {
+		t.Fatalf("Speech: %+v", st)
 	}
-	var st SpeechState
-	if w := ask("GET", "/api/speech", ""); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil || len(st.Models) != 1 {
-		t.Fatalf("GET: %d %s", w.Code, w.Body)
-	}
-	var j ModelJob
-	if w := ask("POST", "/api/speech/install", `{"name":"test-model"}`); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &j) != nil || j.ID == "" {
-		t.Fatalf("install: %d %s", w.Code, w.Body)
+	j := svc.InstallSpeechModel("test-model")
+	if j.ID == "" {
+		t.Fatalf("install: %+v", j)
 	}
 	s.waitForDownload()
-	if w := ask("POST", "/api/speech/cancel", `{"id":"`+j.ID+`"}`); w.Code != http.StatusConflict {
-		t.Errorf("cancelling one that ended: %d", w.Code)
+	if err := svc.CancelSpeechDownload(j.ID); !apipkg.Refused(err) {
+		t.Errorf("cancelling one that ended: %v, want refused", err)
 	}
-	if w := ask("DELETE", "/api/speech/models/test-model", ""); w.Code != http.StatusNoContent {
-		t.Errorf("remove: %d %s", w.Code, w.Body)
-	}
-	if w := ask("POST", "/api/speech/install", `not json`); w.Code != http.StatusBadRequest {
-		t.Errorf("not JSON: %d", w.Code)
+	if err := svc.RemoveSpeechModel("test-model"); err != nil {
+		t.Errorf("remove: %v", err)
 	}
 }

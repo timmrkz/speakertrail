@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"time"
 
@@ -74,8 +73,8 @@ type linkedinJSON struct {
 	Browsers []browserJSON `json:"browsers"`
 }
 
-// linkedin answers where LinkedIn opens and the choices there are.
-func (a *API) linkedin(w http.ResponseWriter, r *http.Request) {
+// Linkedin answers where LinkedIn opens and the choices there are.
+func (a *API) Linkedin() linkedinJSON {
 	found := a.browsers()
 	at := opensIn(a.chosen(), found)
 	// Whether the profile is still there, so Settings can say so rather
@@ -86,48 +85,37 @@ func (a *API) linkedin(w http.ResponseWriter, r *http.Request) {
 			known = known || (b.App == at.App && p.Folder == at.Folder)
 		}
 	}
-	send(w, http.StatusOK, linkedinJSON{App: at.App, Folder: at.Folder, Known: known, Browsers: found})
+	return linkedinJSON{App: at.App, Folder: at.Folder, Known: known, Browsers: found}
 }
 
-// setLinkedin chooses the browser profile LinkedIn opens in. Only a
-// profile that is there now can be chosen, so the choice never names a
-// folder Chrome would quietly make anew.
-func (a *API) setLinkedin(w http.ResponseWriter, r *http.Request) {
-	var in store.Where
-	if !decode(w, r, &in) {
-		return
-	}
+// SetLinkedin chooses the browser profile LinkedIn opens in, the folder
+// of a profile of app. Only a profile that is there now can be chosen, so
+// the choice never names a folder Chrome would quietly make anew.
+func (a *API) SetLinkedin(app, folder string) (linkedinJSON, error) {
 	if a.Browsers == nil {
-		fail(w, http.StatusConflict, "This app cannot open a browser")
-		return
+		return linkedinJSON{}, refused("This app cannot open a browser")
 	}
-	ps, err := a.Browsers.Profiles(in.App)
+	ps, err := a.Browsers.Profiles(app)
 	if err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
-		return
+		return linkedinJSON{}, refused(err.Error())
 	}
-	if !slices.ContainsFunc(ps, func(p browser.Profile) bool { return p.Folder == in.Folder }) {
-		fail(w, http.StatusBadRequest, "There is no such profile in "+in.App)
-		return
+	if !slices.ContainsFunc(ps, func(p browser.Profile) bool { return p.Folder == folder }) {
+		return linkedinJSON{}, refused("There is no such profile in " + app)
 	}
-	if !a.edit(w, r, store.SettingThing(store.LinkedInOpensKey), func(d *store.Data) error {
-		d.LinkedInOpens = in
+	if err := a.edit(store.SettingThing(store.LinkedInOpensKey), func(d *store.Data) error {
+		d.LinkedInOpens = store.Where{App: app, Folder: folder}
 		return nil
-	}) {
-		return
+	}); err != nil {
+		return linkedinJSON{}, err
 	}
-	a.linkedin(w, r)
+	return a.Linkedin(), nil
 }
 
-// openLinkedin opens a person's LinkedIn profile where LinkedIn opens.
+// OpenLinkedin opens a person's LinkedIn profile where LinkedIn opens.
 // The interface names the person, and the link comes from the file, so
 // nothing but the profile a search found is ever opened. A rejected one
 // opens too, so Tim can look at it again (Tim, 4 December 2026).
-func (a *API) openLinkedin(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
+func (a *API) OpenLinkedin(ctx context.Context, id int64) error {
 	var link string
 	found := false
 	a.Store.Read(func(d *store.Data) {
@@ -138,40 +126,33 @@ func (a *API) openLinkedin(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case !found:
-		fail(w, http.StatusNotFound, "Not found")
-		return
+		return notFound()
 	case link == "":
-		fail(w, http.StatusNotFound, "This person has no LinkedIn profile")
-		return
+		return &Failure{Why: "This person has no LinkedIn profile", missing: true}
 	}
 	if err := browser.CheckLink(link); err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
-		return
+		return refused(err.Error())
 	}
 	if a.Browsers == nil {
-		fail(w, http.StatusConflict, "This app cannot open a browser")
-		return
+		return refused("This app cannot open a browser")
 	}
 	at := opensIn(a.chosen(), a.browsers())
 	if at.Folder == "" {
-		choose(w, "Choose in Settings where LinkedIn opens")
-		return
+		return choose("Choose in Settings where LinkedIn opens")
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if err := a.Browsers.Open(ctx, at.App, at.Folder, link); err != nil {
 		if errors.Is(err, browser.ErrNoBrowser) {
-			choose(w, at.App+" is not on this Mac. Choose another in Settings")
-			return
+			return choose(at.App + " is not on this Mac. Choose another in Settings")
 		}
-		fail(w, http.StatusConflict, err.Error())
-		return
+		return refused(err.Error())
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
-// choose answers that LinkedIn cannot open until Tim chooses where in
+// choose is that LinkedIn cannot open until Tim chooses where in
 // Settings. The interface goes by choose, never by the words.
-func choose(w http.ResponseWriter, msg string) {
-	send(w, http.StatusConflict, Failure{Why: msg, Choose: true})
+func choose(msg string) error {
+	return &Failure{Why: msg, Refused: true, Choose: true}
 }

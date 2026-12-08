@@ -1,8 +1,8 @@
 package api
 
 import (
+	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"time"
 
@@ -427,21 +427,30 @@ type peopleJSON struct {
 	Filter string `json:"filter" ts:"PeopleFilter"`
 }
 
-func (a *API) people(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
+// PeopleQuery is what People asks for, see docs/api.md: the words of the
+// search, the filter, and with words, first, the first filter that has
+// someone when filter has nobody.
+type PeopleQuery struct {
+	Q      string `json:"q"`
+	Filter string `json:"filter"`
+	First  bool   `json:"first"`
+}
+
+// People is the people People shows, see store.ShowPeople.
+func (a *API) People(q PeopleQuery) (peopleJSON, error) {
 	var out peopleJSON
 	var err error
-	profiles, other := engine.Links(q.Get("q"))
+	profiles, other := engine.Links(q.Q)
 	reading, waiting := a.Engine.Reading()
 	a.Store.Read(func(d *store.Data) {
 		var people []*store.Person
 		now := a.Store.Now()
-		words := q.Get("q")
+		words := q.Q
 		if len(profiles) > 0 || other > 0 {
 			words = ""
 		}
-		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Filter: q.Get("filter"), Now: now,
-			First: q.Get("first") == "true"})
+		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Filter: q.Filter, Now: now,
+			First: q.First})
 		out.Judge.List = store.JudgeListOf(out.Filter)
 		out.Judge.Total, out.Judge.First = d.JudgeCount(out.Filter, now)
 		if len(profiles) > 0 || other > 0 {
@@ -476,16 +485,15 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	if err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
-		return
+		return peopleJSON{}, refused(err.Error())
 	}
 	for _, f := range store.Filters {
 		out.Counts[f] += 0
 	}
-	send(w, http.StatusOK, out)
+	return out, nil
 }
 
-// addedJSON is what came of adding links, POST /api/people.
+// addedJSON is what came of adding links, AddPeople.
 type addedJSON struct {
 	engine.Added
 	// Open is the person for People to open: the one the links lead
@@ -500,20 +508,14 @@ type addedJSON struct {
 	Drafting bool `json:"drafting"`
 }
 
-// addPeople adds the people behind the LinkedIn links in a text, as
+// AddPeople adds the people behind the LinkedIn links in a text, as
 // connected, and has a run read their profiles. Without a key or budget
 // they are added all the same, and wait says why their profiles wait
 // for the next run.
-func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Text string `json:"text"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
+func (a *API) AddPeople(text string) (addedJSON, error) {
 	// Where Undo stood, so the draft the links start becomes part of their step.
 	mark := a.Store.Mark()
-	added, err := a.Engine.Add(in.Text)
+	added, err := a.Engine.Add(text)
 	out := addedJSON{Added: added}
 	if actOf(len(added.New), added.Here, added.Other) == "open" {
 		out.Open = added.Here[0]
@@ -522,17 +524,12 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 		out.Open = added.New[0]
 	}
 	switch {
-	case errors.Is(err, engine.ErrNoLinks):
-		fail(w, http.StatusBadRequest, capital(err.Error()))
-		return
-	case errors.Is(err, engine.ErrClosed):
-		fail(w, http.StatusConflict, capital(err.Error()))
-		return
+	case errors.Is(err, engine.ErrNoLinks), errors.Is(err, engine.ErrClosed):
+		return addedJSON{}, refused(capital(err.Error()))
 	case errors.Is(err, engine.ErrNoKey), errors.Is(err, engine.ErrUnread), errors.Is(err, engine.ErrNoBudget):
 		out.Wait = capital(err.Error())
 	case err != nil:
-		a.internal(w, r, err)
-		return
+		return addedJSON{}, a.failed(err)
 	}
 	// The one person the links lead to is open, and their first message
 	// is what Tim does next, so it starts now, as a pasted page's does,
@@ -544,7 +541,7 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 	if out.Open != 0 && a.Drafter != nil && (out.Wait == "" || a.hasProfile(out.Open)) {
 		_, out.Drafting = a.Drafter.Linked(out.Open, mark)
 	}
-	send(w, http.StatusOK, out)
+	return out, nil
 }
 
 // hasProfile says the app has the profile text of person id, which a
@@ -559,12 +556,12 @@ func (a *API) hasProfile(id int64) bool {
 	return has
 }
 
-func (a *API) sendPerson(w http.ResponseWriter, id int64) {
+// Person is everything the app knows about person id.
+func (a *API) Person(id int64) (personDetail, error) {
 	if out := a.detail(id); out != nil {
-		send(w, http.StatusOK, out)
-		return
+		return *out, nil
 	}
-	fail(w, http.StatusNotFound, "Not found")
+	return personDetail{}, notFound()
 }
 
 // detail is everything the app knows about one person, nil for nobody.
@@ -581,59 +578,34 @@ func (a *API) detail(id int64) *personDetail {
 	return out
 }
 
-// pasteProfile keeps a LinkedIn page Tim copied in his browser as a
-// person's profile, see engine.Paste. Undo in the Edit menu takes it
+// PasteProfile keeps a LinkedIn page Tim copied in his browser as
+// person id's profile, see engine.Paste. Undo in the Edit menu takes it
 // back.
-func (a *API) pasteProfile(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	var body struct {
-		Text string `json:"text"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	a.paste(w, r, a.Store.Mark(), id, body.Text, nil, false)
+func (a *API) PasteProfile(id int64, text string) (pastedJSON, error) {
+	return a.paste(a.Store.Mark(), id, text, nil, false)
 }
 
-// pastePage keeps a LinkedIn page Tim pasted anywhere on People as
-// the profile of the person it belongs to, see engine.Whose. links are
-// the links in the page's HTML, open the person open, or 0.
-func (a *API) pastePage(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Text  string   `json:"text"`
-		Links []string `json:"links"`
-		Open  int64    `json:"open"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+// PastePage keeps a LinkedIn page Tim pasted anywhere on People as the
+// profile of the person it belongs to, see engine.Whose. links are the
+// links in the page's HTML, open the person open, or 0.
+func (a *API) PastePage(ctx context.Context, text string, links []string, open int64) (pastedJSON, error) {
 	// Where Undo stood, so the draft the page starts becomes part of its step, the
 	// paste or adding them.
 	mark := a.Store.Mark()
-	id, err := a.Engine.Whose(body.Text, body.Links, body.Open)
+	id, err := a.Engine.Whose(text, links, open)
 	added := false
 	// Someone new is added from the page, as a link adds them.
 	if errors.Is(err, engine.ErrNobodyPasted) {
-		id, added, err = a.Engine.AddPage(r.Context(), body.Text, body.Links)
+		id, added, err = a.Engine.AddPage(ctx, text, links)
 	}
 	switch {
-	case errors.Is(err, engine.ErrNothingPasted):
-		fail(w, http.StatusBadRequest, capital(err.Error()))
-		return
-	case errors.Is(err, engine.ErrManyPasted), errors.Is(err, engine.ErrNoBudget):
-		fail(w, http.StatusConflict, capital(err.Error()))
-		return
-	case errors.Is(err, engine.ErrNoPageLink), errors.Is(err, engine.ErrNoPageName):
-		fail(w, http.StatusUnprocessableEntity, capital(err.Error()))
-		return
+	case errors.Is(err, engine.ErrNothingPasted), errors.Is(err, engine.ErrManyPasted), errors.Is(err, engine.ErrNoBudget),
+		errors.Is(err, engine.ErrNoPageLink), errors.Is(err, engine.ErrNoPageName):
+		return pastedJSON{}, refused(capital(err.Error()))
 	case err != nil:
-		a.internal(w, r, err)
-		return
+		return pastedJSON{}, a.failed(err)
 	}
-	a.paste(w, r, mark, id, body.Text, body.Links, added)
+	return a.paste(mark, id, text, links, added)
 }
 
 // paste keeps text as the profile of person id, and answers with the
@@ -643,18 +615,15 @@ func (a *API) pastePage(w http.ResponseWriter, r *http.Request) {
 // step Undo in the Edit menu takes back, unless it added them: Undo on
 // the toast takes them out again, as for a link. mark is
 // store.Store.Mark from before, so the draft becomes part of the step.
-func (a *API) paste(w http.ResponseWriter, r *http.Request, mark, id int64, text string, links []string, added bool) {
+func (a *API) paste(mark, id int64, text string, links []string, added bool) (pastedJSON, error) {
 	named, err := a.Engine.Paste(id, text, links, added)
 	switch {
 	case errors.Is(err, store.ErrNoPerson):
-		fail(w, http.StatusNotFound, "Not found")
-		return
+		return pastedJSON{}, notFound()
 	case errors.Is(err, engine.ErrNothingPasted):
-		fail(w, http.StatusBadRequest, capital(err.Error()))
-		return
+		return pastedJSON{}, refused(capital(err.Error()))
 	case err != nil:
-		a.internal(w, r, err)
-		return
+		return pastedJSON{}, a.failed(err)
 	}
 	drafting := false
 	if a.Drafter != nil {
@@ -663,10 +632,9 @@ func (a *API) paste(w http.ResponseWriter, r *http.Request, mark, id int64, text
 	a.judgePasted(id)
 	out := a.detail(id)
 	if out == nil {
-		fail(w, http.StatusNotFound, "Not found")
-		return
+		return pastedJSON{}, notFound()
 	}
-	send(w, http.StatusOK, pastedJSON{*out, named, drafting, added})
+	return pastedJSON{*out, named, drafting, added}, nil
 }
 
 // pastedJSON is the answer to a paste: the person now, whether the page
@@ -698,102 +666,83 @@ func (a *API) judgePasted(id int64) {
 	}
 }
 
-func (a *API) person(w http.ResponseWriter, r *http.Request) {
-	if id, ok := pathID(w, r); ok {
-		a.sendPerson(w, id)
-	}
+// personPatch is what changes a person. What is left out stays.
+type personPatch struct {
+	Notes *string `json:"notes"`
+	// Connected is whether Tim connected with the person on LinkedIn.
+	Connected *bool `json:"connected"`
+	// Draft is the first message as Tim changed it.
+	Draft *string `json:"draft"`
+	// SnoozeMonths snoozes the person for 3, 6 or 12 months, and 0
+	// brings them back now, see store.Person.Snooze.
+	SnoozeMonths *int `json:"snooze_months"`
 }
 
-func (a *API) patchPerson(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	var body struct {
-		Notes *string `json:"notes"`
-		// Connected is whether Tim connected with the person on LinkedIn.
-		Connected *bool `json:"connected"`
-		// Draft is the first message as Tim changed it.
-		Draft *string `json:"draft"`
-		// SnoozeMonths snoozes the person for 3, 6 or 12 months, and 0
-		// brings them back now, see store.Person.Snooze.
-		SnoozeMonths *int `json:"snooze_months"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	if !a.edit(w, r, store.PersonThing(id), func(d *store.Data) error {
+// PatchPerson changes person id, and answers them as they are then.
+func (a *API) PatchPerson(id int64, patch personPatch) (personDetail, error) {
+	if err := a.edit(store.PersonThing(id), func(d *store.Data) error {
 		p := d.Person(id)
 		if p == nil {
 			return errNotFound
 		}
 		now := a.Store.Now()
-		if body.Connected != nil {
-			d.Connect(p, *body.Connected, now)
+		if patch.Connected != nil {
+			d.Connect(p, *patch.Connected, now)
 		}
-		if body.SnoozeMonths != nil {
-			if err := p.Snooze(*body.SnoozeMonths, now); err != nil {
+		if patch.SnoozeMonths != nil {
+			if err := p.Snooze(*patch.SnoozeMonths, now); err != nil {
 				return errBad{err}
 			}
 		}
-		if body.Notes != nil {
-			p.Notes, p.UpdatedAt = *body.Notes, now
+		if patch.Notes != nil {
+			p.Notes, p.UpdatedAt = *patch.Notes, now
 		}
-		if body.Draft != nil {
-			p.Draft, p.UpdatedAt = *body.Draft, now
+		if patch.Draft != nil {
+			p.Draft, p.UpdatedAt = *patch.Draft, now
 			// An emptied message was drafted at no time.
 			if p.Draft == "" {
 				p.DraftedAt = time.Time{}
 			}
 		}
 		return nil
-	}) {
-		return
+	}); err != nil {
+		return personDetail{}, err
 	}
 	// Connecting with them drafts their first message, and taking it
 	// back stops the draft (Tim, 4 December 2026). A draft that already
 	// ended stays.
-	if body.Connected != nil && a.Drafter != nil {
-		if *body.Connected {
+	if patch.Connected != nil && a.Drafter != nil {
+		if *patch.Connected {
 			_, _, _ = a.Drafter.Due(id)
 		} else {
 			_ = a.Drafter.Cancel(id)
 		}
 	}
-	a.sendPerson(w, id)
+	return a.Person(id)
 }
 
-// patchProfile says whether a LinkedIn profile is the person's own. A
-// profile search finds people by their profile, so it is confirmed unless
-// Tim says otherwise. A draft of someone whose profile Tim rejects stops,
-// since they get none, and the next person's draft need not wait for it.
-func (a *API) patchProfile(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
+// PatchProfile says whether person id's LinkedIn profile is their own,
+// how being open, confirmed or rejected. A profile search finds people
+// by their profile, so it is confirmed unless Tim says otherwise. A draft
+// of someone whose profile Tim rejects stops, since they get none, and
+// the next person's draft need not wait for it.
+func (a *API) PatchProfile(id int64, how string) error {
+	if !slices.Contains(reviews, review(how)) {
+		return refused("review must be open, confirmed or rejected")
 	}
-	var body struct {
-		Review string `json:"review"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	if !slices.Contains(reviews, review(body.Review)) {
-		fail(w, http.StatusBadRequest, "review must be open, confirmed or rejected")
-		return
-	}
-	if a.edit(w, r, store.PersonThing(id), func(d *store.Data) error {
+	if err := a.edit(store.PersonThing(id), func(d *store.Data) error {
 		p := d.Person(id)
 		if p == nil || p.LinkedIn.URL == "" {
 			return errNotFound
 		}
-		d.Reviewed(p, body.Review, a.Store.Now())
+		d.Reviewed(p, how, a.Store.Now())
 		return nil
-	}) {
-		if body.Review == "rejected" && a.Drafter != nil {
-			// A draft that already ended has nothing to stop.
-			_ = a.Drafter.Cancel(id)
-		}
-		w.WriteHeader(http.StatusNoContent)
+	}); err != nil {
+		return err
 	}
+	if how == "rejected" && a.Drafter != nil {
+		// A draft that already ended has nothing to stop.
+		_ = a.Drafter.Cancel(id)
+	}
+	return nil
 }

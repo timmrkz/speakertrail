@@ -2,7 +2,6 @@ package api
 
 import (
 	"errors"
-	"net/http"
 
 	"github.com/timmrkz/speakertrail/internal/store"
 )
@@ -46,22 +45,19 @@ func listExclusions(d *store.Data) exclusionsJSON {
 	return out
 }
 
-func (a *API) exclusions(w http.ResponseWriter, r *http.Request) {
+// Exclusions is every exclusion, and how many people they hide.
+func (a *API) Exclusions() exclusionsJSON {
 	var out exclusionsJSON
 	a.Store.Read(func(d *store.Data) { out = listExclusions(d) })
-	send(w, http.StatusOK, out)
+	return out
 }
 
-func (a *API) addExclusion(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Phrase string `json:"phrase"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+// AddExclusion adds one as typed, and answers every exclusion with the
+// phrase as the app kept it.
+func (a *API) AddExclusion(phrase string) (exclusionAddedJSON, error) {
 	var added string
 	err := a.Store.Add(func(d *store.Data) (store.Thing, error) {
-		x, err := d.AddExclusion(body.Phrase, a.Store.Now())
+		x, err := d.AddExclusion(phrase, a.Store.Now())
 		if err != nil {
 			return store.Thing{}, err
 		}
@@ -70,36 +66,28 @@ func (a *API) addExclusion(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case errors.Is(err, store.ErrExclusionExists):
-		fail(w, http.StatusConflict, "This exclusion is already there")
-		return
+		return exclusionAddedJSON{}, refused("This exclusion is already there")
 	case errors.Is(err, store.ErrNoPhrase), errors.Is(err, store.ErrLongPhrase):
-		fail(w, http.StatusBadRequest, capital(err.Error()))
-		return
+		return exclusionAddedJSON{}, refused(capital(err.Error()))
 	case err != nil:
-		a.internal(w, r, err)
-		return
+		return exclusionAddedJSON{}, a.failed(err)
 	}
 	// With the phrase as it was kept, so the window says what it leaves
 	// out in the app's words.
-	var out exclusionAddedJSON
-	a.Store.Read(func(d *store.Data) { out.exclusionsJSON = listExclusions(d) })
-	out.Added = added
-	send(w, http.StatusCreated, out)
+	return exclusionAddedJSON{exclusionsJSON: a.Exclusions(), Added: added}, nil
 }
 
-// deleteExclusion removes one, and answers every exclusion left. The
+// DeleteExclusion removes one, and answers every exclusion left. The
 // people it hid come back. Undo in the Edit menu puts it back.
-func (a *API) deleteExclusion(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	if a.edit(w, r, store.ExclusionThing(id), func(d *store.Data) error {
+func (a *API) DeleteExclusion(id int64) (exclusionsJSON, error) {
+	err := a.Store.Edit(func(d *store.Data) error {
 		if !d.DeleteExclusion(id) {
 			return errNotFound
 		}
 		return nil
-	}) {
-		a.exclusions(w, r)
+	}, store.ExclusionThing(id))
+	if err != nil {
+		return exclusionsJSON{}, a.changed(err)
 	}
+	return a.Exclusions(), nil
 }

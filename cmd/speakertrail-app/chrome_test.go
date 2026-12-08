@@ -1,11 +1,9 @@
 package main
 
 import (
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -289,7 +287,7 @@ func TestTheWatchIsUsedFromSeveralGoroutinesAtOnce(t *testing.T) {
 			told = append(told, now)
 		},
 	}
-	api := chromeAPI{get: func() *chromeWatch { return c }}
+	s := withChrome(c)
 	var wg sync.WaitGroup
 	for g := 0; g < 8; g++ {
 		wg.Add(1)
@@ -302,11 +300,7 @@ func TestTheWatchIsUsedFromSeveralGoroutinesAtOnce(t *testing.T) {
 				case 1:
 					c.set(i%2 == 0)
 				default:
-					rec := httptest.NewRecorder()
-					api.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/chrome", nil))
-					if rec.Code != http.StatusOK {
-						t.Errorf("GET /api/chrome answered %d", rec.Code)
-					}
+					s.Chrome("app")
 				}
 			}
 		}(g)
@@ -328,34 +322,33 @@ func TestTheWatchIsUsedFromSeveralGoroutinesAtOnce(t *testing.T) {
 
 // The page asks once when it starts. Before the window is made there is
 // nothing to measure, and the answer is zeros, which leave the stylesheet
-// its own numbers. Afterwards it is the measurement. Only GET is answered.
+// its own numbers. Afterwards it is the measurement, of the window asked
+// about.
 func TestThePageAsksWhereTheTitleBarIs(t *testing.T) {
 	t.Parallel()
-	var watch *chromeWatch
-	api := chromeAPI{get: func() *chromeWatch { return watch }}
-	ask := func(method string) (int, Chrome) {
-		rec := httptest.NewRecorder()
-		api.ServeHTTP(rec, httptest.NewRequest(method, "/api/chrome", nil))
-		var c Chrome
-		if rec.Code == http.StatusOK {
-			if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil {
-				t.Fatalf("the answer is not JSON: %v", err)
-			}
-		}
-		return rec.Code, c
+	s := withChrome(nil)
+	if c := s.Chrome("app"); c != (Chrome{}) {
+		t.Errorf("before the window, Chrome answered %+v, want zeros", c)
 	}
-	if code, c := ask(http.MethodGet); code != http.StatusOK || c != (Chrome{}) {
-		t.Errorf("before the window, GET answered %d %+v, want 200 and zeros", code, c)
-	}
-	watch = &chromeWatch{ask: func(*application.WebviewWindow) chromeRaw {
+	s.chrome.Store(&chromeWatch{ask: func(*application.WebviewWindow) chromeRaw {
 		return chromeRaw{bar: 31.6, left: 19.6, right: 91.4}
-	}}
-	if code, c := ask(http.MethodGet); code != http.StatusOK || c != (Chrome{Bar: 32, Left: 20, Right: 91}) {
-		t.Errorf("with the window, GET answered %d %+v", code, c)
+	}})
+	if c := s.Chrome("app"); c != (Chrome{Bar: 32, Left: 20, Right: 91}) {
+		t.Errorf("with the window, Chrome answered %+v", c)
 	}
-	if code, _ := ask(http.MethodPost); code != http.StatusMethodNotAllowed {
-		t.Errorf("POST answered %d, want 405", code)
+	if c := s.Chrome("report"); c != (Chrome{}) {
+		t.Errorf("with no report window, Chrome answered %+v for it, want zeros", c)
 	}
+}
+
+// withChrome is the service with the app's window measured by c, nil
+// before the window is made.
+func withChrome(c *chromeWatch) *SpeakerTrail {
+	s := &SpeakerTrail{chrome: &atomic.Pointer[chromeWatch]{}, reportChrome: &atomic.Pointer[chromeWatch]{}}
+	if c != nil {
+		s.chrome.Store(c)
+	}
+	return s
 }
 
 // The log says what macOS answered about the title bar, in points with

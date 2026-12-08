@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, AppEvent, on, type LogStatus } from '../api'
+  import { api, onAppLog, type LogStatus } from '../api'
   import { plural, size } from '../format'
   import { Problem } from '../problem.svelte'
   import Confirm from './Confirm.svelte'
@@ -60,7 +60,7 @@
     new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
   $effect(() => {
-    const off = on(AppEvent.appLog, (st) => (log = st))
+    const off = onAppLog((st) => (log = st))
     read()
     api.watchAppLog(true).catch(() => {})
     return () => {

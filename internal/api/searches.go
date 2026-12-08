@@ -2,7 +2,6 @@ package api
 
 import (
 	"errors"
-	"net/http"
 	"strings"
 	"time"
 
@@ -93,8 +92,10 @@ type topJSON struct {
 	Top  int `json:"top"`
 }
 
-func (a *API) searches(w http.ResponseWriter, r *http.Request) {
-	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+// Searches is the profile searches in the order runs take them, those
+// whose words hold q, and the counts and the line on Searches.
+func (a *API) Searches(q string) searchesJSON {
+	q = strings.ToLower(strings.TrimSpace(q))
 	var out searchesJSON
 	a.Store.Read(func(d *store.Data) {
 		out.Top.Of = store.TopOf
@@ -114,10 +115,11 @@ func (a *API) searches(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	})
-	send(w, http.StatusOK, out)
+	return out
 }
 
-func (a *API) sendSearch(w http.ResponseWriter, status int, id int64) {
+// search is the search id, or notFound.
+func (a *API) search(id int64) (searchJSON, error) {
 	var out *searchJSON
 	a.Store.Read(func(d *store.Data) {
 		if s := d.Search(id); s != nil {
@@ -126,27 +128,16 @@ func (a *API) sendSearch(w http.ResponseWriter, status int, id int64) {
 		}
 	})
 	if out == nil {
-		fail(w, http.StatusNotFound, "Not found")
-		return
+		return searchJSON{}, notFound()
 	}
-	send(w, status, out)
+	return *out, nil
 }
 
-func (a *API) addSearch(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Query string `json:"query"`
-		Kind  string `json:"kind"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	if body.Kind != "" && body.Kind != "profile_search" {
-		fail(w, http.StatusBadRequest, "Only profile searches can be added")
-		return
-	}
+// AddSearch adds a profile search of query, as typed.
+func (a *API) AddSearch(query string) (searchJSON, error) {
 	var id int64
 	err := a.Store.Add(func(d *store.Data) (store.Thing, error) {
-		s, err := d.AddSearch(body.Query, 0, a.Store.Now())
+		s, err := d.AddSearch(query, 0, a.Store.Now())
 		if err != nil {
 			return store.Thing{}, err
 		}
@@ -155,81 +146,67 @@ func (a *API) addSearch(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case errors.Is(err, store.ErrSearchExists):
-		fail(w, http.StatusConflict, "That search is there already")
+		return searchJSON{}, refused("That search is there already")
 	case err != nil:
-		fail(w, http.StatusBadRequest, capital(err.Error()))
-	default:
-		a.sendSearch(w, http.StatusCreated, id)
+		return searchJSON{}, refused(capital(err.Error()))
 	}
+	return a.search(id)
 }
 
-// patchSearch pauses a search, paused true, or resumes it, paused false,
+// searchPatch is what changes a search: paused pauses it, or resumes it,
+// and notes keeps a note. What is left out stays.
+type searchPatch struct {
+	Paused *bool   `json:"paused"`
+	Notes  *string `json:"notes"`
+}
+
+// PatchSearch pauses a search, paused true, or resumes it, paused false,
 // and changes its notes. Undo in the Edit menu takes it back.
-func (a *API) patchSearch(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	var body struct {
-		Paused *bool   `json:"paused"`
-		Notes  *string `json:"notes"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	if !a.edit(w, r, store.SearchThing(id), func(d *store.Data) error {
+func (a *API) PatchSearch(id int64, patch searchPatch) (searchJSON, error) {
+	if err := a.edit(store.SearchThing(id), func(d *store.Data) error {
 		s := d.Search(id)
 		if s == nil {
 			return errNotFound
 		}
 		now := a.Store.Now()
-		if body.Paused != nil {
-			if *body.Paused {
+		if patch.Paused != nil {
+			if *patch.Paused {
 				s.Pause(now)
 			} else {
 				s.Resume(now)
 			}
 		}
-		if body.Notes != nil {
-			s.Notes = *body.Notes
+		if patch.Notes != nil {
+			s.Notes = *patch.Notes
 		}
 		return nil
-	}) {
-		return
+	}); err != nil {
+		return searchJSON{}, err
 	}
-	a.sendSearch(w, http.StatusOK, id)
+	return a.search(id)
 }
 
-// checkSearch runs one search now, as a run of its own.
-func (a *API) checkSearch(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	found := false
-	a.Store.Read(func(d *store.Data) { found = d.Search(id) != nil })
-	if !found {
-		fail(w, http.StatusNotFound, "Not found")
-		return
+// CheckSearch runs one search now, as a run of its own.
+func (a *API) CheckSearch(id int64) error {
+	if _, err := a.search(id); err != nil {
+		return err
 	}
 	if _, started, err := a.Engine.Start("check", id); err != nil {
-		a.startFailed(w, r, err)
-		return
+		return a.startFailed(err)
 	} else if !started {
-		fail(w, http.StatusConflict, "A run is going. Check again once it has ended")
-		return
+		return refused("A run is going. Check again once it has ended")
 	}
-	w.WriteHeader(http.StatusAccepted)
+	return nil
 }
 
-func (a *API) startFailed(w http.ResponseWriter, r *http.Request, err error) {
+// startFailed is what a run that did not start fails the call with.
+func (a *API) startFailed(err error) error {
 	switch {
 	case errors.Is(err, engine.ErrNoKey), errors.Is(err, engine.ErrUnread), errors.Is(err, engine.ErrNoBudget),
 		errors.Is(err, engine.ErrNothing), errors.Is(err, engine.ErrClosed):
-		fail(w, http.StatusConflict, capital(err.Error()))
-	default:
-		a.internal(w, r, err)
+		return refused(capital(err.Error()))
 	}
+	return a.failed(err)
 }
 
 func capital(s string) string {

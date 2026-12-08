@@ -1,8 +1,6 @@
 package api
 
 import (
-	"encoding/json"
-	"net/http"
 	"slices"
 	"time"
 
@@ -159,30 +157,8 @@ func runOf(d *store.Data, r *store.Run, going int64, now, reading map[int64]time
 	return out
 }
 
-// runsJSON is the last 50 runs, newest first.
-type runsJSON struct {
-	Runs []runJSON `json:"runs"`
-}
-
-func (a *API) runs(w http.ResponseWriter, r *http.Request) {
-	going, now := a.Engine.Going()
-	reading, _ := a.Engine.Reading()
-	var out runsJSON
-	a.Store.Read(func(d *store.Data) {
-		out.Runs = make([]runJSON, 0, len(d.Runs))
-		for i := len(d.Runs) - 1; i >= 0 && len(out.Runs) < 50; i-- {
-			out.Runs = append(out.Runs, runOf(d, d.Runs[i], going, now, reading))
-		}
-	})
-	send(w, http.StatusOK, out)
-}
-
-func (a *API) currentRun(w http.ResponseWriter, r *http.Request) {
-	send(w, http.StatusOK, a.RunNow())
-}
-
 // RunNow is where runs stand: the going run, or none, and how long one
-// takes. GET /api/runs/current answers it, and the app sends it as the
+// takes. The window calls RunNow, and the app sends it as the
 // event run each time the going run moves on, see engine.Engine.Moved,
 // so the window follows a run without asking (#109).
 type RunNow struct {
@@ -244,13 +220,13 @@ func (a *API) runNow(id int64) *runJSON {
 	return out
 }
 
-func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
+// StartRun starts a run by hand, or answers the one going already.
+func (a *API) StartRun() (startedJSON, error) {
 	id, started, err := a.Engine.Start("manual", 0)
 	if err != nil {
-		a.startFailed(w, r, err)
-		return
+		return startedJSON{}, a.startFailed(err)
 	}
-	send(w, http.StatusOK, startedJSON{RunID: id, Started: started})
+	return startedJSON{RunID: id, Started: started}, nil
 }
 
 // startedJSON is the run Run started, or the one that went already when
@@ -265,19 +241,15 @@ type stoppedJSON struct {
 	Run *runJSON `json:"run"`
 }
 
-func (a *API) stopRun(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
+// StopRun stops run id, and answers it as it ended.
+func (a *API) StopRun(id int64) (stoppedJSON, error) {
 	if !a.Engine.Stop(id) {
-		fail(w, http.StatusConflict, "That run is not going")
-		return
+		return stoppedJSON{}, refused("That run is not going")
 	}
 	// The run as it ended, so the window shows the app's answer rather
 	// than a stopped run it made up (#108). Stop returns once the end is
 	// saved.
-	send(w, http.StatusOK, stoppedJSON{Run: a.runNow(id)})
+	return stoppedJSON{Run: a.runNow(id)}, nil
 }
 
 // sourceRefJSON is the search a check asked, or the one it was since it
@@ -319,11 +291,8 @@ type runDetailJSON struct {
 	Failures []failureJSON `json:"failures"`
 }
 
-func (a *API) run(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
+// Run is run id with its checks and what failed in it.
+func (a *API) Run(id int64) (runDetailJSON, error) {
 	going, now := a.Engine.Going()
 	reading, _ := a.Engine.Reading()
 	var out *runDetailJSON
@@ -349,104 +318,73 @@ func (a *API) run(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	if out == nil {
-		fail(w, http.StatusNotFound, "Not found")
-		return
+		return runDetailJSON{}, notFound()
 	}
-	send(w, http.StatusOK, out)
+	return *out, nil
 }
 
-// settingsJSON is every setting.
-type settingsJSON struct {
-	Settings []store.Setting `json:"settings"`
-}
-
-func (a *API) settings(w http.ResponseWriter, r *http.Request) {
-	var out settingsJSON
-	out.Settings = []store.Setting{}
+// Settings is every setting.
+func (a *API) Settings() []store.Setting {
+	out := []store.Setting{}
 	a.Store.Read(func(d *store.Data) {
-		out.Settings = append(out.Settings, d.AllSettings()...)
+		out = append(out, d.AllSettings()...)
 	})
-	send(w, http.StatusOK, out)
+	return out
 }
 
-func (a *API) patchSetting(w http.ResponseWriter, r *http.Request) {
-	key := r.PathValue("key")
-	// The window sends text, as Tim typed it, and Go reads it by the
-	// setting's kind. A value, JSON of the setting's kind, is taken too.
-	var body struct {
-		Value json.RawMessage `json:"value"`
-		Text  *string         `json:"text"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+// PatchSetting sets the setting key to text, as Tim typed it, which Go
+// reads by the setting's kind, and answers the setting.
+func (a *API) PatchSetting(key, text string) (store.Setting, error) {
 	var out store.Setting
-	if !a.edit(w, r, store.SettingThing(key), func(d *store.Data) error {
+	if err := a.edit(store.SettingThing(key), func(d *store.Data) error {
 		if _, ok := d.Setting(key); !ok {
 			return errNotFound
 		}
-		value := body.Value
-		if body.Text != nil {
-			var err error
-			if value, err = store.SettingText(key, *body.Text); err != nil {
-				return errBad{err}
-			}
+		value, err := store.SettingText(key, text)
+		if err != nil {
+			return errBad{err}
 		}
 		if err := d.SetSetting(key, value, a.Store.Now()); err != nil {
 			return errBad{err}
 		}
 		out, _ = d.Setting(key)
 		return nil
-	}) {
-		return
+	}); err != nil {
+		return store.Setting{}, err
 	}
-	send(w, http.StatusOK, out)
+	return out, nil
 }
 
-// keys says which search keys are saved, never the keys themselves.
-func (a *API) keys(w http.ResponseWriter, r *http.Request) {
+// Keys says which search keys are saved, never the keys themselves, and
+// what each has used of its budget.
+func (a *API) Keys() []store.Use {
 	var used, budget int
 	a.Store.Read(func(d *store.Data) {
 		now := a.Store.Now()
 		used, budget = d.Used(engine.Provider, now), d.Int(engine.Provider+"_monthly_searches")
 	})
-	send(w, http.StatusOK, keysJSON{Keys: []store.Use{{Provider: engine.Provider, Used: used, Budget: budget, Set: a.KeyStore != nil && a.KeyStore.Has()}}})
+	return []store.Use{{Provider: engine.Provider, Used: used, Budget: budget, Set: a.KeyStore != nil && a.KeyStore.Has()}}
 }
 
-// keysJSON says which search keys are saved, never the keys themselves,
-// and what each has used of its budget.
-type keysJSON struct {
-	Keys []store.Use `json:"keys"`
-}
-
-func (a *API) setKey(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Key string `json:"key"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+// SetKey saves the Exa key on the Mac, and refuses an empty one.
+func (a *API) SetKey(key string) error {
 	if a.KeyStore == nil {
-		fail(w, http.StatusNotImplemented, "Keys cannot be saved here")
-		return
+		return refused("Keys cannot be saved here")
 	}
-	if err := a.KeyStore.Set(body.Key); err != nil {
-		fail(w, http.StatusBadRequest, capital(err.Error()))
-		return
+	if err := a.KeyStore.Set(key); err != nil {
+		return refused(capital(err.Error()))
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
-// removeKey deletes the saved key, which only Remove in Settings asks
+// RemoveKey deletes the saved key, which only Remove in Settings asks
 // for. A save of nothing is refused instead, so it never removes it.
-func (a *API) removeKey(w http.ResponseWriter, r *http.Request) {
+func (a *API) RemoveKey() error {
 	if a.KeyStore == nil {
-		fail(w, http.StatusNotImplemented, "Keys cannot be removed here")
-		return
+		return refused("Keys cannot be removed here")
 	}
 	if err := a.KeyStore.Remove(); err != nil {
-		fail(w, http.StatusInternalServerError, capital(err.Error()))
-		return
+		return &Failure{Why: capital(err.Error())}
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return nil
 }

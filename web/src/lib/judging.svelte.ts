@@ -52,7 +52,7 @@ class JudgeWatch {
     this.busy = true
     this.problem.clear()
     try {
-      this.put(await api.judge(from, filter))
+      this.put(await api.judge(from, filter ?? ''))
     } catch (e) {
       this.problem.say(e)
     } finally {

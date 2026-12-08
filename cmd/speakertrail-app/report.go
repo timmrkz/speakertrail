@@ -260,3 +260,20 @@ func fileThere(path string) bool {
 func logName(path string) string {
 	return strings.ToLower(strings.Replace(strings.TrimSuffix(filepath.Base(path), ".gz"), "T", "-", 1))
 }
+
+// showInFolder shows a file in its folder: selected in Finder on a Mac,
+// the folder opened elsewhere. It waits for nothing, and nothing is left
+// behind once the program it starts ends.
+func showInFolder(path string) error {
+	var cmd *exec.Cmd
+	if runtime.GOOS == "darwin" {
+		cmd = exec.Command("open", "-R", path)
+	} else {
+		cmd = exec.Command("xdg-open", filepath.Dir(path))
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}

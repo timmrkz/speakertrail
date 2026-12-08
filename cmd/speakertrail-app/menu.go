@@ -27,15 +27,15 @@ func appMenu(app *application.App) *application.Menu {
 	}
 	menu.AddRole(application.FileMenu)
 	edit := menu.AddSubmenu("Edit")
-	tell := func(how UndoAsked) {
+	tell := func(how string) {
 		if w := app.Window.Current(); w != nil {
-			w.EmitEvent(eventUndo.with(how))
+			undoEvent.to(emitterFunc(w.EmitEvent), how)
 		}
 	}
-	edit.Add("Undo").SetAccelerator("CmdOrCtrl+z").OnClick(func(*application.Context) { tell(undoAsked) })
+	edit.Add("Undo").SetAccelerator("CmdOrCtrl+z").OnClick(func(*application.Context) { tell("undo") })
 	// Redo is Cmd+Y, the key most people know it by, and Ctrl+Y on Linux,
 	// as in FrameFairy and as Tim asked, #71. Shift+Cmd+Z is not bound.
-	edit.Add("Redo").SetAccelerator("CmdOrCtrl+y").OnClick(func(*application.Context) { tell(redoAsked) })
+	edit.Add("Redo").SetAccelerator("CmdOrCtrl+y").OnClick(func(*application.Context) { tell("redo") })
 	edit.AddSeparator()
 	edit.AddRole(application.Cut)
 	edit.AddRole(application.Copy)

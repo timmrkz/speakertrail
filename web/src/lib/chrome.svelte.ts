@@ -2,7 +2,7 @@
 // /api/chrome rather than through a Wails binding, the way
 // lib/updates.svelte.ts asks. The report window follows its own, on
 // /api/chrome?window=report and the event chrome-report.
-import { api, AppEvent, on, type Chrome } from './api'
+import { api, onChrome, type Chrome } from './api'
 
 // Where macOS put the title bar and its buttons. All zeros away from
 // macOS, where the system draws its own title bar, and then the bar is
@@ -39,7 +39,7 @@ class TitleBar {
       .chrome(window)
       .then((c) => (this.chrome = c))
       .catch(() => {})
-    return on(window === 'report' ? AppEvent.chromeReport : AppEvent.chrome, (c) => (this.chrome = c))
+    return onChrome(window, (c) => (this.chrome = c))
   }
 }
 

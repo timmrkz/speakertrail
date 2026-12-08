@@ -3,9 +3,7 @@ package api
 import (
 	"errors"
 	"math/rand/v2"
-	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/timmrkz/speakertrail/internal/draft"
@@ -60,18 +58,20 @@ func templateOf(d *store.Data) templateJSON {
 	return templateJSON{Parts: parts, Fields: store.TemplateFields, Changed: d.Template != nil}
 }
 
-func (a *API) template(w http.ResponseWriter, r *http.Request) {
+// Template is the first message's template, as Settings shows it.
+func (a *API) Template() templateJSON {
 	var out templateJSON
 	a.Store.Read(func(d *store.Data) { out = templateOf(d) })
-	send(w, http.StatusOK, out)
+	return out
 }
 
-// changeTemplate changes the template with fn and answers with it: 404
-// for a part that is not there, 400 with what is wrong when the template
-// that comes of it cannot work. Undo in the Edit menu takes it back.
-func (a *API) changeTemplate(w http.ResponseWriter, r *http.Request, fn func(d *store.Data) error) {
+// changeTemplate changes the template with fn and answers with it:
+// notFound for a part that is not there, refused with what is wrong when
+// the template that comes of it cannot work. Undo in the Edit menu takes
+// it back.
+func (a *API) changeTemplate(fn func(d *store.Data) error) (templateJSON, error) {
 	var out templateJSON
-	if a.edit(w, r, store.TemplateThing(), func(d *store.Data) error {
+	err := a.edit(store.TemplateThing(), func(d *store.Data) error {
 		err := fn(d)
 		switch {
 		case errors.Is(err, store.ErrNoPart):
@@ -81,32 +81,23 @@ func (a *API) changeTemplate(w http.ResponseWriter, r *http.Request, fn func(d *
 		}
 		out = templateOf(d)
 		return nil
-	}) {
-		send(w, http.StatusOK, out)
-	}
+	})
+	return out, err
 }
 
-// addTemplatePart adds a part named as Tim typed it, with one empty
+// AddTemplatePart adds a part named as Tim typed it, with one empty
 // variation, and answers the template with the name it was given.
-func (a *API) addTemplatePart(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name string `json:"name"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	var added string
+func (a *API) AddTemplatePart(name string) (templateAddedJSON, error) {
 	var out templateAddedJSON
-	if a.edit(w, r, store.TemplateThing(), func(d *store.Data) error {
-		var err error
-		if added, err = d.AddTemplatePart(body.Name); err != nil {
+	err := a.edit(store.TemplateThing(), func(d *store.Data) error {
+		added, err := d.AddTemplatePart(name)
+		if err != nil {
 			return errBad{errors.New(draft.Sentence(err.Error()))}
 		}
 		out.templateJSON, out.Added = templateOf(d), added
 		return nil
-	}) {
-		send(w, http.StatusOK, out)
-	}
+	})
+	return out, err
 }
 
 // templateAddedJSON is the template, with the name the part just added
@@ -116,60 +107,45 @@ type templateAddedJSON struct {
 	Added string `json:"added"`
 }
 
-// exampleJSON is a first message put together from the template, for
-// Example in Settings.
-type exampleJSON struct {
-	Text string `json:"text"`
-}
-
-// putTemplatePart gives a part its variations, or adds it at at.
-func (a *API) putTemplatePart(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Variations []string `json:"variations"`
-		At         *int     `json:"at"`
+// PutTemplatePart gives the part called name its variations, or adds it
+// at at. An at of nil, or below 0, leaves it where it is, or adds it at
+// the end.
+func (a *API) PutTemplatePart(name string, variations []string, at *int) (templateJSON, error) {
+	where := -1
+	if at != nil {
+		where = *at
 	}
-	if !decode(w, r, &body) {
-		return
-	}
-	at := -1
-	if body.At != nil {
-		at = *body.At
-	}
-	a.changeTemplate(w, r, func(d *store.Data) error {
-		return d.SetTemplatePart(r.PathValue("name"), body.Variations, at)
+	return a.changeTemplate(func(d *store.Data) error {
+		return d.SetTemplatePart(name, variations, where)
 	})
 }
 
-func (a *API) deleteTemplatePart(w http.ResponseWriter, r *http.Request) {
-	a.changeTemplate(w, r, func(d *store.Data) error { return d.RemoveTemplatePart(r.PathValue("name")) })
+// DeleteTemplatePart takes the part called name out.
+func (a *API) DeleteTemplatePart(name string) (templateJSON, error) {
+	return a.changeTemplate(func(d *store.Data) error { return d.RemoveTemplatePart(name) })
 }
 
-// resetTemplate puts Tim's first template back.
-func (a *API) resetTemplate(w http.ResponseWriter, r *http.Request) {
-	a.changeTemplate(w, r, func(d *store.Data) error {
+// ResetTemplate puts Tim's first template back.
+func (a *API) ResetTemplate() (templateJSON, error) {
+	return a.changeTemplate(func(d *store.Data) error {
 		d.ResetTemplate()
 		return nil
 	})
 }
 
-// templateExample puts one message together at random, with what the app
+// TemplateExample puts one message together at random, with what the app
 // and the model fill in shown by name, so Tim sees how the parts fit. The
 // same seed makes the same picks, so the example keeps its shape while a
 // variation is changed, and only New example rolls the dice again.
-func (a *API) templateExample(w http.ResponseWriter, r *http.Request) {
-	seed, err := strconv.ParseUint(r.URL.Query().Get("seed"), 10, 64)
-	if err != nil {
-		seed = rand.Uint64()
-	}
+func (a *API) TemplateExample(seed uint64) (string, error) {
 	var t store.Template
 	a.Store.Read(func(d *store.Data) { t = d.FirstMessageTemplate() })
 	if err := t.Check(); err != nil {
-		fail(w, http.StatusConflict, draft.Sentence(err.Error()))
-		return
+		return "", refused(draft.Sentence(err.Error()))
 	}
 	fields := map[string]string{}
 	for _, f := range store.TemplateFields {
 		fields[f.Name] = "[" + f.Name + "]"
 	}
-	send(w, http.StatusOK, exampleJSON{Text: t.Expand(fields, rand.New(rand.NewPCG(seed, 0)).IntN)})
+	return t.Expand(fields, rand.New(rand.NewPCG(seed, 0)).IntN), nil
 }

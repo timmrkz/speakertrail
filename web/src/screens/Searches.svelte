@@ -69,7 +69,7 @@
     addBusy = true
     addProblem.clear()
     try {
-      const s = await api.addProfileSearch(newQuery)
+      const s = await api.addSearch(newQuery)
       newQuery = ''
       toast.show(`Added ${s.query}`)
       // Where the server puts it, in view.
@@ -103,7 +103,7 @@
     rowProblem.clear()
     failedOn = s.id
     try {
-      const n = await api.patchSource(s.id, { paused: s.status !== 'retired' })
+      const n = await api.patchSearch(s.id, { paused: s.status !== 'retired' })
       if (searches.data) searches.data = { ...searches.data, sources: shown.map((x) => (x.id === n.id ? n : x)) }
       void searches.run(load, { quiet: true })
     } catch (err) {

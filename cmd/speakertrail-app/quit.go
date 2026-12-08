@@ -1,7 +1,6 @@
 package main
 
 import (
-	"net/http"
 	"sync"
 	"time"
 
@@ -189,22 +188,4 @@ func closeDown(e *engine.Engine, c *updating, l *listening, h *speech.Host, w *l
 		f.close()
 	}
 	c.installOnQuit()
-}
-
-// quitAPI answers the interface about quitting, at /api/quit/.
-//
-//	POST /api/quit/stay   the question Cmd+Q asked taken away, with Escape or a click
-//
-// The question itself goes to the interface as the Wails event called
-// quit, see main.go.
-type quitAPI struct{ leave *leaving }
-
-func (q quitAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	if r.Method+" "+r.URL.Path != "POST /api/quit/stay" {
-		refuse(w, http.StatusNotFound, "No such endpoint")
-		return
-	}
-	q.leave.stay()
-	w.WriteHeader(http.StatusNoContent)
 }

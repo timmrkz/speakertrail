@@ -1,10 +1,7 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -28,7 +25,7 @@ func TestAddPeopleFromLinks(t *testing.T) {
 	text := "Vom Frühstück: https://www.linkedin.com/in/ida-probe/ linkedin.com/in/neu-hier-3 https://www.linkedin.com/company/probe-gmbh"
 
 	var before linksPeople
-	call(t, a, "GET", "/api/people?q="+url.QueryEscape(text), "", &before)
+	into(&before)(a.People(PeopleQuery{Q: text}))
 	if before.Links == nil || before.Links.New != 2 || len(before.Links.Here) != 0 || before.Links.Other != 1 || before.Links.Act != "add" || len(before.People) != 0 {
 		t.Fatalf("before = %+v", before)
 	}
@@ -39,30 +36,30 @@ func TestAddPeopleFromLinks(t *testing.T) {
 		Here []int64
 		Wait string
 	}
-	if code := call(t, a, "POST", "/api/people", `{"text":"`+text+`"}`, &added); code != http.StatusOK || added.Run == 0 || len(added.New) != 2 || added.Wait != "" {
-		t.Fatalf("add: %d %+v", code, added)
+	if err := into(&added)(a.AddPeople(text)); err != nil || added.Run == 0 || len(added.New) != 2 || added.Wait != "" {
+		t.Fatalf("add: %v %+v", err, added)
 	}
 	e.Wait()
 
 	var after linksPeople
-	call(t, a, "GET", "/api/people?q="+url.QueryEscape(text)+"&filter=new", "", &after)
+	into(&after)(a.People(PeopleQuery{Q: text, Filter: "new"}))
 	if after.Links == nil || after.Links.New != 0 || len(after.Links.Here) != 2 || after.Links.Act != "none" || len(after.People) != 2 {
 		t.Fatalf("after = %+v", after)
 	}
 	// One link of someone here opens them.
 	var one linksPeople
-	call(t, a, "GET", "/api/people?q="+url.QueryEscape("https://www.linkedin.com/in/ida-probe"), "", &one)
+	into(&one)(a.People(PeopleQuery{Q: "https://www.linkedin.com/in/ida-probe"}))
 	if one.Links == nil || one.Links.Act != "open" || len(one.People) != 1 {
 		t.Fatalf("one here = %+v", one)
 	}
 	var opened struct{ Open int64 }
-	if code := call(t, a, "POST", "/api/people", `{"text":"https://www.linkedin.com/in/ida-probe"}`, &opened); code != http.StatusOK || opened.Open != one.People[0].ID {
-		t.Fatalf("add one here: %d %+v", code, opened)
+	if err := into(&opened)(a.AddPeople("https://www.linkedin.com/in/ida-probe")); err != nil || opened.Open != one.People[0].ID {
+		t.Fatalf("add one here: %v %+v", err, opened)
 	}
 	// Added, they are connected, so they are under Connected and never
 	// under New, which holds whom Tim has still to go through.
 	var newOnes linksPeople
-	call(t, a, "GET", "/api/people?filter=connected", "", &newOnes)
+	into(&newOnes)(a.People(PeopleQuery{Filter: "connected"}))
 	if len(newOnes.People) != 2 || newOnes.Counts["new"] != 0 || newOnes.Counts["connected"] != 2 {
 		t.Fatalf("connected = %+v", newOnes)
 	}
@@ -85,12 +82,12 @@ func TestAddPeopleFromLinks(t *testing.T) {
 	}
 	// Words alone are a search, never links.
 	var words linksPeople
-	call(t, a, "GET", "/api/people?q=ida&filter=connected", "", &words)
+	into(&words)(a.People(PeopleQuery{Q: "ida", Filter: "connected"}))
 	if words.Links != nil || len(words.People) != 1 {
 		t.Errorf("words = %+v", words)
 	}
-	if code := call(t, a, "POST", "/api/people", `{"text":"Yogalehrerin Köln"}`, nil); code != http.StatusBadRequest {
-		t.Errorf("words to add: %d", code)
+	if _, err := a.AddPeople("Yogalehrerin Köln"); !Refused(err) {
+		t.Errorf("words to add: %v", err)
 	}
 }
 
@@ -105,11 +102,11 @@ func TestAddPeopleWithoutAKey(t *testing.T) {
 		New  []int64
 		Wait string
 	}
-	if code := call(t, a, "POST", "/api/people", `{"text":"linkedin.com/in/ida-probe"}`, &added); code != http.StatusOK || len(added.New) != 1 || added.Wait == "" {
-		t.Fatalf("add: %d %+v", code, added)
+	if err := into(&added)(a.AddPeople("linkedin.com/in/ida-probe")); err != nil || len(added.New) != 1 || added.Wait == "" {
+		t.Fatalf("add: %v %+v", err, added)
 	}
 	var people linksPeople
-	call(t, a, "GET", "/api/people?filter=connected", "", &people)
+	into(&people)(a.People(PeopleQuery{Filter: "connected"}))
 	if len(people.People) != 1 || people.People[0].Read != "next" || people.People[0].Name != "ida-probe" {
 		t.Errorf("people = %+v", people)
 	}
@@ -126,16 +123,16 @@ func TestPeopleListedWhileLinksAreAddedFromSeveralGoroutines(t *testing.T) {
 		wg.Go(func() {
 			for j := range 20 {
 				link := fmt.Sprintf("https://www.linkedin.com/in/probe-%d-%d", i, j)
-				if code := call(t, a, "POST", "/api/people", `{"text":"`+link+`"}`, nil); code != http.StatusOK {
-					t.Errorf("add %s: %d", link, code)
+				if _, err := a.AddPeople(link); err != nil {
+					t.Errorf("add %s: %v", link, err)
 				}
 			}
 		})
 		wg.Go(func() {
 			for range 40 {
-				call(t, a, "GET", "/api/people?filter=connected", "", nil)
-				call(t, a, "GET", "/api/people/1", "", nil)
-				call(t, a, "GET", "/api/runs/current", "", nil)
+				a.People(PeopleQuery{Filter: "connected"})
+				a.Person(1)
+				a.RunNow()
 			}
 		})
 	}
@@ -144,7 +141,7 @@ func TestPeopleListedWhileLinksAreAddedFromSeveralGoroutines(t *testing.T) {
 	wg.Wait()
 	e.Wait()
 	var list linksPeople
-	call(t, a, "GET", "/api/people?filter=connected", "", &list)
+	into(&list)(a.People(PeopleQuery{Filter: "connected"}))
 	if list.Counts["connected"] != 80 {
 		t.Errorf("%d people are connected, want the 80 added", list.Counts["connected"])
 	}
@@ -163,7 +160,7 @@ func TestUndoAddingPeople(t *testing.T) {
 		return nil
 	})
 	var added struct{ New, Connected []int64 }
-	call(t, a, "POST", "/api/people", `{"text":"https://www.linkedin.com/in/neu-hier-3 https://www.linkedin.com/in/jo-muster"}`, &added)
+	into(&added)(a.AddPeople("https://www.linkedin.com/in/neu-hier-3 https://www.linkedin.com/in/jo-muster"))
 	e.Wait()
 	if len(added.New) != 1 || !slices.Equal(added.Connected, []int64{found}) {
 		t.Fatalf("added %+v", added)
@@ -172,21 +169,21 @@ func TestUndoAddingPeople(t *testing.T) {
 	if err := into(&u)(a.Undo()); err != nil || !u.Done || u.Said != "Took out 1 person you added" || u.Shows.Kind != "people" {
 		t.Fatalf("undo: %v %+v", err, u)
 	}
-	if code := call(t, a, "GET", fmt.Sprintf("/api/people/%d", added.New[0]), "", nil); code != http.StatusNotFound {
-		t.Errorf("the person taken out is still there: %d", code)
+	if _, err := a.Person(added.New[0]); !Missing(err) {
+		t.Errorf("the person taken out is still there: %v", err)
 	}
 	var jo personDetail
-	if call(t, a, "GET", fmt.Sprintf("/api/people/%d", found), "", &jo); jo.Connected {
+	if into(&jo)(a.Person(found)); jo.Connected {
 		t.Error("Jo is still connected after the undo")
 	}
 	if err := into(&u)(a.Redo()); err != nil || !u.Done || u.Said != "Put back 1 person you added" {
 		t.Fatalf("redo: %v %+v", err, u)
 	}
 	var back personDetail
-	if code := call(t, a, "GET", fmt.Sprintf("/api/people/%d", added.New[0]), "", &back); code != http.StatusOK || back.Name != "neu-hier-3" || !back.Connected {
-		t.Errorf("after the redo: %d %+v", code, back)
+	if err := into(&back)(a.Person(added.New[0])); err != nil || back.Name != "neu-hier-3" || !back.Connected {
+		t.Errorf("after the redo: %v %+v", err, back)
 	}
-	if call(t, a, "GET", fmt.Sprintf("/api/people/%d", found), "", &jo); !jo.Connected {
+	if into(&jo)(a.Person(found)); !jo.Connected {
 		t.Error("Jo is open after the redo")
 	}
 }
@@ -197,11 +194,9 @@ func TestUndoAddingPeople(t *testing.T) {
 func TestPastingAProfile(t *testing.T) {
 	a, st, e := newAPI(t)
 	var added struct{ New []int64 }
-	call(t, a, "POST", "/api/people", `{"text":"https://www.linkedin.com/in/neu-hier-3"}`, &added)
+	into(&added)(a.AddPeople("https://www.linkedin.com/in/neu-hier-3"))
 	e.Wait()
-	path := fmt.Sprintf("/api/people/%d/profile", added.New[0])
 	page := "Startseite\nNeu Hier\nGründerin | Hier Studio\nDortmund, Nordrhein-Westfalen, Deutschland\nInfo\nIch gründe in Dortmund. neu@hier.example"
-	body, _ := json.Marshal(map[string]string{"text": page})
 	var out struct {
 		Person struct {
 			Name, Headline, City string
@@ -210,8 +205,8 @@ func TestPastingAProfile(t *testing.T) {
 		}
 		Named bool
 	}
-	if code := call(t, a, "PUT", path, string(body), &out); code != http.StatusOK {
-		t.Fatalf("paste: %d", code)
+	if err := into(&out)(a.PasteProfile(added.New[0], page)); err != nil {
+		t.Fatalf("paste: %v", err)
 	}
 	if out.Person.Name != "Neu Hier" || out.Person.Headline != "Gründerin | Hier Studio" || out.Person.City != "Dortmund" || out.Person.ProfileReadAt == nil || !out.Named {
 		t.Errorf("pasted %+v", out)
@@ -235,10 +230,10 @@ func TestPastingAProfile(t *testing.T) {
 			t.Errorf("after Undo %+v", p)
 		}
 	})
-	if code := call(t, a, "PUT", path, `{"text":"  \n "}`, nil); code != http.StatusBadRequest {
-		t.Errorf("an empty paste: %d", code)
+	if _, err := a.PasteProfile(added.New[0], "  \n "); !Refused(err) {
+		t.Errorf("an empty paste: %v", err)
 	}
-	if code := call(t, a, "PUT", "/api/people/999999/profile", string(body), nil); code != http.StatusNotFound {
-		t.Errorf("nobody: %d", code)
+	if _, err := a.PasteProfile(999999, page); !Missing(err) {
+		t.Errorf("nobody: %v", err)
 	}
 }

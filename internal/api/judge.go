@@ -1,7 +1,6 @@
 package api
 
 import (
-	"net/http"
 	"time"
 
 	"github.com/timmrkz/speakertrail/internal/judge"
@@ -10,7 +9,7 @@ import (
 
 // The language model judges people on the Mac, see internal/judge. The
 // judging under way comes to the window as the event judge, the job as
-// GET /api/judge gives it.
+// Judging gives it.
 
 // errNoJudge is judging asked for where no language model can run.
 const errNoJudge = "Judging needs the Mac app"
@@ -76,7 +75,9 @@ func agreement(d *store.Data, now time.Time) agreementJSON {
 	return out
 }
 
-func (a *API) judging(w http.ResponseWriter, r *http.Request) {
+// Judging is the judging under way or the last, how often the model
+// agrees with Tim, and how many people its no rejected.
+func (a *API) Judging() judgingJSON {
 	var out judgingJSON
 	if a.Judger != nil {
 		out.Job = a.Judger.Now()
@@ -89,7 +90,7 @@ func (a *API) judging(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	})
-	send(w, http.StatusOK, out)
+	return out
 }
 
 // takenBackJudgedJSON is how many people taking back the model's no
@@ -98,66 +99,53 @@ type takenBackJudgedJSON struct {
 	TakenBack int `json:"taken_back"`
 }
 
-// takeBackJudged opens again everyone the model's no rejected, so it
+// TakeBackJudged opens again everyone the model's no rejected, so it
 // never rejects them again, and says how many. Undo in the Edit menu
 // takes it back.
-func (a *API) takeBackJudged(w http.ResponseWriter, r *http.Request) {
+func (a *API) TakeBackJudged() (takenBackJudgedJSON, error) {
 	n := 0
 	// One step of Undo, which rejects them all again.
 	err := a.Store.Bring(func(d *store.Data) []store.Thing { return d.JudgingRejectedPeople() }, func(d *store.Data) ([]int64, error) {
 		n = d.TakeBackJudged(a.Store.Now())
 		return nil, nil
 	})
-	if !a.answered(w, r, err) {
-		return
+	if err != nil {
+		return takenBackJudgedJSON{}, a.changed(err)
 	}
 	a.Log.Info("the language model's rejections were taken back", "people", n)
-	send(w, http.StatusOK, takenBackJudgedJSON{TakenBack: n})
+	return takenBackJudgedJSON{TakenBack: n}, nil
 }
 
-// startJudging starts judging: from open, Judge on People down the list
-// People shows, see store.Data.JudgeList, or from decided, everyone Tim decided on, to see
-// how often the model agrees with him.
-func (a *API) startJudging(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		From string `json:"from"`
-		// Filter is the list People shows, which says what open judges,
-		// see store.Data.JudgeList.
-		Filter string `json:"filter"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
+// Judge starts judging: from open, Judge on People down the list People
+// shows, filter, see store.Data.JudgeList, or from decided, everyone Tim
+// decided on, to see how often the model agrees with him.
+func (a *API) Judge(from, filter string) (judge.Job, error) {
 	if a.Judger == nil {
-		fail(w, http.StatusConflict, errNoJudge)
-		return
+		return judge.Job{}, refused(errNoJudge)
 	}
 	var job judge.Job
 	var err error
-	switch in.From {
+	switch from {
 	case "open":
-		job, err = a.Judger.Open(in.Filter)
+		job, err = a.Judger.Open(filter)
 	case "decided":
 		job, err = a.Judger.Decided()
 	default:
-		fail(w, http.StatusBadRequest, "from is open or decided")
-		return
+		return judge.Job{}, refused("from is open or decided")
 	}
 	if err != nil {
-		fail(w, http.StatusConflict, judge.Sentence(err.Error()))
-		return
+		return judge.Job{}, refused(judge.Sentence(err.Error()))
 	}
-	send(w, http.StatusOK, job)
+	return job, nil
 }
 
-func (a *API) cancelJudging(w http.ResponseWriter, r *http.Request) {
+// StopJudging stops the judging under way.
+func (a *API) StopJudging() error {
 	if a.Judger == nil {
-		fail(w, http.StatusConflict, errNoJudge)
-		return
+		return refused(errNoJudge)
 	}
 	if err := a.Judger.Cancel(); err != nil {
-		fail(w, http.StatusConflict, "No judging is under way")
-		return
+		return refused("No judging is under way")
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return nil
 }

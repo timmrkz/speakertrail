@@ -97,7 +97,7 @@
     return change(name, () => {
       const was = latest(name)
       const next = make(was)
-      return JSON.stringify(next) === JSON.stringify(was) ? undefined : api.putTemplatePart(name, next)
+      return JSON.stringify(next) === JSON.stringify(was) ? undefined : api.putTemplatePart(name, next, null)
     })
   }
 

@@ -1,38 +1,31 @@
 package api
 
 import (
-	"net/http"
-
 	"github.com/timmrkz/speakertrail/internal/draft"
 )
 
 // The first messages the language model drafts on the Mac, see
 // internal/draft. A draft runs in the background, and how far it is comes
-// to the window as the event draft, the job as GET /api/drafts gives it.
+// to the window as the event draft, the job as DraftJobs gives it.
 
 // errNoDrafts is drafting asked for where no language model can run.
 const errNoDrafts = "Drafting needs the Mac app"
 
-func (a *API) drafts(w http.ResponseWriter, r *http.Request) {
+// DraftJobs is the drafts under way and the latest of each person.
+func (a *API) DraftJobs() []draft.Job {
 	if a.Drafter == nil {
-		send(w, http.StatusOK, []draft.Job{})
-		return
+		return []draft.Job{}
 	}
-	send(w, http.StatusOK, a.Drafter.Jobs())
+	return a.Drafter.Jobs()
 }
 
-func (a *API) cancelDraft(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
+// CancelDraft stops the draft of person id.
+func (a *API) CancelDraft(id int64) error {
 	if a.Drafter == nil {
-		fail(w, http.StatusConflict, errNoDrafts)
-		return
+		return refused(errNoDrafts)
 	}
 	if err := a.Drafter.Cancel(id); err != nil {
-		fail(w, http.StatusConflict, "No draft is under way for them")
-		return
+		return refused("No draft is under way for them")
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return nil
 }

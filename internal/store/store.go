@@ -436,6 +436,11 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	// A backup Tim chose to restore waits to be put in place, see
+	// backup.go.
+	if err := takeRestore(dir); err != nil {
+		return nil, err
+	}
 	s := &Store{path: filepath.Join(dir, FileName), texts: filepath.Join(dir, TextsName), judgements: filepath.Join(dir, JudgementsName), now: now}
 	raw, err := os.ReadFile(s.path)
 	switch {

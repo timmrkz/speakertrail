@@ -335,3 +335,29 @@ func TestBackupsAskedFromSeveralGoroutinesAreMadeOneAtATime(t *testing.T) {
 	}
 	_ = c
 }
+
+// On a new Mac, before Tim restores, the app has nobody yet, and a
+// backup of that never becomes the newest beside his real ones.
+func TestANewMacWithNobodyMakesNoBackupBesideRealOnes(t *testing.T) {
+	old, _ := keeper(t)
+	add(t, old, "ada")
+	if _, err := old.BackUp(); err != nil {
+		t.Fatal(err)
+	}
+	folder, _ := old.Folder()
+
+	fresh, c := keeper(t)
+	if err := fresh.Store.Update(func(d *store.Data) error { return d.Start(fresh.now()) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh.SetFolder(folder); err != nil {
+		t.Fatal(err)
+	}
+	c.move(48 * time.Hour)
+	if _, made, err := fresh.Daily(); made || err != nil {
+		t.Errorf("a backup of nobody: made %v, %v", made, err)
+	}
+	if n := len(names(t, fresh)); n != 1 {
+		t.Errorf("%d backups, want the one from the old Mac", n)
+	}
+}

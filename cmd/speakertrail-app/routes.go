@@ -195,6 +195,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 			Log:  theLog.slog("backups", zerolog.TraceLevel),
 			Told: func(st backups.State) { sh.emit(eventBackups.with(st)) }},
 		pick: sh.pickFolder, show: sh.show, idle: e.CloseIfIdle, reopen: sh.reopen, quit: sh.quit,
+		keepUpdate: func() { ups.Load().keepForRestore() },
 	}
 	api.Handle("/api/backups", backupsAPI{b: w.backups})
 	api.Handle("/api/backups/", backupsAPI{b: w.backups})

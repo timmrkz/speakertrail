@@ -286,6 +286,13 @@ func open() (*apipkg.API, *engine.Engine, string, error) {
 	}
 	// What the copy of the judgements held, and what it brought back
 	// that a build without judgements dropped, by id, never by name.
+	// A backup Tim restored, put in place before the file was read, see
+	// docs/backup.md.
+	if taken, aside := st.RestoredBackup(); taken {
+		theLog.line(zerolog.InfoLevel, "backups").Msg("a backup was restored")
+	} else if aside != "" {
+		theLog.line(zerolog.WarnLevel, "backups").Str("folder", aside).Msg("the backup waiting to be restored could not be read and was set aside")
+	}
 	r := st.Restored()
 	theLog.line(zerolog.InfoLevel, "app").Int("judgements", st.Kept()).Int("restored", len(r.People)).Bool("times", r.Times).Msg("the copy of the judgements is read")
 	if len(r.People) > 0 {

@@ -182,7 +182,8 @@ func TestBundleOf(t *testing.T) {
 }
 
 // Quitting with a build ready starts the step, once, for the app it runs
-// from. With nothing ready, or after Relaunch, it starts nothing.
+// from. With nothing ready, after Relaunch, or on the way out for Restore,
+// which opens the app again by itself, it starts nothing.
 func TestQuittingWithABuildReadyInstallsIt(t *testing.T) {
 	t.Parallel()
 	cs := newChannelServer(t)
@@ -212,6 +213,16 @@ func TestQuittingWithABuildReadyInstallsIt(t *testing.T) {
 
 	started = nil
 	c.mu.Lock()
+	c.leaving = false
+	c.mu.Unlock()
+	c.keepForRestore()
+	c.installOnQuit()
+	if len(started) != 0 {
+		t.Errorf("started on the way out for Restore: %v", started)
+	}
+
+	c.mu.Lock()
+	c.restoring = false
 	c.relaunching = true
 	c.mu.Unlock()
 	c.installOnQuit()

@@ -39,7 +39,10 @@ Left out on purpose, since each is pasted once or comes back by itself:
 `internal/backups`. The app looks when it opens and then every hour.
 It makes one when the folder holds none from today and the files
 changed since the last, by their SHA-256. A day without a change makes
-none. Back up now makes one at once, whatever the day.
+none. Back up now makes one at once, whatever the day. While the app
+holds nobody, as on a new Mac before Tim restores, it makes no daily
+backup into a folder that holds one already, so the newest stays a real
+one.
 
 A backup is written to a hidden file in the folder and then renamed, so
 the folder never holds half of one. Old ones thin out:
@@ -86,12 +89,19 @@ first, saying how many people and searches the backup holds. Then:
 4. Its files wait in `restore/` in the app's folder, written whole and
    then renamed into place.
 5. The app quits and opens again, by a step of its own that waits for it
-   to be gone, `reopen.go`, the way Relaunch opens a new build.
+   to be gone, `reopen.go`, the way Relaunch opens a new build. A build
+   of Updates that is ready does not go in place on this quit, since it
+   would swap the app while the step opens it. It goes in on the next.
 6. `store.Open` puts the waiting files in place before it reads the
    app's file. The files as they were go to `before-restore/` first. A
    file the backup lacks is removed, so verdicts of the people before
    never land on the people restored. Cut short by a crash, it is
-   finished the next time the app opens.
+   finished the next time the app opens. A waiting backup that cannot be
+   read is set aside in `restore.unreadable`, and the app opens with the
+   files it has.
+7. The calls to Exa each month are the more of the backup's and those
+   counted before the restore, so a backup of earlier in the month never
+   lets a run spend past the budget.
 
 The data in memory is never swapped under a run or a judgement. The app
 starts again with the backup.

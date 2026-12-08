@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // person adds someone invented, with a profile text and, when verdict is
@@ -311,4 +312,83 @@ func replace(t *testing.T, b []byte, which string, fn func([]byte) []byte) []byt
 		}
 		return body, true
 	})
+}
+
+// A backup of earlier in the month counts fewer calls to Exa than were
+// made since. The restore keeps the more of each month, so a run never
+// spends past the budget.
+func TestARestoreNeverCountsFewerCallsThanWereMade(t *testing.T) {
+	src := open(t, t.TempDir())
+	person(t, src, "ada-erfunden", "Ada", "")
+	if err := src.Update(func(d *Data) error {
+		d.Calls["exa"] = map[string]int{"2026-10": 4, "2026-11": 5}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := backupOf(t, src)
+
+	dir := t.TempDir()
+	here := open(t, dir)
+	person(t, here, "bo-erfunden", "Bo", "")
+	if err := here.Update(func(d *Data) error {
+		d.Calls["exa"] = map[string]int{"2026-11": 9, "2026-12": 3}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stage(t, dir, b)
+	s := open(t, dir)
+	s.Read(func(d *Data) {
+		want := map[string]int{"2026-10": 4, "2026-11": 9, "2026-12": 3}
+		if fmt.Sprint(d.Calls["exa"]) != fmt.Sprint(want) {
+			t.Errorf("calls %v, want %v", d.Calls["exa"], want)
+		}
+	})
+	// And it is written, not only held.
+	again := open(t, dir)
+	again.Read(func(d *Data) {
+		if d.Calls["exa"]["2026-11"] != 9 {
+			t.Errorf("calls read back as %v", d.Calls["exa"])
+		}
+	})
+	if taken, _ := s.RestoredBackup(); !taken {
+		t.Error("the store does not say a backup was restored")
+	}
+}
+
+// A waiting restore that cannot be read never keeps the app from
+// opening: it is set aside, and the files there stay.
+func TestAWaitingRestoreThatCannotBeReadIsSetAside(t *testing.T) {
+	for name, list := range map[string]string{"a broken list": "{", "no list": "", "a list without the file": `["profile-texts.json"]`} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			here := open(t, dir)
+			person(t, here, "bo-erfunden", "Bo", "")
+			if err := os.MkdirAll(filepath.Join(dir, RestoreDir), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if list != "" {
+				if err := os.WriteFile(filepath.Join(dir, RestoreDir, listName), []byte(list), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s, err := Open(dir, func() time.Time { return t0 })
+			if err != nil {
+				t.Fatalf("the app does not open: %v", err)
+			}
+			s.Read(func(d *Data) {
+				if len(d.People) != 1 || d.People[0].Name != "Erfunden bo-erfunden" {
+					t.Errorf("people %+v, want Bo as before", d.People)
+				}
+			})
+			taken, aside := s.RestoredBackup()
+			if taken || aside != filepath.Join(dir, RestoreDir+".unreadable") {
+				t.Errorf("restored %v, set aside in %q", taken, aside)
+			}
+			if _, err := os.Stat(aside); err != nil {
+				t.Errorf("nothing was set aside: %v", err)
+			}
+		})
+	}
 }

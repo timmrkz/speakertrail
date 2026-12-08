@@ -41,6 +41,9 @@ type backing struct {
 	// see startReopen, and quit quits it.
 	reopen func() error
 	quit   func()
+	// keepUpdate keeps a build that is ready from going in place as the
+	// app quits for Restore, see updating.keepForRestore.
+	keepUpdate func()
 	// restoring is set once a restore is staged and the app is on its
 	// way out, so Cmd+Q's question is not asked, see leaving.asked.
 	restoring atomic.Bool
@@ -102,6 +105,9 @@ func (b *backing) restore(name string) error {
 	}
 	theLog.line(zerolog.InfoLevel, "backups").Msg("a backup is restored once the app opens again")
 	b.restoring.Store(true)
+	if b.keepUpdate != nil {
+		b.keepUpdate()
+	}
 	if err := b.reopen(); err != nil {
 		// The backup waits all the same, and is put in place the next
 		// time Tim opens the app.

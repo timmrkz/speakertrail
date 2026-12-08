@@ -62,7 +62,7 @@ type About struct {
 	Version  int `json:"version"`
 	People   int `json:"people"`
 	Searches int `json:"searches"`
-	// Sum is the SHA-256 of the files in it, see Store.Sum.
+	// Sum is the SHA-256 of the files in it, see Store.Current.
 	Sum string `json:"sum,omitempty"`
 }
 
@@ -104,11 +104,11 @@ func (s *Store) Backup(w io.Writer, app string) (About, error) {
 	return about, nil
 }
 
-// Sum is the SHA-256 of the app's files as they are now, the same as
-// About.Sum of a backup made now. A backup is due only when it changed.
-func (s *Store) Sum() (string, error) {
+// Current is what a backup made now would say of itself, with About.Sum
+// the SHA-256 of the app's files. A backup is due only when it changed.
+func (s *Store) Current() (About, error) {
 	about, _, err := s.files("")
-	return about.Sum, err
+	return about, err
 }
 
 // files reads the app's files under the lock, with what a backup of them
@@ -297,49 +297,97 @@ func Stage(dir string, r io.ReaderAt, size int64) (About, error) {
 }
 
 // takeRestore puts a staged backup in place in dir, before the files are
-// read. The files before go to BeforeRestoreDir first. Cut short, by a
-// crash or a full disk, it is finished the next time the app opens, and
-// the files before stay the ones from before.
-func takeRestore(dir string) error {
+// read, and says whether it did. The files before go to BeforeRestoreDir
+// first. Cut short, by a crash or a full disk, it is finished the next
+// time the app opens, and the files before stay the ones from before. A
+// staged backup whose list cannot be read is set aside, and its folder
+// given back, so the app still opens with the files it has.
+func takeRestore(dir string) (taken bool, aside string, err error) {
 	staged := filepath.Join(dir, RestoreDir)
 	raw, err := os.ReadFile(filepath.Join(staged, listName))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return nil
+		if _, err := os.Stat(staged); err == nil {
+			aside, err := setAside(staged)
+			return false, aside, err
+		}
+		return false, "", nil
 	case err != nil:
-		return err
+		return false, "", err
 	}
 	var names []string
-	if err := json.Unmarshal(raw, &names); err != nil {
-		return fmt.Errorf("the restore waiting in %s cannot be read: %w", staged, err)
-	}
-	if !slices.Contains(names, FileName) {
-		return fmt.Errorf("the restore waiting in %s holds no %s", staged, FileName)
+	if json.Unmarshal(raw, &names) != nil || !slices.Contains(names, FileName) {
+		aside, err := setAside(staged)
+		return false, aside, err
 	}
 	if _, err := os.Stat(filepath.Join(staged, keptMark)); errors.Is(err, fs.ErrNotExist) {
 		if err := keepBeforeRestore(dir); err != nil {
-			return err
+			return false, "", err
 		}
 		if err := os.WriteFile(filepath.Join(staged, keptMark), nil, 0o600); err != nil {
-			return err
+			return false, "", err
 		}
 	} else if err != nil {
-		return err
+		return false, "", err
 	}
 	for _, name := range Files {
 		at := filepath.Join(dir, name)
 		if !slices.Contains(names, name) {
 			if err := os.Remove(at); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
+				return false, "", err
 			}
 			continue
 		}
 		// Moved already by a restore cut short, when it is not there.
 		if err := os.Rename(filepath.Join(staged, name), at); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+			return false, "", err
 		}
 	}
-	return os.RemoveAll(staged)
+	return true, "", os.RemoveAll(staged)
+}
+
+// setAside moves a staged backup that cannot be read out of the way, as
+// readJudgements does with a copy it cannot read, and gives where.
+func setAside(staged string) (string, error) {
+	aside := staged + ".unreadable"
+	if err := os.RemoveAll(aside); err != nil {
+		return "", err
+	}
+	if err := os.Rename(staged, aside); err != nil {
+		return "", err
+	}
+	return aside, nil
+}
+
+// keepCalls keeps, of the calls to each provider in each month, the more
+// of what the data holds and what the file before the restore held. A
+// backup of earlier in the month counts fewer calls than were made, and
+// a run would then spend past the monthly budget, which may be billed.
+func (d *Data) keepCalls(before string) bool {
+	raw, err := os.ReadFile(before)
+	if err != nil {
+		return false
+	}
+	var was struct {
+		Calls map[string]map[string]int `json:"calls"`
+	}
+	if json.Unmarshal(raw, &was) != nil {
+		return false
+	}
+	changed := false
+	for provider, months := range was.Calls {
+		for m, n := range months {
+			if n <= d.Calls[provider][m] {
+				continue
+			}
+			if d.Calls[provider] == nil {
+				d.Calls[provider] = map[string]int{}
+			}
+			d.Calls[provider][m] = n
+			changed = true
+		}
+	}
+	return changed
 }
 
 // keepBeforeRestore copies the files as they are into BeforeRestoreDir,

@@ -312,14 +312,19 @@ func (k *Keeper) Daily() (Entry, bool, error) {
 	if len(list) > 0 && sameDay(list[0].Made, now) {
 		return Entry{}, false, nil
 	}
-	sum, err := k.Store.Sum()
+	current, err := k.Store.Current()
 	switch {
 	case errors.Is(err, store.ErrNothingYet):
 		return Entry{}, false, nil
 	case err != nil:
 		return Entry{}, false, err
 	}
-	if s := k.settings(); len(list) > 0 && s.LastFolder == folder && s.Sum == sum {
+	if s := k.settings(); len(list) > 0 && s.LastFolder == folder && s.Sum == current.Sum {
+		return Entry{}, false, nil
+	}
+	// On a new Mac, before Tim restores, the app holds nobody yet. A
+	// backup of that would be the newest in a folder of his real ones.
+	if current.People == 0 && len(list) > 0 {
 		return Entry{}, false, nil
 	}
 	e, err := k.BackUp()

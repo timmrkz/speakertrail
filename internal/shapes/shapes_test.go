@@ -2,6 +2,7 @@ package shapes
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,8 @@ const (
 )
 
 type inner struct {
-	At time.Time `json:"at"`
+	At   time.Time  `json:"at"`
+	When *time.Time `json:"when"`
 }
 
 type base struct {
@@ -66,6 +68,7 @@ func TestAShapeIsWhatEncodingJSONWrites(t *testing.T) {
 // internal/shapes.inner
 export interface Inner {
   at: string
+  when: string | null
 }
 
 // internal/shapes.outer
@@ -153,5 +156,36 @@ func TestWhatHasNoNameIsRefused(t *testing.T) {
 	}
 	if _, err := TypeScript([]Shape{Of[tagged]("Tagged")}, nil); err != nil {
 		t.Errorf("a ts tag did not stand for its own JSON: %v", err)
+	}
+}
+
+type twin struct {
+	base
+	other
+}
+
+type other struct {
+	ID int64 `json:"id"`
+}
+
+// Two fields of one name as deep as each other are left out by
+// encoding/json, so the shape refuses them rather than guess.
+func TestTwoFieldsOfOneNameAreRefused(t *testing.T) {
+	if _, err := TypeScript([]Shape{Of[twin]("Twin")}, nil); err == nil {
+		t.Error("two fields named id were taken")
+	}
+}
+
+// An answer is named when it is a shape, a pointer to one or a list of
+// them, and not otherwise.
+func TestNamed(t *testing.T) {
+	known := []Shape{Of[inner]("Inner"), Strings("Kind", "a")}
+	for _, c := range []struct {
+		v    any
+		want bool
+	}{{inner{}, true}, {&inner{}, true}, {[]inner{}, true}, {map[string]string{}, false}, {outer{}, false}} {
+		if got := Named(known, reflect.TypeOf(c.v)); got != c.want {
+			t.Errorf("Named(%T) = %v", c.v, got)
+		}
 	}
 }

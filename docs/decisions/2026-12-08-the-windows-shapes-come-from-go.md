@@ -30,7 +30,8 @@ reflection, as `encoding/json` writes them: tag names, `omitempty` as
 optional, a pointer as `| null`, an embedded struct flattened. Each
 Go type the window sees is named once, in a list beside the code that
 sends it, `api.Shapes` for `internal/api` and `windowShapes` in the app.
-A struct not on a list is refused, so nothing goes out unnamed. The
+A struct inside a named shape that is not on a list is refused, and the
+tests hold every answer they send to a name. The
 events list in `events.go` carries each event's Go type, and the window's
 `AppEvent` and what each carries are written from it. A Go test writes
 `web/src/lib/shapes.ts` and fails while it differs from what is
@@ -106,8 +107,14 @@ internal/shapes           Go types to TypeScript, as encoding/json writes them
 ```
 
 A field's meaning stays in its Go comment. A string that takes only a few
-values says so on the Go side, by `shapes.Union` of its constants or a
-`ts` tag on the field, so the window keeps its unions.
+values is a named Go type with constants, and `shapes.Union` gives them
+to the window as a union. A `ts` tag on a field names a shape where the
+Go type cannot, like the filters People counts by.
+
+Built: the review of #201 asked for a sixth candidate, a table of routes
+in which each handler says what it answers, which would also make
+`api.ts`'s requests. It is left for a later change: it touches every
+route twice, and the answers are held to names by the tests already.
 
 ## What follows
 

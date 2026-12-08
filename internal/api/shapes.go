@@ -9,8 +9,9 @@ import (
 )
 
 // Shapes are what the API answers, each by the name the window knows it
-// by. The window's types are made from them, see internal/shapes, so a
-// shape sent here and not named fails the test that makes them (#109).
+// by. The window's types are made from them, see internal/shapes. A
+// struct inside one with no name fails the test that makes them, and an
+// answer the tests send with no name fails TestMain (#109).
 func Shapes() []shapes.Shape {
 	return []shapes.Shape{
 		shapes.Of[meJSON]("Me"),
@@ -21,7 +22,11 @@ func Shapes() []shapes.Shape {
 		shapes.Of[personJSON]("Person"),
 		shapes.Of[personDetail]("PersonDetail"),
 		shapes.Of[profileJSON]("Profile"),
-		shapes.Strings("Review", reviews...),
+		shapes.Union("Review", reviews...),
+		shapes.Union("LinkAct", actAdd, actOpen, actNone),
+		shapes.Union("MatchIn", store.InRoles, store.InNotes, store.InProfile),
+		shapes.Union("ThingKind", store.KindPerson, store.KindPeople, store.KindSearch, store.KindExclusion,
+			store.KindTemplate, store.KindPoints, store.KindSetting),
 		shapes.Of[linkedInJSON]("LinkedInFacts"),
 		shapes.Of[judgementJSON]("Judgement"),
 		shapes.Of[sightingJSON]("Sighting"),
@@ -53,6 +58,8 @@ func Shapes() []shapes.Shape {
 		shapes.Of[runJSON]("Run"),
 		shapes.Of[progressJSON]("RunProgress"),
 		shapes.Of[nowJSON]("RunStep"),
+		shapes.Union("StepKind", stepCheck, stepRead),
+		shapes.Union("FixAction", actionNone, actionRetire, actionCheck),
 		shapes.Of[runsJSON]("Runs"),
 		shapes.Of[startedJSON]("RunStarted"),
 		shapes.Of[stoppedJSON]("RunStopped"),
@@ -70,6 +77,7 @@ func Shapes() []shapes.Shape {
 		shapes.Of[browser.Profile]("BrowserProfile"),
 		// Drafts, the template and judging
 		shapes.Of[draft.Job]("DraftJob"),
+		shapes.Union("DraftFix", draft.FixExaKey, draft.FixLanguageModel, draft.FixTemplate),
 		shapes.Of[templateJSON]("FirstMessageTemplate"),
 		shapes.Of[templateAddedJSON]("TemplateAdded"),
 		shapes.Of[exampleJSON]("TemplateExample"),

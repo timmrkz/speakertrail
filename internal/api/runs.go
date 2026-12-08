@@ -10,10 +10,29 @@ import (
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
+// stepKind is a step of a run: a check of a search or a read of a
+// profile.
+type stepKind string
+
+const (
+	stepCheck stepKind = "check"
+	stepRead  stepKind = "read"
+)
+
+// fixAction is the one thing that fixes what failed in a run: retire the
+// search, check it again, or nothing.
+type fixAction string
+
+const (
+	actionNone   fixAction = ""
+	actionRetire fixAction = "retire"
+	actionCheck  fixAction = "check"
+)
+
 // nowJSON is what a going run does at this moment: a check of a search
 // or a read of a profile, and since when.
 type nowJSON struct {
-	Kind  string    `json:"kind" ts:"'check' | 'read'"`
+	Kind  stepKind  `json:"kind"`
 	Label string    `json:"label"`
 	Since time.Time `json:"since"`
 }
@@ -99,14 +118,14 @@ func runOf(d *store.Data, r *store.Run, going int64, now, reading map[int64]time
 			if s := d.Search(id); s != nil {
 				label = s.Query
 			}
-			pr.Now = append(pr.Now, nowJSON{Kind: "check", Label: label, Since: since})
+			pr.Now = append(pr.Now, nowJSON{Kind: stepCheck, Label: label, Since: since})
 		}
 		for id, since := range reading {
 			label := ""
 			if p := d.Person(id); p != nil {
 				label = p.Name
 			}
-			pr.Now = append(pr.Now, nowJSON{Kind: "read", Label: label, Since: since})
+			pr.Now = append(pr.Now, nowJSON{Kind: stepRead, Label: label, Since: since})
 		}
 		slices.SortFunc(pr.Now, func(a, b nowJSON) int { return a.Since.Compare(b.Since) })
 		// How long is left, from how long the last checks and reads took,
@@ -285,10 +304,10 @@ type checkJSON struct {
 // failureJSON is what failed in a run, in plain words, and Action the
 // one thing that fixes it.
 type failureJSON struct {
-	What   string         `json:"what" ts:"'check' | 'read'"`
+	What   stepKind       `json:"what"`
 	Source *sourceRefJSON `json:"source"`
 	Reason string         `json:"reason"`
-	Action string         `json:"action" ts:"'' | 'retire' | 'check'"`
+	Action fixAction      `json:"action"`
 	Count  int            `json:"count"`
 	Detail string         `json:"detail"`
 }
@@ -322,8 +341,8 @@ func (a *API) run(w http.ResponseWriter, r *http.Request) {
 			status := 200
 			if c.Error != "" {
 				status = 0
-				out.Failures = append(out.Failures, failureJSON{What: "check", Source: &ref, Reason: "Exa did not answer this search",
-					Action: "check", Count: 1, Detail: c.Error})
+				out.Failures = append(out.Failures, failureJSON{What: stepCheck, Source: &ref, Reason: "Exa did not answer this search",
+					Action: actionCheck, Count: 1, Detail: c.Error})
 			}
 			out.Checks = append(out.Checks, checkJSON{ID: i + 1, Source: ref, Mode: "search", HTTPStatus: status,
 				PeopleFound: c.PeopleFound, Error: c.Error, DurationMS: c.DurationMS, CheckedAt: c.At.Format(time.RFC3339)})

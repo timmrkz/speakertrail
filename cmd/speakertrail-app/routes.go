@@ -192,7 +192,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	w.leave = &leaving{
 		asked:  func() bool { return ups.Load().relaunchingNow() },
 		system: quitBySystem,
-		say:    func(what string) { sh.emit(eventQuit.with(quitSaid(what))) },
+		say:    func(what quitWord) { sh.emit(eventQuit.with(quitSaid(what))) },
 		stop:   w.stop,
 		quit:   sh.quit,
 	}

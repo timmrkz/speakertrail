@@ -15,11 +15,14 @@ type profileJSON struct {
 	ID       int64  `json:"id"`
 	Platform string `json:"platform"`
 	URL      string `json:"url"`
-	Review   string `json:"review" ts:"Review"`
+	Review   review `json:"review"`
 }
 
+// review is how Tim reviewed a profile: open, confirmed or rejected.
+type review string
+
 // reviews are what a profile's review can be.
-var reviews = []string{"open", "confirmed", "rejected"}
+var reviews = []review{"open", "confirmed", "rejected"}
 
 type linkedInJSON struct {
 	// URL is the profile, null with the rest once it is rejected. The
@@ -276,11 +279,11 @@ func listPerson(p *store.Person, fit int, verdict string, now time.Time) personJ
 		// A person has one profile, so it goes by the person's id.
 		// Whom the language model rejected shows rejected, and opening
 		// the profile takes that back, see store.Data.Reviewed.
-		review := l.Review
+		r := review(l.Review)
 		if store.JudgingRejected(p) {
-			review = "rejected"
+			r = "rejected"
 		}
-		out.Profiles = append(out.Profiles, profileJSON{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: review})
+		out.Profiles = append(out.Profiles, profileJSON{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: r})
 		if !p.Rejected() {
 			lj := &linkedInJSON{URL: l.URL, AgeReason: l.AgeReason, Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
 			if l.BornAbout != 0 {
@@ -384,19 +387,28 @@ type linksJSON struct {
 	// Act is what Run turns into: add for profiles new to the app, open
 	// for the one person a link leads to who is here, none for links that
 	// add nobody, see actOf.
-	Act string `json:"act" ts:"'add' | 'open' | 'none'"`
+	Act linkAct `json:"act"`
 }
+
+// linkAct is what Run turns into for links: add, open or none.
+type linkAct string
+
+const (
+	actAdd  linkAct = "add"
+	actOpen linkAct = "open"
+	actNone linkAct = "none"
+)
 
 // actOf is what adding links does, the same for the search that holds
 // them and for Add.
-func actOf(isNew int, here []int64, other int) string {
+func actOf(isNew int, here []int64, other int) linkAct {
 	switch {
 	case isNew > 0:
-		return "add"
+		return actAdd
 	case len(here) == 1 && other == 0:
-		return "open"
+		return actOpen
 	}
-	return "none"
+	return actNone
 }
 
 // peopleJSON is the list People shows, GET /api/people.
@@ -766,7 +778,7 @@ func (a *API) patchProfile(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if !slices.Contains(reviews, body.Review) {
+	if !slices.Contains(reviews, review(body.Review)) {
 		fail(w, http.StatusBadRequest, "review must be open, confirmed or rejected")
 		return
 	}

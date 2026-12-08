@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
 	"github.com/timmrkz/speakertrail/internal/updates"
@@ -88,7 +89,14 @@ func refuse(w http.ResponseWriter, status int, why string) {
 	answer(w, status, apipkg.Failure{Error: why})
 }
 
+// answeredAs hears the type of every answer, for the tests, which hold
+// each to a shape the window knows, see TestMain. Nil in the app.
+var answeredAs func(reflect.Type)
+
 func answer(w http.ResponseWriter, status int, v any) {
+	if answeredAs != nil {
+		answeredAs(reflect.TypeOf(v))
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)

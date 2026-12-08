@@ -47,6 +47,15 @@ func Strings(name string, values ...string) Shape {
 	return Shape{Name: name, Union: slices.Clone(values)}
 }
 
+// Named says whether t, what an answer sends, is one of the shapes, or a
+// pointer to one or a list of them, so the window has a name for it.
+func Named(shapes []Shape, t reflect.Type) bool {
+	for t != nil && (t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice) {
+		t = t.Elem()
+	}
+	return slices.ContainsFunc(shapes, func(s Shape) bool { return s.Type != nil && s.Type == t })
+}
+
 // Event is something the app tells the window unasked: its key in the
 // window's AppEvent, its name, and what it carries.
 type Event struct {

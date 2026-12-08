@@ -16,6 +16,7 @@ func windowShapes() []shapes.Shape {
 		shapes.Of[UpdateState]("UpdateState"),
 		shapes.Of[UpdateChannel]("UpdateChannel"),
 		shapes.Of[UpdateStanding]("UpdateStanding"),
+		shapes.Union("ChannelTone", toneNone, toneWarn, toneErr),
 		shapes.Of[Chrome]("Chrome"),
 		shapes.Of[LogStatus]("LogStatus"),
 		shapes.Of[LoggedToast]("LoggedToast"),
@@ -26,6 +27,7 @@ func windowShapes() []shapes.Shape {
 		shapes.Of[LanguageState]("LanguageState"),
 		shapes.Of[LanguageModelView]("LanguageModel"),
 		shapes.Of[LanguageStanding]("LanguageStanding"),
+		shapes.Union("StandingMark", markOK, markWarn, markErr),
 		shapes.Of[ModelJob]("ModelJob"),
 		shapes.Of[fetch.Progress]("ModelProgress"),
 		shapes.Of[Dictation]("Dictation"),
@@ -36,6 +38,7 @@ func windowShapes() []shapes.Shape {
 		shapes.Of[ReportWindow]("ReportWindow"),
 		shapes.Of[ReportMade]("ReportMade"),
 		shapes.Of[Quitting]("Quitting"),
+		shapes.Union("QuitWord", quitAsk, quitGoing),
 		shapes.Union("UndoAsked", undoAsked, redoAsked),
 	)
 }

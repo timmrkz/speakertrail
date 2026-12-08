@@ -85,9 +85,20 @@ func closeness(p *Person, words []find.Word) (int, bool) {
 // headline and city do not show, so the row can say why they are there.
 // In is roles, notes or profile.
 type Match struct {
-	In string `json:"in" ts:"'roles' | 'notes' | 'profile'"`
+	In MatchIn `json:"in"`
 	find.Passage
 }
+
+// MatchIn is where a word of the search was found: the roles, Tim's notes
+// or the profile.
+type MatchIn string
+
+// Where a word of the search can be found, see MatchIn.
+const (
+	InRoles   MatchIn = "roles"
+	InNotes   MatchIn = "notes"
+	InProfile MatchIn = "profile"
+)
 
 // How many characters a passage shows before the word and after it. The
 // row shows one line, so the word stands near its start.
@@ -105,14 +116,15 @@ func MatchOf(p *Person, q string) *Match {
 		if !ok {
 			continue
 		}
-		var in, text string
+		var in MatchIn
+		var text string
 		switch field {
 		case fieldRoles:
-			in, text = "roles", p.LinkedIn.Roles
+			in, text = InRoles, p.LinkedIn.Roles
 		case fieldNotes:
-			in, text = "notes", p.Notes
+			in, text = InNotes, p.Notes
 		case fieldProfile:
-			in, text = "profile", p.LinkedIn.Text
+			in, text = InProfile, p.LinkedIn.Text
 		default:
 			continue
 		}

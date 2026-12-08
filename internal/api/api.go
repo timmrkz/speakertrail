@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -124,7 +125,14 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.mux.ServeHTTP(w, r)
 }
 
+// sending hears the type of every answer, for the tests, which hold each
+// to a shape the window knows, see TestMain. Nil in the app.
+var sending func(reflect.Type)
+
 func send(w http.ResponseWriter, status int, v any) {
+	if sending != nil {
+		sending(reflect.TypeOf(v))
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)

@@ -122,7 +122,7 @@ func TestWhatStandsInTheWayOfADraft(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		before func()
-		mark   string
+		mark   standingMark
 		why    string
 	}{
 		{"nothing here", func() {}, "warn", "Drafts need a language model. Download one in Settings"},

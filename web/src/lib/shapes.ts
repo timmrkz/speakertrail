@@ -43,6 +43,9 @@ export interface BrowserProfile {
   name: string
 }
 
+// cmd/speakertrail-app.channelTone
+export type ChannelTone = '' | 'warn' | 'err'
+
 // internal/api.checkJSON
 export interface Check {
   id: number
@@ -74,6 +77,9 @@ export interface Dictation {
   asked: number
 }
 
+// internal/draft.Fix
+export type DraftFix = 'exa_key' | 'language_model' | 'template'
+
 // internal/draft.Job
 export interface DraftJob {
   id: string
@@ -86,7 +92,7 @@ export interface DraftJob {
   seconds_left: number | null
   ended: boolean
   error?: string
-  fix?: 'exa_key' | 'language_model' | 'template'
+  fix?: DraftFix
   problem?: string
   no_copy?: boolean
   seq: number
@@ -150,6 +156,9 @@ export interface FitSignal {
   passage: string
   found_in: string
 }
+
+// internal/api.fixAction
+export type FixAction = '' | 'retire' | 'check'
 
 // internal/api.judgeJSON
 export interface JudgeCount {
@@ -221,7 +230,7 @@ export interface LanguageModel {
 
 // cmd/speakertrail-app.LanguageStanding
 export interface LanguageStanding {
-  mark: 'ok' | 'warn' | 'err'
+  mark: StandingMark
   why: string
 }
 
@@ -242,6 +251,9 @@ export interface LastCheck {
   mode: string
   error: string
 }
+
+// internal/api.linkAct
+export type LinkAct = 'add' | 'open' | 'none'
 
 // internal/api.linkedInJSON
 export interface LinkedInFacts {
@@ -266,7 +278,7 @@ export interface LinksFound {
   new: number
   here: number[]
   other: number
-  act: 'add' | 'open' | 'none'
+  act: LinkAct
 }
 
 // cmd/speakertrail-app.Listening
@@ -294,6 +306,9 @@ export interface Loudness {
   recording: number
   level: number
 }
+
+// internal/store.MatchIn
+export type MatchIn = 'roles' | 'notes' | 'profile'
 
 // internal/api.meJSON
 export interface Me {
@@ -408,7 +423,7 @@ export interface PersonDetail {
 
 // internal/store.Match
 export interface PersonMatch {
-  in: 'roles' | 'notes' | 'profile'
+  in: MatchIn
   before: string
   hit: string
   after: string
@@ -438,9 +453,12 @@ export interface Profile {
   review: Review
 }
 
+// cmd/speakertrail-app.quitWord
+export type QuitWord = 'ask' | 'going'
+
 // cmd/speakertrail-app.Quitting
 export interface Quitting {
-  what: 'ask' | 'going'
+  what: QuitWord
   ms?: number
 }
 
@@ -473,6 +491,7 @@ export interface ReportWindow {
   open: boolean
 }
 
+// internal/api.review
 export type Review = 'open' | 'confirmed' | 'rejected'
 
 // internal/api.roundJSON
@@ -519,10 +538,10 @@ export interface RunDetail {
 
 // internal/api.failureJSON
 export interface RunFailure {
-  what: 'check' | 'read'
+  what: StepKind
   source: SourceRef | null
   reason: string
-  action: '' | 'retire' | 'check'
+  action: FixAction
   count: number
   detail: string
 }
@@ -556,7 +575,7 @@ export interface RunStarted {
 
 // internal/api.nowJSON
 export interface RunStep {
-  kind: 'check' | 'read'
+  kind: StepKind
   label: string
   since: string
 }
@@ -678,6 +697,12 @@ export interface SpeechState {
   job?: ModelJob
 }
 
+// cmd/speakertrail-app.standingMark
+export type StandingMark = 'ok' | 'warn' | 'err'
+
+// internal/api.stepKind
+export type StepKind = 'check' | 'read'
+
 // internal/api.takenBackJSON
 export interface TakenBack {
   Removed: number
@@ -716,6 +741,9 @@ export interface TemplatePart {
   kept?: string
 }
 
+// internal/store.ThingKind
+export type ThingKind = 'person' | 'people' | 'search' | 'exclusion' | 'template' | 'points' | 'setting'
+
 // internal/api.topJSON
 export interface TopByFit {
   of: number
@@ -728,7 +756,7 @@ export type UndoAsked = 'undo' | 'redo'
 
 // internal/store.Thing
 export interface UndoThing {
-  kind: 'person' | 'people' | 'search' | 'exclusion' | 'template' | 'points' | 'setting'
+  kind: ThingKind
   id?: number
   key?: string
 }
@@ -787,7 +815,7 @@ export interface UpdateState {
   seq: number
   following: string
   followingLabel: string
-  tone: '' | 'warn' | 'err'
+  tone: ChannelTone
   standing: UpdateStanding
 }
 

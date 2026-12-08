@@ -83,8 +83,8 @@ func TestTheRoundsPointsAndBackToTheStart(t *testing.T) {
 		t.Fatalf("back to the start: %d %+v", code, got.PointsNow)
 	}
 	var undone store.Undone
-	if code := call(t, a, "POST", "/api/undo", "{}", &undone); code != http.StatusOK || undone.Shows == nil || undone.Shows.Kind != "points" {
-		t.Fatalf("undo: %d %+v", code, undone)
+	if err := into(&undone)(a.Undo()); err != nil || undone.Shows == nil || undone.Shows.Kind != "points" {
+		t.Fatalf("undo: %v %+v", err, undone)
 	}
 	call(t, a, "GET", "/api/rounds", "", &got)
 	if got.PointsNow.Start || got.PointsNow.Parts[0].Points != 35 {

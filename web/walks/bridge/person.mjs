@@ -1,7 +1,7 @@
 // Walks through the person view against the real Go side, in Chromium.
 // `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, callPath } from '../lib/bridge.mjs'
 import { drawn, quiet } from '../lib/settled.mjs'
 
 const review = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).then((r) => r.json()).then((p) => p.profiles[0].review), id)
@@ -1011,7 +1011,7 @@ const walks = [
       await page.evaluate(() => { window.hadFocus = document.hasFocus; document.hasFocus = () => false })
       await quiet(page)
       await menu(page, 'undo')
-      if ((await quiet(page)).includes('/api/undo')) return 'Undo in a window without the focus asked the app'
+      if ((await quiet(page)).includes(callPath('Undo'))) return 'Undo in a window without the focus asked the app'
       if ((await connected()) === was) return 'Undo in a window without the focus took Connect back'
       await page.evaluate(() => { document.hasFocus = window.hadFocus })
       // Typing in the notes, Undo is the field's.
@@ -1086,7 +1086,7 @@ const walks = [
       const unsaved = await notes.inputValue()
       await quiet(page)
       await menu(page, 'redo')
-      if ((await quiet(page)).includes('/api/redo')) return 'Cmd+Y with words not saved yet in the notes went to the app'
+      if ((await quiet(page)).includes(callPath('Redo'))) return 'Cmd+Y with words not saved yet in the notes went to the app'
       if ((await notes.inputValue()) !== unsaved) return `Cmd+Y wrote over words not saved yet: ${JSON.stringify(await notes.inputValue())}`
       return ''
     },

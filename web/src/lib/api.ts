@@ -2,7 +2,7 @@
 // All times are RFC 3339 strings in UTC. Every shape the app sends, and
 // every event with what it carries, is made from Go in shapes.ts, never
 // written here (#109).
-import { Events } from '@wailsio/runtime'
+import { Call, Events } from '@wailsio/runtime'
 import { AppEvent, type AppEventData, type Added, type Chrome, type Dictation, type DraftJob, type ExclusionAdded, type Exclusions, type FirstMessageTemplate, type JudgeJob, type JudgedTakenBack, type Judging, type Keys, type LanguageState, type LinkedinWhere, type Listening, type LogStatus, type Loudness, type ModelJob, type PastedProfile, type PeopleFilter, type PeopleList, type PersonDetail, type Quitting, type ReportDraft, type ReportMade, type ReportWindow, type Review, type Rounds, type RunDetail, type RunNow, type RunStarted, type RunStopped, type SaidLine, type Searches, type Setting, type Settings, type Source, type SpeechState, type TakenBack, type TemplateAdded, type TemplateExample, type UndoAsked, type Undone, type UpdateState } from './shapes'
 
 export type * from './shapes'
@@ -55,15 +55,61 @@ export function onUndo(fn: (how: UndoAsked) => void): () => void {
 
 // Transport
 
+// What a call that failed says: why, in words the window shows, whether
+// it was refused, asking for what cannot be, which the window says beside
+// what was typed, and whether a choice in Settings is what the app needs
+// first, like where LinkedIn opens. Go's api.Failure, which Wails hands
+// over as the error's cause.
 export class ApiError extends Error {
+  // A request still sent over HTTP says its status, until every call
+  // goes through Wails.
   status: number
-  // The app needs a choice in Settings first, like where LinkedIn opens.
+  refused: boolean
   choose: boolean
-  constructor(status: number, message: string, choose = false) {
+  constructor(message: string, refused = false, choose = false, status = 0) {
     super(message)
-    this.status = status
+    this.refused = refused
     this.choose = choose
+    this.status = status
   }
+}
+
+// The method of the app's service by the name Wails gives it, see
+// SpeakerTrail in cmd/speakertrail-app/routes.go.
+const BOUND = 'main.SpeakerTrail.'
+
+// Every call into the Go side. One that fails, or takes longer than a
+// person waits without noticing, goes to the app's log, and so do the
+// calls of a second with more of them than the app makes on its own,
+// which is what a loop gone wrong looks like. Ported from FrameFairy's
+// lib/api.ts, see lib/said.ts.
+const call = <T>(method: string, ...args: unknown[]): Promise<T> => {
+  const p = (Call.ByName(`${BOUND}${method}`, ...args) as Promise<T>).catch((e: unknown) => {
+    throw failure(e)
+  })
+  if (method === 'Said' || method === 'Acted') return p
+  const from = performance.now()
+  counted(method)
+  return p.then(
+    (v) => {
+      const ms = performance.now() - from
+      if (ms > SLOW) tell(`calls: ${method} took ${Math.round(ms)} ms`)
+      return v
+    },
+    (e: unknown) => {
+      tell(`calls: ${method} failed after ${Math.round(performance.now() - from)} ms: ${e instanceof Error ? e.message : String(e)}`)
+      throw e
+    },
+  )
+}
+
+// failure is the ApiError a failed call is, with what Go's api.Failure
+// said in its cause.
+function failure(e: unknown): ApiError {
+  const message = e instanceof Error ? e.message : String(e)
+  const cause = (e as { cause?: { error?: unknown; refused?: unknown; choose?: unknown } } | null)?.cause
+  const why = typeof cause?.error === 'string' && cause.error ? cause.error : message
+  return new ApiError(why, cause?.refused === true, cause?.choose === true)
 }
 
 function qs(params: object): string {
@@ -138,7 +184,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError(0, 'Could not reach the app. Try again.')
+    throw new ApiError('Could not reach the app. Try again.')
   }
   if (!res.ok) {
     let message = `Request failed with status ${res.status}`
@@ -150,7 +196,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
     } catch {
       // Not JSON. Keep the generic message.
     }
-    throw new ApiError(res.status, message, choose)
+    throw new ApiError(message, res.status === 400 || res.status === 409, choose, res.status)
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()
@@ -181,8 +227,8 @@ export const api = {
   pasteProfile: (id: number, text: string) => request<PastedProfile>('PUT', `/api/people/${id}/profile`, { text }),
   pastePage: (body: { text: string; links: string[]; open: number }) => request<PastedProfile>('POST', '/api/people/profile', body),
   // Undo and Redo in the Edit menu, for every change Tim makes.
-  undo: () => request<Undone>('POST', '/api/undo', {}),
-  redo: () => request<Undone>('POST', '/api/redo', {}),
+  undo: () => call<Undone>('Undo'),
+  redo: () => call<Undone>('Redo'),
   patchPerson: (id: number, patch: { notes?: string; connected?: boolean; draft?: string; snooze_months?: number }) => request<PersonDetail>('PATCH', `/api/people/${id}`, patch),
   patchProfile: (id: number, review: Review) => request<void>('PATCH', `/api/profiles/${id}`, { review }),
   sources: (q: { status?: string; q?: string; kind?: string } = {}) => request<Searches>('GET', `/api/sources${qs(q)}`).then((r) => r.sources),
@@ -234,7 +280,7 @@ export const api = {
   openReport: (how: string) => request<void>('POST', '/api/report/open', { how }),
   // The Mac's clipboard, which the app writes, since the web view refuses
   // the window's own. See docs/api.md, Copy.
-  copy: (text: string) => request<void>('POST', '/api/clipboard', { text }),
+  copy: (text: string) => call<void>('Copy', text),
   // Opens it with a toast's words, as a report of its own.
   reportAbout: (text: string) => request<void>('POST', '/api/report/about', { text }),
   reportWindowOpen: () => request<ReportWindow>('GET', '/api/report/window').then((r) => r.open),

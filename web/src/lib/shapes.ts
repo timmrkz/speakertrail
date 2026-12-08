@@ -121,6 +121,7 @@ export interface Exclusions {
 // internal/api.Failure
 export interface Failure {
   error: string
+  refused?: boolean
   choose?: boolean
 }
 

@@ -78,8 +78,8 @@ func agreement(d *store.Data, now time.Time) agreementJSON {
 
 func (a *API) judging(w http.ResponseWriter, r *http.Request) {
 	var out judgingJSON
-	if a.Judge != nil {
-		out.Job = a.Judge.Now()
+	if a.Judger != nil {
+		out.Job = a.Judger.Now()
 	}
 	a.Store.Read(func(d *store.Data) {
 		out.Agreement = agreement(d, a.Store.Now())
@@ -128,7 +128,7 @@ func (a *API) startJudging(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if a.Judge == nil {
+	if a.Judger == nil {
 		fail(w, http.StatusConflict, errNoJudge)
 		return
 	}
@@ -136,9 +136,9 @@ func (a *API) startJudging(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch in.From {
 	case "open":
-		job, err = a.Judge.Open(in.Filter)
+		job, err = a.Judger.Open(in.Filter)
 	case "decided":
-		job, err = a.Judge.Decided()
+		job, err = a.Judger.Decided()
 	default:
 		fail(w, http.StatusBadRequest, "from is open or decided")
 		return
@@ -151,11 +151,11 @@ func (a *API) startJudging(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) cancelJudging(w http.ResponseWriter, r *http.Request) {
-	if a.Judge == nil {
+	if a.Judger == nil {
 		fail(w, http.StatusConflict, errNoJudge)
 		return
 	}
-	if err := a.Judge.Cancel(); err != nil {
+	if err := a.Judger.Cancel(); err != nil {
 		fail(w, http.StatusConflict, "No judging is under way")
 		return
 	}

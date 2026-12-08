@@ -54,7 +54,7 @@
     } catch (err) {
       // One typed wrong, or there already, is not something that went
       // wrong.
-      if (err instanceof ApiError && (err.status === 400 || err.status === 409)) {
+      if (err instanceof ApiError && err.refused) {
         problem.needs(err.message)
         field?.focus()
       } else problem.say(err)

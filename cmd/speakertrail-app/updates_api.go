@@ -86,7 +86,7 @@ func (u updatesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // refuse answers a request that failed, with why, as the API does, see
 // api.Failure.
 func refuse(w http.ResponseWriter, status int, why string) {
-	answer(w, status, apipkg.Failure{Error: why})
+	answer(w, status, apipkg.Failure{Why: why})
 }
 
 // answeredAs hears the type of every answer, for the tests, which hold

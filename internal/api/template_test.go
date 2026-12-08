@@ -66,8 +66,8 @@ func TestTimEditsTheTemplate(t *testing.T) {
 		t.Errorf("a part taken out: %d %s", code, names(tj))
 	}
 	// Undo in the Edit menu puts it back where it was.
-	if code := call(t, a, "POST", "/api/undo", "{}", nil); code != http.StatusOK {
-		t.Errorf("undo of the part taken out: %d", code)
+	if _, err := a.Undo(); err != nil {
+		t.Errorf("undo of the part taken out: %v", err)
 	}
 	call(t, a, "GET", "/api/template", "", &tj)
 	before := tj
@@ -78,7 +78,7 @@ func TestTimEditsTheTemplate(t *testing.T) {
 	if code := call(t, a, "DELETE", "/api/template", "", &tj); code != http.StatusOK || tj.Changed || names(tj) != first {
 		t.Errorf("reset: %d %s", code, names(tj))
 	}
-	call(t, a, "POST", "/api/undo", "{}", nil)
+	a.Undo()
 	call(t, a, "GET", "/api/template", "", &tj)
 	if names(tj) != names(before) || !tj.Changed {
 		t.Errorf("reset undone: %s", names(tj))

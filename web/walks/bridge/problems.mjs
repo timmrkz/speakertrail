@@ -5,7 +5,7 @@
 // person's row of buttons is walked in person.mjs beside it, the first
 // message in walks/bridge/draft.mjs. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, callPath, failCall } from '../lib/bridge.mjs'
 
 const refuse = (page, glob, method, error = 'The file could not be written.') =>
   page.route(glob, (route) => route.request().method() === method
@@ -140,7 +140,7 @@ const walks0 = [
     // with it is a toast, as Tim chose on 27 November 2026.
     name: 'Undo in the Edit menu the app refuses says so in a toast',
     async run(page) {
-      await page.route('**/api/undo', (route) => route.fulfill({ status: 500, json: { error: 'The file could not be written.' } }))
+      await page.route(`**${callPath('Undo')}`, (route) => failCall(route, 'The file could not be written.'))
       await page.goto(`${url}/app/searches`)
       await page.locator('li.search').first().waitFor()
       await bridge.menu(page, 'undo')

@@ -38,6 +38,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"syscall"
@@ -126,7 +127,7 @@ type bridge struct {
 	bus   *bus
 	exa   *inventedExa
 	model *inventedModel
-	wired *wiring
+	wired *SpeakerTrail
 	// st is the app's store, which /bridge/profile-texts gives texts to.
 	st *store.Store
 	mu sync.Mutex
@@ -431,12 +432,108 @@ func (b *bridge) reset() {
 	b.wired.report.clear(ids)
 }
 
-// handler answers the browser: /bridge/ is the walk's, the rest is the
-// app's own handler, its routes and the interface built for the bridge in
-// dist.
+// callHandler answers a call the way Wails does: the method of the
+// service by the name Wails gives it in the app, the arguments by
+// position, a leading context filled in, and the error, when there is
+// one, as a call that failed with its message and, as its cause, what
+// the error is as JSON, which Wails sends the window the same way, see
+// defaultMarshalError in Wails' bindings.go. Ported from FrameFairy's
+// bridge_test.go.
+func callHandler(svc *SpeakerTrail) http.Handler {
+	contextType := reflect.TypeFor[context.Context]()
+	errorType := reflect.TypeFor[error]()
+	failed := func(w http.ResponseWriter, status int, err error) {
+		cause, _ := json.Marshal(&err)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(map[string]any{"message": err.Error(), "cause": json.RawMessage(cause)})
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var call struct {
+			Name string            `json:"name"`
+			Args []json.RawMessage `json:"args"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&call); err != nil {
+			failed(w, http.StatusBadRequest, err)
+			return
+		}
+		// The method by the name Wails knows it by in the app, so a call
+		// named wrong in api.ts fails here as it fails there.
+		name, bound := strings.CutPrefix(call.Name, boundAs)
+		if !bound {
+			failed(w, http.StatusNotFound, fmt.Errorf("%s is no method of the app, Wails names them %s<Method>", call.Name, boundAs))
+			return
+		}
+		method := reflect.ValueOf(svc).MethodByName(name)
+		if !method.IsValid() {
+			failed(w, http.StatusNotFound, fmt.Errorf("the service has no method %s", name))
+			return
+		}
+		kind := method.Type()
+		var in []reflect.Value
+		next := 0
+		for i := range kind.NumIn() {
+			at := kind.In(i)
+			if i == 0 && at == contextType {
+				in = append(in, reflect.ValueOf(r.Context()))
+				continue
+			}
+			v := reflect.New(at)
+			if next < len(call.Args) {
+				if err := json.Unmarshal(call.Args[next], v.Interface()); err != nil {
+					failed(w, http.StatusBadRequest, fmt.Errorf("%s argument %d: %w", name, next+1, err))
+					return
+				}
+			}
+			next++
+			in = append(in, v.Elem())
+		}
+		if next != len(call.Args) {
+			failed(w, http.StatusBadRequest, fmt.Errorf("%s takes %d arguments, got %d", name, next, len(call.Args)))
+			return
+		}
+		out, panicked := callSafely(method, in)
+		if panicked != nil {
+			failed(w, http.StatusInternalServerError, panicked)
+			return
+		}
+		var answer any
+		for _, v := range out {
+			if v.Type() == errorType {
+				if !v.IsNil() {
+					failed(w, http.StatusInternalServerError, v.Interface().(error))
+					return
+				}
+				continue
+			}
+			answer = v.Interface()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(answer)
+	})
+}
+
+// callSafely calls a method and turns a panic into the reason the call
+// failed, as Wails does, so a method that needs what the bridge does not
+// have fails that call and not the bridge.
+func callSafely(method reflect.Value, in []reflect.Value) (out []reflect.Value, panicked error) {
+	defer func() {
+		if r := recover(); r != nil {
+			panicked = fmt.Errorf("the call panicked: %v", r)
+		}
+	}()
+	return method.Call(in), nil
+}
+
+// handler answers the browser: /bridge/ is the walk's, /bridge/call/ the
+// calls the interface makes, the rest is the app's own handler, its
+// routes and the interface built for the bridge in dist.
 func (b *bridge) handler(dist string) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /bridge/events", b.bus)
+	// The method is in the path too, for the walks, see Call in
+	// web/bridge/runtime.ts, and the body names it as Wails does.
+	mux.Handle("POST /bridge/call/{method}", callHandler(b.wired))
 	// Exa holds every request until it is released, so a walk sees a read
 	// or a check on its way, see bridge_exa_test.go.
 	mux.HandleFunc("POST /bridge/exa/hold", func(w http.ResponseWriter, _ *http.Request) {

@@ -119,6 +119,8 @@ func main() {
 	app = application.New(application.Options{
 		Name:        "Speaker Trail",
 		Description: "Finds people in NRW worth a conversation",
+		// What the window calls, see SpeakerTrail in routes.go.
+		Services: []application.Service{application.NewService(w)},
 		Assets: application.AssetOptions{
 			Handler: handler(web.Dist(), api),
 		},
@@ -323,7 +325,7 @@ func handler(ui fs.FS, api http.Handler) http.Handler {
 			}
 			theLog.line(zerolog.ErrorLevel, "api").Str("path", r.URL.Path).Str("stack", string(debug.Stack())).
 				Msgf("the window's request stopped unexpectedly: %v", caught)
-			said, _ := json.Marshal(apipkg.Failure{Error: fmt.Sprintf("the request stopped unexpectedly: %v", caught)})
+			said, _ := json.Marshal(apipkg.Failure{Why: fmt.Sprintf("the request stopped unexpectedly: %v", caught)})
 			http.Error(w, string(said), http.StatusInternalServerError)
 		}()
 		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {

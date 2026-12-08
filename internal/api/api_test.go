@@ -335,12 +335,12 @@ func TestSettingsAndKeys(t *testing.T) {
 	}
 	for _, blank := range []string{`""`, `"   "`} {
 		var refused struct{ Error string }
-		if code := call(t, a, "PUT", "/api/keys/exa", `{"key":`+blank+`}`, &refused); code != http.StatusBadRequest || refused.Error != "Paste the key from dashboard.exa.ai" || !a.Keys.Has() {
-			t.Errorf("save %s: %d %q, key kept %v", blank, code, refused.Error, a.Keys.Has())
+		if code := call(t, a, "PUT", "/api/keys/exa", `{"key":`+blank+`}`, &refused); code != http.StatusBadRequest || refused.Error != "Paste the key from dashboard.exa.ai" || !a.KeyStore.Has() {
+			t.Errorf("save %s: %d %q, key kept %v", blank, code, refused.Error, a.KeyStore.Has())
 		}
 	}
-	if code := call(t, a, "DELETE", "/api/keys/exa", "", nil); code != http.StatusNoContent || a.Keys.Has() {
-		t.Errorf("remove the key: %d, still there %v", code, a.Keys.Has())
+	if code := call(t, a, "DELETE", "/api/keys/exa", "", nil); code != http.StatusNoContent || a.KeyStore.Has() {
+		t.Errorf("remove the key: %d, still there %v", code, a.KeyStore.Has())
 	}
 	if code := call(t, a, "POST", "/api/runs", `{}`, nil); code != http.StatusConflict {
 		t.Errorf("a run without a key: %d", code)
@@ -646,5 +646,16 @@ func TestAnExclusionSaysThePhraseItKept(t *testing.T) {
 	var refused struct{ Error string }
 	if code := call(t, a, "POST", "/api/exclusions", `{"phrase":"   "}`, &refused); code != http.StatusBadRequest || refused.Error != "Enter a word or phrase, like Online Marketing" {
 		t.Errorf("blank: %d %q", code, refused.Error)
+	}
+}
+
+// into keeps the answer of a call in out, and gives the call's error, so
+// a test reads `if err := into(&p)(a.Person(id)); err != nil`.
+func into[T any](out *T) func(T, error) error {
+	return func(v T, err error) error {
+		if err == nil {
+			*out = v
+		}
+		return err
 	}
 }

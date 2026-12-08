@@ -98,7 +98,7 @@ func TestAddPeopleFromLinks(t *testing.T) {
 // wait for the next run.
 func TestAddPeopleWithoutAKey(t *testing.T) {
 	a, _, _ := newAPI(t)
-	if err := a.Keys.Remove(); err != nil {
+	if err := a.KeyStore.Remove(); err != nil {
 		t.Fatal(err)
 	}
 	var added struct {
@@ -169,8 +169,8 @@ func TestUndoAddingPeople(t *testing.T) {
 		t.Fatalf("added %+v", added)
 	}
 	var u store.Undone
-	if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done || u.Said != "Took out 1 person you added" || u.Shows.Kind != "people" {
-		t.Fatalf("undo: %d %+v", code, u)
+	if err := into(&u)(a.Undo()); err != nil || !u.Done || u.Said != "Took out 1 person you added" || u.Shows.Kind != "people" {
+		t.Fatalf("undo: %v %+v", err, u)
 	}
 	if code := call(t, a, "GET", fmt.Sprintf("/api/people/%d", added.New[0]), "", nil); code != http.StatusNotFound {
 		t.Errorf("the person taken out is still there: %d", code)
@@ -179,8 +179,8 @@ func TestUndoAddingPeople(t *testing.T) {
 	if call(t, a, "GET", fmt.Sprintf("/api/people/%d", found), "", &jo); jo.Connected {
 		t.Error("Jo is still connected after the undo")
 	}
-	if code := call(t, a, "POST", "/api/redo", "{}", &u); code != http.StatusOK || !u.Done || u.Said != "Put back 1 person you added" {
-		t.Fatalf("redo: %d %+v", code, u)
+	if err := into(&u)(a.Redo()); err != nil || !u.Done || u.Said != "Put back 1 person you added" {
+		t.Fatalf("redo: %v %+v", err, u)
 	}
 	var back personDetail
 	if code := call(t, a, "GET", fmt.Sprintf("/api/people/%d", added.New[0]), "", &back); code != http.StatusOK || back.Name != "neu-hier-3" || !back.Connected {
@@ -226,8 +226,8 @@ func TestPastingAProfile(t *testing.T) {
 		}
 	})
 	// Undo in the Edit menu puts back what they were.
-	if code := call(t, a, "POST", "/api/undo", "{}", nil); code != http.StatusOK {
-		t.Fatalf("undo: %d", code)
+	if _, err := a.Undo(); err != nil {
+		t.Fatalf("undo: %v", err)
 	}
 	st.Read(func(d *store.Data) {
 		p := d.Person(added.New[0])

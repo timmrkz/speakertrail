@@ -541,8 +541,8 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 	// draft.Drafter.Await. Without the Exa key or budget a profile still
 	// to read waits for the next run, so no draft starts, and without a
 	// model the person page says why.
-	if out.Open != 0 && a.Drafts != nil && (out.Wait == "" || a.hasProfile(out.Open)) {
-		_, out.Drafting = a.Drafts.Linked(out.Open, mark)
+	if out.Open != 0 && a.Drafter != nil && (out.Wait == "" || a.hasProfile(out.Open)) {
+		_, out.Drafting = a.Drafter.Linked(out.Open, mark)
 	}
 	send(w, http.StatusOK, out)
 }
@@ -657,8 +657,8 @@ func (a *API) paste(w http.ResponseWriter, r *http.Request, mark, id int64, text
 		return
 	}
 	drafting := false
-	if a.Drafts != nil {
-		_, drafting = a.Drafts.Pasted(id, mark)
+	if a.Drafter != nil {
+		_, drafting = a.Drafter.Pasted(id, mark)
 	}
 	a.judgePasted(id)
 	out := a.detail(id)
@@ -684,7 +684,7 @@ type pastedJSON struct {
 // text, so a row that said Not judged gets its verdict. Without a model,
 // or once the app is closing, nothing starts and the paste stands.
 func (a *API) judgePasted(id int64) {
-	if a.Judge == nil {
+	if a.Judger == nil {
 		return
 	}
 	judge := false
@@ -694,7 +694,7 @@ func (a *API) judgePasted(id int64) {
 		judge = p != nil && d.Judgeable(p, now, d.Hidden())
 	})
 	if judge {
-		_, _ = a.Judge.Start("paste", []int64{id})
+		_, _ = a.Judger.Start("paste", []int64{id})
 	}
 }
 
@@ -753,11 +753,11 @@ func (a *API) patchPerson(w http.ResponseWriter, r *http.Request) {
 	// Connecting with them drafts their first message, and taking it
 	// back stops the draft (Tim, 4 December 2026). A draft that already
 	// ended stays.
-	if body.Connected != nil && a.Drafts != nil {
+	if body.Connected != nil && a.Drafter != nil {
 		if *body.Connected {
-			_, _, _ = a.Drafts.Due(id)
+			_, _, _ = a.Drafter.Due(id)
 		} else {
-			_ = a.Drafts.Cancel(id)
+			_ = a.Drafter.Cancel(id)
 		}
 	}
 	a.sendPerson(w, id)
@@ -790,9 +790,9 @@ func (a *API) patchProfile(w http.ResponseWriter, r *http.Request) {
 		d.Reviewed(p, body.Review, a.Store.Now())
 		return nil
 	}) {
-		if body.Review == "rejected" && a.Drafts != nil {
+		if body.Review == "rejected" && a.Drafter != nil {
 			// A draft that already ended has nothing to stop.
-			_ = a.Drafts.Cancel(id)
+			_ = a.Drafter.Cancel(id)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}

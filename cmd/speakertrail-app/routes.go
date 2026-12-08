@@ -48,9 +48,17 @@ type shell struct {
 	ground func(window string, colour application.RGBA)
 }
 
-// wiring is the app's routes and what main still needs of the parts
-// behind them, once the window is made.
-type wiring struct {
+// SpeakerTrail is what the window calls, the one service bound to Wails,
+// as FrameFairy binds FrameFairy. Each exported method is a call the
+// window makes by the name Wails gives it, main.SpeakerTrail.<Method>,
+// see call in web/src/lib/api.ts. The calls on people, searches, runs and
+// settings are api.API's, embedded, and the rest are the app's own, in
+// the files beside what they use. It also holds what main still needs of
+// the parts behind them once the window is made.
+type SpeakerTrail struct {
+	*apipkg.API
+	// sh is what the service takes from the window around it.
+	sh      shell
 	api     *http.ServeMux
 	report  *reporting
 	dictate *listening
@@ -68,11 +76,11 @@ type wiring struct {
 	stop func()
 }
 
-// wire makes every route the window asks, /api/ and the rest, over the
-// app's file in dir, the same in the app and in the bridge. Only what sh
-// brings differs.
-func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
-	w := &wiring{api: http.NewServeMux(), ups: &atomic.Pointer[updating]{},
+// wire makes the service the window calls, and every route it still
+// asks, /api/ and the rest, over the app's file in dir, the same in the
+// app and in the bridge. Only what sh brings differs.
+func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *SpeakerTrail {
+	w := &SpeakerTrail{API: answers, sh: sh, api: http.NewServeMux(), ups: &atomic.Pointer[updating]{},
 		chrome: &atomic.Pointer[chromeWatch]{}, reportChrome: &atomic.Pointer[chromeWatch]{}}
 	api, ups := w.api, w.ups
 	// The updates are made once the app is, since Wails' updater is the
@@ -120,7 +128,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	}
 	api.Handle("/api/language", languageAPI{s: writers})
 	api.Handle("/api/language/", languageAPI{s: writers})
-	answers.Drafts = &draft.Drafter{Store: e.Store, Host: w.writer, Model: writers.inUse,
+	answers.Drafter = &draft.Drafter{Store: e.Store, Host: w.writer, Model: writers.inUse,
 		Check: func(m language.Model) error { return language.Check(m, writers.dir) },
 		Finder: func() (draft.Finder, error) {
 			f, err := e.Finder()
@@ -139,11 +147,11 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	}
 	// A failed draft says nothing any more once a run read the profile
 	// it lacked (#109).
-	e.OnRead(answers.Drafts.ProfileCame)
+	e.OnRead(answers.Drafter.ProfileCame)
 	// The same model judges people, one after another, Judge on People
 	// and whom a run found, see internal/judge. Where judging stands is
 	// the event judge.
-	answers.Judge = &judge.Judger{Store: e.Store, Host: w.writer,
+	answers.Judger = &judge.Judger{Store: e.Store, Host: w.writer,
 		Model: func() (language.Model, string, error) {
 			m, path, err := writers.inUse()
 			if errors.Is(err, draft.ErrNoModel) {
@@ -155,7 +163,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 		Told:  func(j judge.Job) { sh.emit(eventJudge.with(j)) },
 		Log:   theLog.slog("judge", zerolog.TraceLevel),
 	}
-	e.Ended = answers.Judge.Run
+	e.Ended = answers.Judger.Run
 	// Where the run stands is told each time it moves on, the event run,
 	// so the window follows it without asking (#109).
 	e.Moved = func() { sh.emit(eventRun.with(answers.RunNow())) }
@@ -185,7 +193,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	// from inside Cocoa once the shutdown hooks have run, so this has to
 	// be one of them.
 	w.stop = sync.OnceFunc(func() {
-		closeDown(e, ups.Load(), w.dictate, w.host, w.writer, answers.Drafts, answers.Judge, voices.get, writers.get)
+		closeDown(e, ups.Load(), w.dictate, w.host, w.writer, answers.Drafter, answers.Judger, voices.get, writers.get)
 	})
 	// What Cmd+Q does, see quit.go. The hook above stays for whatever ends
 	// the app without asking, a signal from the terminal among them.
@@ -197,7 +205,6 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 		quit:   sh.quit,
 	}
 	api.Handle("/api/quit/", quitAPI{leave: w.leave})
-	api.Handle("/api/clipboard", clipboardAPI{set: sh.clipboard})
 	api.Handle("/", answers)
 	return w
 }

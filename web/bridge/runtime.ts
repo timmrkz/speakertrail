@@ -1,11 +1,10 @@
 // Takes the place of the Wails runtime when the interface runs against
 // the real Go side through the bridge, see
-// cmd/speakertrail-app/bridge_test.go. The interface asks the Go side over
-// HTTP as it does in the app, so only what the Go side tells it comes
-// another way: as server-sent events on /bridge/events. Nothing here knows
-// what any event means, that is the Go side's, which is the point of it.
-// Ported from FrameFairy's frontend/preview/wails-bridge.ts, which also
-// carries its calls, since FrameFairy's interface calls Go through Wails.
+// cmd/speakertrail-app/bridge_test.go. A call is a POST to
+// /bridge/call/<Method>, and what the Go side tells the interface comes as server-sent events on
+// /bridge/events. Nothing here knows what any call or event means, that
+// is the Go side's, which is the point of it. Ported from FrameFairy's
+// frontend/preview/wails-bridge.ts.
 
 type Listener = (ev: { name: string; data: unknown }) => void
 const listeners = new Map<string, Set<Listener>>()
@@ -39,3 +38,44 @@ export const Events = {
     return () => set.delete(fn)
   },
 }
+
+// A call that failed, as Wails' runtime rejects one: the message, and
+// what Go's error marshalled to as its cause, see api.Failure.
+class RuntimeError extends Error {
+  constructor(message: string, cause: unknown) {
+    super(message)
+    this.name = 'RuntimeError'
+    this.cause = cause
+  }
+}
+
+// The method a call names is in its path too, which FrameFairy's bridge
+// does not do, so a walk waits for, holds or counts the calls of one
+// method by their path, as it did each request when the window asked
+// over HTTP, see walks/lib/settled.mjs.
+export const Call = {
+  async ByName(name: string, ...args: unknown[]): Promise<unknown> {
+    const answer = await fetch(`/bridge/call/${name.split('.').pop()}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, args }),
+    })
+    const body = await answer.text()
+    if (!answer.ok) {
+      let failed: { message?: string; cause?: unknown } = {}
+      try {
+        failed = JSON.parse(body)
+      } catch {
+        failed = { message: body.trim() }
+      }
+      throw new RuntimeError(failed.message ?? body.trim(), failed.cause)
+    }
+    return body ? JSON.parse(body) : null
+  },
+}
+
+// window.__call(method, ...args) calls the app's service as the
+// interface does, for a walk that reads what the app has without a
+// screen, like a person's notes.
+;(window as unknown as { __call: (method: string, ...args: unknown[]) => Promise<unknown> }).__call = (method, ...args) =>
+  Call.ByName(`main.SpeakerTrail.${method}`, ...args)

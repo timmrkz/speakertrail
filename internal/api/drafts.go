@@ -14,11 +14,11 @@ import (
 const errNoDrafts = "Drafting needs the Mac app"
 
 func (a *API) drafts(w http.ResponseWriter, r *http.Request) {
-	if a.Drafts == nil {
+	if a.Drafter == nil {
 		send(w, http.StatusOK, []draft.Job{})
 		return
 	}
-	send(w, http.StatusOK, a.Drafts.Jobs())
+	send(w, http.StatusOK, a.Drafter.Jobs())
 }
 
 func (a *API) cancelDraft(w http.ResponseWriter, r *http.Request) {
@@ -26,11 +26,11 @@ func (a *API) cancelDraft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if a.Drafts == nil {
+	if a.Drafter == nil {
 		fail(w, http.StatusConflict, errNoDrafts)
 		return
 	}
-	if err := a.Drafts.Cancel(id); err != nil {
+	if err := a.Drafter.Cancel(id); err != nil {
 		fail(w, http.StatusConflict, "No draft is under way for them")
 		return
 	}

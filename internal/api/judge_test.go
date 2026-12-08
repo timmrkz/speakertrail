@@ -48,7 +48,7 @@ func TestJudgePeople(t *testing.T) {
 	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
 	t.Cleanup(host.Close)
 	m := language.Models()[0]
-	a.Judge = &judge.Judger{Store: st, Host: host,
+	a.Judger = &judge.Judger{Store: st, Host: host,
 		Model: func() (language.Model, string, error) { return language.Model{}, "", judge.ErrNoModel },
 		Ask: func(_ context.Context, _ *language.Server, msgs []language.Message, _ json.RawMessage, _ func(string)) (language.Answer, error) {
 			// Only the profile, not Tim's decisions before it.
@@ -64,7 +64,7 @@ func TestJudgePeople(t *testing.T) {
 		!strings.HasPrefix(refused["error"], "Download a language model in Settings first") {
 		t.Errorf("without a model: %d %v", code, refused)
 	}
-	a.Judge.Model = func() (language.Model, string, error) { return m, "/models/" + m.Name, nil }
+	a.Judger.Model = func() (language.Model, string, error) { return m, "/models/" + m.Name, nil }
 	if code := call(t, a, "POST", "/api/judge", `{"from":"everyone"}`, nil); code != http.StatusBadRequest {
 		t.Errorf("from everyone: %d", code)
 	}
@@ -72,7 +72,7 @@ func TestJudgePeople(t *testing.T) {
 	if code := call(t, a, "POST", "/api/judge", `{"from":"open"}`, &job); code != http.StatusOK || job.Total != 2 {
 		t.Fatalf("Judge: %d %+v", code, job)
 	}
-	a.Judge.Wait()
+	a.Judger.Wait()
 	var row personDetail
 	call(t, a, "GET", "/api/people/"+itoa(maker), "", &row)
 	if j := row.Judgement; j == nil || j.Verdict != "ask" || j.Label != "Worth asking" || j.Why != "Makes ceramics in Köln." {
@@ -117,8 +117,8 @@ func TestJudgePeople(t *testing.T) {
 		t.Errorf("the trainer after Take back %+v %+v", row.Judgement, row.Profiles)
 	}
 	// Undo in the Edit menu rejects them again.
-	if code := call(t, a, "POST", "/api/undo", "{}", nil); code != http.StatusOK {
-		t.Errorf("Undo: %d", code)
+	if _, err := a.Undo(); err != nil {
+		t.Errorf("Undo: %v", err)
 	}
 	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)
 	if row.Judgement == nil || !row.Judgement.Rejected {
@@ -130,7 +130,7 @@ func TestJudgePeople(t *testing.T) {
 	if code := call(t, a, "POST", "/api/judge", `{"from":"decided"}`, &job); code != http.StatusOK || job.Total != 2 {
 		t.Fatalf("decided: %d %+v", code, job)
 	}
-	a.Judge.Wait()
+	a.Judger.Wait()
 	call(t, a, "GET", "/api/judge", "", &got)
 	// The model would ask the one he connected with, but no post of
 	// their own is known, so it counts as Maybe, as People shows it.
@@ -155,7 +155,7 @@ func TestJudgePeople(t *testing.T) {
 	if code := call(t, a, "POST", "/api/judge", `{"from":"decided"}`, &job); code != http.StatusOK || job.Total != 2 {
 		t.Fatalf("decided again: %d %+v", code, job)
 	}
-	a.Judge.Wait()
+	a.Judger.Wait()
 	call(t, a, "GET", "/api/judge", "", &got)
 	if got.Agreement != want {
 		t.Errorf("judged on the new brief %+v, want %+v", got.Agreement, want)
@@ -179,7 +179,7 @@ func TestJudgePeople(t *testing.T) {
 	if code := call(t, a, "PUT", "/api/people/"+itoa(bare)+"/profile", `{"text":"Probe Bare\nInhaberin, Probe Keramik\nBonn\n\nAbout\nIch töpfere Tassen in meiner Werkstatt."}`, nil); code != http.StatusOK {
 		t.Fatalf("paste: %d", code)
 	}
-	a.Judge.Wait()
+	a.Judger.Wait()
 	call(t, a, "GET", "/api/people/"+itoa(bare), "", &row)
 	// Worth asking for the model, but a pasted page has no post of
 	// their own, so Maybe.

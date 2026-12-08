@@ -29,9 +29,13 @@ func TestUndoAndRedoChangesToAPerson(t *testing.T) {
 	var p personDetail
 	step := func(how string) store.Undone {
 		t.Helper()
-		var u store.Undone
-		if code := call(t, a, "POST", "/api/"+how, "{}", &u); code != http.StatusOK {
-			t.Fatalf("%s: %d", how, code)
+		do := a.Undo
+		if how == "redo" {
+			do = a.Redo
+		}
+		u, err := do()
+		if err != nil {
+			t.Fatalf("%s: %v", how, err)
 		}
 		call(t, a, "GET", path, "", &p)
 		return u
@@ -70,11 +74,8 @@ func TestAnUndoOfWhatChangedSinceIsRefused(t *testing.T) {
 		d.Person(id).Notes = "changed elsewhere"
 		return nil
 	})
-	var out struct {
-		Error string `json:"error"`
-	}
-	if code := call(t, a, "POST", "/api/undo", "{}", &out); code != http.StatusConflict || out.Error == "" {
-		t.Errorf("undo: %d %q, want 409 saying why", code, out.Error)
+	if _, err := a.Undo(); !Refused(err) || err.Error() == "" {
+		t.Errorf("undo: %v, want it refused saying why", err)
 	}
 }
 
@@ -112,9 +113,8 @@ func TestUndoSearchesExclusionsTheTemplateAndSettings(t *testing.T) {
 
 	undo := func(want store.Thing) {
 		t.Helper()
-		var u store.Undone
-		if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done || u.Shows == nil || *u.Shows != want {
-			t.Fatalf("undo: %d %+v, want %+v", code, u, want)
+		if u, err := a.Undo(); err != nil || !u.Done || u.Shows == nil || *u.Shows != want {
+			t.Fatalf("undo: %v %+v, want %+v", err, u, want)
 		}
 	}
 	var tpl templateJSON
@@ -153,8 +153,7 @@ func TestUndoSearchesExclusionsTheTemplateAndSettings(t *testing.T) {
 	if slices.ContainsFunc(list.Sources, func(o searchJSON) bool { return o.ID == s.ID }) {
 		t.Error("after undoing the add the search is still there")
 	}
-	var r store.Undone
-	call(t, a, "POST", "/api/redo", "{}", &r)
+	a.Redo()
 	call(t, a, "GET", "/api/sources", "", &list)
 	if !slices.ContainsFunc(list.Sources, func(o searchJSON) bool { return o.ID == s.ID && o.Status == "candidate" }) {
 		t.Errorf("after redo the searches are %+v, want Keramik Köln back with its id", list.Sources)

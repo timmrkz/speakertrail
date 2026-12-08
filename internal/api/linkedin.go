@@ -173,5 +173,5 @@ func (a *API) openLinkedin(w http.ResponseWriter, r *http.Request) {
 // choose answers that LinkedIn cannot open until Tim chooses where in
 // Settings. The interface goes by choose, never by the words.
 func choose(w http.ResponseWriter, msg string) {
-	send(w, http.StatusConflict, Failure{Error: msg, Choose: true})
+	send(w, http.StatusConflict, Failure{Why: msg, Choose: true})
 }

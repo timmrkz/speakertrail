@@ -410,7 +410,7 @@ func (a *API) keys(w http.ResponseWriter, r *http.Request) {
 		now := a.Store.Now()
 		used, budget = d.Used(engine.Provider, now), d.Int(engine.Provider+"_monthly_searches")
 	})
-	send(w, http.StatusOK, keysJSON{Keys: []store.Use{{Provider: engine.Provider, Used: used, Budget: budget, Set: a.Keys != nil && a.Keys.Has()}}})
+	send(w, http.StatusOK, keysJSON{Keys: []store.Use{{Provider: engine.Provider, Used: used, Budget: budget, Set: a.KeyStore != nil && a.KeyStore.Has()}}})
 }
 
 // keysJSON says which search keys are saved, never the keys themselves,
@@ -426,11 +426,11 @@ func (a *API) setKey(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if a.Keys == nil {
+	if a.KeyStore == nil {
 		fail(w, http.StatusNotImplemented, "Keys cannot be saved here")
 		return
 	}
-	if err := a.Keys.Set(body.Key); err != nil {
+	if err := a.KeyStore.Set(body.Key); err != nil {
 		fail(w, http.StatusBadRequest, capital(err.Error()))
 		return
 	}
@@ -440,11 +440,11 @@ func (a *API) setKey(w http.ResponseWriter, r *http.Request) {
 // removeKey deletes the saved key, which only Remove in Settings asks
 // for. A save of nothing is refused instead, so it never removes it.
 func (a *API) removeKey(w http.ResponseWriter, r *http.Request) {
-	if a.Keys == nil {
+	if a.KeyStore == nil {
 		fail(w, http.StatusNotImplemented, "Keys cannot be removed here")
 		return
 	}
-	if err := a.Keys.Remove(); err != nil {
+	if err := a.KeyStore.Remove(); err != nil {
 		fail(w, http.StatusInternalServerError, capital(err.Error()))
 		return
 	}

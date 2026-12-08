@@ -113,7 +113,7 @@ func (b *backing) restore(name string) error {
 
 // backupsAPI answers Settings, Backups, at /api/backups.
 //
-//	GET  /api/backups                   where the backups stand, BackupsState
+//	GET  /api/backups                   where the backups stand, backups.State
 //	POST /api/backups/now               makes a backup now
 //	POST /api/backups/folder            {"default": false} asks for a folder, true goes back to the default
 //	POST /api/backups/show              shows the newest backup, or the folder, in Finder
@@ -127,9 +127,7 @@ type backupsAPI struct{ b *backing }
 func (a backupsAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	k := a.b.k
-	failed := func(status int, err error) {
-		answer(w, status, map[string]string{"error": err.Error()})
-	}
+	failed := func(status int, err error) { refuse(w, status, err.Error()) }
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/backups":
 		answer(w, http.StatusOK, k.State())
@@ -144,7 +142,7 @@ func (a backupsAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Default bool `json:"default"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-			failed(http.StatusBadRequest, errors.New("The request is not valid JSON"))
+			refuse(w, http.StatusBadRequest, "The request is not valid JSON")
 			return
 		}
 		folder := ""
@@ -194,7 +192,7 @@ func (a backupsAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Name string `json:"name"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-			failed(http.StatusBadRequest, errors.New("The request is not valid JSON"))
+			refuse(w, http.StatusBadRequest, "The request is not valid JSON")
 			return
 		}
 		if err := a.b.restore(body.Name); err != nil {
@@ -203,6 +201,6 @@ func (a backupsAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	default:
-		failed(http.StatusNotFound, errors.New("No such endpoint"))
+		refuse(w, http.StatusNotFound, "No such endpoint")
 	}
 }

@@ -628,7 +628,7 @@ func (b *bridge) handler(dist string) http.Handler {
 				}
 			}
 		}
-		answer(w, http.StatusOK, lines)
+		standIn(w, lines)
 	})
 	// What the app has made of the walk so far: the reports on the
 	// Desktop, what was shown in Finder, the links opened, the colours of
@@ -649,7 +649,7 @@ func (b *bridge) handler(dist string) http.Handler {
 		grounds := append([]string{}, b.grounds...)
 		reopened := slices.Repeat([]string{"app"}, b.reopened)
 		b.mu.Unlock()
-		answer(w, http.StatusOK, map[string][]string{"reports": reports, "shown": shown, "opened": opened, "grounds": grounds, "reopened": reopened})
+		standIn(w, map[string][]string{"reports": reports, "shown": shown, "opened": opened, "grounds": grounds, "reopened": reopened})
 	})
 	mux.Handle("/", unloaded(handler(os.DirFS(dist), b.wired.api), os.Stdout))
 	return mux
@@ -989,4 +989,11 @@ func TestClosingDownStopsEveryPartForGood(t *testing.T) {
 		t.Errorf("a language model's download after closing down: %+v", j)
 	}
 	b.wired.writers.get.wait()
+}
+
+// standIn answers what a stand-in serves a walk or the app, the bridge's
+// own routes and Exa's, which are no shape of the window's, see TestMain.
+func standIn(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(v)
 }

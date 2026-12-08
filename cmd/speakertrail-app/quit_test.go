@@ -28,9 +28,9 @@ func newLeaving(asked bool) (*leaving, *leaveProbe) {
 	l := &leaving{
 		asked:  func() bool { return asked },
 		system: func() bool { return false },
-		say: func(what string) {
+		say: func(what quitWord) {
 			p.mu.Lock()
-			p.said = append(p.said, what)
+			p.said = append(p.said, string(what))
 			p.mu.Unlock()
 		},
 		stop: func() { p.stopped.Add(1) },

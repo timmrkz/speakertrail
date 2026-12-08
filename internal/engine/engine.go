@@ -110,6 +110,14 @@ type Engine struct {
 	// so the language model judges whom it found, see judge.Judger.Run.
 	// Nil hears nothing. It is set before the first run starts.
 	Ended func(runID int64)
+	// Moved hears each time the going run moves on: it starts, a search
+	// is asked or a profile read, or ends being, links join it or leave
+	// it, and it ends, once its end is saved. It runs with nothing held,
+	// on whichever goroutine moved the run, from several at once, so the
+	// app tells the window where the run stands rather than being asked
+	// every few seconds (#109). Nil hears nothing. It is set before the
+	// first run starts.
+	Moved func()
 
 	mu    sync.Mutex
 	going *going
@@ -160,6 +168,13 @@ type going struct {
 	awaited map[int64]chan struct{}
 	// log is the engine's log with the act that started the run.
 	log *slog.Logger
+}
+
+// moved tells Moved the going run moved on. Nothing is held.
+func (e *Engine) moved() {
+	if e.Moved != nil {
+		e.Moved()
+	}
 }
 
 func (e *Engine) log() *slog.Logger {
@@ -225,7 +240,14 @@ func (e *Engine) CloseIfIdle() (reopen func(), ok bool) {
 // Start begins a run over the due searches, or over the one search named
 // for Check now. It returns the run's id, and false with the going run's
 // id when one goes already.
-func (e *Engine) Start(kind string, only int64) (int64, bool, error) {
+func (e *Engine) Start(kind string, only int64) (id int64, started bool, err error) {
+	// Told once the lock is let go, since Moved may ask where the run
+	// stands.
+	defer func() {
+		if started {
+			e.moved()
+		}
+	}()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.going != nil {
@@ -245,7 +267,7 @@ func (e *Engine) Start(kind string, only int64) (int64, bool, error) {
 	now := e.Store.Now()
 	var run *store.Run
 	var paused []int64
-	err := e.Store.Update(func(d *store.Data) error {
+	err = e.Store.Update(func(d *store.Data) error {
 		var ids, links []int64
 		if only != 0 {
 			if d.Search(only) == nil {
@@ -352,6 +374,7 @@ func (e *Engine) work(g *going) {
 		}
 		e.mu.Unlock()
 		if j.person != 0 {
+			e.moved()
 			e.read(g.ctx, g, j.person)
 		} else {
 			e.check(g.ctx, g, j.search)
@@ -383,6 +406,13 @@ func (e *Engine) Add(text string) (Added, error) {
 	if len(profiles) == 0 {
 		return out, ErrNoLinks
 	}
+	// Links that start a run or join one move it, told once the lock is
+	// let go.
+	defer func() {
+		if out.Run != 0 {
+			e.moved()
+		}
+	}()
 	for {
 		e.mu.Lock()
 		g := e.going
@@ -504,6 +534,12 @@ func (e *Engine) Undo() (store.Undone, error) { return e.step(e.Store.Undo) }
 func (e *Engine) Redo() (store.Undone, error) { return e.step(e.Store.Redo) }
 
 func (e *Engine) step(fn func() (store.Undone, error)) (store.Undone, error) {
+	moved := false
+	defer func() {
+		if moved {
+			e.moved()
+		}
+	}()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	u, err := fn()
@@ -511,6 +547,8 @@ func (e *Engine) step(fn func() (store.Undone, error)) (store.Undone, error) {
 	if err != nil || !u.Done || g == nil {
 		return u, err
 	}
+	// What the run reads may have changed with the step.
+	moved = true
 	var links []int64
 	var read []int64
 	e.Store.Read(func(d *store.Data) {
@@ -907,6 +945,7 @@ func (e *Engine) run(g *going) {
 	e.mu.Lock()
 	e.going = nil
 	e.mu.Unlock()
+	e.moved()
 	g.log.Info("a run ended", "run", g.id, "ended", cmpOr(ended, "finished"))
 	if e.Ended != nil {
 		e.Ended(g.id)
@@ -943,10 +982,12 @@ func (e *Engine) check(ctx context.Context, g *going, id int64) {
 	e.mu.Lock()
 	g.running[id] = start
 	e.mu.Unlock()
+	e.moved()
 	defer func() {
 		e.mu.Lock()
 		delete(g.running, id)
 		e.mu.Unlock()
+		e.moved()
 	}()
 
 	var profiles []search.Profile
@@ -1026,6 +1067,7 @@ func (e *Engine) read(ctx context.Context, g *going, id int64) {
 		if heard != nil {
 			heard(id)
 		}
+		e.moved()
 	}()
 	if ctx.Err() != nil {
 		return

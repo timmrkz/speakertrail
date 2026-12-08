@@ -10,8 +10,29 @@ import (
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
+// stepKind is a step of a run: a check of a search or a read of a
+// profile.
+type stepKind string
+
+const (
+	stepCheck stepKind = "check"
+	stepRead  stepKind = "read"
+)
+
+// fixAction is the one thing that fixes what failed in a run: retire the
+// search, check it again, or nothing.
+type fixAction string
+
+const (
+	actionNone   fixAction = ""
+	actionRetire fixAction = "retire"
+	actionCheck  fixAction = "check"
+)
+
+// nowJSON is what a going run does at this moment: a check of a search
+// or a read of a profile, and since when.
 type nowJSON struct {
-	Kind  string    `json:"kind"`
+	Kind  stepKind  `json:"kind"`
 	Label string    `json:"label"`
 	Since time.Time `json:"since"`
 }
@@ -97,14 +118,14 @@ func runOf(d *store.Data, r *store.Run, going int64, now, reading map[int64]time
 			if s := d.Search(id); s != nil {
 				label = s.Query
 			}
-			pr.Now = append(pr.Now, nowJSON{Kind: "check", Label: label, Since: since})
+			pr.Now = append(pr.Now, nowJSON{Kind: stepCheck, Label: label, Since: since})
 		}
 		for id, since := range reading {
 			label := ""
 			if p := d.Person(id); p != nil {
 				label = p.Name
 			}
-			pr.Now = append(pr.Now, nowJSON{Kind: "read", Label: label, Since: since})
+			pr.Now = append(pr.Now, nowJSON{Kind: stepRead, Label: label, Since: since})
 		}
 		slices.SortFunc(pr.Now, func(a, b nowJSON) int { return a.Since.Compare(b.Since) })
 		// How long is left, from how long the last checks and reads took,
@@ -138,12 +159,15 @@ func runOf(d *store.Data, r *store.Run, going int64, now, reading map[int64]time
 	return out
 }
 
+// runsJSON is the last 50 runs, newest first.
+type runsJSON struct {
+	Runs []runJSON `json:"runs"`
+}
+
 func (a *API) runs(w http.ResponseWriter, r *http.Request) {
 	going, now := a.Engine.Going()
 	reading, _ := a.Engine.Reading()
-	var out struct {
-		Runs []runJSON `json:"runs"`
-	}
+	var out runsJSON
 	a.Store.Read(func(d *store.Data) {
 		out.Runs = make([]runJSON, 0, len(d.Runs))
 		for i := len(d.Runs) - 1; i >= 0 && len(out.Runs) < 50; i-- {
@@ -154,16 +178,35 @@ func (a *API) runs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) currentRun(w http.ResponseWriter, r *http.Request) {
+	send(w, http.StatusOK, a.RunNow())
+}
+
+// RunNow is where runs stand: the going run, or none, and how long one
+// takes. GET /api/runs/current answers it, and the app sends it as the
+// event run each time the going run moves on, see engine.Engine.Moved,
+// so the window follows a run without asking (#109).
+type RunNow struct {
+	Run *runJSON `json:"run"`
+	// Took is about how long a run by hand took lately, in seconds,
+	// null until one finished, which Run says under the pointer.
+	Took *int64 `json:"took_seconds"`
+	// Seq counts every RunNow, so the window keeps the newest of an
+	// answer and an event that cross on their way, or two events told
+	// from two goroutines at once.
+	Seq int64 `json:"seq"`
+}
+
+// RunNow says where runs stand now, from any goroutine. Each is worked
+// out after the one before, so a higher Seq never says less than a
+// lower one.
+func (a *API) RunNow() RunNow {
+	a.runMu.Lock()
+	defer a.runMu.Unlock()
+	a.runSeq++
 	going, _ := a.Engine.Going()
-	out := struct {
-		Run *runJSON `json:"run"`
-		// Took is about how long a run by hand took lately, in seconds,
-		// null until one finished, which Run says under the pointer
-		// (#109).
-		Took *int64 `json:"took_seconds"`
-	}{Run: a.runNow(going)}
+	out := RunNow{Run: a.runNow(going), Seq: a.runSeq}
 	a.Store.Read(func(d *store.Data) { out.Took = took(d.Runs) })
-	send(w, http.StatusOK, out)
+	return out
 }
 
 // lastRuns is how many of the last runs by hand say how long one takes.
@@ -207,7 +250,19 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 		a.startFailed(w, r, err)
 		return
 	}
-	send(w, http.StatusOK, map[string]any{"run_id": id, "started": started})
+	send(w, http.StatusOK, startedJSON{RunID: id, Started: started})
+}
+
+// startedJSON is the run Run started, or the one that went already when
+// Started is false.
+type startedJSON struct {
+	RunID   int64 `json:"run_id"`
+	Started bool  `json:"started"`
+}
+
+// stoppedJSON is a run as it ended once stopped, null if it is gone.
+type stoppedJSON struct {
+	Run *runJSON `json:"run"`
 }
 
 func (a *API) stopRun(w http.ResponseWriter, r *http.Request) {
@@ -222,28 +277,46 @@ func (a *API) stopRun(w http.ResponseWriter, r *http.Request) {
 	// The run as it ended, so the window shows the app's answer rather
 	// than a stopped run it made up (#108). Stop returns once the end is
 	// saved.
-	send(w, http.StatusOK, map[string]*runJSON{"run": a.runNow(id)})
+	send(w, http.StatusOK, stoppedJSON{Run: a.runNow(id)})
+}
+
+// sourceRefJSON is the search a check asked, or the one it was since it
+// was removed.
+type sourceRefJSON struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	Status string `json:"status"`
 }
 
 type checkJSON struct {
-	ID          int    `json:"id"`
-	Source      any    `json:"source"`
-	Mode        string `json:"mode"`
-	HTTPStatus  int    `json:"http_status"`
-	PeopleFound int    `json:"people_found"`
-	Error       string `json:"error"`
-	DurationMS  int64  `json:"duration_ms"`
-	CheckedAt   string `json:"checked_at"`
-	FetchID     *int64 `json:"fetch_id"`
+	ID          int           `json:"id"`
+	Source      sourceRefJSON `json:"source"`
+	Mode        string        `json:"mode"`
+	HTTPStatus  int           `json:"http_status"`
+	PeopleFound int           `json:"people_found"`
+	Error       string        `json:"error"`
+	DurationMS  int64         `json:"duration_ms"`
+	CheckedAt   string        `json:"checked_at"`
+	FetchID     *int64        `json:"fetch_id"`
 }
 
+// failureJSON is what failed in a run, in plain words, and Action the
+// one thing that fixes it.
 type failureJSON struct {
-	What   string `json:"what"`
-	Source any    `json:"source"`
-	Reason string `json:"reason"`
-	Action string `json:"action"`
-	Count  int    `json:"count"`
-	Detail string `json:"detail"`
+	What   stepKind       `json:"what"`
+	Source *sourceRefJSON `json:"source"`
+	Reason string         `json:"reason"`
+	Action fixAction      `json:"action"`
+	Count  int            `json:"count"`
+	Detail string         `json:"detail"`
+}
+
+// runDetailJSON is one run with its checks and what failed in it.
+type runDetailJSON struct {
+	Run      runJSON       `json:"run"`
+	Checks   []checkJSON   `json:"checks"`
+	Failures []failureJSON `json:"failures"`
 }
 
 func (a *API) run(w http.ResponseWriter, r *http.Request) {
@@ -253,31 +326,23 @@ func (a *API) run(w http.ResponseWriter, r *http.Request) {
 	}
 	going, now := a.Engine.Going()
 	reading, _ := a.Engine.Reading()
-	var out *struct {
-		Run      runJSON       `json:"run"`
-		Checks   []checkJSON   `json:"checks"`
-		Failures []failureJSON `json:"failures"`
-	}
+	var out *runDetailJSON
 	a.Store.Read(func(d *store.Data) {
 		run := d.Run(id)
 		if run == nil {
 			return
 		}
-		out = &struct {
-			Run      runJSON       `json:"run"`
-			Checks   []checkJSON   `json:"checks"`
-			Failures []failureJSON `json:"failures"`
-		}{Run: runOf(d, run, going, now, reading), Checks: []checkJSON{}, Failures: []failureJSON{}}
+		out = &runDetailJSON{Run: runOf(d, run, going, now, reading), Checks: []checkJSON{}, Failures: []failureJSON{}}
 		for i, c := range run.Checks {
-			ref := map[string]any{"id": c.SearchID, "name": "a search since removed", "url": "", "status": "retired"}
+			ref := sourceRefJSON{ID: c.SearchID, Name: "a search since removed", Status: "retired"}
 			if s := d.Search(c.SearchID); s != nil {
-				ref["name"], ref["status"] = s.Query, s.Status
+				ref.Name, ref.Status = s.Query, s.Status
 			}
 			status := 200
 			if c.Error != "" {
 				status = 0
-				out.Failures = append(out.Failures, failureJSON{What: "check", Source: ref, Reason: "Exa did not answer this search",
-					Action: "check", Count: 1, Detail: c.Error})
+				out.Failures = append(out.Failures, failureJSON{What: stepCheck, Source: &ref, Reason: "Exa did not answer this search",
+					Action: actionCheck, Count: 1, Detail: c.Error})
 			}
 			out.Checks = append(out.Checks, checkJSON{ID: i + 1, Source: ref, Mode: "search", HTTPStatus: status,
 				PeopleFound: c.PeopleFound, Error: c.Error, DurationMS: c.DurationMS, CheckedAt: c.At.Format(time.RFC3339)})
@@ -290,10 +355,13 @@ func (a *API) run(w http.ResponseWriter, r *http.Request) {
 	send(w, http.StatusOK, out)
 }
 
+// settingsJSON is every setting.
+type settingsJSON struct {
+	Settings []store.Setting `json:"settings"`
+}
+
 func (a *API) settings(w http.ResponseWriter, r *http.Request) {
-	var out struct {
-		Settings []store.Setting `json:"settings"`
-	}
+	var out settingsJSON
 	out.Settings = []store.Setting{}
 	a.Store.Read(func(d *store.Data) {
 		out.Settings = append(out.Settings, d.AllSettings()...)
@@ -342,7 +410,13 @@ func (a *API) keys(w http.ResponseWriter, r *http.Request) {
 		now := a.Store.Now()
 		used, budget = d.Used(engine.Provider, now), d.Int(engine.Provider+"_monthly_searches")
 	})
-	send(w, http.StatusOK, map[string]any{"keys": []store.Use{{Provider: engine.Provider, Used: used, Budget: budget, Set: a.Keys != nil && a.Keys.Has()}}})
+	send(w, http.StatusOK, keysJSON{Keys: []store.Use{{Provider: engine.Provider, Used: used, Budget: budget, Set: a.Keys != nil && a.Keys.Has()}}})
+}
+
+// keysJSON says which search keys are saved, never the keys themselves,
+// and what each has used of its budget.
+type keysJSON struct {
+	Keys []store.Use `json:"keys"`
 }
 
 func (a *API) setKey(w http.ResponseWriter, r *http.Request) {

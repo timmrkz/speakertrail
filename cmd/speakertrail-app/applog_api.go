@@ -49,7 +49,7 @@ func (l logAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "POST /api/log/said":
 		var lines []SaidLine
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, saidMost)).Decode(&lines); err != nil {
-			answer(w, http.StatusBadRequest, map[string]string{"error": "The request is not valid JSON"})
+			refuse(w, http.StatusBadRequest, "The request is not valid JSON")
 			return
 		}
 		clean := l.unnamed()
@@ -61,7 +61,7 @@ func (l logAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "POST /api/log/acted":
 		var a Act
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&a); err != nil {
-			answer(w, http.StatusBadRequest, map[string]string{"error": "The request is not valid JSON"})
+			refuse(w, http.StatusBadRequest, "The request is not valid JSON")
 			return
 		}
 		a.What = l.unnamed()(a.What)
@@ -74,7 +74,7 @@ func (l logAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			On bool `json:"on"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-			answer(w, http.StatusBadRequest, map[string]string{"error": "The request is not valid JSON"})
+			refuse(w, http.StatusBadRequest, "The request is not valid JSON")
 			return
 		}
 		l.log.watchFor(body.On)
@@ -82,23 +82,23 @@ func (l logAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "POST /api/log/show":
 		path := l.log.status().Path
 		if path == "" {
-			answer(w, http.StatusConflict, map[string]string{"error": errors.New("the app keeps no log yet").Error()})
+			refuse(w, http.StatusConflict, errors.New("the app keeps no log yet").Error())
 			return
 		}
 		if err := l.show(path); err != nil {
-			answer(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			refuse(w, http.StatusConflict, err.Error())
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	case "DELETE /api/log":
 		st, err := l.log.removed()
 		if err != nil {
-			answer(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			refuse(w, http.StatusConflict, err.Error())
 			return
 		}
 		answer(w, http.StatusOK, st)
 	default:
-		answer(w, http.StatusNotFound, map[string]string{"error": "No such endpoint"})
+		refuse(w, http.StatusNotFound, "No such endpoint")
 	}
 }
 

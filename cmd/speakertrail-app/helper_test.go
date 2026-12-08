@@ -2,10 +2,15 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"sync"
 	"testing"
+
+	"github.com/timmrkz/speakertrail/internal/shapes"
 )
 
 // The test program is the app too: started with SPEAKERTRAIL_TEST_MAIN
@@ -16,7 +21,27 @@ func TestMain(m *testing.M) {
 		main()
 		return
 	}
-	os.Exit(m.Run())
+	// Every answer the tests send, and the walks when they drive the
+	// bridge, is a shape the window knows by name, see windowShapes, so
+	// no answer goes out in a shape written beside it by hand (#109).
+	var mu sync.Mutex
+	sent := map[reflect.Type]bool{}
+	answeredAs = func(t reflect.Type) {
+		mu.Lock()
+		sent[t] = true
+		mu.Unlock()
+	}
+	code := m.Run()
+	if code == 0 {
+		known := windowShapes()
+		for t := range sent {
+			if t != nil && !shapes.Named(known, t) {
+				fmt.Fprintf(os.Stderr, "an answer was sent as %s, which windowShapes does not name for the window\n", t)
+				code = 1
+			}
+		}
+	}
+	os.Exit(code)
 }
 
 // Started by the build before, to put a build in place or to see that

@@ -28,13 +28,22 @@ const quitAgain = 3 * time.Second
 // app is on its way out. FrameFairy sends the word alone, and its
 // interface kept its own 3000 ms, a second copy of quitAgain.
 type Quitting struct {
-	What string `json:"what"`
-	MS   int64  `json:"ms,omitempty"`
+	What quitWord `json:"what"`
+	MS   int64    `json:"ms,omitempty"`
 }
 
+// quitWord is what Cmd+Q says: ask for the question, going once the app
+// is on its way out.
+type quitWord string
+
+const (
+	quitAsk   quitWord = "ask"
+	quitGoing quitWord = "going"
+)
+
 // quitSaid is what the interface is told for the word leaving says.
-func quitSaid(what string) Quitting {
-	if what == "ask" {
+func quitSaid(what quitWord) Quitting {
+	if what == quitAsk {
 		return Quitting{What: what, MS: quitAgain.Milliseconds()}
 	}
 	return Quitting{What: what}
@@ -80,7 +89,7 @@ type leaving struct {
 	system func() bool
 	// say tells the interface: "ask" for the question, "going" once the app
 	// is on its way out.
-	say func(string)
+	say func(quitWord)
 	// stop stops everything the app started, and quit quits for real.
 	stop func()
 	quit func()
@@ -110,11 +119,11 @@ func (l *leaving) shouldQuit() bool {
 		return false
 	case !l.windowGone && !l.asked() && l.clock().Sub(l.askedAt) > quitAgain:
 		l.askedAt = l.clock()
-		l.say("ask")
+		l.say(quitAsk)
 		return false
 	}
 	l.going = true
-	l.say("going")
+	l.say(quitGoing)
 	go func() {
 		l.stop()
 		l.mu.Lock()
@@ -196,7 +205,7 @@ type quitAPI struct{ leave *leaving }
 func (q quitAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method+" "+r.URL.Path != "POST /api/quit/stay" {
-		answer(w, http.StatusNotFound, map[string]string{"error": "No such endpoint"})
+		refuse(w, http.StatusNotFound, "No such endpoint")
 		return
 	}
 	q.leave.stay()

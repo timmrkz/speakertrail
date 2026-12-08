@@ -58,33 +58,46 @@ var ErrChangedSince = errors.New("this has changed since, so it cannot be taken 
 
 // Thing is what one change reaches, and what an undo of it shows.
 type Thing struct {
-	// Kind is person, search, exclusion, template, points or setting.
-	Kind string `json:"kind"`
+	Kind ThingKind `json:"kind"`
 	// ID is the person's, the search's or the exclusion's.
 	ID int64 `json:"id,omitempty"`
 	// Key is the setting's.
 	Key string `json:"key,omitempty"`
 }
 
+// ThingKind is what kind of thing a change reaches.
+type ThingKind string
+
+// The kinds of thing a change reaches, see Thing.
+const (
+	KindPerson    ThingKind = "person"
+	KindPeople    ThingKind = "people"
+	KindSearch    ThingKind = "search"
+	KindExclusion ThingKind = "exclusion"
+	KindTemplate  ThingKind = "template"
+	KindPoints    ThingKind = "points"
+	KindSetting   ThingKind = "setting"
+)
+
 // PersonThing is the person with the id.
-func PersonThing(id int64) Thing { return Thing{Kind: "person", ID: id} }
+func PersonThing(id int64) Thing { return Thing{Kind: KindPerson, ID: id} }
 
 // SearchThing is the profile search with the id.
-func SearchThing(id int64) Thing { return Thing{Kind: "search", ID: id} }
+func SearchThing(id int64) Thing { return Thing{Kind: KindSearch, ID: id} }
 
 // ExclusionThing is the exclusion with the id.
-func ExclusionThing(id int64) Thing { return Thing{Kind: "exclusion", ID: id} }
+func ExclusionThing(id int64) Thing { return Thing{Kind: KindExclusion, ID: id} }
 
 // TemplateThing is the template of a first message, all its parts.
-func TemplateThing() Thing { return Thing{Kind: "template"} }
+func TemplateThing() Thing { return Thing{Kind: KindTemplate} }
 
 // PointsThing is the points of the fit, which Back to the start in
 // Rounds sets where they began.
-func PointsThing() Thing { return Thing{Kind: "points"} }
+func PointsThing() Thing { return Thing{Kind: KindPoints} }
 
 // SettingThing is the setting with the key, one of Defaults or
 // LinkedInOpensKey.
-func SettingThing(key string) Thing { return Thing{Kind: "setting", Key: key} }
+func SettingThing(key string) Thing { return Thing{Kind: KindSetting, Key: key} }
 
 // LinkedInOpensKey is the setting of the browser profile LinkedIn opens
 // in, which is kept apart from the others, see Data.LinkedInOpens.
@@ -156,7 +169,7 @@ type Undone struct {
 }
 
 // PeopleThing is the people a step brought in or took out.
-func PeopleThing() Thing { return Thing{Kind: "people"} }
+func PeopleThing() Thing { return Thing{Kind: KindPeople} }
 
 // Edit is Update for a change Tim makes, which Undo can take back. what
 // is everything fn may change that Undo should put back. Whatever else fn

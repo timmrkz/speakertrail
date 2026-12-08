@@ -132,7 +132,7 @@ func (x *inventedExa) serve(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	answer(w, http.StatusOK, map[string]any{"results": results})
+	standIn(w, map[string]any{"results": results})
 }
 
 // cities are the places a search may end in, as Exa writes them. Those

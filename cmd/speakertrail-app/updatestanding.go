@@ -69,15 +69,25 @@ func (s *UpdateState) following() string {
 // word: merged in the colour of a warning, closed without a merge in the
 // colour of an error. Tim followed PR #46 after it was merged and the page
 // called it closed. One the channel list says neither of is not open.
-func (s *UpdateState) ended() (word, tone string) {
+func (s *UpdateState) ended() (word string, tone channelTone) {
 	switch s.Ended {
 	case "merged":
-		return "merged", "warn"
+		return "merged", toneWarn
 	case "closed":
-		return "closed", "err"
+		return "closed", toneErr
 	}
-	return "not open", "warn"
+	return "not open", toneWarn
 }
+
+// channelTone is the colour of the channel list: none, a warning or an
+// error.
+type channelTone string
+
+const (
+	toneNone channelTone = ""
+	toneWarn channelTone = "warn"
+	toneErr  channelTone = "err"
+)
 
 // conflicted says the pull request followed no longer merges into main.
 // Its builds still come, but CI does not run on them.
@@ -222,7 +232,7 @@ func (s *UpdateState) standing() UpdateStanding {
 	// by itself: which channel to follow next is the person's to say.
 	case "gone":
 		word, tone := s.ended()
-		return UpdateStanding{Mark: tone, Head: channelName(s.Gone) + " is " + word, More: "Nothing downloads until you choose what to follow next."}
+		return UpdateStanding{Mark: string(tone), Head: channelName(s.Gone) + " is " + word, More: "Nothing downloads until you choose what to follow next."}
 	}
 	if name == "" {
 		return UpdateStanding{Mark: "idle", Head: "Built on this Mac", More: "It stays as it is until you choose a channel to follow."}

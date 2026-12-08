@@ -4,9 +4,7 @@
 // asked once when a screen that shows it opens and after each press. One
 // watch for Settings and Report a Problem alike, so neither shows a state
 // the other has left. See cmd/speakertrail-app/speechmodels.go.
-import { Events } from '@wailsio/runtime'
-import { api, type SpeechModel, type SpeechState } from './api'
-import { AppEvent } from './events'
+import { api, AppEvent, on, type SpeechModel, type SpeechState } from './api'
 
 class SpeechWatch {
   state = $state<SpeechState>({ models: [], folder: '' })
@@ -31,8 +29,8 @@ class SpeechWatch {
   // stops following, for the screen's effect to call.
   watch(): () => void {
     if (this.users++ === 0) {
-      this.off = Events.On(AppEvent.speech, (ev) => {
-        this.state = ev.data as SpeechState
+      this.off = on(AppEvent.speech, (st) => {
+        this.state = st
         this.loaded = true
       })
     }

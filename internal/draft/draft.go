@@ -62,7 +62,7 @@ type Job struct {
 	Error string `json:"error,omitempty"`
 	// Fix says what in Settings fixes the failure, when something there
 	// does: FixExaKey, FixLanguageModel or FixTemplate.
-	Fix string `json:"fix,omitempty"`
+	Fix Fix `json:"fix,omitempty"`
 	// Problem says why a draft that is done lacks the model's part: its
 	// answer did not fit the schema, so the message has … there for Tim
 	// to write.
@@ -81,28 +81,31 @@ func over(state string) bool {
 	return state == "done" || state == "failed" || state == "cancelled"
 }
 
+// Fix is what in Settings fixes a failed draft, see Job.Fix.
+type Fix string
+
 // What in Settings fixes a failed draft, see Job.Fix.
 const (
 	// FixExaKey is the Exa key, and its monthly budget beside it.
-	FixExaKey = "exa_key"
+	FixExaKey Fix = "exa_key"
 	// FixLanguageModel is the language model, downloaded or swapped for
 	// a smaller one.
-	FixLanguageModel = "language_model"
+	FixLanguageModel Fix = "language_model"
 	// FixTemplate is the first message template.
-	FixTemplate = "template"
+	FixTemplate Fix = "template"
 )
 
 // fixed is a failure that something in Settings fixes, see Job.Fix.
 type fixed struct {
 	err error
-	fix string
+	fix Fix
 }
 
 func (f fixed) Error() string { return f.err.Error() }
 func (f fixed) Unwrap() error { return f.err }
 
 // fixIn marks err as fixed by fix in Settings, and leaves nil as it is.
-func fixIn(fix string, err error) error {
+func fixIn(fix Fix, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -110,7 +113,7 @@ func fixIn(fix string, err error) error {
 }
 
 // fixOf is what in Settings fixes err, or "" when nothing there does.
-func fixOf(err error) string {
+func fixOf(err error) Fix {
 	if f, ok := errors.AsType[fixed](err); ok {
 		return f.fix
 	}

@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { Events } from '@wailsio/runtime'
-  import { AppEvent } from '../events'
-  import { api, type BackupAbout, type BackupsState } from '../api'
+  import { api, AppEvent, on, type BackupAbout, type BackupsState } from '../api'
   import { fmtDateTime, plural, size } from '../format'
   import { Problem } from '../problem.svelte'
   import Busy from './Busy.svelte'
@@ -103,7 +101,7 @@
   }
 
   $effect(() => {
-    const off = Events.On(AppEvent.backups, (ev) => (st = ev.data as BackupsState))
+    const off = on(AppEvent.backups, (data) => (st = data))
     read()
     return off
   })

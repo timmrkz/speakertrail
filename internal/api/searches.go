@@ -74,23 +74,28 @@ func searchOf(s *store.Search, y store.SearchYield) searchJSON {
 // searches lists the profile searches in the order runs take them, see
 // store.Data.InRunOrder, those whose words hold q if it is given. The
 // counts are of every search, whatever q is.
+// searchesJSON is what Searches shows, GET /api/sources.
+type searchesJSON struct {
+	Sources []searchJSON `json:"sources"`
+	// All is how many searches there are, LedToConnections how many
+	// found someone Tim connected with, Paused how many are paused.
+	All              int     `json:"all"`
+	LedToConnections int     `json:"led_to_connections"`
+	Paused           int     `json:"paused"`
+	Top              topJSON `json:"top"`
+}
+
+// topJSON is the line on Searches: of the last connections from the
+// order of open people, up to Of, how many were in its top Of then.
+type topJSON struct {
+	Of   int `json:"of"`
+	Last int `json:"last"`
+	Top  int `json:"top"`
+}
+
 func (a *API) searches(w http.ResponseWriter, r *http.Request) {
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	var out struct {
-		Sources []searchJSON `json:"sources"`
-		// All is how many searches there are, LedToConnections how many
-		// found someone Tim connected with, Paused how many are paused.
-		All              int `json:"all"`
-		LedToConnections int `json:"led_to_connections"`
-		Paused           int `json:"paused"`
-		// Top is the line on Searches: of the last connections from the
-		// order of open people, up to Of, how many were in its top Of then.
-		Top struct {
-			Of   int `json:"of"`
-			Last int `json:"last"`
-			Top  int `json:"top"`
-		} `json:"top"`
-	}
+	var out searchesJSON
 	a.Store.Read(func(d *store.Data) {
 		out.Top.Of = store.TopOf
 		out.Top.Last, out.Top.Top = d.TopByFit()

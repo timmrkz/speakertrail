@@ -66,14 +66,14 @@ func (a groundAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPut {
 		w.Header().Set("Allow", http.MethodPut)
-		answer(w, http.StatusMethodNotAllowed, map[string]string{"error": "Only PUT"})
+		refuse(w, http.StatusMethodNotAllowed, "Only PUT")
 		return
 	}
 	var body struct {
 		Dark *bool `json:"dark"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.Dark == nil {
-		answer(w, http.StatusBadRequest, map[string]string{"error": "Say whether the page is dark"})
+		refuse(w, http.StatusBadRequest, "Say whether the page is dark")
 		return
 	}
 	window := "app"

@@ -160,14 +160,16 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *wiring {
 	// so the window follows it without asking (#109).
 	e.Moved = func() { sh.emit(eventRun.with(answers.RunNow())) }
 	// Report a Problem in a window of its own, with Dictate, see bugs.go,
-	// report.go and listen.go. The speech model is loaded on the first
-	// press of Dictate and kept until it is removed or the app quits.
+	// report.go and listen.go. The speech model is loaded as the app
+	// opens, as FrameFairy's is, or on the first press of Dictate after
+	// it was downloaded, and kept until it is removed or the app quits.
 	w.host = &speech.Host{Open: sh.speech}
 	voices.hearing, voices.letGo = w.host.Held, w.host.KeepNone
 	w.dictate = &listening{host: w.host, models: voices, mic: sh.mic,
 		say:  func(d Dictation) { sh.emit(eventDictation.with(d)) },
 		loud: func(n Loudness) { sh.emit(eventLoudness.with(n)) },
 	}
+	w.dictate.running.Go(w.dictate.warm)
 	w.report = newReporting(afero.NewOsFs(), filepath.Join(dir, "report"))
 	w.report.stop = w.dictate.CancelListening
 	w.report.told = func(open bool) { sh.emit(eventReportWindow.with(open)) }

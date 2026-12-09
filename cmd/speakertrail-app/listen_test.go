@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"math"
 	"os"
@@ -1333,3 +1334,70 @@ func (s *standInSpeech) Recognize(samples []float32, rate int) []speech.Token {
 }
 
 func (*standInSpeech) Close() {}
+
+// The speech model here is loaded as the app opens and kept, as
+// FrameFairy's is, so the first dictation hears with it at once: its
+// recording loads nothing more. Tim found Speaker Trail's dictation
+// slower than FrameFairy's, which loaded it on its first press.
+func TestTheSpeechModelIsLoadedAsTheAppOpens(t *testing.T) {
+	var opened atomic.Int32
+	speaking := &standInSpeech{}
+	f := testListening(t, func(dir string) (speech.Recognizer, error) {
+		opened.Add(1)
+		return speaking.open(dir)
+	})
+	f.warm()
+	if got := opened.Load(); got != 1 {
+		t.Fatalf("the model was loaded %d times as the app opened, want once", got)
+	}
+	if f.host.Held() {
+		t.Fatal("warming still holds the model, so it could not be removed")
+	}
+	_, dir := f.models.inUse()
+	rec, release, err := f.host.Speech(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if got := opened.Load(); got != 1 || rec == nil {
+		t.Errorf("the first dictation loaded the model again, %d loads in all", got)
+	}
+}
+
+// Without a speech model here nothing loads, and Dictate says to download
+// one, as before.
+func TestNoSpeechModelLoadsNothingAsTheAppOpens(t *testing.T) {
+	f := &listening{host: &speech.Host{Open: func(string) (speech.Recognizer, error) {
+		t.Error("a model was loaded with none here")
+		return nil, errors.New("none")
+	}}, models: newSpeechModels(t.TempDir(), nil)}
+	f.warm()
+}
+
+// Warming from several goroutines at once, while dictations ask for the
+// model, loads it once, and all of them share it.
+func TestWarmingAndDictatingAtOnceLoadOnce(t *testing.T) {
+	var opened atomic.Int32
+	speaking := &standInSpeech{}
+	f := testListening(t, func(dir string) (speech.Recognizer, error) {
+		opened.Add(1)
+		return speaking.open(dir)
+	})
+	_, dir := f.models.inUse()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(f.warm)
+		wg.Go(func() {
+			_, release, err := f.host.Speech(context.Background(), dir)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			release()
+		})
+	}
+	wg.Wait()
+	if got := opened.Load(); got != 1 {
+		t.Errorf("the model was loaded %d times, want once", got)
+	}
+}

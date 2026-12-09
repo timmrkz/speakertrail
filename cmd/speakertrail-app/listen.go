@@ -380,6 +380,28 @@ func (l *listening) opener() func(dir string) (speech.Recognizer, error) {
 	}
 }
 
+// warm loads the speech model here and keeps it loaded, as FrameFairy
+// does from the moment it opens, so the first words of the first
+// dictation come as fast as every later one. Speaker Trail once loaded it
+// on the first press of Dictate, and Tim found its dictation slower than
+// FrameFairy's (9 December 2026). With no model here it does nothing,
+// and the first press after a download loads it, as before.
+func (l *listening) warm() {
+	_, dir := l.models.inUse()
+	if dir == "" {
+		return
+	}
+	began := time.Now()
+	l.host.Keep(dir)
+	_, release, err := l.host.Speech(context.Background(), dir)
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "listen").Err(err).Msg("the speech model could not load")
+		return
+	}
+	release()
+	theLog.line(zerolog.InfoLevel, "listen").Int64("ms", time.Since(began).Milliseconds()).Msg("the speech model is loaded and kept while the app is open")
+}
+
 // heldSpeech is the speech model kept, held by a recording, which lets go
 // of it when it is closed.
 type heldSpeech struct {

@@ -1040,6 +1040,16 @@ func TestTheModelsAgeDecides(t *testing.T) {
 	if len(d.JudgeUnderRejected(t0)) != 0 {
 		t.Errorf("under Rejected Judge judges %v again", d.JudgeUnderRejected(t0))
 	}
+	if _, _, rejected := d.JudgeCounts(t0); rejected != 0 {
+		t.Errorf("the button counts %d under Rejected", rejected)
+	}
+	// Unless a build without the age dropped it.
+	age, each := model.Judgement.Checks.Age, model.Judgement.Each
+	model.Judgement.Checks.Age, model.Judgement.Each = nil, nil
+	if !slices.Equal(d.JudgeUnderRejected(t0), []int64{model.ID}) {
+		t.Errorf("a lost age under Rejected is not judged again: %v", d.JudgeUnderRejected(t0))
+	}
+	model.Judgement.Checks.Age, model.Judgement.Each = age, each
 	// A report says both ages, the model's and the steps'.
 	shared, _ := d.share(t0)
 	for _, sh := range shared {

@@ -344,11 +344,13 @@ be some years too old:
 - The app rejects for age only whom even the youngest the profile
   allows is over 40, `rubric.Slack`: a first job or a business of their
   own may have begun 5 years younger, years of work 3. Of the people Tim
-  decided on himself, likely over 40 by such a step alone, he connected
-  with 6 of 11, and with 12 of 48 of the others over 40.
+  connected with or rejected himself in that report, he connected with 6
+  of the 12 over 40 by the guess but not by its youngest, 11 of the 47
+  over 40 by both, and 173 of the 293 of 40 or younger. Counted with the
+  people round 2 rejected, 6 of 24, 11 of 105 and 173 of 445.
 
-On that report, 37 of the 197 rejected for age are open again, aged 41
-to 47 by the guess. The guesses that are far too young stay: a profile
+On that report, 36 of the 197 rejected for age are open again, 3 of
+them for a better reading alone, aged 41 to 47 by the guess. The guesses that are far too young stay: a profile
 that lists only its latest years, like a yoga teacher's 9 years, looks
 31 for someone of about 50, and nothing on it says more.
 

@@ -624,7 +624,7 @@ func (e *Engine) Paste(id int64, text string, hrefs []string, added bool) (named
 		// The page's About may state years of work, which make them older
 		// than the jobs Exa read.
 		l := &p.LinkedIn
-		l.BornAbout, l.AgeReason = older(l.BornAbout, l.AgeReason, prof.Text, now.Year())
+		l.BornAbout, l.AgeReason = reread(l.BornAbout, l.AgeReason, prof.Text, now.Year())
 		score(p, now)
 		// The going run no longer waits for them, nor counts them.
 		if run := d.Run(runID); run != nil && !p.ToRead && !slices.ContainsFunc(run.Reads, func(r store.Read) bool { return r.PersonID == id }) {
@@ -1202,14 +1202,14 @@ const maxRoles = 3
 // saw "19 year old student" shown as about 25 on 10 November 2026.
 func careerOf(prof search.Profile, now time.Time) (born int, reason, roles string) {
 	born, reason, roles = career(prof.Career)
-	born, reason = older(born, reason, prof.Text, now.Year())
+	born, reason = reread(born, reason, prof.Text, now.Year())
 	if age := rubric.StatedAge(prof.Headline); age > 0 {
 		born, reason = now.Year()-age, fmt.Sprintf("Headline says %d in %d", age, now.Year())
 	}
 	return born, reason, roles
 }
 
-// older is the year of birth the jobs, the education and the years of
+// reread is the year of birth the jobs, the education and the years of
 // work in a profile text point to, see rubric.StepsOf and
 // rubric.WorkedSince, when it makes the person older than born, or born
 // as it is. An age the headline states is never changed. An age the
@@ -1218,7 +1218,7 @@ func careerOf(prof search.Profile, now time.Time) (born int, reason, roles strin
 // whose step the text shows, see rubric.Shown, so a step a newer rubric
 // reads as younger, like an apprenticeship listed as a job, makes the
 // person younger too.
-func older(born int, reason, text string, year int) (int, string) {
+func reread(born int, reason, text string, year int) (int, string) {
 	if strings.HasPrefix(reason, "Headline says") {
 		return born, reason
 	}
@@ -1272,7 +1272,7 @@ func (e *Engine) rescore() error {
 			if p.Rubric != rubric.Version {
 				in := rubricPerson(p, now)
 				todo[p.ID] = in
-				in.BornAbout, in.AgeReason = older(in.BornAbout, in.AgeReason, p.LinkedIn.Text, now.Year())
+				in.BornAbout, in.AgeReason = reread(in.BornAbout, in.AgeReason, p.LinkedIn.Text, now.Year())
 				aged[p.ID] = in
 			}
 		}

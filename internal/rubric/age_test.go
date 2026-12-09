@@ -96,6 +96,18 @@ func TestBornAbout(t *testing.T) {
 			{Title: "Praktikum", Org: "Muster Werkstatt", From: 2021, To: 2021},
 			{Title: "Bürokauffrau", Org: "Muster GmbH", From: 2018, To: 2021},
 		}, 1996, "First job from 2018"},
+		{"a PhD student is no student of 19", []rubric.Step{
+			{Title: "Gründer", Org: "Probe Labs", From: 2022},
+			{Title: "PhD Student", Org: "Universität Beispiel", From: 2017, To: 2022},
+			{Title: "Ingenieur", Org: "Muster AG", From: 2014, To: 2017},
+		}, 1992, "First job from 2014"},
+		{"a head of training is no apprentice", []rubric.Step{
+			{Title: "Inhaber", Org: "Probe Werkstatt", From: 2020},
+			{Title: "Ausbildungsleiter", Org: "Muster AG", From: 2010, To: 2020},
+		}, 1988, "First job from 2010"},
+		{"a Fachabitur at a Berufskolleg is no apprenticeship", []rubric.Step{
+			{Education: true, Title: "Fachhochschulreife", Org: "Berufskolleg Beispielstadt", From: 2012, To: 2014},
+		}, 1995, "School until 2014"},
 		{"an MBA says nothing", []rubric.Step{
 			{Education: true, Title: "Master of Business Administration (MBA)", From: 2005, To: 2010},
 			{Education: true, Title: "Bachelor of Arts, Industrial Design", From: 2010, To: 2014},

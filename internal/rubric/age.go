@@ -41,7 +41,7 @@ var schooling = []stage{
 	{"Meister", words(`\w*meister(?:in)?|meisterschule|meisterprüfung`), 22, 25},
 	// Not "Ausbildung" alone, which is also a yoga teacher's training at 40.
 	{"Apprenticeship", words(`apprenticeship|berufsausbildung|duale? ausbildung|lehre|\w*kauf(?:mann|frau)|geselle|gesellin|ihk|merchant|vocational training`), 17, 20},
-	{"School", words(`abitur|fachabitur|abi|gymnasium|realschule|gesamtschule|hauptschule|mittlere reife|high school|secondary school|a-levels?|schule`), 0, 19},
+	{"School", words(`abitur|fachabitur|\w*hochschulreife|abi|gymnasium|realschule|gesamtschule|hauptschule|mittlere reife|high school|secondary school|a-levels?|schule`), 0, 19},
 }
 
 // Jobs people usually start younger than a first proper job. A job
@@ -53,9 +53,11 @@ var schooling = []stage{
 // rejected, where it began at about 17.
 var (
 	studentJob    = words(`praktikant\w*|praktikum|intern|internship|werkstudent\w*|working student|studentische hilfskraft|student assistant|aushilfe|minijob|ferienjob|studium|student(?:in)?|bachelor-student\w*`)
-	apprenticeJob = words(`azubi|auszubildende[rn]?|apprentice|lehrling|ausbildung\w*`)
+	apprenticeJob = words(`azubi|auszubildende[rn]?|apprentice|lehrling|ausbildung`)
 	studying      = words(`werkstudent\w*|working student|studentische hilfskraft|student assistant|studium|student(?:in)?|bachelor-student\w*`)
-	laterTraining = words(`\w*yoga\w*|\w*coach\w*|heilprakt\w*|\w*trainer\w*|\w*therap\w*|pilates\w*|\w*meister\w*|\w*lehrer\w*`)
+	laterTraining = words(`\w*yoga\w*|\w*coach\w*|heilprakt\w*|\w*trainer\w*|\w*therap\w*|pilates\w*|\w*meister\w*|\w*lehrer\w*|\w*techniker\w*|\w*fachwirt\w*|weiterbildung\w*`)
+	// doctoral is a doctorate's student, about 26, not a student of 19.
+	doctoral = words(`ph\.? ?d\.?|doktorand\w*|doctoral|promotion\w*`)
 )
 
 // mba is a master's that says nothing of age, since people take it at
@@ -66,6 +68,7 @@ var mba = words(`mba|executive master\w*|master of business administration`)
 
 // vocational is a school where an apprenticeship is taught, so an
 // "Ausbildung" there is one, unlike a yoga teacher's training at 40.
+// The Fachabitur a Berufskolleg also teaches is a school, not one.
 var vocational = words(`\w*beruf\w*schule\w*|berufskolleg\w*|berufsbildende\w*|ihk|handwerkskammer`)
 
 // BeforeStudies is how many years before a first degree or a student
@@ -100,7 +103,7 @@ func BornAbout(steps []Step) (year int, reason string) {
 		if s.Education {
 			for _, st := range schooling {
 				matched := st.pattern.MatchString(s.Title)
-				if st.name == "Apprenticeship" && !matched && vocational.MatchString(s.Org) && !laterTraining.MatchString(s.Title) {
+				if st.name == "Apprenticeship" && !matched && vocational.MatchString(s.Org) && apprenticeJob.MatchString(s.Title) && !laterTraining.MatchString(s.Title) {
 					matched = true
 				}
 				if !matched {
@@ -125,7 +128,7 @@ func BornAbout(steps []Step) (year int, reason string) {
 		switch {
 		case apprenticeJob.MatchString(s.Title) && !laterTraining.MatchString(s.Title):
 			try(s.From-17, fmt.Sprintf("Apprenticeship from %d", s.From))
-		case studentJob.MatchString(s.Title):
+		case studentJob.MatchString(s.Title) && !doctoral.MatchString(s.Title):
 			try(s.From-19, fmt.Sprintf("Student job from %d", s.From))
 		case studies > 0 && s.From <= studies && s.From >= studies-BeforeStudies:
 			try(s.From-17, fmt.Sprintf("Job before studying from %d", s.From))
@@ -165,7 +168,7 @@ func firstStudies(steps []Step) int {
 				}
 			}
 		} else {
-			ok = studying.MatchString(s.Title)
+			ok = studying.MatchString(s.Title) && !doctoral.MatchString(s.Title)
 		}
 		if ok && (first == 0 || s.From < first) {
 			first = s.From

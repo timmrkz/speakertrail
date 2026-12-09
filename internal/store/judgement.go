@@ -102,10 +102,11 @@ func (d *Data) RejectedBecause(p *Person, now time.Time) string {
 
 // overAge is the age the person likely has when it is over OverAge, and
 // 0 when it is not or nobody knows. Not when the youngest their profile
-// allows is OverAge or less, see rubric.Slack: of the people Tim decided
-// on himself, likely over 40 by a first job or a business of their own
-// alone, he connected with 6 of 11, and with 12 of 48 of the others over
-// 40 (his report of 9 December 2026).
+// allows is OverAge or less, see rubric.Slack. In Tim's report of 9
+// December 2026, of the people he connected with or rejected himself,
+// he connected with 6 of the 12 over 40 by the guess but not by its
+// youngest, 11 of the 47 over 40 by both, and 173 of the 293 of 40 or
+// younger.
 func overAge(p *Person, now time.Time) int {
 	if b := p.LinkedIn.BornAbout; b > 0 && now.Year()-b-rubric.Slack(p.LinkedIn.AgeReason) > OverAge {
 		return now.Year() - b

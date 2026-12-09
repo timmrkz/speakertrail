@@ -319,6 +319,39 @@ it, and they count from 20. Of the guesses in that report, 75 of 557
 changed, all older. Two more of whom Tim rejected as too old came to
 over 40, and one he connected with.
 
+Tim, 9 December 2026: "the app is not very good at determining how old
+somebody is", so people are rejected for an age they are not. Read
+against their profiles in his report of that day, most of the 197
+rejected for age show it, a degree or a first job of the 1990s. The
+guesses near 40 rest on how old most people are at a step, so they can
+be some years too old:
+
+- A job titled as training or studies, like "Ausbildung zum Koch" or
+  "Studium", is an apprenticeship from 17 or a student job from 19, not
+  a first job at 22. Not a training people take later in life, like a
+  yoga teacher's or a coach's.
+- A job that begins up to 4 years before a first degree, an
+  apprenticeship or a job as a student, `rubric.BeforeStudies`, is one
+  held before studying, from 17. One longer before stays a first job,
+  since people also go back to study.
+- An MBA says nothing, since people take it at any age. An "Ausbildung"
+  at a vocational school, like a Berufsschule, is an apprenticeship.
+- An age is guessed from what the search answered, which is not kept,
+  and read again from the profile text when the rubric changes. Until 9
+  December 2026 a reading again only made people older. Now, where the
+  text shows the step the age came from, `rubric.Shown`, the text
+  decides, so a better reading makes them younger too.
+- The app rejects for age only whom even the youngest the profile
+  allows is over 40, `rubric.Slack`: a first job or a business of their
+  own may have begun 5 years younger, years of work 3. Of the people Tim
+  decided on himself, likely over 40 by such a step alone, he connected
+  with 6 of 11, and with 12 of 48 of the others over 40.
+
+On that report, 37 of the 197 rejected for age are open again, aged 41
+to 47 by the guess. The guesses that are far too young stay: a profile
+that lists only its latest years, like a yoga teacher's 9 years, looks
+31 for someone of about 50, and nothing on it says more.
+
 The guess takes the oldest age any step on the profile points to: a
 degree, a school, a student job, or a first job when there are two or
 more. A profile often lists only its latest jobs, so the years of work

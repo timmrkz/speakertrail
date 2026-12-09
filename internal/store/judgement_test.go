@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -971,5 +972,53 @@ func TestOpeningKeepsTimsRejectionBesideTheModels(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The app rejects for age only whom even the youngest the profile allows
+// is over 40: a first job at 22 may have been an apprenticeship at 17.
+// Tim, 9 December 2026: the guess lies far from the real age, so an age
+// near the line crosses it all the time. All invented.
+func TestTheAgeRejectsOnlyWhenSure(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	for i, c := range []struct {
+		age     int
+		reason  string
+		because string
+	}{
+		{43, "First job from %d", ""},
+		{45, "Own business from %d", ""},
+		{46, "First job from %d", "Likely 46, over 40"},
+		{43, "Diplom from %d", "Likely 43, over 40"},
+		{43, "19 years of jobs on the profile", ""},
+		{44, "20 years of jobs on the profile", "Likely 44, over 40"},
+	} {
+		reason := c.reason
+		if strings.Contains(reason, "%d") {
+			reason = fmt.Sprintf(reason, t0.Year()-c.age+22)
+		}
+		p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-alt-%d", i), Name: fmt.Sprintf("Probe Alt%d", i), City: "Köln",
+			BornAbout: t0.Year() - c.age, AgeReason: reason, Text: fmt.Sprintf("# Probe Alt%d\n\nKeramik.", i)}, s, 0, t0)
+		d.CutLongTail(t0)
+		if got := AutoRejectedBecause(p); got != c.because {
+			t.Errorf("%d, %q: rejected because %q, want %q", c.age, reason, got, c.because)
+		}
+	}
+}
+
+// Whom the app rejected for an age it is no longer sure of is open again
+// at the next cut, though no language model judged them.
+func TestAnAgeNoLongerSureOpensAgain(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-wieder", Name: "Probe Wieder", City: "Köln",
+		BornAbout: t0.Year() - 43, AgeReason: "First job from 2005", Text: "# Probe Wieder\n\nKeramik."}, s, 0, t0)
+	p.AutoRejected = &AutoRejection{Because: "Likely 43, over 40", At: t0}
+	d.CutLongTail(t0)
+	if p.AutoRejected != nil || JudgingRejected(p) {
+		t.Errorf("still rejected: %+v", p.AutoRejected)
 	}
 }

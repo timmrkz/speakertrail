@@ -1012,7 +1012,8 @@ untrusted, and shown as text. The app's log names the person by id and
 the verdict, never the why.
 
 The app rejects too, whatever the verdict, someone likely older than
-40, `store.OverAge`, and someone whose fit is 15 or less,
+40, `store.OverAge`, when even the youngest their profile allows is
+over 40, see [fit-score.md](fit-score.md#4-younger), and someone whose fit is 15 or less,
 `store.FitCut`, see `store.Data.CutLongTail`. Tim, 5 December 2026:
 "chances are I don't need to talk to anyone who's over 40", and that
 evening: "Let's be strict about the age, and then the points in
@@ -1028,7 +1029,8 @@ three such people still open at 13, 5 and 2: "I'm not sure if the
 judgment didn't happen or whether the rejection didn't happen because
 I thought that's the requirement now." Whom the model is still to
 judge, with a text and no judgement yet, waits for it. Whom it cut and no longer holds for, as a fit that
-rose, is open again at the next cut. It lives on the person as
+rose or an age read younger, is open again at the next cut, and the
+model judges them like anyone new. It lives on the person as
 `auto_rejected`, `store.AutoRejection`, never in the profile's review.
 The person says why as `rejected_because`, like "Likely 45, over 40" or
 "A fit of 12, 15 or less", in the title of the row's verdict, with how

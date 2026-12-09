@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/timmrkz/speakertrail/internal/rubric"
@@ -137,7 +138,16 @@ func (d *Data) CutLongTail(now time.Time) int {
 	hidden := d.Hidden()
 	n := 0
 	for _, p := range d.People {
-		if !isOpen(p, now, hidden) || p.LinkedIn.Text != "" && p.Judgement == nil && !cutForAge(p, now) {
+		if !isOpen(p, now, hidden) {
+			continue
+		}
+		if p.LinkedIn.Text != "" && p.Judgement == nil && !cutForAge(p, now) {
+			// Whom an age rejected that no longer holds, since a newer
+			// rubric reads it younger or less sure, is open again, for
+			// the language model to judge like anyone new.
+			if a := p.AutoRejected; a != nil && !a.TakenBack && strings.HasPrefix(a.Because, "Likely ") {
+				p.AutoRejected, p.UpdatedAt = nil, now
+			}
 			continue
 		}
 		if d.cut(p, now) {

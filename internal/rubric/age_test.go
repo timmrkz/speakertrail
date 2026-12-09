@@ -66,6 +66,43 @@ func TestBornAbout(t *testing.T) {
 			{Title: "Gründerin", Org: "Probe Keramik", From: 2020},
 			{Title: "Verkäuferin", Org: "Muster Mode", From: 2015, To: 2020},
 		}, 1993, "First job from 2015"},
+		// Training and studies listed as a job began younger than a first
+		// job at 22. Tim's report of 9 December 2026 had a cook guessed
+		// at 41 from his "Ausbildung zum Koch" of 2007.
+		{"an apprenticeship listed as a job", []rubric.Step{
+			{Title: "Küchenchef", Org: "Probe Bistro", From: 2014},
+			{Title: "Ausbildung zum Koch", Org: "Muster Hotel", From: 2007, To: 2010},
+		}, 1990, "Apprenticeship from 2007"},
+		{"a yoga teacher's training listed as a job stays a job", []rubric.Step{
+			{Title: "Inhaberin", Org: "Probe Yoga", From: 2021},
+			{Title: "Ausbildung zur Yogalehrerin", Org: "Muster Yoga", From: 2019, To: 2020},
+		}, 1997, "First job from 2019"},
+		{"studies listed as a job", []rubric.Step{
+			{Title: "Inhaber", Org: "Probe Design", From: 1999},
+			{Title: "Studium", Org: "Universität Beispiel", From: 1992, To: 1998},
+		}, 1973, "Student job from 1992"},
+		{"a job shortly before a first degree", []rubric.Step{
+			{Title: "Gründerin", Org: "Probe Fotografie", From: 2019},
+			{Title: "Mediengestalterin", Org: "Muster Druck", From: 2007, To: 2011},
+			{Education: true, Title: "Bachelor of Arts, Fotografie", From: 2011, To: 2016},
+		}, 1990, "Job before studying from 2007"},
+		{"a job shortly before a job as a student", []rubric.Step{
+			{Title: "Gründer", Org: "Probe Labs", From: 2016},
+			{Title: "Werkstudent", Org: "Muster AG", From: 2012, To: 2015},
+			{Title: "Verkäufer", Org: "Muster Markt", From: 2009, To: 2012},
+		}, 1992, "Job before studying from 2009"},
+		{"an internship later in life is no studying", []rubric.Step{
+			{Title: "Gründerin", Org: "Probe Keramik", From: 2022},
+			{Title: "Praktikum", Org: "Muster Werkstatt", From: 2021, To: 2021},
+			{Title: "Bürokauffrau", Org: "Muster GmbH", From: 2018, To: 2021},
+		}, 1996, "First job from 2018"},
+		{"an MBA says nothing", []rubric.Step{
+			{Education: true, Title: "Master of Business Administration (MBA)", From: 2005, To: 2010},
+			{Education: true, Title: "Bachelor of Arts, Industrial Design", From: 2010, To: 2014},
+		}, 1991, "Bachelor from 2010"},
+		{"an Ausbildung at a vocational school", []rubric.Step{
+			{Education: true, Title: "Ausbildung Zahnarzthelferin", Org: "Berufsschule Beispielstadt", From: 1989, To: 1992},
+		}, 1972, "Apprenticeship from 1989"},
 		{"a degree without years says nothing of the start", []rubric.Step{
 			{Title: "Selbstständig", Org: "Probe Design", From: 2010},
 			{Title: "Designerin", Org: "Muster Studio", From: 2012, To: 2014},
@@ -295,5 +332,53 @@ func TestStepsOf(t *testing.T) {
 	}
 	if s := rubric.StepsOf("Erika Beispiel\nKeramikerin in Köln\nAktivität\nBeitrag vor 3 Tagen"); len(s) != 0 {
 		t.Errorf("a pasted page gave %+v", s)
+	}
+}
+
+// A reason names a step the text shows, a job or an education of its
+// year, so the text decides the age again. All invented.
+func TestShown(t *testing.T) {
+	steps := []rubric.Step{
+		{Title: "Küchenchef", Org: "Probe Bistro", From: 2014},
+		{Title: "Ausbildung zum Koch", Org: "Muster Hotel", From: 2007, To: 2010},
+		{Education: true, Title: "Master of Arts", From: 2003, To: 2005},
+	}
+	for _, c := range []struct {
+		reason string
+		want   bool
+	}{
+		{"First job from 2007", true},
+		{"First job from 2006", false},
+		{"Master from 2003", true},
+		{"Master until 2005", true},
+		{"Master from 2007", false},
+		{"First job from 2003", false},
+		{"Apprenticeship from 2007", true},
+		{"17 years of jobs on the profile", false},
+		{"Headline says 29 in 2026", false},
+		{"", false},
+	} {
+		if got := rubric.Shown(c.reason, steps); got != c.want {
+			t.Errorf("%q: %v, want %v", c.reason, got, c.want)
+		}
+	}
+}
+
+// Slack is how much younger the reason lets a person be.
+func TestSlack(t *testing.T) {
+	for reason, want := range map[string]int{
+		"First job from 2004":    5,
+		"Own business from 2010": 5,
+		"16 years of jobs on the profile, from a business of their own": 5,
+		"19 years of jobs on the profile":                               3,
+		"About says 20 years of work":                                   3,
+		"Diplom from 2003":                                              0,
+		"Apprenticeship from 2007":                                      0,
+		"Job before studying from 2007":                                 0,
+		"Headline says 41 in 2026":                                      0,
+	} {
+		if got := rubric.Slack(reason); got != want {
+			t.Errorf("%q: %d, want %d", reason, got, want)
+		}
 	}
 }

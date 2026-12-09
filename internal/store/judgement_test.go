@@ -1033,19 +1033,12 @@ func TestTheModelsAgeDecides(t *testing.T) {
 	if fit, parts := d.Fit(steps, t0); fit == 0 || !slices.ContainsFunc(parts, func(p rubric.Part) bool { return p.Key == "younger" && strings.HasPrefix(p.Why, ModelSays) }) {
 		t.Errorf("the fit does not read the model's age: %d, %+v", fit, parts)
 	}
-	// Whom the model's own age cut is asked again, as anyone under New
-	// is, until KeptJudgements answers say the age together.
-	if !slices.Equal(d.JudgeUnderRejected(t0), []int64{model.ID}) {
-		t.Errorf("under Rejected Judge judges %v, want only %d", d.JudgeUnderRejected(t0), model.ID)
-	}
-	for range KeptJudgements - 2 {
-		judge(model, 52, "30 Jahre Berufserfahrung")
-	}
-	if judge(model, 38, "Studium bis 2012"); !model.Rejected() {
-		t.Errorf("the middle of 52, 52, 52, 52 and 38 is 52, yet a 38 opened them: %q", AutoRejectedBecause(model))
-	}
-	if slices.Contains(d.ToJudge(t0), model.ID) {
-		t.Errorf("after %d answers the age is judged again: %v", KeptJudgements, d.ToJudge(t0))
+	// Whom the model's own age cut is judged once on the brief and text,
+	// not again with each Judge. Tim, 9 December 2026, when Judge under
+	// Rejected asked 240 people once more: "why is it starting at the
+	// top? Like we've been here already."
+	if len(d.JudgeUnderRejected(t0)) != 0 {
+		t.Errorf("under Rejected Judge judges %v again", d.JudgeUnderRejected(t0))
 	}
 	// A report says both ages, the model's and the steps'.
 	shared, _ := d.share(t0)

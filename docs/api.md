@@ -963,8 +963,8 @@ Since 6 December 2026 New is the only list of the open. Whom the model
 or the app rejected waits under Rejected, judged again only on a new
 brief or profile text, and only by Judge under Rejected,
 `store.Data.JudgeUnderRejected`, so a looser brief opens whom it no
-longer turns down. Whom the age cut it judges until five judgements
-say the age, see below. Whom Tim rejected himself it never judges
+longer turns down. Whom the age cut it judges once on the brief and
+text, for the age it reads, see below. Whom Tim rejected himself it never judges
 there. His own rejection always wins over the model's: a
 person he rejects loses the model's no, and a copy of someone he
 rejected brings its judgement but never undoes his review, and opening
@@ -1053,10 +1053,12 @@ checks out to be a fit score 15 or below, then it's automatically
 rejected." It cuts everyone open when the app opens, at the end of each
 run and with each judgement, so a verdict from an earlier brief, a newer
 age guess or a fit that fell since counts too. The age cuts anyone. Whom it cuts the
-model judges on Judge under Rejected, until five judgements on the
-brief and text say the age together, `store.KeptJudgements`, as Judge
-under New asks everyone there again, so its age decides and can open
-them again. Whom the model
+model judges on Judge under Rejected, once on the brief and text, so
+its age decides and can open them again. Not again with each Judge:
+builds of pull request 206 on 9 December 2026 asked them until five
+judgements said the age, and Tim saw a Judge under Rejected start at
+the top with 240 people: "why is it starting at the top? Like we've
+been here already." Whom the model
 cannot judge, with no profile text, the fit cuts as the rubric gives it,
 from the words of their headline and roles. Tim, 5 December 2026, of
 three such people still open at 13, 5 and 2: "I'm not sure if the

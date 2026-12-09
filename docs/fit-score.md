@@ -359,9 +359,8 @@ profile either [...] The estimation just has to be as good as possible
 in an automated fashion." Once it judged, its age counts here and for
 the age cut, and Younger says why as "The language model: " and its
 words. Until it judged, the guess from the dated steps counts. An age
-the headline states beats both. Whom the age cut is judged under
-Rejected until five judgements say the age together, so the model's age
-can open them again.
+the headline states beats both. Whom the age cut is judged once under
+Rejected, so the model's age can open them again.
 
 The guess takes the oldest age any step on the profile points to: a
 degree, a school, a student job, or a first job when there are two or

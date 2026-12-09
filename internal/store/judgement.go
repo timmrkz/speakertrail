@@ -633,10 +633,10 @@ func (d *Data) RoundRejected(id int64) bool {
 // now. hidden is what Hidden gives.
 // Whom the model rejected itself is judged again on a new brief, so a
 // looser brief opens them again. Whom the app rejects for their age is
-// judged until KeptJudgements answers on the brief and text say their
-// age together, so it can open them again, as anyone under New is asked
-// again with each Judge. Otherwise an age that went over OverAge once
-// would never be asked again.
+// judged too, once on the brief and text, so the age the model reads can
+// open them again. Not again with each Judge: Tim, 9 December 2026, when
+// a Judge under Rejected asked 240 people once more: "why is it starting
+// at the top? Like we've been here already."
 func (d *Data) Judgeable(p *Person, now time.Time, hidden map[int64]string) bool {
 	return judgeable(p, now, hidden, d.Brief())
 }
@@ -644,22 +644,7 @@ func (d *Data) Judgeable(p *Person, now time.Time, hidden map[int64]string) bool
 // judgeable is Judgeable with the brief read once for many people, since
 // reading it walks every setting.
 func judgeable(p *Person, now time.Time, hidden map[int64]string, brief string) bool {
-	if !isOpen(p, now, hidden) || p.LinkedIn.Text == "" {
-		return false
-	}
-	return !judgedOn(p, brief) || cutForAge(p, now) && answers(p.Judgement) < KeptJudgements
-}
-
-// answers is how many judgements on the same brief and text the
-// judgement comes from.
-func answers(j *Judgement) int {
-	switch {
-	case j == nil || j.Checks == nil:
-		return 0
-	case len(j.Each) > 0:
-		return len(j.Each)
-	}
-	return 1
+	return isOpen(p, now, hidden) && p.LinkedIn.Text != "" && !judgedOn(p, brief)
 }
 
 // judgedOn says whether the person is judged on the brief and their
@@ -770,9 +755,9 @@ func (d *Data) JudgeOnPeople(now time.Time) []int64 {
 // JudgeUnderRejected is whom Judge on People judges under Rejected, down
 // the list as People shows it: whom the model or the app rejected and the
 // model has not judged on the brief and text there are now, so a looser
-// brief opens whom it no longer turns down, and whom the age cut until
-// KeptJudgements answers say their age, see judgeable. Whom Tim rejected
-// himself it never judges.
+// brief opens whom it no longer turns down, and whom the age cut, for
+// the age it reads, see judgeable. Whom Tim rejected himself it never
+// judges.
 func (d *Data) JudgeUnderRejected(now time.Time) []int64 {
 	hidden, brief := d.Hidden(), d.Brief()
 	return d.judgeDown("rejected", now, func(p *Person) bool {

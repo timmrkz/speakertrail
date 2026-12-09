@@ -169,6 +169,14 @@ export function dictated(field: Field): DictateSteps {
   return keeper(field)
 }
 
+// editing readies the steps of a field for an edit the page makes in it
+// with execCommand, which comes with no beforeinput in Chromium, so the
+// edit is a step taken from the text the field shows, even text the page
+// put in, like a link pasted on People.
+export function editing(field: Field, inputType: string) {
+  keeper(field).before(new InputEvent('beforeinput', { inputType }))
+}
+
 // fieldStep takes Undo or Redo in the field being typed in, and says
 // whether the field keeps the key. A field with nothing of its own to
 // take passes it on.

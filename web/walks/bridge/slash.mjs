@@ -145,6 +145,28 @@ await walk('Escape empties the search field first, then gives the keyboard back'
   return ''
 })
 
+// Words the page put in come back with Cmd+Z too, like a link pasted on
+// People, which the page writes into the search. Cmd+Z never takes back
+// Tim's last change in the app instead.
+await walk('Cmd+Z after Escape brings back a link pasted on People', async (page) => {
+  await page.goto(`${url}/app/people`)
+  await page.locator('main .prow').first().waitFor()
+  const link = 'https://www.linkedin.com/in/someone-invented'
+  await page.evaluate((link) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', link)
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, link)
+  const field = page.getByRole('searchbox', { name: 'Search people' })
+  if ((await field.inputValue()) !== link) return `the paste left ${JSON.stringify(await field.inputValue())} in the search`
+  await field.focus()
+  await page.keyboard.press('Escape')
+  if ((await field.inputValue()) !== '') return `Escape left ${JSON.stringify(await field.inputValue())} in the search`
+  await page.keyboard.press('ControlOrMeta+z')
+  const back = await field.inputValue()
+  return back === link ? '' : `Cmd+Z after Escape left ${JSON.stringify(back)} in the search`
+})
+
 // Searches and Settings take the same two steps.
 for (const p of pages.slice(1)) {
   await walk(`Escape empties ${p.label} first, then gives the keyboard back`, async (page) => {

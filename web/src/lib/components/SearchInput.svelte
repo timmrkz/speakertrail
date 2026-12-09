@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { editing } from '../fieldundo'
   import { bare, pageKey, stepOut } from '../keys'
   import Icon from './Icon.svelte'
 
@@ -49,6 +50,7 @@
     if (!field.value) return stepOut(e)
     e.preventDefault()
     field.select()
+    editing(field, 'deleteContentBackward')
     if (!document.execCommand('delete')) {
       field.setRangeText('', 0, field.value.length, 'end')
       field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }))

@@ -3,13 +3,12 @@
 // user's own folder. No server, no database, no Docker.
 //
 // The window is a webview run by Wails. It shows the interface built from
-// web/ and asks for its data at /api/, which never leaves the process: the
-// requests are answered by handler below, in Go, the same way the old web
-// server answered them.
+// web/ and calls Go through Wails, the methods of SpeakerTrail in
+// routes.go, as FrameFairy does. Where things stand comes back as Wails
+// events, see events.go.
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -76,13 +75,11 @@ func main() {
 	// The app's window and the report window while it is open, for the
 	// colour the page asks for, see ground.go.
 	var appWindow, reportWindow atomic.Pointer[application.WebviewWindow]
-	emit := func(name string, data any) {
-		if app != nil {
-			app.Event.Emit(name, data)
-		}
-	}
+	tell := emitterFunc(func(name string, data ...any) bool {
+		return app != nil && app.Event.Emit(name, data...)
+	})
 	w := wire(answers, e, dir, shell{
-		emit:    emit,
+		tell:    tell,
 		openURL: func(url string) error { return app.Browser.OpenURL(url) },
 		pick: func() ([]string, error) {
 			return app.Dialog.OpenFile().
@@ -106,7 +103,7 @@ func main() {
 			}
 		},
 	})
-	api, ups, report, leave := w.api, w.ups, w.report, w.leave
+	ups, report, leave := w.ups, w.report, w.leave
 	// A llama-server this app left running when it crashed holds the
 	// model's memory until it is stopped, see leftover.go. Then the model
 	// is loaded, once that memory is free.
@@ -119,8 +116,10 @@ func main() {
 	app = application.New(application.Options{
 		Name:        "Speaker Trail",
 		Description: "Finds people in NRW worth a conversation",
+		// What the window calls, see SpeakerTrail in routes.go.
+		Services: []application.Service{application.NewService(w)},
 		Assets: application.AssetOptions{
-			Handler: handler(web.Dist(), api),
+			Handler: handler(web.Dist(), report),
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
@@ -132,22 +131,22 @@ func main() {
 		Logger: theLog.slog("wails", zerolog.InfoLevel),
 		// A panic Wails catches, in a window's event, an event of the app
 		// or a call from the window, goes into the app's log and the app
-		// goes on. Without a handler of ours Wails ends the app. The
-		// window's requests Wails does not recover, see handler.
+		// goes on. Without a handler of ours Wails ends the app. What
+		// the window loads Wails does not recover, see handler.
 		PanicHandler: wailsPanicked,
 	})
 	// Where updates stand is sent to the page as it changes, as an event
-	// called updates, the way FrameFairy sends it. The page asks
-	// /api/updates once when it starts and after a click, and hears the
+	// called updates, the way FrameFairy sends it. The page calls
+	// Updates once when it starts and after a click, and hears the
 	// rest. See web/src/lib/updates.svelte.ts.
 	c := newUpdating(app.Updater, app.Quit, dir, e.CloseIfIdle, func(u UpdateState) {
-		app.Event.Emit(eventUpdates.with(u))
+		updatesEvent.to(tell, u)
 	})
 	ups.Store(c)
 	// The log as Settings shows it, while Settings is open, as lines are
 	// written, about once a second at most, as the event applog. See
 	// watch in applog.go.
-	go theLog.watch(func(st LogStatus) { app.Event.Emit(eventAppLog.with(st)) },
+	go theLog.watch(func(st LogStatus) { appLogEvent.to(tell, st) },
 		func() <-chan time.Time { return time.After(time.Second) })
 	c.start()
 	// Undo and Redo in Edit go to the page, see menu.go.
@@ -168,7 +167,7 @@ func main() {
 	// than chosen, the way FrameFairy does it. The page hears it on the
 	// event called chrome whenever it changes, see lib/chrome.svelte.ts.
 	appWindow.Store(window)
-	w.chrome.Store(watchChrome(func(c Chrome) { app.Event.Emit(eventChrome.with(c)) }, window))
+	w.chrome.Store(watchChrome(func(c Chrome) { chromeAppEvent.to(tell, c) }, window))
 	// The report window goes when the app's window does, see bugs.go.
 	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		leave.closing()
@@ -180,7 +179,7 @@ func main() {
 			closed()
 		}, func(rw *application.WebviewWindow) {
 			reportWindow.Store(rw)
-			w.reportChrome.Store(watchChrome(func(c Chrome) { app.Event.Emit(eventChromeReport.with(c)) }, rw))
+			w.reportChrome.Store(watchChrome(func(c Chrome) { chromeReportEvent.to(tell, c) }, rw))
 		})
 	}
 	if err := app.Run(); err != nil {
@@ -302,11 +301,12 @@ func open() (*apipkg.API, *engine.Engine, string, error) {
 	return a, e, dir, nil
 }
 
-// handler answers everything the window asks for: /api/ goes to api, the
-// rest is the built interface. A path that names no file is a screen of
-// the interface, like /app/people, so it gets index.html and the
-// interface's own router takes over.
-func handler(ui fs.FS, api http.Handler) http.Handler {
+// handler answers everything the window loads: the built interface, and
+// at /report-picture?id= a picture of the report's draft, as FrameFairy's
+// reportMiddleware does. A path that names no file is a screen of the
+// interface, like /app/people, so it gets index.html and the interface's
+// own router takes over.
+func handler(ui fs.FS, report *reporting) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Wails serves each request on a goroutine of its own with no
 		// recover, so a panic in one ended the whole app. Now it fails
@@ -321,17 +321,12 @@ func handler(ui fs.FS, api http.Handler) http.Handler {
 			if caught == http.ErrAbortHandler {
 				panic(caught)
 			}
-			theLog.line(zerolog.ErrorLevel, "api").Str("path", r.URL.Path).Str("stack", string(debug.Stack())).
+			theLog.line(zerolog.ErrorLevel, "app").Str("path", r.URL.Path).Str("stack", string(debug.Stack())).
 				Msgf("the window's request stopped unexpectedly: %v", caught)
-			said, _ := json.Marshal(apipkg.Failure{Error: fmt.Sprintf("the request stopped unexpectedly: %v", caught)})
-			http.Error(w, string(said), http.StatusInternalServerError)
+			http.Error(w, fmt.Sprintf("the request stopped unexpectedly: %v", caught), http.StatusInternalServerError)
 		}()
-		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
-			if api == nil {
-				http.Error(w, `{"error":"Not ready yet"}`, http.StatusServiceUnavailable)
-				return
-			}
-			api.ServeHTTP(w, r)
+		if r.URL.Path == "/report-picture" {
+			report.servePicture(w, r)
 			return
 		}
 		if ui == nil {

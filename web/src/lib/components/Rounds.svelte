@@ -22,13 +22,13 @@
   // card, with Back to the start once they moved. The app reads and checks
   // the text, the window only shows what it answers.
   const rounds = new Load<Rounds>()
-  rounds.run(api.rounds)
+  rounds.run(api.Rounds)
   // Undo and Redo in the Edit menu may change the points, so they read
   // again, and come into view when they were what changed.
   const undoneAt = undoHistory.changed
   $effect(() => {
     if (undoHistory.changed === undoneAt) return
-    untrack(() => void rounds.run(api.rounds, { quiet: true }))
+    untrack(() => void rounds.run(api.Rounds, { quiet: true }))
   })
   let pointsRow: HTMLElement | undefined = $state()
   $effect(() => {
@@ -68,7 +68,7 @@
     applying = true
     problem.clear()
     try {
-      const r = await api.applyRound(text)
+      const r = await api.ApplyRound(text)
       rounds.data = r
       open = r.rounds[0]?.n ?? null
       text = ''
@@ -91,7 +91,7 @@
     taking = true
     backProblem.clear()
     try {
-      const b = await api.takeBackRound(r.n)
+      const b = await api.TakeBackRound(r.n)
       rounds.data = b
       const parts = [
         b.Removed && `${plural(b.Removed, 'search', 'searches')} removed`,
@@ -114,7 +114,7 @@
     starting = true
     startProblem.clear()
     try {
-      rounds.data = await api.pointsToStart()
+      rounds.data = await api.PointsToStart()
       toast.show('Points back to the start')
     } catch (err) {
       startProblem.failed(err)

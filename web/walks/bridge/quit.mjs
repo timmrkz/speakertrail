@@ -6,7 +6,7 @@
 // event called quit. FrameFairy has stub hooks for this and no walk that
 // uses them, issue #17.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, isCall } from '../lib/bridge.mjs'
 
 // How long the question stays, which the Go side says with it, quitAgain
 // in quit.go. The second press here comes at once, well within it.
@@ -16,13 +16,13 @@ const quitAgain = 3000
 const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
 
 // The page open on People, with the clock the walk moves itself, and every
-// POST /api/quit/stay counted.
+// call of StayOpen counted.
 async function open(page, path = '/app/people') {
   // The question the walk before asked is gone, so the next press asks.
   await bridge.reset()
   const stays = { n: 0 }
   page.on('request', (r) => {
-    if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/quit/stay') stays.n++
+    if (isCall(r, 'StayOpen')) stays.n++
   })
   await page.clock.install()
   await page.goto(`${url}${path}`)
@@ -61,7 +61,7 @@ const shown = (page) =>
 
 // Waits for what the stay request needs to leave the page, so a count of
 // none is not read before it was sent.
-const settled = (page) => page.evaluate(() => fetch('/api/chrome').then(() => {}))
+const settled = (page) => page.evaluate(() => window.__call('Chrome', 'app').then(() => {}))
 
 const walks = [
   {
@@ -77,7 +77,7 @@ const walks = [
       await page.keyboard.press('Escape')
       if (await shown(page)) return 'Escape left the question on screen'
       await settled(page)
-      if (stays.n !== 1) return `Escape asked POST /api/quit/stay ${stays.n} times, not once`
+      if (stays.n !== 1) return `Escape called StayOpen ${stays.n} times, not once`
       return ''
     },
   },
@@ -89,7 +89,7 @@ const walks = [
       await page.mouse.click(20, 400)
       if (await shown(page)) return 'a click left the question on screen'
       await settled(page)
-      if (stays.n !== 1) return `the click asked POST /api/quit/stay ${stays.n} times, not once`
+      if (stays.n !== 1) return `the click called StayOpen ${stays.n} times, not once`
       return ''
     },
   },
@@ -103,7 +103,7 @@ const walks = [
       await page.clock.runFor(1)
       if (await shown(page)) return `the question is still there after ${quitAgain} ms`
       await settled(page)
-      if (stays.n !== 0) return 'the question going by itself asked POST /api/quit/stay'
+      if (stays.n !== 0) return 'the question going by itself called StayOpen'
       return ''
     },
   },
@@ -177,7 +177,7 @@ const walks = [
       s = await shown(page)
       if (s?.words !== 'Quitting') return `Quitting went from the screen, it shows ${s ? `"${s.words}"` : 'nothing'}`
       await settled(page)
-      if (stays.n !== 0) return `Quitting asked POST /api/quit/stay ${stays.n} times`
+      if (stays.n !== 0) return `Quitting called StayOpen ${stays.n} times`
       return ''
     },
   },

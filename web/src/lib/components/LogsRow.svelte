@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, AppEvent, on, type LogStatus } from '../api'
+  import { api, onAppLog, type LogStatus } from '../api'
   import { plural, size } from '../format'
   import { Problem } from '../problem.svelte'
   import Confirm from './Confirm.svelte'
@@ -27,7 +27,7 @@
 
   async function read() {
     try {
-      log = await api.appLog()
+      log = await api.AppLog()
     } catch (err) {
       problem.failed(err)
     }
@@ -37,7 +37,7 @@
     removing = false
     problem.clear()
     try {
-      log = await api.removeAppLog()
+      log = await api.RemoveAppLog()
     } catch (err) {
       problem.failed(err)
       await read()
@@ -47,7 +47,7 @@
   async function show() {
     problem.clear()
     try {
-      await api.showAppLog()
+      await api.ShowAppLog()
     } catch (err) {
       problem.failed(err)
     }
@@ -60,12 +60,12 @@
     new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
   $effect(() => {
-    const off = on(AppEvent.appLog, (st) => (log = st))
+    const off = onAppLog((st) => (log = st))
     read()
-    api.watchAppLog(true).catch(() => {})
+    api.WatchAppLog(true).catch(() => {})
     return () => {
       off()
-      api.watchAppLog(false).catch(() => {})
+      api.WatchAppLog(false).catch(() => {})
     }
   })
 </script>
@@ -105,7 +105,7 @@
           <span class="when small count">{when(t.at)}</span>
         </div>
         <button class="btn quiet report" type="button" disabled={reporting.open} title={reportTitle()}
-          onclick={() => { reportProblem.clear(); reportedAt = t.at; api.reportAbout(t.text).catch((err) => reportProblem.say(err)) }}>Report</button>
+          onclick={() => { reportProblem.clear(); reportedAt = t.at; api.ReportAbout(t.text).catch((err) => reportProblem.say(err)) }}>Report</button>
         {#if reportedAt === t.at && reportProblem.text}<div class="failed"><ProblemNote of={reportProblem} /></div>{/if}
       </div>
     {/each}

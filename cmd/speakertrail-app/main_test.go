@@ -1,23 +1,22 @@
 package main
 
 import (
-	"io"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
 )
 
-func TestHandlerServesTheInterfaceAndTheAPI(t *testing.T) {
+// The window loads the interface, its screens as index.html, and the
+// pictures of the report's draft, nothing else.
+func TestHandlerServesTheInterface(t *testing.T) {
 	ui := fstest.MapFS{
 		"index.html":       {Data: []byte("index")},
 		"assets/app.js":    {Data: []byte("script")},
 		"favicon.svg":      {Data: []byte("icon")},
 		"assets/dir/.keep": {Data: nil},
 	}
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "api "+r.URL.Path) })
-	h := handler(ui, api)
+	h := handler(ui, nil)
 	for _, c := range []struct {
 		path, want string
 		code       int
@@ -27,7 +26,7 @@ func TestHandlerServesTheInterfaceAndTheAPI(t *testing.T) {
 		{"/assets/app.js", "script", 200},
 		{"/favicon.svg", "icon", 200},
 		{"/assets/missing.js", "", 404},
-		{"/api/people", "api /api/people", 200},
+		{"/report-picture?id=p1", "", 404},
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", c.path, nil))

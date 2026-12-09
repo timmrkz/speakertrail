@@ -176,8 +176,8 @@ export class Dictate {
     if (!a || !this.recording) return
     const r = this.recording
     this.asked++
-    if ('cut' in a) this.ask(() => api.breakListening(r, a.cut))
-    else this.ask(() => api.settleListening(r, a.settle, a.words))
+    if ('cut' in a) this.ask(() => api.BreakListening(r, a.cut))
+    else this.ask(() => api.SettleListening(r, a.settle, a.words))
   }
 
   // take shows what the Go side says: what it has written down and what it
@@ -284,7 +284,7 @@ export class Dictate {
       loudness()
       dictation()
       // A recording is not left running behind another page.
-      if (this.listening) api.cancelListening().catch(() => {})
+      if (this.listening) api.CancelListening().catch(() => {})
     }
   }
 
@@ -312,7 +312,7 @@ export class Dictate {
     wake()
     const press = ++this.presses
     try {
-      const r = await api.listen()
+      const r = await api.Listen()
       if (press !== this.presses) return
       this.recording = r
       // The microphone is open: what is said from here is written down.
@@ -338,7 +338,7 @@ export class Dictate {
     try {
       await this.told
       // It may have stopped by itself just before, and then says why.
-      const d = await api.stopListening()
+      const d = await api.StopListening()
       this.past = Math.max(this.past, d.recording)
       if (d.recording === this.recording) {
         this.pieces = d.said ?? this.pieces

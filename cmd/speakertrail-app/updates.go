@@ -122,7 +122,7 @@ type UpdateState struct {
 	// warn, err or none. Standing is the line under the build.
 	Following      string         `json:"following"`
 	FollowingLabel string         `json:"followingLabel"`
-	Tone           channelTone    `json:"tone"`
+	Tone           ChannelTone    `json:"tone"`
 	Standing       UpdateStanding `json:"standing"`
 }
 
@@ -423,7 +423,9 @@ func (c *updating) State() UpdateState {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	s := c.state
-	s.Channels = append([]UpdateChannel(nil), c.state.Channels...)
+	// A list, empty before the channel list is read, never null, since
+	// the window reads it as always there.
+	s.Channels = append([]UpdateChannel{}, c.state.Channels...)
 	s.see()
 	return s
 }
@@ -447,7 +449,7 @@ func (c *updating) picked() string {
 }
 
 func (c *updating) seen(l updates.List) {
-	var chans []UpdateChannel
+	chans := []UpdateChannel{}
 	for _, b := range l.Channels {
 		chans = append(chans, UpdateChannel{ID: b.Channel, Name: b.Name, Version: b.Version, Conflict: b.Conflict})
 	}

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"net/http"
 	"slices"
 	"testing"
 
@@ -19,21 +18,24 @@ func TestUndoAndRedoChangesToAPerson(t *testing.T) {
 		id = p.ID
 		return nil
 	})
-	path := "/api/people/" + itoa(id)
-	if code := call(t, a, "PATCH", path, `{"connected": true}`, nil); code != http.StatusOK {
-		t.Fatalf("connect: %d", code)
+	if _, err := a.PatchPerson(id, PersonPatch{Connected: ptr(true)}); err != nil {
+		t.Fatalf("connect: %v", err)
 	}
-	if code := call(t, a, "PATCH", "/api/profiles/"+itoa(id), `{"review": "rejected"}`, nil); code != http.StatusNoContent {
-		t.Fatalf("reject: %d", code)
+	if err := a.PatchProfile(id, "rejected"); err != nil {
+		t.Fatalf("reject: %v", err)
 	}
-	var p personDetail
+	var p PersonDetail
 	step := func(how string) store.Undone {
 		t.Helper()
-		var u store.Undone
-		if code := call(t, a, "POST", "/api/"+how, "{}", &u); code != http.StatusOK {
-			t.Fatalf("%s: %d", how, code)
+		do := a.Undo
+		if how == "redo" {
+			do = a.Redo
 		}
-		call(t, a, "GET", path, "", &p)
+		u, err := do()
+		if err != nil {
+			t.Fatalf("%s: %v", how, err)
+		}
+		into(&p)(a.Person(id))
 		return u
 	}
 	if u := step("undo"); !u.Done || u.Shows == nil || *u.Shows != store.PersonThing(id) {
@@ -65,16 +67,13 @@ func TestAnUndoOfWhatChangedSinceIsRefused(t *testing.T) {
 		id = p.ID
 		return nil
 	})
-	call(t, a, "PATCH", "/api/people/"+itoa(id), `{"notes": "Töpfert"}`, nil)
+	a.PatchPerson(id, PersonPatch{Notes: ptr("Töpfert")})
 	st.Update(func(d *store.Data) error {
 		d.Person(id).Notes = "changed elsewhere"
 		return nil
 	})
-	var out struct {
-		Error string `json:"error"`
-	}
-	if code := call(t, a, "POST", "/api/undo", "{}", &out); code != http.StatusConflict || out.Error == "" {
-		t.Errorf("undo: %d %q, want 409 saying why", code, out.Error)
+	if _, err := a.Undo(); !Refused(err) || err.Error() == "" {
+		t.Errorf("undo: %v, want it refused saying why", err)
 	}
 }
 
@@ -83,43 +82,42 @@ func TestAnUndoOfWhatChangedSinceIsRefused(t *testing.T) {
 // so the page opens it.
 func TestUndoSearchesExclusionsTheTemplateAndSettings(t *testing.T) {
 	a, _, _ := newAPI(t)
-	var s searchJSON
-	if code := call(t, a, "POST", "/api/sources", `{"query": "Keramik Köln"}`, &s); code != http.StatusCreated {
-		t.Fatalf("add a search: %d", code)
+	var s Source
+	if err := into(&s)(a.AddSearch("Keramik Köln")); err != nil {
+		t.Fatalf("add a search: %v", err)
 	}
-	if code := call(t, a, "PATCH", "/api/sources/"+itoa(s.ID), `{"paused": true}`, nil); code != http.StatusOK {
-		t.Fatalf("pause: %d", code)
+	if _, err := a.PatchSearch(s.ID, SearchPatch{Paused: ptr(true)}); err != nil {
+		t.Fatalf("pause: %v", err)
 	}
-	var added exclusionsJSON
-	if code := call(t, a, "POST", "/api/exclusions", `{"phrase": "Hochzeitsplanung"}`, &added); code != http.StatusCreated {
-		t.Fatalf("add an exclusion: %d", code)
+	var added Exclusions
+	if err := into(&added)(a.AddExclusion("Hochzeitsplanung")); err != nil {
+		t.Fatalf("add an exclusion: %v", err)
 	}
-	var x exclusionJSON
+	var x Exclusion
 	for _, e := range added.Exclusions {
 		if e.Phrase == "Hochzeitsplanung" {
 			x = e
 		}
 	}
-	if code := call(t, a, "DELETE", "/api/exclusions/"+itoa(x.ID), "", nil); code != http.StatusOK {
-		t.Fatalf("remove the exclusion: %d", code)
+	if _, err := a.DeleteExclusion(x.ID); err != nil {
+		t.Fatalf("remove the exclusion: %v", err)
 	}
-	if code := call(t, a, "PATCH", "/api/settings/profile_searches_per_run", `{"value": 12}`, nil); code != http.StatusOK {
-		t.Fatalf("change a setting: %d", code)
+	if _, err := a.PatchSetting("profile_searches_per_run", "12"); err != nil {
+		t.Fatalf("change a setting: %v", err)
 	}
-	if code := call(t, a, "PUT", "/api/template/parts/greeting", `{"variations": ["Moin"]}`, nil); code != http.StatusOK {
-		t.Fatalf("change a part: %d", code)
+	if _, err := a.PutTemplatePart("greeting", []string{"Moin"}, nil); err != nil {
+		t.Fatalf("change a part: %v", err)
 	}
 
 	undo := func(want store.Thing) {
 		t.Helper()
-		var u store.Undone
-		if code := call(t, a, "POST", "/api/undo", "{}", &u); code != http.StatusOK || !u.Done || u.Shows == nil || *u.Shows != want {
-			t.Fatalf("undo: %d %+v, want %+v", code, u, want)
+		if u, err := a.Undo(); err != nil || !u.Done || u.Shows == nil || *u.Shows != want {
+			t.Fatalf("undo: %v %+v, want %+v", err, u, want)
 		}
 	}
-	var tpl templateJSON
+	var tpl FirstMessageTemplate
 	undo(store.TemplateThing())
-	call(t, a, "GET", "/api/template", "", &tpl)
+	into(&tpl)(a.Template(), nil)
 	if tpl.Changed {
 		t.Error("after undo the template is still changed")
 	}
@@ -128,7 +126,7 @@ func TestUndoSearchesExclusionsTheTemplateAndSettings(t *testing.T) {
 	var all struct {
 		Settings []store.Setting `json:"settings"`
 	}
-	call(t, a, "GET", "/api/settings", "", &all)
+	into(&all.Settings)(a.Settings(), nil)
 	for _, v := range all.Settings {
 		if v.Key == "profile_searches_per_run" {
 			set = v
@@ -138,33 +136,24 @@ func TestUndoSearchesExclusionsTheTemplateAndSettings(t *testing.T) {
 		t.Errorf("after undo the setting is %s, want 10", set.Value)
 	}
 	undo(store.ExclusionThing(x.ID))
-	var xs exclusionsJSON
-	call(t, a, "GET", "/api/exclusions", "", &xs)
-	if !slices.ContainsFunc(xs.Exclusions, func(e exclusionJSON) bool { return e.ID == x.ID && e.Phrase == "Hochzeitsplanung" }) {
+	var xs Exclusions
+	into(&xs)(a.Exclusions(), nil)
+	if !slices.ContainsFunc(xs.Exclusions, func(e Exclusion) bool { return e.ID == x.ID && e.Phrase == "Hochzeitsplanung" }) {
 		t.Errorf("after undo the exclusions are %+v, want Hochzeitsplanung back with its id", xs)
 	}
 	undo(store.ExclusionThing(x.ID))
 	undo(store.SearchThing(s.ID))
 	undo(store.SearchThing(s.ID))
 	var list struct {
-		Sources []searchJSON `json:"sources"`
+		Sources []Source `json:"sources"`
 	}
-	call(t, a, "GET", "/api/sources", "", &list)
-	if slices.ContainsFunc(list.Sources, func(o searchJSON) bool { return o.ID == s.ID }) {
+	into(&list)(a.Searches(""), nil)
+	if slices.ContainsFunc(list.Sources, func(o Source) bool { return o.ID == s.ID }) {
 		t.Error("after undoing the add the search is still there")
 	}
-	var r store.Undone
-	call(t, a, "POST", "/api/redo", "{}", &r)
-	call(t, a, "GET", "/api/sources", "", &list)
-	if !slices.ContainsFunc(list.Sources, func(o searchJSON) bool { return o.ID == s.ID && o.Status == "candidate" }) {
+	a.Redo()
+	into(&list)(a.Searches(""), nil)
+	if !slices.ContainsFunc(list.Sources, func(o Source) bool { return o.ID == s.ID && o.Status == "candidate" }) {
 		t.Errorf("after redo the searches are %+v, want Keramik Köln back with its id", list.Sources)
-	}
-}
-
-// The template is no longer put in place whole. Undo does that.
-func TestThereIsNoPutOfAWholeTemplate(t *testing.T) {
-	a, _, _ := newAPI(t)
-	if code := call(t, a, "PUT", "/api/template", `{"parts": []}`, nil); code != http.StatusMethodNotAllowed && code != http.StatusNotFound {
-		t.Errorf("PUT /api/template answered %d, want it gone", code)
 	}
 }

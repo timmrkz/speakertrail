@@ -1,12 +1,12 @@
 // Loads data for a screen and keeps only the newest answer when several
-// requests overlap, for example while typing in a search field.
+// calls overlap, for example while typing in a search field.
 
 export class Load<T> {
   data = $state<T | undefined>(undefined)
   loading = $state(false)
   error = $state('')
   // How many answers were shown, so a screen can wait for the first one
-  // to a request it made after a change.
+  // to a call it made after a change.
   answers = $state(0)
   private seq = 0
 

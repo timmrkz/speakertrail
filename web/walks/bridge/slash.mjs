@@ -74,7 +74,7 @@ for (const [who, id] of [['someone new', null], ['someone already kept', 1003]])
   await walk(`/ after a pasted link of ${who} and Enter selects the link instead of typing a /`, async (page) => {
     await page.goto(`${url}/app/people`)
     await page.locator('main .prow').first().waitFor()
-    const link = id ? await page.evaluate(async (id) => (await (await fetch(`/api/people/${id}`)).json()).linkedin?.url ?? '', id) : 'https://www.linkedin.com/in/someone-invented'
+    const link = id ? await page.evaluate(async (id) => (await window.__call('Person', id)).linkedin?.url ?? '', id) : 'https://www.linkedin.com/in/someone-invented'
     if (!link) return `person ${id} has no profile link`
     await page.keyboard.press('/')
     await page.keyboard.insertText(link)

@@ -56,6 +56,10 @@ func TestWhatAGoTestReadsStartsIt(t *testing.T) {
 	starts := func(file string) bool {
 		for _, p := range filters["goread"] {
 			for _, glob := range braces(p) {
+				// A folder and all in it, which path.Match does not know.
+				if dir, all := strings.CutSuffix(glob, "/**"); all && (file == dir || strings.HasPrefix(file, dir+"/")) {
+					return true
+				}
 				if ok, _ := path.Match(glob, file); ok {
 					return true
 				}

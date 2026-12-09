@@ -1,15 +1,12 @@
 package main
 
 // Ported from FrameFairy, cmd/framefairy-app/chrome.go at 57bca0c, as it
-// is. The interface asks over /api/chrome rather than through a Wails
-// binding, and hears the event called chrome, the way it hears updates.
-// The report window asks /api/chrome?window=report and hears
-// chrome-report. Unlike FrameFairy, a measurement that ends after a newer
+// is. The interface calls Chrome and hears the event called chrome. The
+// report window calls Chrome with "report" and hears chrome-report. Unlike FrameFairy, a measurement that ends after a newer
 // one is never used or told, issue #20.
 
 import (
 	"math"
-	"net/http"
 	"sync"
 
 	"github.com/rs/zerolog"
@@ -259,37 +256,4 @@ func (c *chromeWatch) set(full bool) {
 	c.full = full
 	c.fresh = c.asked
 	c.mu.Unlock()
-}
-
-// chromeAPI answers GET /api/chrome with where macOS put its furniture,
-// or all zeros before the window is made and where the system draws its
-// own title bar. The interface asks once and is told again on the event
-// called chrome whenever the answer changes, see lib/chrome.svelte.ts.
-type chromeAPI struct {
-	// get is the watch once the window is made, nil before, and report
-	// the report window's, nil while it is not open.
-	get    func() *chromeWatch
-	report func() *chromeWatch
-}
-
-func (a chromeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
-		refuse(w, http.StatusMethodNotAllowed, "Only GET")
-		return
-	}
-	get := a.get
-	if r.URL.Query().Get("window") == "report" {
-		get = a.report
-	}
-	var c *chromeWatch
-	if get != nil {
-		c = get()
-	}
-	if c == nil {
-		answer(w, http.StatusOK, Chrome{})
-		return
-	}
-	answer(w, http.StatusOK, c.measure())
 }

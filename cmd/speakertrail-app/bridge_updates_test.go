@@ -42,7 +42,7 @@ func (b *bridge) updates(t *testing.T) {
 	c := &updating{
 		own:  buildChannel,
 		idle: func() (func(), bool) { return func() {}, true },
-		emit: func(s UpdateState) { b.bus.emit("updates", s) },
+		emit: func(s UpdateState) { updatesEvent.to(b.bus, s) },
 		load: func() string {
 			mu.Lock()
 			defer mu.Unlock()

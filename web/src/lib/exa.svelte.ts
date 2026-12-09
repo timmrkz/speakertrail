@@ -10,7 +10,7 @@ class ExaWatch {
 
   // Asks the app. Throws what went wrong, for Settings to say.
   async read() {
-    const all = await api.keys()
+    const all = await api.Keys()
     this.exa = all.find((x) => x.provider === 'exa') ?? null
     this.loaded = true
   }

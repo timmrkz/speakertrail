@@ -176,7 +176,7 @@ func TestNewWordsShowTheFirstFilterWithSomeone(t *testing.T) {
 	snoozed := add("Lea Muster", "Keramik im Atelier")
 	snoozed.SnoozedUntil = t0.Add(90 * 24 * time.Hour)
 
-	show := func(q, filter string, first bool) ([]*Person, string) {
+	show := func(q string, filter Filter, first bool) ([]*Person, Filter) {
 		t.Helper()
 		out, _, shown, err := d.ShowPeople(PeopleQuery{Q: q, Filter: filter, First: first, Now: t0})
 		if err != nil {
@@ -185,10 +185,11 @@ func TestNewWordsShowTheFirstFilterWithSomeone(t *testing.T) {
 		return out, shown
 	}
 	for _, c := range []struct {
-		what, q, filter string
-		first           bool
-		want            string
-		who             *Person
+		what, q string
+		filter  Filter
+		first   bool
+		want    Filter
+		who     *Person
 	}{
 		{"New has someone, so it stays", "cafe", "new", true, "new", open},
 		{"Rejected has someone, so it stays though New does too", "cafe", "rejected", true, "rejected", rejected},

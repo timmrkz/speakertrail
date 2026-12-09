@@ -29,6 +29,9 @@ function pageOf(t: UndoThing): string {
     case 'setting':
       return '/app/settings'
   }
+  // Go never sends a thing without its kind. The generator's type names
+  // the empty one all the same.
+  return '/app/people'
 }
 
 class UndoHistory {
@@ -59,7 +62,7 @@ class UndoHistory {
     if (this.busy || document.querySelector('dialog[open]')) return false
     this.busy = true
     try {
-      const done = how === 'undo' ? await api.undo() : await api.redo()
+      const done = how === 'undo' ? await api.Undo() : await api.Redo()
       if (!done.done) return false
       if (done.shows) {
         const to = pageOf(done.shows)

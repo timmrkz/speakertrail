@@ -5,14 +5,14 @@
 // bar where macOS put it on Tim's Mac: 30 high, the buttons from 12 to
 // 72.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, callPath, isAnswer } from '../lib/bridge.mjs'
 import { drawn, reads } from '../lib/settled.mjs'
 
 // What the bar and the name are on screen, once the page has read what
 // macOS laid out and drawn it. A bar that does not take the answer is
 // measured as it stands, so the walk says how high it is.
 async function seen(page, answered) {
-  await answered('/api/chrome')
+  await answered(callPath('Chrome'))
   await drawn(page)
   return page.evaluate(() => {
     const box = (el) => el?.getBoundingClientRect()
@@ -57,7 +57,7 @@ async function ground(page, told) {
   const shown = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())
   return given === shown ? '' : `the window was given ${given}, the page's ground is ${shown}`
 }
-const toldGround = (page) => page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === '/api/ground')
+const toldGround = (page) => page.waitForResponse((r) => isAnswer(r, 'Ground'))
 
 walks.push({
   // Tim, 6 December 2026: as he dragged an edge, the strip WebKit had

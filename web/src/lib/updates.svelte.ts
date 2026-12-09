@@ -3,12 +3,12 @@
 // for it. Both read the one state kept here, so the sidebar never says
 // less than the page, or something else. Ported from FrameFairy: the app
 // sends where things stand as an event, updates, whenever it changes, and
-// the page asks /api/updates only when it starts and after a click. Where
+// the page calls Updates only when it starts and after a click. Where
 // things stand, the line, the sidebar's dot and the channel list's names,
 // is the app's to say, unlike FrameFairy (Tim, 7 December 2026, #109).
 // See docs/UPDATES.md.
 
-import { api, AppEvent, on, type UpdateStanding, type UpdateState } from './api'
+import { api, onUpdates, type UpdateStanding, type UpdateState } from './api'
 
 // A check that finds nothing is over in a tenth of a second, which is a
 // flash nobody can read. So looking is shown for at least this long.
@@ -92,7 +92,7 @@ export class Updates {
   async check(): Promise<string> {
     this.checking = true
     try {
-      this.heard(await api.checkForUpdates())
+      this.heard(await api.CheckForUpdates())
       return ''
     } catch (e) {
       return e instanceof Error ? e.message : 'Something went wrong'
@@ -106,7 +106,7 @@ export class Updates {
   async follow(channel: string): Promise<string> {
     this.picking = channel
     try {
-      this.heard(await api.followChannel(channel))
+      this.heard(await api.FollowChannel(channel))
       return ''
     } catch (e) {
       this.ask()
@@ -123,14 +123,14 @@ export class Updates {
   ask() {
     const at = this.#told
     api
-      .updates()
+      .Updates()
       .then((u) => this.#told === at && this.heard(u))
       .catch(() => {})
   }
 
   // Listens from the start of the workspace until it closes.
   listen(): () => void {
-    const off = on(AppEvent.updates, (u) => {
+    const off = onUpdates((u) => {
       this.#told++
       this.heard(u)
     })

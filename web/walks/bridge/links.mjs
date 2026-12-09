@@ -13,7 +13,7 @@
 // message drafted (27 November 2026, #115). Every person and link here is invented.
 // `make bridge-walks` runs it.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, call, isCall } from '../lib/bridge.mjs'
 import { drawn } from '../lib/settled.mjs'
 
 let failed = 0
@@ -146,7 +146,7 @@ await walk('Enter on a greyed Add adds nobody and marks nobody connected', async
   await page.waitForFunction(() => document.querySelector('main button.start')?.textContent.trim() === 'Add')
   expect('Add is not greyed out for people here already', await start(page).isDisabled())
   const posts = []
-  page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/api/people') && posts.push(r.url()))
+  page.on('request', (r) => isCall(r, 'AddPeople') && posts.push(r.url()))
   await search(page).press('Enter')
   // Whatever Enter sent has gone by the time the search's next answer is in.
   await search(page).fill('Probe')
@@ -212,7 +212,7 @@ await walk('Undo in the Edit menu takes whom one link brought in out again, stop
   await page.waitForURL(/\/app\/people$/)
   await page.locator('main .prow b', { hasText: 'olaf-probe-78' }).waitFor({ state: 'detached' })
   await page.locator('.toast-region', { hasText: 'Took out 1 person you added' }).waitFor()
-  const jobs = await page.evaluate(() => fetch('/api/drafts').then((r) => r.json()))
+  const jobs = await page.evaluate(() => window.__call('DraftJobs'))
   const state = jobs.find((j) => j.person_id === id)?.state
   expect(`their draft is ${state}`, state === 'cancelled')
   await menu(page, 'redo')
@@ -223,13 +223,13 @@ await walk('Undo in the Edit menu takes whom one link brought in out again, stop
 
 await walk('A run is one step: Undo in the Edit menu takes out whom it found, from any page, and Redo puts them back', async (browser) => {
   const page = await people(browser)
-  const found = () => page.evaluate(() => fetch('/api/people?filter=new').then((r) => r.json()).then((j) => j.people.length))
+  const found = () => call('People', { filter: 'new' }).then((j) => j.people.length)
   const before = await found()
   // A walk before ran already, and spread the one kind with a connection
   // to every city within 50 km, so a search of its own gives this run
   // someone to find. The invented Exa names whom it finds by the city,
   // and no run asked Bochum yet, so they are new.
-  await page.evaluate(() => fetch('/api/sources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: 'Manufaktur Gründerin Bochum' }) }))
+  await call('AddSearch', 'Manufaktur Gründerin Bochum')
   await page.locator('main button.start', { hasText: 'Run' }).click()
   await done(page)
   const after = await found()
@@ -389,7 +389,7 @@ await walk('A LinkedIn page pasted on People, or into the search, opens whose it
   await menu(page, 'undo')
   await page.waitForURL(/\/app\/people$/)
   await page.locator('.toast-region', { hasText: 'Took out 1 person you added' }).waitFor()
-  const gone = await page.evaluate(() => fetch('/api/people?filter=connected&q=Unbekannt').then((r) => r.json()))
+  const gone = await call('People', { filter: 'connected', q: 'Unbekannt' })
   expect('Undo left her in the app', gone.people.length === 0)
 
   // As text alone, with no link to add her under, it says what is missing.

@@ -5,7 +5,7 @@
 // number fields of Settings too. `make bridge-walks` runs it, and so
 // does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, call, isAnswer } from '../lib/bridge.mjs'
 
 const newButton = (page) => page.locator('main .filters button').filter({ hasText: /^New/ })
 
@@ -13,7 +13,7 @@ const walks0 = [
   {
     name: 'New holds everyone open, found long ago too, and Settings has no days for it',
     async run(page) {
-      const answer = page.waitForResponse((r) => r.url().includes('/api/people?'))
+      const answer = page.waitForResponse((r) => isAnswer(r, 'People'))
       await page.goto(`${url}/app/people`)
       const body = await (await answer).json()
       await page.locator('main .prow').first().waitFor()
@@ -53,11 +53,11 @@ const walks0 = [
         if ((await field.inputValue()) !== '0') return `after Down past 0 the field says ${await field.inputValue()}`
         await field.blur()
         await foot.filter({ hasText: 'Saved' }).waitFor()
-        const saved = await page.evaluate(async () => (await (await fetch('/api/settings')).json()).settings.find((s) => s.key === 'profile_search_check_days').value)
+        const saved = (await call('Settings')).find((s) => s.key === 'profile_search_check_days').value
         if (saved !== 0) return `the app holds ${saved} days`
       } finally {
         // Put back as it was, for the walk after.
-        await fetch(`${url}/api/settings/profile_search_check_days`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: Number(was) }) })
+        await call('PatchSetting', 'profile_search_check_days', String(Number(was)))
       }
       return ''
     },

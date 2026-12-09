@@ -6,17 +6,17 @@
 //
 // Only the page knows which it shows: the Mac's own, or one picked in
 // Settings, see lib/theme.svelte.ts.
-import { api } from './api'
+import { api, WindowName } from './api'
 import { theme } from './theme.svelte'
 
 // What each window was told last, so the same is never told twice. It
 // outlives one follow, which a change of theme ends and starts again.
-const told: Record<'app' | 'report', boolean | undefined> = { app: undefined, report: undefined }
+const told: Partial<Record<WindowName, boolean>> = {}
 
 // followGround tells the window now and whenever the Mac changes between light
 // and dark, and gives what stops it. Called in an $effect, it is called
 // again whenever the theme picked in Settings changes, since it reads it.
-export function followGround(window: 'app' | 'report' = 'app'): () => void {
+export function followGround(window: WindowName = WindowName.windowApp): () => void {
   const choice = theme.choice
   const mac = matchMedia('(prefers-color-scheme: dark)')
   const tell = () => {
@@ -24,7 +24,7 @@ export function followGround(window: 'app' | 'report' = 'app'): () => void {
     if (told[window] === dark) return
     told[window] = dark
     // Told again on the next change if this one did not arrive.
-    api.ground(window, dark).catch(() => (told[window] = undefined))
+    api.Ground(window, dark).catch(() => (told[window] = undefined))
   }
   tell()
   mac.addEventListener('change', tell)

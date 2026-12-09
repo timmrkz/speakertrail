@@ -6,7 +6,7 @@
 // speech model stand in: whatever is said is heard as one invented
 // sentence. `make bridge-walks` runs them, and so does CI. Issue #11.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, call, ask, callPath, argsOf, failCall } from '../lib/bridge.mjs'
 import { asking, drawn } from '../lib/settled.mjs'
 
 // The report window, at its own size, opened from Bugs the way the app
@@ -16,7 +16,7 @@ import { asking, drawn } from '../lib/settled.mjs'
 async function openReport(page) {
   await page.setViewportSize({ width: 560, height: 640 })
   await bridge.reset()
-  await page.request.post(`${url}/api/report/open`, { data: { how: 'bugs' } })
+  await call('OpenReport', 'bugs')
   await page.goto(`${url}/report`)
   await page.locator('textarea.telling').waitFor()
   await page.evaluate(() => window.__listening)
@@ -43,11 +43,11 @@ const walks = [
       await field.click()
       await page.keyboard.type('It froze.')
       const dictate = page.locator('button.dictate')
-      const listening = page.waitForResponse((r) => r.url().endsWith('/api/listen'))
+      const listening = page.waitForResponse((r) => r.url().endsWith(callPath('Listen')))
       await dictate.click()
       if ((await dictate.getAttribute('aria-label')) !== 'Stop') return `Dictate says ${await dictate.getAttribute('aria-label')} while it listens`
       await listening
-      const stopped = page.waitForResponse((r) => r.url().endsWith('/api/listen/stop'))
+      const stopped = page.waitForResponse((r) => r.url().endsWith(callPath('StopListening')))
       await page.keyboard.press('Enter')
       await stopped
       await page.waitForFunction(() => document.querySelector('button.dictate')?.getAttribute('aria-label') === 'Dictate')
@@ -81,40 +81,40 @@ const walks = [
           await route.fulfill({ response: answer })
         }) }
       }
-      const remove = hold('**/api/report/remove')
+      const remove = hold('**' + callPath('RemovePicture'))
       await remove.route
       await page.locator('.tile').hover()
       // The bin is FrameFairy's: 24 px, with no box of its own until the
       // pointer is on it.
       const bin = await page.locator('.tile .bin').evaluate((b) => ({ w: b.offsetWidth, h: b.offsetHeight, bg: getComputedStyle(b).backgroundColor }))
       if (bin.w !== 24 || bin.h !== 24 || bin.bg !== 'rgba(0, 0, 0, 0)') return `the bin is ${bin.w} by ${bin.h} px on ${bin.bg}`
-      const removed = page.waitForResponse((r) => r.url().endsWith('/api/report/remove'))
+      const removed = page.waitForResponse((r) => r.url().endsWith(callPath('RemovePicture')))
       await page.locator('.tile .bin').click()
       await drawn(page)
       if ((await page.locator('.tile .bin').getAttribute('aria-busy')) !== 'true') return 'the bin does not say it is under way'
       if ((await page.locator('.pictures figure').count()) !== 1) return 'the picture went before the app answered'
       remove.go()
       await removed
-      await page.unroute('**/api/report/remove')
+      await page.unroute(`**${callPath('RemovePicture')}`)
       const back1 = page.getByRole('button', { name: 'Put it back' })
       await back1.waitFor()
-      const putBack = hold('**/api/report/put-back')
+      const putBack = hold('**' + callPath('PutBackPicture'))
       await putBack.route
-      const answered = page.waitForResponse((r) => r.url().endsWith('/api/report/put-back'))
+      const answered = page.waitForResponse((r) => r.url().endsWith(callPath('PutBackPicture')))
       await back1.click()
       await page.getByRole('button', { name: 'Putting it back' }).waitFor()
       putBack.go()
       await answered
-      await page.unroute('**/api/report/put-back')
+      await page.unroute(`**${callPath('PutBackPicture')}`)
       await page.locator('.pictures figure').waitFor()
       if ((await page.locator('.pictures figure').count()) !== 1) return 'the picture put back is gone'
       await page.locator('button.clear').click()
-      const cleared = page.waitForResponse((r) => r.url().endsWith('/api/report/clear'))
+      const cleared = page.waitForResponse((r) => r.url().endsWith(callPath('ClearReport')))
       await page.locator('dialog[open] button.danger').click()
       await cleared
       // The grid shows what the app answered once it is drawn.
       await page.locator('.pictures figure').waitFor({ state: 'detached' })
-      const back = page.waitForResponse((r) => r.url().endsWith('/api/report/put-back'))
+      const back = page.waitForResponse((r) => r.url().endsWith(callPath('PutBackPicture')))
       await page.keyboard.press('ControlOrMeta+z')
       await back
       await page.locator('.pictures figure').waitFor()
@@ -122,7 +122,7 @@ const walks = [
       const text = await page.locator('textarea.telling').inputValue()
       const pictures = await page.locator('.pictures figure').count()
       if (text !== 'It froze.' || pictures !== 1) return `after Undo the field reads ${JSON.stringify(text)} with ${pictures} pictures, want the words and 1`
-      const draft = await page.evaluate(() => fetch('/api/report').then((r) => r.json()))
+      const draft = await call('ReportDraft')
       if (draft.pictures.length !== 1) return `the draft holds ${draft.pictures.length} pictures after Undo`
       return ''
     },
@@ -135,14 +135,14 @@ const walks = [
     async run(page) {
       await openReport(page)
       await page.locator('textarea.telling').click()
-      const pasted = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/report/pasted')
+      const pasted = page.waitForResponse((r) => new URL(r.url()).pathname === callPath('AttachPasted'))
       await page.evaluate(() => {
         const box = new DataTransfer()
         box.items.add(new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 113, 116, 32, 32])], 'Screen Recording.mov', { type: 'video/quicktime' }))
         document.querySelector('textarea.telling').dispatchEvent(new ClipboardEvent('paste', { clipboardData: box, bubbles: true, cancelable: true }))
       })
-      const sent = JSON.parse((await pasted).request().postData() ?? '{}')
-      if (sent.name !== 'Screen Recording.mov') return `the paste sent ${JSON.stringify(sent.name)}`
+      const [name] = argsOf((await pasted).request())
+      if (name !== 'Screen Recording.mov') return `the paste sent ${JSON.stringify(name)}`
       const figure = page.locator('.pictures figure')
       await figure.locator('.film svg').waitFor()
       const tile = await figure.evaluate((f) => ({
@@ -172,14 +172,14 @@ const walks = [
       await page.keyboard.type('It froze.')
       const button = page.locator('button.make')
       const [made, make] = later()
-      await page.route('**/api/report/send', async (route) => {
+      await page.route(`**${callPath('ReportProblem')}`, async (route) => {
         await made
         await route.continue()
       })
       await button.click()
       await page.locator('button.make .beam').waitFor()
       const during = (await button.textContent()).trim()
-      const sent = page.waitForResponse((r) => r.url().endsWith('/api/report/send'))
+      const sent = page.waitForResponse((r) => r.url().endsWith(callPath('ReportProblem')))
       make()
       await sent
       await page.waitForFunction(() => document.querySelector('textarea.telling').value === '')
@@ -235,10 +235,10 @@ const walks = [
       went = await walk('Tab', row.length + 2)
       if (went !== want) return `with words and a picture Tab went ${went}, want ${want}`
       // Dictate, Enter keeps what was said, Tab goes to Report.
-      const listening = page.waitForResponse((r) => r.url().endsWith('/api/listen'))
+      const listening = page.waitForResponse((r) => r.url().endsWith(callPath('Listen')))
       await page.locator('button.dictate').click()
       await listening
-      const stopped = page.waitForResponse((r) => r.url().endsWith('/api/listen/stop'))
+      const stopped = page.waitForResponse((r) => r.url().endsWith(callPath('StopListening')))
       await page.keyboard.press('Enter')
       await stopped
       await page.waitForFunction(() => document.querySelector('button.dictate')?.getAttribute('aria-label') === 'Dictate')
@@ -258,32 +258,32 @@ const walks = [
       const people = page.locator('button.people')
       if ((await people.getAttribute('aria-pressed')) !== 'false') return 'People is on in a new report'
       if ((await page.locator('button.make').getAttribute('aria-disabled')) !== 'true') return 'Report can be pressed with nothing to report'
-      const kept = page.waitForResponse((r) => r.url().endsWith('/api/report/people'))
+      const kept = page.waitForResponse((r) => r.url().endsWith(callPath('TakePeople')))
       await people.click()
       if ((await people.getAttribute('aria-pressed')) !== 'true') return 'People did not show on at once'
       await kept
-      const draft = await page.evaluate(() => fetch('/api/report').then((r) => r.json()))
+      const draft = await call('ReportDraft')
       if (draft.people !== true) return `the draft holds People ${draft.people}`
       await page.reload()
       await page.waitForFunction(() => document.querySelector('button.people')?.getAttribute('aria-pressed') === 'true')
       if ((await page.locator('button.make').getAttribute('aria-disabled')) !== 'false') return 'Report cannot be pressed with People on'
-      const off = page.waitForResponse((r) => r.url().endsWith('/api/report/people'))
+      const off = page.waitForResponse((r) => r.url().endsWith(callPath('TakePeople')))
       await people.click()
-      if (JSON.parse((await off).request().postData() ?? '{}').people !== false) return 'a second click did not take People off'
+      if (argsOf((await off).request())[0] !== false) return 'a second click did not take People off'
       // The draft says whether People goes, so Report waits for a press
       // of People still on its way, held here until Report is making.
       const [held, hold] = later()
-      await page.route('**/api/report/people', async (route) => {
+      await page.route(`**${callPath('TakePeople')}`, async (route) => {
         await held
         await route.continue()
       })
       const order = []
-      page.on('request', (r) => { if (r.url().endsWith('/api/report/send')) order.push('send') })
-      page.on('response', (r) => { if (r.url().endsWith('/api/report/people')) order.push('kept') })
+      page.on('request', (r) => { if (r.url().endsWith(callPath('ReportProblem'))) order.push('send') })
+      page.on('response', (r) => { if (r.url().endsWith(callPath('TakePeople'))) order.push('kept') })
       await people.click()
       await page.locator('button.make').click()
       await page.locator('button.make .beam').waitFor()
-      const sent = page.waitForResponse((r) => r.url().endsWith('/api/report/send'))
+      const sent = page.waitForResponse((r) => r.url().endsWith(callPath('ReportProblem')))
       hold()
       await sent
       if (order.join(',') !== 'kept,send') return `Report did not wait for People: ${order.join(',')}`
@@ -301,7 +301,7 @@ const walks = [
       await page.locator('button.make').click({ force: true })
       await page.locator('button.clear').click({ force: true })
       await drawn(page)
-      if ((await asked()).includes('/api/report/send')) return 'Report made a report of nothing'
+      if ((await asked()).includes(callPath('ReportProblem'))) return 'Report made a report of nothing'
       if (await page.locator('dialog[open]').count()) return 'Clear asked to clear nothing'
       const greyed = await page.locator('button.make').evaluate((b) => getComputedStyle(b).backgroundColor === getComputedStyle(document.querySelector('button.clear')).backgroundColor)
       if (!greyed) return 'Report and Clear are not the same grey'
@@ -324,10 +324,10 @@ const walks = [
       await page.getByRole('button', { name: "Show the app's log in folder" }).click()
       const report = page.locator('section.group:has(h2:text-is("Logs")) .problem button', { hasText: 'Report' })
       await report.waitFor()
-      const about = page.waitForRequest((r) => r.url().endsWith('/api/report/about'))
+      const about = page.waitForRequest((r) => r.url().endsWith(callPath('ReportAbout')))
       await report.click()
-      const body = JSON.parse((await about).postData() ?? '{}')
-      if (!String(body.text).includes('The log could not be shown')) return `Report sent ${JSON.stringify(body)}`
+      const [text] = argsOf(await about)
+      if (!String(text).includes('The log could not be shown')) return `Report sent ${JSON.stringify(text)}`
       return ''
     },
   },
@@ -339,7 +339,7 @@ const walks = [
     name: 'Attach the app refuses says why over the field, with no toast',
     async run(page) {
       await openReport(page)
-      await page.route('**/api/report/pick', (route) => route.fulfill({ status: 409, json: { error: 'the picture is larger than 10 MB' } }))
+      await page.route(`**${callPath('AttachPictures')}`, (route) => failCall(route, 'the picture is larger than 10 MB', { refused: true }))
       await page.locator('button.attach').click()
       const line = page.locator('.card .box .problem')
       await line.waitFor()
@@ -348,7 +348,7 @@ const walks = [
       if (await page.locator('.toast').count()) return 'a toast shows too'
       const [f, l] = await Promise.all([page.locator('textarea.telling').boundingBox(), line.boundingBox()])
       if (l.y < f.y || l.y + l.height > f.y + f.height || l.x < f.x || l.x + l.width > f.x + f.width) return 'the line is not over the field'
-      await page.unroute('**/api/report/pick')
+      await page.unroute(`**${callPath('AttachPictures')}`)
       await page.locator('button.people').click()
       await line.waitFor({ state: 'detached' })
       await page.locator('button.people').click()
@@ -363,8 +363,8 @@ const walks = [
     name: 'A toast in Settings, Logs offers Report',
     async run(page) {
       await bridge.reset()
-      const told = await page.request.post(`${url}/api/log/said`, { data: [{ at: Date.now(), level: 'warn', toast: true, text: 'Could not reach the app. Try again.' }] })
-      if (!told.ok()) return `the log was not told of the toast: ${told.status()}`
+      const told = await ask('Said', [{ at: Date.now(), level: 'warn', toast: true, text: 'Could not reach the app. Try again.' }])
+      if (!told.ok) return `the log was not told of the toast: ${told.body.message}`
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto(`${url}/app/settings`)
       const row = page.locator('.logged').first()
@@ -372,10 +372,10 @@ const walks = [
       await row.hover()
       const report = row.getByRole('button', { name: 'Report' })
       if ((await report.evaluate((b) => getComputedStyle(b).opacity)) !== '1') return 'Report does not show on the toast in hand'
-      const about = page.waitForRequest((r) => r.url().endsWith('/api/report/about'))
+      const about = page.waitForRequest((r) => r.url().endsWith(callPath('ReportAbout')))
       await report.click()
-      const body = JSON.parse((await about).postData() ?? '{}')
-      if (body.text !== 'Could not reach the app. Try again.') return `Report sent ${JSON.stringify(body)}`
+      const [text] = argsOf(await about)
+      if (text !== 'Could not reach the app. Try again.') return `Report sent ${JSON.stringify(text)}`
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
       if (wide > 0) return `the page is ${wide} px wider than the window`
       return ''
@@ -390,7 +390,7 @@ const walks = [
     name: 'The app window hears Report a Problem open and close',
     async run(page) {
       await bridge.reset()
-      await page.request.post(`${url}/api/log/said`, { data: [{ at: Date.now(), level: 'warn', toast: true, text: 'Could not reach the app. Try again.' }] })
+      await call('Said', [{ at: Date.now(), level: 'warn', toast: true, text: 'Could not reach the app. Try again.' }])
       await page.setViewportSize({ width: 1280, height: 900 })
       await page.goto(`${url}/app/settings`)
       await page.evaluate(() => window.__listening)
@@ -400,7 +400,7 @@ const walks = [
       if ((await bugs.getAttribute('aria-pressed')) !== 'false' || (await report.isDisabled())) return 'Bugs is lit or Report greyed out with no report window open'
       // The window opens as another window would open it, not from this
       // page, so only the event can tell the page.
-      await page.request.post(`${url}/api/report/open`, { data: { how: 'bugs' } })
+      await call('OpenReport', 'bugs')
       await page.waitForFunction(() => document.querySelector('button.nav[title="Report a problem"]')?.getAttribute('aria-pressed') === 'true')
       if (!(await report.isDisabled())) return 'Report on the toast can be pressed while Report a Problem is open'
       await bridge.reset()

@@ -7,7 +7,7 @@
 // on purpose and is left out. `make bridge-walks` runs them, and so does
 // CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, callPath, failCall, ask } from '../lib/bridge.mjs'
 
 // The helpers the page needs, put on window once it has loaded: a colour
 // in any CSS syntax as the four bytes a canvas paints it with, the solid
@@ -177,18 +177,17 @@ for (const theme of ['light', 'dark']) {
       // Undo in the Edit menu, see walks/bridge/undo.mjs: one that says
       // what it took out, of two people added from their links, and one
       // that could not be taken, as when the app cannot write its file.
-      const added = await fetch(`${url}/api/people`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: `https://www.linkedin.com/in/toast-probe-${theme}-1 https://www.linkedin.com/in/toast-probe-${theme}-2` }) })
-      if (!added.ok) return `the links added nobody: ${added.status}`
+      const added = await ask('AddPeople', `https://www.linkedin.com/in/toast-probe-${theme}-1 https://www.linkedin.com/in/toast-probe-${theme}-2`)
+      if (!added.ok) return `the links added nobody: ${added.body.message}`
       await page.goto(`${url}/app/settings`)
       await page.locator('main button', { hasText: 'System' }).waitFor()
       await bridge.menu(page, 'undo')
       await page.locator('.toast:not(.bad)').waitFor()
       found.push(...(await deep(page)).map((f) => `a toast: ${f}`))
-      await page.route('**/api/undo', (r) => r.fulfill({ status: 500, json: { error: 'The file could not be written' } }))
+      await page.route(`**${callPath('Undo')}`, (r) => failCall(r, 'The file could not be written'))
       await bridge.menu(page, 'undo')
       await page.locator('.toast.bad').waitFor()
-      await page.unroute('**/api/undo')
+      await page.unroute(`**${callPath('Undo')}`)
       found.push(...(await deep(page)).map((f) => `a toast that says what went wrong: ${f}`))
       // Undo opened People, where whom it took out were.
       await page.goto(`${url}/app/settings`)

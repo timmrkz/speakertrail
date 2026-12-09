@@ -4,7 +4,7 @@
 // asked once when a screen that shows it opens and after each press. One
 // watch for Settings and Report a Problem alike, so neither shows a state
 // the other has left. See cmd/speakertrail-app/speechmodels.go.
-import { api, AppEvent, on, type SpeechModel, type SpeechState } from './api'
+import { api, onSpeech, type SpeechModel, type SpeechState } from './api'
 
 class SpeechWatch {
   state = $state<SpeechState>({ models: [], folder: '' })
@@ -18,7 +18,7 @@ class SpeechWatch {
 
   async read() {
     try {
-      this.state = await api.speech()
+      this.state = await api.Speech()
       this.loaded = true
     } catch {
       // Settings says what went wrong when it asks itself.
@@ -29,7 +29,7 @@ class SpeechWatch {
   // stops following, for the screen's effect to call.
   watch(): () => void {
     if (this.users++ === 0) {
-      this.off = on(AppEvent.speech, (st) => {
+      this.off = onSpeech((st) => {
         this.state = st
         this.loaded = true
       })

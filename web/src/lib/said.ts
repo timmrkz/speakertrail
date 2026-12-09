@@ -32,7 +32,7 @@ let acting = ''
 // Starts an act: says what the person did, at once, and gives its id.
 export function act(what: string): string {
   acting = `a${(++acts).toString(36)}`
-  api.acted({ id: acting, at: Date.now(), what }).catch(() => {})
+  api.Acted({ id: acting, at: Date.now(), what }).catch(() => {})
   return acting
 }
 
@@ -73,7 +73,7 @@ function write() {
   last = ''
   const lines = waiting
   waiting = []
-  if (lines.length) api.said(lines).catch(() => {})
+  if (lines.length) api.Said(lines).catch(() => {})
 }
 
 // Anything as text for a line of the log.

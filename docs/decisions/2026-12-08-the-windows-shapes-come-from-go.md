@@ -1,3 +1,5 @@
+Replaced by [The window calls Go through Wails, as FrameFairy does](2026-12-08-the-window-calls-go-through-wails.md).
+
 # The window's shapes come from Go
 
 Built in #201, which closes #109.

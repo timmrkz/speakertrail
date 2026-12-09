@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"path/filepath"
 	"sync"
 
@@ -65,20 +64,20 @@ type LanguageState struct {
 	Seq int64 `json:"seq"`
 }
 
-// standingMark is how a language model stands: ok, warn or err.
-type standingMark string
+// StandingMark is how a language model stands: ok, warn or err.
+type StandingMark string
 
 const (
-	markOK   standingMark = "ok"
-	markWarn standingMark = "warn"
-	markErr  standingMark = "err"
+	markOK   StandingMark = "ok"
+	markWarn StandingMark = "warn"
+	markErr  StandingMark = "err"
 )
 
 // LanguageStanding is whether drafts can be written: ok, warn when a
 // download would do, err when this Mac or this build cannot. Why says
 // what stands in the way, empty when nothing does.
 type LanguageStanding struct {
-	Mark standingMark `json:"mark"`
+	Mark StandingMark `json:"mark"`
 	Why  string       `json:"why"`
 }
 
@@ -312,27 +311,4 @@ func (s *languageModels) remove(name string) error {
 	theLog.line(zerolog.InfoLevel, "language").Str("model", m.Name).AnErr("error", err).Msg("the language model was removed")
 	s.tell()
 	return err
-}
-
-// languageAPI answers Settings about the language models, the way
-// speechAPI does about the speech models.
-//
-//	GET    /api/language                 every model, whether it is here, the folder, the latest download
-//	POST   /api/language/install         {"name": "…"} fetches that model, answers the download at once
-//	POST   /api/language/cancel          {"id": "language-1"} stops that download, what arrived stays
-//	POST   /api/language/use             {"name": "…"} picks the model that drafts, here or not
-//	DELETE /api/language/models/{name}   takes that model off the Mac, after Settings asked
-type languageAPI struct {
-	s *languageModels
-}
-
-func (a languageAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	modelsAPI{
-		base:    "/api/language",
-		state:   func() any { return a.s.state() },
-		install: func(name string) any { return a.s.install(name) },
-		stop:    a.s.stop,
-		remove:  a.s.remove,
-		use:     a.s.use,
-	}.ServeHTTP(w, r)
 }

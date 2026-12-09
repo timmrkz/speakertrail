@@ -2,8 +2,6 @@ package api
 
 import (
 	"context"
-	"fmt"
-	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -34,14 +32,14 @@ func (m *macs) Open(ctx context.Context, app, folder, link string) error {
 }
 
 // lea adds an invented person with a LinkedIn profile and gives their id.
-func lea(t *testing.T, st *store.Store, review string) string {
+func lea(t *testing.T, st *store.Store, review string) int64 {
 	t.Helper()
 	return withProfile(t, st, "Lea Beispiel", "https://www.linkedin.com/in/lea-beispiel", review)
 }
 
 // withProfile adds an invented person with the LinkedIn profile at link and
 // gives their id.
-func withProfile(t *testing.T, st *store.Store, name, link, review string) string {
+func withProfile(t *testing.T, st *store.Store, name, link, review string) int64 {
 	t.Helper()
 	var id int64
 	err := st.Update(func(d *store.Data) error {
@@ -53,55 +51,55 @@ func withProfile(t *testing.T, st *store.Store, name, link, review string) strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	return itoa(id)
+	return id
 }
 
 func TestLinkedInOpensInTheChosenProfile(t *testing.T) {
 	a, st, _ := newAPI(t)
 	m := &macs{}
 	a.Browsers = m
-	open := "/api/people/" + lea(t, st, "confirmed") + "/linkedin"
+	id := lea(t, st, "confirmed")
 
 	var problem struct {
 		Error  string
 		Choose bool
 	}
-	if code := call(t, a, "POST", open, `{}`, &problem); code != http.StatusConflict || !problem.Choose {
-		t.Errorf("open before a profile is chosen: %d %+v", code, problem)
+	if err := into(&problem)(nil, a.OpenLinkedin(context.Background(), id)); !Refused(err) || !problem.Choose {
+		t.Errorf("open before a profile is chosen: %v %+v", err, problem)
 	}
-	if code := call(t, a, "POST", "/api/people/999/linkedin", `{}`, nil); code != http.StatusNotFound {
-		t.Errorf("nobody: %d", code)
+	if err := a.OpenLinkedin(context.Background(), 999); !Missing(err) {
+		t.Errorf("nobody: %v", err)
 	}
-	if code := call(t, a, "PUT", "/api/linkedin", `{"app":"Google Chrome","folder":"Profile 9"}`, nil); code != http.StatusBadRequest {
-		t.Errorf("a profile that is not there: %d", code)
+	if _, err := a.SetLinkedin("Google Chrome", "Profile 9"); !Refused(err) {
+		t.Errorf("a profile that is not there: %v", err)
 	}
-	if code := call(t, a, "PUT", "/api/linkedin", `{"app":"Netscape","folder":"Default"}`, nil); code != http.StatusBadRequest {
-		t.Errorf("a browser that is not known: %d", code)
+	if _, err := a.SetLinkedin("Netscape", "Default"); !Refused(err) {
+		t.Errorf("a browser that is not known: %v", err)
 	}
 	var where struct {
 		App, Folder string
 		Known       bool
-		Browsers    []browserJSON
+		Browsers    []Browser
 	}
-	if code := call(t, a, "PUT", "/api/linkedin", `{"app":"Google Chrome","folder":"Profile 1"}`, &where); code != http.StatusOK || !where.Known || where.Folder != "Profile 1" {
-		t.Errorf("choose: %d %+v", code, where)
+	if err := into(&where)(a.SetLinkedin("Google Chrome", "Profile 1")); err != nil || !where.Known || where.Folder != "Profile 1" {
+		t.Errorf("choose: %v %+v", err, where)
 	}
-	if code := call(t, a, "POST", open, `{}`, nil); code != http.StatusNoContent {
-		t.Errorf("open: %d", code)
+	if err := a.OpenLinkedin(context.Background(), id); err != nil {
+		t.Errorf("open: %v", err)
 	}
 	if len(m.opened) != 1 || m.opened[0] != "Google Chrome|Profile 1|https://www.linkedin.com/in/lea-beispiel" {
 		t.Errorf("opened %v", m.opened)
 	}
 	// A profile Tim rejected still opens, so he can look at it again.
 	rejected := withProfile(t, st, "Mia Muster", "https://www.linkedin.com/in/mia-muster", "rejected")
-	if code := call(t, a, "POST", "/api/people/"+rejected+"/linkedin", `{}`, nil); code != http.StatusNoContent {
-		t.Errorf("a rejected profile: %d", code)
+	if err := a.OpenLinkedin(context.Background(), rejected); err != nil {
+		t.Errorf("a rejected profile: %v", err)
 	}
 	if len(m.opened) != 2 || m.opened[1] != "Google Chrome|Profile 1|https://www.linkedin.com/in/mia-muster" {
 		t.Errorf("opened %v", m.opened)
 	}
 	var list struct{ Settings []struct{ Key string } }
-	call(t, a, "GET", "/api/settings", "", &list)
+	into(&list.Settings)(a.Settings(), nil)
 	for _, s := range list.Settings {
 		if strings.HasPrefix(s.Key, "linkedin") {
 			t.Errorf("%s shows among the settings", s.Key)
@@ -126,12 +124,12 @@ func TestLinkedInWithOneProfileOpensThere(t *testing.T) {
 	m := &solo{}
 	a.Browsers = m
 	var where struct{ App, Folder string }
-	call(t, a, "GET", "/api/linkedin", "", &where)
+	into(&where)(a.Linkedin(), nil)
 	if where.App != "Google Chrome" || where.Folder != "Default" {
 		t.Errorf("where = %+v", where)
 	}
-	if code := call(t, a, "POST", "/api/people/"+lea(t, st, "confirmed")+"/linkedin", `{}`, nil); code != http.StatusNoContent {
-		t.Errorf("open: %d", code)
+	if err := a.OpenLinkedin(context.Background(), lea(t, st, "confirmed")); err != nil {
+		t.Errorf("open: %v", err)
 	}
 	if len(m.opened) != 1 || m.opened[0] != "Google Chrome|Default|https://www.linkedin.com/in/lea-beispiel" {
 		t.Errorf("opened %v", m.opened)
@@ -142,17 +140,17 @@ func TestLinkedInFromSeveralAtOnce(t *testing.T) {
 	a, st, _ := newAPI(t)
 	m := &macs{}
 	a.Browsers = m
-	open := "/api/people/" + lea(t, st, "confirmed") + "/linkedin"
-	call(t, a, "PUT", "/api/linkedin", `{"app":"Google Chrome","folder":"Default"}`, nil)
+	id := lea(t, st, "confirmed")
+	a.SetLinkedin("Google Chrome", "Default")
 	var wg sync.WaitGroup
 	for i := range 8 {
 		wg.Go(func() {
 			folder := []string{"Default", "Profile 1"}[i%2]
-			call(t, a, "PUT", "/api/linkedin", fmt.Sprintf(`{"app":"Google Chrome","folder":%q}`, folder), nil)
-			if code := call(t, a, "POST", open, `{}`, nil); code != http.StatusNoContent {
-				t.Errorf("open: %d", code)
+			a.SetLinkedin("Google Chrome", folder)
+			if err := a.OpenLinkedin(context.Background(), id); err != nil {
+				t.Errorf("open: %v", err)
 			}
-			call(t, a, "GET", "/api/linkedin", "", nil)
+			a.Linkedin()
 		})
 	}
 	wg.Wait()

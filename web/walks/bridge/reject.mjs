@@ -5,7 +5,7 @@
 // takes its rejects back with Undo in the Edit menu, so the next starts
 // from the same list. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, call, callPath, argsOf, isCall, isAnswer, failCall } from '../lib/bridge.mjs'
 import { drawn } from '../lib/settled.mjs'
 
 // Short, so the list scrolls beside the person, and the narrowest window.
@@ -13,8 +13,8 @@ const WIDE = { width: 1280, height: 500 }
 const NARROW = { width: 390, height: 844 }
 
 const rows = (page) => page.locator('main .prow').evaluateAll((rs) => rs.map((r) => Number(r.id.replace('person-row-', ''))))
-const review = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).then((r) => r.json()).then((p) => p.profiles[0].review), id)
-const notesOf = (page, id) => page.evaluate((id) => fetch(`/api/people/${id}`).then((r) => r.json()).then((p) => p.notes), id)
+const review = (page, id) => page.evaluate((id) => window.__call('Person', id).then((p) => p.profiles[0].review), id)
+const notesOf = (page, id) => page.evaluate((id) => window.__call('Person', id).then((p) => p.notes), id)
 const notThem = (page) => page.getByRole('button', { name: 'Not this person' })
 
 // Opens the person in row at of the list, and scrolls the list back to
@@ -63,8 +63,7 @@ async function undo(page, id) {
 // profile from Exa first and so move them in a list sorted by fit. Here
 // the model picked is one not downloaded, so nothing is drafted and the
 // list stays as each walk found it.
-const picked = await fetch(`${url}/api/language/use`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Qwen3-14B-Q4_K_M.gguf' }) })
-if (!picked.ok) throw new Error(`the model was not picked: ${picked.status}`)
+await call('UseLanguageModel', 'Qwen3-14B-Q4_K_M.gguf')
 
 const walks = []
 for (const [size, viewport] of [['wide', WIDE], ['390 px', NARROW]]) {
@@ -108,8 +107,8 @@ for (const [size, viewport] of [['wide', WIDE], ['390 px', NARROW]]) {
         const askedFor = new Promise((done) => (asked = done))
         let release
         const held = new Promise((done) => (release = done))
-        await page.route(`**/api/people/${next}`, async (route) => {
-          if (route.request().method() !== 'GET') return route.fallback()
+        await page.route(`**${callPath('Person')}`, async (route) => {
+          if (argsOf(route.request())[0] !== next) return route.fallback()
           asked()
           await held
           await route.fallback()
@@ -164,7 +163,7 @@ for (const [size, viewport] of [['wide', WIDE], ['390 px', NARROW]]) {
         await drawn(page)
         release()
         const { out: frames, top, keys } = await seen
-        await page.unroute(`**/api/people/${next}`)
+        await page.unroute(`**${callPath('Person')}`)
         const looks = frames.map((f) => f.look).filter((l, i, all) => l !== all[i - 1])
         if (looks.length !== 2) wrong.push(`the person showed ${looks.length} pictures on the way, not 2:\n\t\t${looks.join('\n\t\t')}`)
         if (frames.some((f) => f.skeleton || !f.look)) wrong.push('a frame showed a skeleton or no person')
@@ -227,19 +226,20 @@ walks.push(
       const next = ids[3]
       const order = []
       page.on('request', (r) => {
-        if (r.method() === 'PATCH') order.push(new URL(r.url()).pathname.split('/')[2])
+        if (isCall(r, 'PatchPerson')) order.push('people')
+        if (isCall(r, 'PatchProfile')) order.push('profiles')
       })
       // The note is held on its way, so the reject is seen to wait for it.
       let release
       const held = new Promise((done) => (release = done))
-      await page.route(`**/api/people/${id}`, async (route) => {
-        if (route.request().method() !== 'PATCH') return route.fallback()
+      await page.route(`**${callPath('PatchPerson')}`, async (route) => {
+        if (argsOf(route.request())[0] !== id) return route.fallback()
         await held
         await route.fallback()
       })
       const note = 'Nicht die Person, die die Suche meinte'
       await page.locator(`#notes-${id}`).fill(note)
-      const asked = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith(`/api/people/${id}`))
+      const asked = page.waitForRequest((r) => isCall(r, 'PatchPerson') && argsOf(r)[0] === id)
       await notThem(page).click()
       await asked
       const wrong = []
@@ -247,7 +247,7 @@ walks.push(
       if ((await page.evaluate(() => location.pathname)) !== `/app/people/${id}`) wrong.push('the next person opened before the note was saved')
       release()
       await page.waitForURL(`**/app/people/${next}`)
-      await page.unroute(`**/api/people/${id}`)
+      await page.unroute(`**${callPath('PatchPerson')}`)
       if (order.join(' ') !== 'people profiles') wrong.push(`the app was asked ${order.join(', ')}, not the note and then the reject`)
       if ((await notesOf(page, id)) !== note) wrong.push(`the note reads ${JSON.stringify(await notesOf(page, id))}`)
       wrong.push(...(await chosen(page, next)))
@@ -267,15 +267,15 @@ walks.push(
       await page.goto(`${url}/app/people`)
       await page.locator('main .prow').nth(9).waitFor()
       const { id } = await open(page, 5)
-      await page.route(`**/api/people/${id}`, (route) => route.request().method() === 'PATCH'
-        ? route.fulfill({ status: 500, json: { error: 'The file could not be written.' } })
+      await page.route(`**${callPath('PatchPerson')}`, (route) => argsOf(route.request())[0] === id
+        ? failCall(route, 'The file could not be written.')
         : route.fallback())
       const note = 'Eine andere Person mit dem gleichen Namen'
       const field = page.locator(`#notes-${id}`)
       await field.fill(note)
       // The list reads again once the reject is in, and only then could
       // the next person open.
-      const read = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/people')
+      const read = page.waitForResponse((r) => isAnswer(r, 'People'))
       await notThem(page).click()
       await read
       await drawn(page)
@@ -285,7 +285,7 @@ walks.push(
       if ((await field.inputValue()) !== note) wrong.push(`the field reads ${JSON.stringify(await field.inputValue())}`)
       if (!(await page.locator('.note-state', { hasText: 'Not saved' }).count())) wrong.push('the note does not say Not saved')
       if ((await review(page, id)) !== 'rejected') wrong.push('the reject did not go through')
-      await page.unroute(`**/api/people/${id}`)
+      await page.unroute(`**${callPath('PatchPerson')}`)
       wrong.push(...(await undo(page, id)))
       return wrong.join('\n\t')
     },
@@ -301,8 +301,8 @@ walks.push(
       await page.goto(`${url}/app/people`)
       await page.locator('main .prow').nth(9).waitFor()
       const { ids, id } = await open(page, 1)
-      const list = (u) => u.pathname === '/api/people'
-      await page.route(list, (route) => route.fulfill({ status: 500, json: { error: 'The file could not be read.' } }))
+      const list = (u) => u.pathname === callPath('People')
+      await page.route(list, (route) => failCall(route, 'The file could not be read.'))
       const refused = page.waitForResponse((r) => list(new URL(r.url())) && r.status() === 500)
       await notThem(page).click()
       await refused
@@ -335,7 +335,7 @@ walks.push(
       await notThem(page).click()
       await page.waitForURL(`**/app/people/${next}`)
       const note = 'Ein Vermerk nach dem Wechsel'
-      const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(`/api/people/${next}`))
+      const saved = page.waitForResponse((r) => isCall(r.request(), 'PatchPerson') && argsOf(r.request())[0] === next)
       await page.locator(`#notes-${next}`).fill(note)
       await page.locator(`#notes-${next}`).blur()
       await saved
@@ -350,7 +350,7 @@ walks.push(
       if ((await inPane.inputValue()) !== note) wrong.push(`wide again, the note reads ${JSON.stringify(await inPane.inputValue())}`)
       // Undo takes back the note, and then the reject.
       await bridge.menu(page, 'undo')
-      await page.waitForFunction(async (next) => (await fetch(`/api/people/${next}`).then((r) => r.json())).notes === '', next)
+      await page.waitForFunction(async (next) => (await window.__call('Person', next)).notes === '', next)
       wrong.push(...(await undo(page, id)))
       return wrong.join('\n\t')
     },
@@ -359,9 +359,7 @@ walks.push(
     name: 'A reject the app refuses keeps the person open with the problem under the buttons',
     viewport: WIDE,
     async run(page) {
-      await page.route('**/api/profiles/*', (route) => route.request().method() === 'PATCH'
-        ? route.fulfill({ status: 500, json: { error: 'The file could not be written.' } })
-        : route.fallback())
+      await page.route(`**${callPath('PatchProfile')}`, (route) => failCall(route, 'The file could not be written.'))
       await page.goto(`${url}/app/people`)
       await page.locator('main .prow').nth(9).waitFor()
       const { id } = await open(page, 4)

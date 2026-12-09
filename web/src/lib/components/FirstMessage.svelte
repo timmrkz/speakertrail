@@ -75,7 +75,7 @@
       saveState = 'idle'
     }
     try {
-      const p = await api.person(person.id)
+      const p = await api.Person(person.id)
       if (text === written) text = saved = p.draft
       draftedAt = p.drafted_at
       onsaved?.(p)
@@ -85,7 +85,7 @@
   }
 
   async function keep(value: string) {
-    const updated = await api.patchPerson(person.id, { draft: value })
+    const updated = await api.PatchPerson(person.id, { draft: value })
     text = saved = updated.draft
     // An emptied message was drafted at no time, as the app says.
     draftedAt = updated.drafted_at
@@ -125,7 +125,7 @@
     clearTimeout(refusedTimer)
     copiedTimer = setTimeout(() => (copied = false), 1500)
     try {
-      await api.copy(text)
+      await api.Copy(text)
     } catch (e) {
       clearTimeout(copiedTimer)
       copied = false

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"net/http"
 	"sync"
 	"time"
 
@@ -13,8 +12,8 @@ import (
 )
 
 // Ported from FrameFairy's cmd/framefairy-app/quit.go at abb9007, issue
-// #17. What differs: the question is taken away over POST /api/quit/stay
-// rather than a Wails binding, the question carries how long it stays,
+// #17. What differs: the question is taken away by the call StayOpen,
+// the question carries how long it stays,
 // a logout, restart or shutdown of the Mac quits without asking, and
 // closeDown stops what Speaker Trail starts, a run, a draft, a judging,
 // a download of a model, a dictation and a build waiting to go in place.
@@ -28,21 +27,21 @@ const quitAgain = 3 * time.Second
 // app is on its way out. FrameFairy sends the word alone, and its
 // interface kept its own 3000 ms, a second copy of quitAgain.
 type Quitting struct {
-	What quitWord `json:"what"`
+	What QuitWord `json:"what"`
 	MS   int64    `json:"ms,omitempty"`
 }
 
-// quitWord is what Cmd+Q says: ask for the question, going once the app
+// QuitWord is what Cmd+Q says: ask for the question, going once the app
 // is on its way out.
-type quitWord string
+type QuitWord string
 
 const (
-	quitAsk   quitWord = "ask"
-	quitGoing quitWord = "going"
+	quitAsk   QuitWord = "ask"
+	quitGoing QuitWord = "going"
 )
 
 // quitSaid is what the interface is told for the word leaving says.
-func quitSaid(what quitWord) Quitting {
+func quitSaid(what QuitWord) Quitting {
 	if what == quitAsk {
 		return Quitting{What: what, MS: quitAgain.Milliseconds()}
 	}
@@ -89,7 +88,7 @@ type leaving struct {
 	system func() bool
 	// say tells the interface: "ask" for the question, "going" once the app
 	// is on its way out.
-	say func(quitWord)
+	say func(QuitWord)
 	// stop stops everything the app started, and quit quits for real.
 	stop func()
 	quit func()
@@ -189,22 +188,4 @@ func closeDown(e *engine.Engine, c *updating, l *listening, h *speech.Host, w *l
 		f.close()
 	}
 	c.installOnQuit()
-}
-
-// quitAPI answers the interface about quitting, at /api/quit/.
-//
-//	POST /api/quit/stay   the question Cmd+Q asked taken away, with Escape or a click
-//
-// The question itself goes to the interface as the Wails event called
-// quit, see main.go.
-type quitAPI struct{ leave *leaving }
-
-func (q quitAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	if r.Method+" "+r.URL.Path != "POST /api/quit/stay" {
-		refuse(w, http.StatusNotFound, "No such endpoint")
-		return
-	}
-	q.leave.stay()
-	w.WriteHeader(http.StatusNoContent)
 }

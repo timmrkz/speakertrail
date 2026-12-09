@@ -4,7 +4,7 @@
 // comes back under New as if just found when brought back early. Tim
 // asked for it on 29 November 2026. `make bridge-walks` runs it, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, ask, asksPeople } from '../lib/bridge.mjs'
 
 let failed = 0
 async function walk(name, fn) {
@@ -69,7 +69,7 @@ await walk('Snoozed for 6 months, a person leaves New and waits on top of Snooze
   expect(`${top} is on top of Snoozed, not ${name}, snoozed last`, top === name)
   const line = (await row.locator('.sub').textContent()).trim()
   expect(`the row under Snoozed says "${line}"`, line.startsWith(`Until ${day} · `))
-  const answer = page.waitForResponse((r) => r.url().includes('/api/people?') && r.url().includes('filter=new'))
+  const answer = page.waitForResponse((r) => asksPeople(r, 'new'))
   await filter(page, 'New').click()
   const shown = (await (await answer).json()).people.map((p) => p.name)
   expect(`${name} is in New's answer while snoozed`, !shown.includes(name))
@@ -83,7 +83,7 @@ await walk('Brought back early, a person is under New on top of the newest, mark
   await page.locator('main .prow').first().waitFor()
   // Whom Snoozed holds, as the app answers, rather than the rows of the
   // list shown before it, which stay until the answer is in.
-  const answer = page.waitForResponse((r) => r.url().includes('/api/people?') && r.url().includes('filter=snoozed'))
+  const answer = page.waitForResponse((r) => asksPeople(r, 'snoozed'))
   await filter(page, 'Snoozed').click()
   const snoozed = (await (await answer).json()).people
   expect('nobody is snoozed', snoozed.length > 0)
@@ -92,7 +92,7 @@ await walk('Brought back early, a person is under New on top of the newest, mark
   await snooze(page).filter({ hasText: /^Until / }).waitFor()
   await pick(page, 'Bring back now')
   await page.waitForFunction(() => document.querySelector('.person button.pick[aria-label="Snooze"]')?.textContent.trim() === 'Snooze')
-  const fresh = page.waitForResponse((r) => r.url().includes('/api/people?') && r.url().includes('filter=new'))
+  const fresh = page.waitForResponse((r) => asksPeople(r, 'new'))
   await filter(page, 'New').click()
   const shown = (await (await fresh).json()).people
   expect(`${name} is not under New, or not marked back`, shown.some((p) => p.id === id && p.back))
@@ -113,8 +113,8 @@ await walk('Someone connected has no Snooze, and a snooze outside 3, 6 and 12 mo
   await page.locator('.person .connect').waitFor()
   expect('someone connected can be snoozed', !(await snooze(page).count()))
   const id = Number((await row.getAttribute('href')).split('/').pop())
-  const refused = await page.request.patch(`${url}/api/people/${id}`, { data: { snooze_months: 5 } })
-  expect(`a snooze of 5 months was answered ${refused.status()}`, refused.status() === 400)
+  const refused = await ask('PatchPerson', id, { snooze_months: 5 })
+  expect(`a snooze of 5 months was answered ${JSON.stringify(refused.body)}`, !refused.ok && refused.body.cause?.refused === true)
 })
 
 // Tim, 29 November 2026: Snoozed at the right end, the filters in one

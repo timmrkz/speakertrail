@@ -6,6 +6,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
+// UndoHow is what the Edit menu asks the page to do.
+type UndoHow string
+
+// Undo and Redo in the Edit menu.
+const (
+	undoIt UndoHow = "undo"
+	redoIt UndoHow = "redo"
+)
+
 // appMenu is the menu Wails gives every app, with one change: Undo and
 // Redo in Edit belong to the app. Ported from FrameFairy's menu.go.
 //
@@ -27,15 +36,15 @@ func appMenu(app *application.App) *application.Menu {
 	}
 	menu.AddRole(application.FileMenu)
 	edit := menu.AddSubmenu("Edit")
-	tell := func(how UndoAsked) {
+	tell := func(how UndoHow) {
 		if w := app.Window.Current(); w != nil {
-			w.EmitEvent(eventUndo.with(how))
+			undoEvent.to(emitterFunc(w.EmitEvent), how)
 		}
 	}
-	edit.Add("Undo").SetAccelerator("CmdOrCtrl+z").OnClick(func(*application.Context) { tell(undoAsked) })
+	edit.Add("Undo").SetAccelerator("CmdOrCtrl+z").OnClick(func(*application.Context) { tell(undoIt) })
 	// Redo is Cmd+Y, the key most people know it by, and Ctrl+Y on Linux,
 	// as in FrameFairy and as Tim asked, #71. Shift+Cmd+Z is not bound.
-	edit.Add("Redo").SetAccelerator("CmdOrCtrl+y").OnClick(func(*application.Context) { tell(redoAsked) })
+	edit.Add("Redo").SetAccelerator("CmdOrCtrl+y").OnClick(func(*application.Context) { tell(redoIt) })
 	edit.AddSeparator()
 	edit.AddRole(application.Cut)
 	edit.AddRole(application.Copy)

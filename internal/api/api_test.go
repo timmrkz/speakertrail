@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"strings"
 	"sync"
@@ -86,68 +84,49 @@ func newAPI(t *testing.T) (*API, *store.Store, *engine.Engine) {
 	return New(st, e, keys, nil), st, e
 }
 
-func call(t *testing.T, h http.Handler, method, path, body string, out any) int {
-	t.Helper()
-	var req *http.Request
-	if body == "" {
-		req = httptest.NewRequest(method, path, nil)
-	} else {
-		req = httptest.NewRequest(method, path, strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if out != nil && rec.Body.Len() > 0 {
-		if err := json.Unmarshal(rec.Body.Bytes(), out); err != nil {
-			t.Fatalf("%s %s: %v in %s", method, path, err, rec.Body)
-		}
-	}
-	return rec.Code
-}
-
 func TestARunFromStartToPeople(t *testing.T) {
 	a, st, e := newAPI(t)
-	var added searchJSON
-	if code := call(t, a, "POST", "/api/sources", `{"query":"Gründerin Köln","kind":"profile_search"}`, &added); code != http.StatusCreated {
-		t.Fatalf("add: %d", code)
+	var added Source
+	if err := into(&added)(a.AddSearch("Gründerin Köln")); err != nil {
+		t.Fatalf("add: %v", err)
 	}
 	if added.Query != "Gründerin Köln" || added.City != "Köln" || added.Health != "never" {
 		t.Errorf("added = %+v", added)
 	}
-	if code := call(t, a, "POST", "/api/sources", `{"query":"gründerin köln"}`, nil); code != http.StatusConflict {
-		t.Errorf("the same search again: %d", code)
+	if _, err := a.AddSearch("gründerin köln"); !Refused(err) {
+		t.Errorf("the same search again: %v", err)
 	}
 
 	var started struct {
 		RunID   int64 `json:"run_id"`
 		Started bool  `json:"started"`
 	}
-	if code := call(t, a, "POST", "/api/runs", `{}`, &started); code != http.StatusOK || !started.Started {
-		t.Fatalf("start: %d %+v", code, started)
+	if err := into(&started)(a.StartRun()); err != nil || !started.Started {
+		t.Fatalf("start: %v %+v", err, started)
 	}
 	e.Wait()
-	var current struct{ Run *runJSON }
-	call(t, a, "GET", "/api/runs/current", "", &current)
+	var current struct{ Run *Run }
+	into(&current)(a.RunNow(), nil)
 	if current.Run != nil {
 		t.Errorf("a run still goes: %+v", current.Run)
 	}
 	var run struct {
-		Run    runJSON
-		Checks []checkJSON
+		Run    Run
+		Checks []Check
 	}
-	if code := call(t, a, "GET", "/api/runs/"+itoa(started.RunID), "", &run); code != http.StatusOK {
-		t.Fatalf("run: %d", code)
+	if err := into(&run)(a.Run(started.RunID)); err != nil {
+		t.Fatalf("run: %v", err)
 	}
 	if run.Run.State != "finished" || run.Run.PeopleNew != 1 || run.Run.SourcesChecked != 1 || len(run.Checks) != 1 {
 		t.Errorf("run = %+v", run)
 	}
 
 	var people struct {
-		People []personJSON
+		People []Person
 		Counts map[string]int
 	}
 	// People opens on New, which says how many days ago each came in.
-	call(t, a, "GET", "/api/people", "", &people)
+	into(&people)(a.People(PeopleQuery{}))
 	if len(people.People) != 1 || people.Counts["connected"] != 0 || people.Counts["new"] != 1 || len(people.Counts) != 4 {
 		t.Fatalf("people = %+v", people)
 	}
@@ -169,16 +148,16 @@ func TestARunFromStartToPeople(t *testing.T) {
 
 	// New has no cutoff in days, so there is no setting for one (Tim, 6
 	// December 2026).
-	if code := call(t, a, "PATCH", "/api/settings/new_days", `{"value":3}`, nil); code == http.StatusOK {
-		t.Errorf("new_days is a setting still: %d", code)
+	if _, err := a.PatchSetting("new_days", "3"); err == nil {
+		t.Error("new_days is a setting still")
 	}
-	if code := call(t, a, "PATCH", "/api/settings/profile_search_check_days", `{"value":2.5}`, nil); code != http.StatusBadRequest {
-		t.Errorf("a part of a day: %d", code)
+	if _, err := a.PatchSetting("profile_search_check_days", "2.5"); !Refused(err) {
+		t.Errorf("a part of a day: %v", err)
 	}
 
-	var detail personDetail
-	if code := call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"connected":true,"notes":"Ask about the studio"}`, &detail); code != http.StatusOK {
-		t.Fatalf("connect: %d", code)
+	var detail PersonDetail
+	if err := into(&detail)(a.PatchPerson(p.ID, PersonPatch{Notes: ptr("Ask about the studio"), Connected: ptr(true)})); err != nil {
+		t.Fatalf("connect: %v", err)
 	}
 	if !detail.Connected || detail.Notes != "Ask about the studio" || len(detail.Sightings) != 1 || detail.Sightings[0].Source != "Gründerin Köln" {
 		t.Errorf("detail = %+v", detail)
@@ -199,58 +178,55 @@ func TestARunFromStartToPeople(t *testing.T) {
 		}
 	})
 	var line struct{ Top struct{ Of, Last, Top int } }
-	if call(t, a, "GET", "/api/sources?kind=profile_search", "", &line); line.Top.Of != 20 || line.Top.Last != 1 || line.Top.Top != 1 {
+	if into(&line)(a.Searches(""), nil); line.Top.Of != 20 || line.Top.Last != 1 || line.Top.Top != 1 {
 		t.Errorf("the line on Searches reads %+v", line.Top)
 	}
 	// Connected, she leaves New for Connected.
-	call(t, a, "GET", "/api/people?filter=new", "", &people)
+	into(&people)(a.People(PeopleQuery{Filter: "new"}))
 	if len(people.People) != 0 || people.Counts["new"] != 0 || people.Counts["connected"] != 1 {
 		t.Errorf("people once connected = %+v", people)
 	}
-	call(t, a, "GET", "/api/people?filter=connected", "", &people)
+	into(&people)(a.People(PeopleQuery{Filter: "connected"}))
 	if len(people.People) != 1 || people.People[0].ID != p.ID || people.People[0].Day != nil {
 		t.Errorf("connected = %+v", people)
 	}
-	if code := call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"connected":"maybe"}`, nil); code != http.StatusBadRequest {
-		t.Errorf("connected that is no yes or no: %d", code)
-	}
-	if code := call(t, a, "PATCH", "/api/people/999", `{"connected":true}`, nil); code != http.StatusNotFound {
-		t.Errorf("nobody: %d", code)
+	if _, err := a.PatchPerson(999, PersonPatch{Connected: ptr(true)}); !Missing(err) {
+		t.Errorf("nobody: %v", err)
 	}
 	// Not connected and her profile rejected, she is only under Rejected.
-	call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"connected":false}`, nil)
-	if code := call(t, a, "PATCH", "/api/profiles/"+itoa(p.ID), `{"review":"rejected"}`, nil); code != http.StatusNoContent {
-		t.Fatalf("reject: %d", code)
+	a.PatchPerson(p.ID, PersonPatch{Connected: ptr(false)})
+	if err := a.PatchProfile(p.ID, "rejected"); err != nil {
+		t.Fatalf("reject: %v", err)
 	}
-	call(t, a, "GET", "/api/people?filter=rejected", "", &people)
+	into(&people)(a.People(PeopleQuery{Filter: "rejected"}))
 	if len(people.People) != 1 || people.People[0].ID != p.ID || people.Counts["new"] != 0 || people.Counts["connected"] != 0 || people.Counts["rejected"] != 1 {
 		t.Errorf("people once rejected = %+v", people)
 	}
-	call(t, a, "PATCH", "/api/profiles/"+itoa(p.ID), `{"review":"confirmed"}`, nil)
+	a.PatchProfile(p.ID, "confirmed")
 	// Snoozed for six months, she is only under Snoozed, with the day she
 	// comes back. Brought back, she is under New and marked back.
-	if code := call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"snooze_months":5}`, nil); code != http.StatusBadRequest {
-		t.Errorf("snoozed for 5 months: %d", code)
+	if _, err := a.PatchPerson(p.ID, PersonPatch{SnoozeMonths: ptr(5)}); !Refused(err) {
+		t.Errorf("snoozed for 5 months: %v", err)
 	}
-	if code := call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"snooze_months":6}`, &detail); code != http.StatusOK {
-		t.Fatalf("snooze: %d", code)
+	if err := into(&detail)(a.PatchPerson(p.ID, PersonPatch{SnoozeMonths: ptr(6)})); err != nil {
+		t.Fatalf("snooze: %v", err)
 	}
 	if detail.SnoozedUntil == nil || !detail.SnoozedUntil.Equal(t0.AddDate(0, 6, 0)) || detail.Back {
 		t.Errorf("snoozed until %v, back %v", detail.SnoozedUntil, detail.Back)
 	}
-	call(t, a, "GET", "/api/people?filter=snoozed", "", &people)
+	into(&people)(a.People(PeopleQuery{Filter: "snoozed"}))
 	if len(people.People) != 1 || people.People[0].SnoozedUntil == nil || people.Counts["new"] != 0 || people.Counts["snoozed"] != 1 {
 		t.Errorf("people once snoozed = %+v", people)
 	}
-	call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"snooze_months":0}`, &detail)
-	call(t, a, "GET", "/api/people?filter=new", "", &people)
+	into(&detail)(a.PatchPerson(p.ID, PersonPatch{SnoozeMonths: ptr(0)}))
+	into(&people)(a.People(PeopleQuery{Filter: "new"}))
 	if detail.SnoozedUntil != nil || len(people.People) != 1 || !people.People[0].Back || people.Counts["snoozed"] != 0 || people.Counts["new"] != 1 {
 		t.Errorf("people brought back = %+v", people)
 	}
-	call(t, a, "PATCH", "/api/people/"+itoa(p.ID), `{"connected":true}`, nil)
+	a.PatchPerson(p.ID, PersonPatch{Connected: ptr(true)})
 
-	var searches struct{ Sources []searchJSON }
-	call(t, a, "GET", "/api/sources?kind=profile_search", "", &searches)
+	var searches struct{ Sources []Source }
+	into(&searches)(a.Searches(""), nil)
 	if len(searches.Sources) != 1 || searches.Sources[0].People != 1 || searches.Sources[0].PeopleConnected != 1 || searches.Sources[0].Status != "active" {
 		t.Errorf("searches = %+v", searches)
 	}
@@ -258,16 +234,16 @@ func TestARunFromStartToPeople(t *testing.T) {
 
 func TestPauseAndResume(t *testing.T) {
 	a, _, _ := newAPI(t)
-	var s searchJSON
-	call(t, a, "POST", "/api/sources", `{"query":"Yogalehrerin Bonn","kind":"profile_search"}`, &s)
-	call(t, a, "PATCH", "/api/sources/"+itoa(s.ID), `{"paused":true}`, &s)
+	var s Source
+	into(&s)(a.AddSearch("Yogalehrerin Bonn"))
+	into(&s)(a.PatchSearch(s.ID, SearchPatch{Paused: ptr(true)}))
 	if s.Status != "retired" {
 		t.Errorf("paused: %s", s.Status)
 	}
-	if code := call(t, a, "POST", "/api/runs", `{}`, nil); code != http.StatusConflict {
-		t.Errorf("a run with every search paused: %d", code)
+	if _, err := a.StartRun(); !Refused(err) {
+		t.Errorf("a run with every search paused: %v", err)
 	}
-	call(t, a, "PATCH", "/api/sources/"+itoa(s.ID), `{"paused":false}`, &s)
+	into(&s)(a.PatchSearch(s.ID, SearchPatch{Paused: ptr(false)}))
 	if s.Status != "candidate" {
 		t.Errorf("resumed: %s", s.Status)
 	}
@@ -278,26 +254,26 @@ func TestPauseAndResume(t *testing.T) {
 // only those that hold the words looked for.
 func TestSearchesComeInTheOrderRunsTakeThem(t *testing.T) {
 	a, _, _ := newAPI(t)
-	add := func(query string) searchJSON {
-		var s searchJSON
-		if code := call(t, a, "POST", "/api/sources", `{"query":"`+query+`"}`, &s); code != http.StatusCreated {
-			t.Fatalf("add %s: %d", query, code)
+	add := func(query string) Source {
+		var s Source
+		if err := into(&s)(a.AddSearch(query)); err != nil {
+			t.Fatalf("add %s: %v", query, err)
 		}
 		return s
 	}
 	first := add("Yogalehrerin Bonn")
 	add("Tanzschule Essen")
 	add("Coach Köln")
-	call(t, a, "PATCH", "/api/sources/"+itoa(first.ID), `{"paused":true}`, nil)
+	a.PatchSearch(first.ID, SearchPatch{Paused: ptr(true)})
 
 	type answer struct {
-		Sources          []searchJSON
+		Sources          []Source
 		All              int
 		LedToConnections int `json:"led_to_connections"`
 		Paused           int
 	}
 	var all answer
-	call(t, a, "GET", "/api/sources?kind=profile_search", "", &all)
+	into(&all)(a.Searches(""), nil)
 	var got []string
 	for _, s := range all.Sources {
 		got = append(got, s.Query)
@@ -310,7 +286,7 @@ func TestSearchesComeInTheOrderRunsTakeThem(t *testing.T) {
 		t.Errorf("counts %+v", all)
 	}
 	var found answer
-	call(t, a, "GET", "/api/sources?kind=profile_search&q=k%C3%B6ln", "", &found)
+	into(&found)(a.Searches("köln"), nil)
 	if len(found.Sources) != 1 || found.Sources[0].Query != "Coach Köln" || found.All != 3 || found.Paused != 1 {
 		t.Errorf("looking for köln: %+v", found)
 	}
@@ -319,31 +295,33 @@ func TestSearchesComeInTheOrderRunsTakeThem(t *testing.T) {
 func TestSettingsAndKeys(t *testing.T) {
 	a, _, _ := newAPI(t)
 	var set store.Setting
-	if code := call(t, a, "PATCH", "/api/settings/profile_searches_per_run", `{"value":5}`, &set); code != http.StatusOK || string(set.Value) != "5" {
-		t.Errorf("set: %d %s", code, set.Value)
+	if err := into(&set)(a.PatchSetting("profile_searches_per_run", "5")); err != nil || string(set.Value) != "5" {
+		t.Errorf("set: %v %s", err, set.Value)
 	}
-	if code := call(t, a, "PATCH", "/api/settings/profile_searches_per_run", `{"value":"many"}`, nil); code != http.StatusBadRequest {
-		t.Errorf("text for a number: %d", code)
+	if _, err := a.PatchSetting("profile_searches_per_run", "\"many\""); !Refused(err) {
+		t.Errorf("text for a number: %v", err)
 	}
-	if code := call(t, a, "PATCH", "/api/settings/nothing_like_it", `{"value":1}`, nil); code != http.StatusNotFound {
-		t.Errorf("unknown setting: %d", code)
+	if _, err := a.PatchSetting("nothing_like_it", "1"); !Missing(err) {
+		t.Errorf("unknown setting: %v", err)
 	}
 	var keys struct{ Keys []store.Use }
-	call(t, a, "GET", "/api/keys", "", &keys)
+	into(&keys.Keys)(a.Keys(), nil)
 	if len(keys.Keys) != 1 || !keys.Keys[0].Set || keys.Keys[0].Budget != 1000 {
 		t.Errorf("keys = %+v", keys)
 	}
 	for _, blank := range []string{`""`, `"   "`} {
 		var refused struct{ Error string }
-		if code := call(t, a, "PUT", "/api/keys/exa", `{"key":`+blank+`}`, &refused); code != http.StatusBadRequest || refused.Error != "Paste the key from dashboard.exa.ai" || !a.Keys.Has() {
-			t.Errorf("save %s: %d %q, key kept %v", blank, code, refused.Error, a.Keys.Has())
+		var key string
+		_ = json.Unmarshal([]byte(blank), &key)
+		if err := into(&refused)(nil, a.SetKey(key)); !Refused(err) || refused.Error != "Paste the key from dashboard.exa.ai" || !a.KeyStore.Has() {
+			t.Errorf("save %s: %v %q, key kept %v", blank, err, refused.Error, a.KeyStore.Has())
 		}
 	}
-	if code := call(t, a, "DELETE", "/api/keys/exa", "", nil); code != http.StatusNoContent || a.Keys.Has() {
-		t.Errorf("remove the key: %d, still there %v", code, a.Keys.Has())
+	if err := a.RemoveKey(); err != nil || a.KeyStore.Has() {
+		t.Errorf("remove the key: %v, still there %v", err, a.KeyStore.Has())
 	}
-	if code := call(t, a, "POST", "/api/runs", `{}`, nil); code != http.StatusConflict {
-		t.Errorf("a run without a key: %d", code)
+	if _, err := a.StartRun(); !Refused(err) {
+		t.Errorf("a run without a key: %v", err)
 	}
 }
 
@@ -351,25 +329,14 @@ func TestSettingsAndKeys(t *testing.T) {
 // without a key is, never as something gone wrong inside.
 func TestARunWhoseKeyCouldNotBeReadSaysWhy(t *testing.T) {
 	a, _, e := newAPI(t)
-	call(t, a, "POST", "/api/sources", `{"query":"Yogalehrerin Bonn","kind":"profile_search"}`, nil)
+	a.AddSearch("Yogalehrerin Bonn")
 	e.Finder = func() (engine.Finder, error) {
 		return nil, keys.ErrUnreadable
 	}
 	var refused struct{ Error string }
 	want := "The Exa key's file could not be read. Save the key again in Settings"
-	if code := call(t, a, "POST", "/api/runs", `{}`, &refused); code != http.StatusConflict || refused.Error != want {
-		t.Errorf("%d %q, want %q", code, refused.Error, want)
-	}
-}
-
-func TestOnlyJSONChangesAnything(t *testing.T) {
-	a, _, _ := newAPI(t)
-	req := httptest.NewRequest("POST", "/api/runs", strings.NewReader("{}"))
-	req.Header.Set("Content-Type", "text/plain")
-	rec := httptest.NewRecorder()
-	a.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnsupportedMediaType {
-		t.Errorf("code %d", rec.Code)
+	if err := into(&refused)(a.StartRun()); !Refused(err) || refused.Error != want {
+		t.Errorf("%v %q, want %q", err, refused.Error, want)
 	}
 }
 
@@ -380,25 +347,25 @@ func itoa(n int64) string {
 
 func TestExclusions(t *testing.T) {
 	a, _, _ := newAPI(t)
-	var list exclusionsJSON
-	if code := call(t, a, "GET", "/api/exclusions", "", &list); code != http.StatusOK || len(list.Exclusions) != 6 || list.Exclusions[0].Phrase != "LinkedIn" {
-		t.Fatalf("the starting exclusions: %d %+v", code, list)
+	var list Exclusions
+	if into(&list)(a.Exclusions(), nil); len(list.Exclusions) != 6 || list.Exclusions[0].Phrase != "LinkedIn" {
+		t.Fatalf("the starting exclusions: %+v", list)
 	}
-	if code := call(t, a, "POST", "/api/exclusions", `{"phrase":"  Business   Coach "}`, &list); code != http.StatusCreated || len(list.Exclusions) != 7 || list.Exclusions[0].Phrase != "Business Coach" || list.Exclusions[0].People != 0 {
-		t.Fatalf("added: %d %+v", code, list)
+	if err := into(&list)(a.AddExclusion("  Business   Coach ")); err != nil || len(list.Exclusions) != 7 || list.Exclusions[0].Phrase != "Business Coach" || list.Exclusions[0].People != 0 {
+		t.Fatalf("added: %v %+v", err, list)
 	}
 	x := list.Exclusions[0]
-	if code := call(t, a, "POST", "/api/exclusions", `{"phrase":"business coach"}`, nil); code != http.StatusConflict {
-		t.Errorf("the same phrase again: %d", code)
+	if _, err := a.AddExclusion("business coach"); !Refused(err) {
+		t.Errorf("the same phrase again: %v", err)
 	}
-	if code := call(t, a, "POST", "/api/exclusions", `{"phrase":"--"}`, nil); code != http.StatusBadRequest {
-		t.Errorf("a phrase without a word: %d", code)
+	if _, err := a.AddExclusion("--"); !Refused(err) {
+		t.Errorf("a phrase without a word: %v", err)
 	}
-	if code := call(t, a, "DELETE", "/api/exclusions/"+itoa(x.ID), "", &list); code != http.StatusOK || len(list.Exclusions) != 6 || list.Exclusions[0].Phrase != "LinkedIn" {
-		t.Errorf("delete: %d %+v", code, list)
+	if err := into(&list)(a.DeleteExclusion(x.ID)); err != nil || len(list.Exclusions) != 6 || list.Exclusions[0].Phrase != "LinkedIn" {
+		t.Errorf("delete: %v %+v", err, list)
 	}
-	if code := call(t, a, "DELETE", "/api/exclusions/"+itoa(x.ID), "", nil); code != http.StatusNotFound {
-		t.Errorf("delete again: %d", code)
+	if _, err := a.DeleteExclusion(x.ID); !Missing(err) {
+		t.Errorf("delete again: %v", err)
 	}
 }
 
@@ -416,7 +383,7 @@ func TestExclusionsAnswerTheirOrderAndCounts(t *testing.T) {
 		d.AddFound(store.Found{URL: "https://www.linkedin.com/in/ole-beispiel", Name: "Ole Beispiel", Headline: "Ärztin und Coach"}, s, 1, t0)
 		return nil
 	})
-	var list exclusionsJSON
+	var list Exclusions
 	phrases := func() string {
 		var out []string
 		for _, x := range list.Exclusions {
@@ -430,34 +397,34 @@ func TestExclusionsAnswerTheirOrderAndCounts(t *testing.T) {
 			t.Errorf("%s: %s, want %s", step, got, says)
 		}
 	}
-	call(t, a, "GET", "/api/exclusions", "", &list)
+	into(&list)(a.Exclusions(), nil)
 	want("at the start", "LinkedIn 0, Online Marketing 1, Performance Marketing 0, Personal Branding 0, Sichtbarkeit 0, Social Media Marketing 0, hiding 1")
-	call(t, a, "POST", "/api/exclusions", `{"phrase":"Coach"}`, &list)
+	into(&list)(a.AddExclusion("Coach"))
 	want("Coach added", "Coach 2, LinkedIn 0, Online Marketing 0, Performance Marketing 0, Personal Branding 0, Sichtbarkeit 0, Social Media Marketing 0, hiding 2")
 	coach := list.Exclusions[0].ID
-	call(t, a, "POST", "/api/exclusions", `{"phrase":"Ärztin"}`, &list)
+	into(&list)(a.AddExclusion("Ärztin"))
 	want("Ärztin added", "Ärztin 1, Coach 1, LinkedIn 0, Online Marketing 0, Performance Marketing 0, Personal Branding 0, Sichtbarkeit 0, Social Media Marketing 0, hiding 2")
-	var again exclusionsJSON
-	call(t, a, "GET", "/api/exclusions", "", &again)
+	var again Exclusions
+	into(&again)(a.Exclusions(), nil)
 	if fmt.Sprint(again) != fmt.Sprint(list) {
 		t.Errorf("a reload gave %+v, want what adding answered, %+v", again, list)
 	}
-	call(t, a, "DELETE", "/api/exclusions/"+itoa(coach), "", &list)
+	into(&list)(a.DeleteExclusion(coach))
 	want("Coach removed", "Ärztin 1, LinkedIn 0, Online Marketing 1, Performance Marketing 0, Personal Branding 0, Sichtbarkeit 0, Social Media Marketing 0, hiding 2")
 
 	// Several at once, as Tim's clicks and a run may come together.
 	var wg sync.WaitGroup
 	for i := range 6 {
 		wg.Go(func() {
-			var got exclusionsJSON
-			if code := call(t, a, "POST", "/api/exclusions", fmt.Sprintf(`{"phrase":"Ölmalerei %d"}`, i), &got); code != http.StatusCreated {
-				t.Errorf("adding %d: %d", i, code)
+			var got Exclusions
+			if err := into(&got)(a.AddExclusion(fmt.Sprintf("Ölmalerei %d", i))); err != nil {
+				t.Errorf("adding %d: %v", i, err)
 			}
-			call(t, a, "GET", "/api/exclusions", "", &got)
+			into(&got)(a.Exclusions(), nil)
 		})
 	}
 	wg.Wait()
-	call(t, a, "GET", "/api/exclusions", "", &list)
+	into(&list)(a.Exclusions(), nil)
 	if len(list.Exclusions) != 13 || list.Exclusions[2].Phrase != "Ölmalerei 0" || list.Exclusions[7].Phrase != "Ölmalerei 5" {
 		t.Errorf("after six at once: %s", phrases())
 	}
@@ -477,28 +444,28 @@ func TestJudgeCountsAreNewsWithoutWords(t *testing.T) {
 			City: "Köln", BornAbout: 2000, AgeReason: "Bachelor", Text: "# Probe Anders\n\nAtelier."}, s, 0, t0)
 		return nil
 	})
-	type peopleJSON struct {
-		People []personJSON
-		Filter string    `json:"filter"`
-		Judge  judgeJSON `json:"judge"`
+	type PeopleList struct {
+		People []Person
+		Filter string     `json:"filter"`
+		Judge  JudgeCount `json:"judge"`
 	}
-	var people peopleJSON
-	call(t, a, "GET", "/api/people?filter=new", "", &people)
-	if people.Filter != "new" || people.Judge != (judgeJSON{List: "new", Total: 2, First: 2}) || len(people.People) != 2 || people.People[1].Name != "Probe Altfund" ||
+	var people PeopleList
+	into(&people)(a.People(PeopleQuery{Filter: "new"}))
+	if people.Filter != "new" || people.Judge != (JudgeCount{List: "new", Total: 2, First: 2}) || len(people.People) != 2 || people.People[1].Name != "Probe Altfund" ||
 		people.People[1].Day == nil || *people.People[1].Day < 28 {
 		t.Errorf("on New: %+v", people)
 	}
-	people = peopleJSON{}
-	call(t, a, "GET", "/api/people?filter=new&q=Altfund&first=true", "", &people)
+	people = PeopleList{}
+	into(&people)(a.People(PeopleQuery{Q: "Altfund", Filter: "new", First: true}))
 	if people.Filter != "new" || people.Judge.Total != 2 || len(people.People) != 1 || people.People[0].Day != nil {
 		t.Errorf("with words: %+v", people)
 	}
 	// Judge counts the list Tim is on: Rejected under Rejected, New under
 	// any other. Tim, 8 December 2026: "So where does the one hundred
 	// ninety one come from?"
-	for filter, want := range map[string]judgeJSON{"rejected": {List: "rejected"}, "connected": {List: "new", Total: 2, First: 2}} {
-		people = peopleJSON{}
-		call(t, a, "GET", "/api/people?filter="+filter, "", &people)
+	for filter, want := range map[store.Filter]JudgeCount{"rejected": {List: "rejected"}, "connected": {List: "new", Total: 2, First: 2}} {
+		people = PeopleList{}
+		into(&people)(a.People(PeopleQuery{Filter: filter}))
 		if people.Judge != want {
 			t.Errorf("Judge under %s: %+v, want %+v", filter, people.Judge, want)
 		}
@@ -509,8 +476,8 @@ func TestJudgeCountsAreNewsWithoutWords(t *testing.T) {
 // rather than a stopped run it made up (#108).
 func TestStopAnswersTheStoppedRun(t *testing.T) {
 	a, e, f, _ := newDraftingAPI(t)
-	if code := call(t, a, "POST", "/api/people", `{"text":"https://www.linkedin.com/in/ida-probe"}`, nil); code != http.StatusOK {
-		t.Fatalf("add: %d", code)
+	if _, err := a.AddPeople("https://www.linkedin.com/in/ida-probe"); err != nil {
+		t.Fatalf("add: %v", err)
 	}
 	id, _ := e.Going()
 	if id == 0 {
@@ -518,21 +485,21 @@ func TestStopAnswersTheStoppedRun(t *testing.T) {
 	}
 	// How far it is comes from the app, the fill of Stop and the count New
 	// or Connected shows (#109).
-	var current struct{ Run *runJSON }
-	call(t, a, "GET", "/api/runs/current", "", &current)
+	var current struct{ Run *Run }
+	into(&current)(a.RunNow(), nil)
 	if p := current.Run.Progress; p == nil || p.Done != 0 || p.Of != 1 || p.Fraction != 0 {
 		t.Errorf("the run going reads one profile, and says %+v", p)
 	}
-	var stopped struct{ Run *runJSON }
-	if code := call(t, a, "POST", "/api/runs/"+itoa(id)+"/stop", `{}`, &stopped); code != http.StatusOK {
-		t.Fatalf("stop: %d", code)
+	var stopped struct{ Run *Run }
+	if err := into(&stopped)(a.StopRun(id)); err != nil {
+		t.Fatalf("stop: %v", err)
 	}
 	if r := stopped.Run; r == nil || r.ID != id || r.State != "stopped" || r.FinishedAt == nil {
 		t.Errorf("stop answered %+v", r)
 	}
 	close(f.gate)
-	if code := call(t, a, "POST", "/api/runs/"+itoa(id)+"/stop", `{}`, nil); code != http.StatusConflict {
-		t.Errorf("stop of a run that ended: %d", code)
+	if _, err := a.StopRun(id); !Refused(err) {
+		t.Errorf("stop of a run that ended: %v", err)
 	}
 }
 
@@ -558,7 +525,7 @@ func TestHowLongARunTakesIsMeasured(t *testing.T) {
 	var current struct {
 		Took *int64 `json:"took_seconds"`
 	}
-	call(t, a, "GET", "/api/runs/current", "", &current)
+	into(&current)(a.RunNow(), nil)
 	if current.Took != nil {
 		t.Errorf("before any run, %d s", *current.Took)
 	}
@@ -570,21 +537,21 @@ func TestHowLongARunTakesIsMeasured(t *testing.T) {
 func TestASettingIsReadAsTyped(t *testing.T) {
 	a, _, _ := newAPI(t)
 	var set store.Setting
-	if code := call(t, a, "PATCH", "/api/settings/profile_searches_per_run", `{"text":" 12 "}`, &set); code != http.StatusOK || string(set.Value) != "12" || set.Kind != "number" || set.Group != store.GroupSearches {
-		t.Errorf("12: %d %+v", code, set)
+	if err := into(&set)(a.PatchSetting("profile_searches_per_run", " 12 ")); err != nil || string(set.Value) != "12" || set.Kind != "number" || set.Group != store.GroupSearches {
+		t.Errorf("12: %v %+v", err, set)
 	}
 	var refused struct{ Error string }
-	if code := call(t, a, "PATCH", "/api/settings/profile_searches_per_run", `{"text":"1,5"}`, &refused); code != http.StatusBadRequest || refused.Error != "profile_searches_per_run takes a whole number" {
-		t.Errorf("1,5: %d %q", code, refused.Error)
+	if err := into(&refused)(a.PatchSetting("profile_searches_per_run", "1,5")); !Refused(err) || refused.Error != "profile_searches_per_run takes a whole number" {
+		t.Errorf("1,5: %v %q", err, refused.Error)
 	}
-	if code := call(t, a, "PATCH", "/api/settings/profile_searches_per_run", `{"text":"many"}`, &refused); code != http.StatusBadRequest || refused.Error != "profile_searches_per_run takes a number" {
-		t.Errorf("many: %d %q", code, refused.Error)
+	if err := into(&refused)(a.PatchSetting("profile_searches_per_run", "many")); !Refused(err) || refused.Error != "profile_searches_per_run takes a number" {
+		t.Errorf("many: %v %q", err, refused.Error)
 	}
-	if code := call(t, a, "PATCH", "/api/settings/home_city", `{"text":"Bonn"}`, &set); code != http.StatusOK || string(set.Value) != `"Bonn"` || set.Kind != "text" {
-		t.Errorf("Bonn: %d %+v", code, set)
+	if err := into(&set)(a.PatchSetting("home_city", "Bonn")); err != nil || string(set.Value) != `"Bonn"` || set.Kind != "text" {
+		t.Errorf("Bonn: %v %+v", err, set)
 	}
 	var all struct{ Settings []store.Setting }
-	call(t, a, "GET", "/api/settings", "", &all)
+	into(&all.Settings)(a.Settings(), nil)
 	groups := map[string]string{}
 	for _, s := range all.Settings {
 		groups[s.Key] = s.Group
@@ -605,13 +572,13 @@ func TestAPartIsAddedByTheNameTyped(t *testing.T) {
 		}
 		Added string
 	}
-	if code := call(t, a, "POST", "/api/template/parts", `{"name":"  wave "}`, &added); code != http.StatusOK || added.Added != "wave" ||
+	if err := into(&added)(a.AddTemplatePart("  wave ")); err != nil || added.Added != "wave" ||
 		added.Parts[len(added.Parts)-1].Name != "wave" || len(added.Parts[len(added.Parts)-1].Variations) != 1 {
-		t.Fatalf("wave: %d %+v", code, added)
+		t.Fatalf("wave: %v %+v", err, added)
 	}
 	var refused struct{ Error string }
-	if code := call(t, a, "POST", "/api/template/parts", `{"name":"  "}`, &refused); code != http.StatusBadRequest || refused.Error != "Name the part, like wave. Then use it as #wave# in another part." {
-		t.Errorf("no name: %d %q", code, refused.Error)
+	if err := into(&refused)(a.AddTemplatePart("  ")); !Refused(err) || refused.Error != "Name the part, like wave. Then use it as #wave# in another part." {
+		t.Errorf("no name: %v %q", err, refused.Error)
 	}
 	var before struct {
 		Parts []struct {
@@ -619,9 +586,9 @@ func TestAPartIsAddedByTheNameTyped(t *testing.T) {
 			Variations []string
 		}
 	}
-	call(t, a, "GET", "/api/template", "", &before)
-	if code := call(t, a, "POST", "/api/template/parts", `{"name":"origin"}`, &refused); code != http.StatusBadRequest || refused.Error != "There is a part named origin already." {
-		t.Errorf("origin again: %d %q", code, refused.Error)
+	into(&before)(a.Template(), nil)
+	if err := into(&refused)(a.AddTemplatePart("origin")); !Refused(err) || refused.Error != "There is a part named origin already." {
+		t.Errorf("origin again: %v %q", err, refused.Error)
 	}
 	var after struct {
 		Parts []struct {
@@ -629,7 +596,7 @@ func TestAPartIsAddedByTheNameTyped(t *testing.T) {
 			Variations []string
 		}
 	}
-	call(t, a, "GET", "/api/template", "", &after)
+	into(&after)(a.Template(), nil)
 	if !reflect.DeepEqual(before, after) {
 		t.Errorf("adding origin again changed the template")
 	}
@@ -640,11 +607,35 @@ func TestAPartIsAddedByTheNameTyped(t *testing.T) {
 func TestAnExclusionSaysThePhraseItKept(t *testing.T) {
 	a, _, _ := newAPI(t)
 	var added struct{ Added string }
-	if code := call(t, a, "POST", "/api/exclusions", `{"phrase":"  Töpfern   Lernen "}`, &added); code != http.StatusCreated || added.Added != "Töpfern Lernen" {
-		t.Errorf("%d %q", code, added.Added)
+	if err := into(&added)(a.AddExclusion("  Töpfern   Lernen ")); err != nil || added.Added != "Töpfern Lernen" {
+		t.Errorf("%v %q", err, added.Added)
 	}
 	var refused struct{ Error string }
-	if code := call(t, a, "POST", "/api/exclusions", `{"phrase":"   "}`, &refused); code != http.StatusBadRequest || refused.Error != "Enter a word or phrase, like Online Marketing" {
-		t.Errorf("blank: %d %q", code, refused.Error)
+	if err := into(&refused)(a.AddExclusion("   ")); !Refused(err) || refused.Error != "Enter a word or phrase, like Online Marketing" {
+		t.Errorf("blank: %v %q", err, refused.Error)
 	}
 }
+
+// into keeps the answer of a call in out as the window reads it, through
+// JSON, as Wails carries it, and gives the call's error. A call that
+// failed keeps its api.Failure in out, as the window reads the cause. A
+// test reads `if err := into(&p)(a.Person(id)); err != nil`, and out can
+// be the few fields a test looks at.
+func into[T any](out *T) func(any, error) error {
+	return func(v any, err error) error {
+		if err != nil {
+			v = err
+		}
+		body, jerr := json.Marshal(v)
+		if jerr != nil {
+			panic(jerr)
+		}
+		if jerr := json.Unmarshal(body, out); jerr != nil {
+			panic(fmt.Sprintf("%v in %s", jerr, body))
+		}
+		return err
+	}
+}
+
+// ptr is v, for a field of a patch that says what changes.
+func ptr[T any](v T) *T { return &v }

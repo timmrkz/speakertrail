@@ -135,6 +135,13 @@ type Loudness struct {
 // in a fraction of this on a Mac, so the words keep up with the voice.
 const listenEvery = 400 * time.Millisecond
 
+// copySaid is a copy of what was said for a Dictation, empty and never
+// nil when nothing was, so the window is told a list, as FrameFairy's
+// listen.go does. slices.Clone would hand back nil.
+func copySaid(said []string) []string {
+	return append([]string{}, said...)
+}
+
 // Dictation is what the window is told while somebody dictates. Said is
 // every piece written down for good so far, in order, and Hearing is what
 // follows them, written down again on every pass as more of it is heard.
@@ -629,7 +636,7 @@ func (l *listening) write(r *recording, dir string, every, quiet time.Duration) 
 		}
 		if settle() {
 			worded = time.Now()
-			l.tell(r, Dictation{Said: slices.Clone(said), Unheard: unheard, Asked: asked})
+			l.tell(r, Dictation{Said: copySaid(said), Unheard: unheard, Asked: asked})
 		}
 		// Nobody has said anything for a long while, or the recording is
 		// as long as it may be: it stops by itself and keeps what was
@@ -655,7 +662,7 @@ func (l *listening) write(r *recording, dir string, every, quiet time.Duration) 
 			r.hush()
 			settle()
 			out = l.finish(r, rec, said, settled, true)
-			if l.endItself(r, Dictation{Said: append([]string{}, out.said...), Ended: why, Error: errText(out.err)}) {
+			if l.endItself(r, Dictation{Said: copySaid(out.said), Ended: why, Error: errText(out.err)}) {
 				r.line(zerolog.InfoLevel).Str("why", why).Msg("the recording stopped by itself")
 			}
 			return
@@ -701,7 +708,7 @@ func (l *listening) write(r *recording, dir string, every, quiet time.Duration) 
 			}
 			hearing, unheard = now, deaf
 			told = append(told[max(len(told)-15, 0):], heard{now, passed})
-			l.tell(r, Dictation{Said: slices.Clone(said), Hearing: now, Unheard: deaf, Asked: asked})
+			l.tell(r, Dictation{Said: copySaid(said), Hearing: now, Unheard: deaf, Asked: asked})
 		}
 	}
 }
@@ -880,7 +887,7 @@ func (l *listening) StopListening() (Dictation, error) {
 	if out.err != nil {
 		return Dictation{Recording: r.id, Said: []string{}}, out.err
 	}
-	return Dictation{Recording: r.id, Said: append([]string{}, out.said...)}, nil
+	return Dictation{Recording: r.id, Said: copySaid(out.said)}, nil
 }
 
 // SettleListening settles the words the window shows as being heard,

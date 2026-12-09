@@ -582,7 +582,7 @@ func isOpen(p *Person, now time.Time, hidden map[int64]string) bool {
 // bottom". An id People does not list goes last.
 func (d *Data) InListOrder(ids []int64, now time.Time) []int64 {
 	at := map[int64]int{}
-	for _, filter := range []string{"new", "rejected"} {
+	for _, filter := range []Filter{FilterNew, FilterRejected} {
 		list, _, _ := d.ListPeople(PeopleQuery{Filter: filter, Now: now})
 		for _, p := range list {
 			if _, ok := at[p.ID]; !ok {
@@ -667,7 +667,7 @@ func (d *Data) JudgeUnderRejected(now time.Time) []int64 {
 
 // judgeDown is the ids of whom the list of filter shows and judge holds
 // for, from the top.
-func (d *Data) judgeDown(filter string, now time.Time, judge func(p *Person) bool) []int64 {
+func (d *Data) judgeDown(filter Filter, now time.Time, judge func(p *Person) bool) []int64 {
 	var out []int64
 	list, _, _ := d.ListPeople(PeopleQuery{Filter: filter, Now: now})
 	for _, p := range list {
@@ -682,17 +682,17 @@ func (d *Data) judgeDown(filter string, now time.Time, judge func(p *Person) boo
 // filter: Rejected under Rejected, New under any other. Tim chose "The
 // list I'm on" on 8 December 2026, and under Connected and Snoozed it
 // goes down New, as it did since 6 December 2026.
-func JudgeListOf(filter string) string {
-	if filter == "rejected" {
-		return "rejected"
+func JudgeListOf(filter Filter) Filter {
+	if filter == FilterRejected {
+		return FilterRejected
 	}
-	return "new"
+	return FilterNew
 }
 
 // JudgeList is whom Judge on People judges when People shows filter, see
 // JudgeListOf, JudgeOnPeople and JudgeUnderRejected.
-func (d *Data) JudgeList(filter string, now time.Time) []int64 {
-	if JudgeListOf(filter) == "rejected" {
+func (d *Data) JudgeList(filter Filter, now time.Time) []int64 {
+	if JudgeListOf(filter) == FilterRejected {
 		return d.JudgeUnderRejected(now)
 	}
 	return d.JudgeOnPeople(now)
@@ -701,9 +701,9 @@ func (d *Data) JudgeList(filter string, now time.Time) []int64 {
 // JudgeCount is how many people JudgeList gives, and how many of them
 // for the first time on this brief and text, without sorting, since
 // People asks for it with every read.
-func (d *Data) JudgeCount(filter string, now time.Time) (total, first int) {
+func (d *Data) JudgeCount(filter Filter, now time.Time) (total, first int) {
 	fresh, again, rejected := d.JudgeCounts(now)
-	if JudgeListOf(filter) == "rejected" {
+	if JudgeListOf(filter) == FilterRejected {
 		return rejected, rejected
 	}
 	return fresh + again, fresh

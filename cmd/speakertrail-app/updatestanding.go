@@ -69,7 +69,7 @@ func (s *UpdateState) following() string {
 // word: merged in the colour of a warning, closed without a merge in the
 // colour of an error. Tim followed PR #46 after it was merged and the page
 // called it closed. One the channel list says neither of is not open.
-func (s *UpdateState) ended() (word string, tone channelTone) {
+func (s *UpdateState) ended() (word string, tone ChannelTone) {
 	switch s.Ended {
 	case "merged":
 		return "merged", toneWarn
@@ -79,14 +79,14 @@ func (s *UpdateState) ended() (word string, tone channelTone) {
 	return "not open", toneWarn
 }
 
-// channelTone is the colour of the channel list: none, a warning or an
+// ChannelTone is the colour of the channel list: none, a warning or an
 // error.
-type channelTone string
+type ChannelTone string
 
 const (
-	toneNone channelTone = ""
-	toneWarn channelTone = "warn"
-	toneErr  channelTone = "err"
+	toneNone ChannelTone = ""
+	toneWarn ChannelTone = "warn"
+	toneErr  ChannelTone = "err"
 )
 
 // conflicted says the pull request followed no longer merges into main.

@@ -302,7 +302,7 @@ func TestListPeople(t *testing.T) {
 	if counts["new"] != 3 || counts["connected"] != 1 || len(counts) != 2 {
 		t.Errorf("counts = %v", counts)
 	}
-	for _, f := range []string{"founder", "kept", "skipped", "young", "all"} {
+	for _, f := range []Filter{"founder", "kept", "skipped", "young", "all"} {
 		if _, _, err := d.ListPeople(PeopleQuery{Filter: f}); err == nil {
 			t.Errorf("the filter %s was taken", f)
 		}
@@ -362,7 +362,7 @@ func TestSnooze(t *testing.T) {
 		return p
 	}
 	star, other := add("Stella", 2000), add("Olga", 1999)
-	names := func(f string, now time.Time) (string, map[string]int) {
+	names := func(f Filter, now time.Time) (string, map[Filter]int) {
 		t.Helper()
 		out, counts, err := d.ListPeople(PeopleQuery{Filter: f, Now: now})
 		if err != nil {
@@ -374,7 +374,7 @@ func TestSnooze(t *testing.T) {
 		}
 		return strings.Join(got, " "), counts
 	}
-	want := func(what, f string, now time.Time, people string) {
+	want := func(what string, f Filter, now time.Time, people string) {
 		t.Helper()
 		if got, _ := names(f, now); got != people {
 			t.Errorf("%s, %s: %q, want %q", what, f, got, people)

@@ -5,11 +5,11 @@
 // archive whose checksum it knows, which is 487 MB no test fetches.
 // `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, callPath } from '../lib/bridge.mjs'
 
 // Settings with the speech model's unpacking where the walk puts it.
 async function installing(page, progress) {
-  await page.route('**/api/speech', async (route) => {
+  await page.route(`**${callPath('Speech')}`, async (route) => {
     const res = await route.fetch()
     const body = await res.json()
     body.models = body.models.map((m) => ({ ...m, installed: false, inUse: false }))

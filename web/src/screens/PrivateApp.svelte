@@ -199,7 +199,7 @@
         <!-- Report a Problem, in a window of its own, one at a time, so a
              person can talk about a problem while going through it here.
              Lit while that window is open, the way FrameFairy has it. -->
-        <button class="nav" type="button" aria-pressed={reporting.open} onclick={() => api.openReport('bugs').catch(() => {})} title="Report a problem">
+        <button class="nav" type="button" aria-pressed={reporting.open} onclick={() => api.OpenReport('bugs').catch(() => {})} title="Report a problem">
           <span class="mark"><Icon name="report" /></span>
           <span class="word">Bugs</span>
         </button>

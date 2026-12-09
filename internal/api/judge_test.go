@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -42,13 +41,13 @@ func TestJudgePeople(t *testing.T) {
 		connected, rejected, guessed = c.ID, r.ID, g.ID
 		return nil
 	})
-	if code := call(t, a, "POST", "/api/judge", `{"from":"open"}`, nil); code != http.StatusConflict {
-		t.Errorf("without judging: %d", code)
+	if _, err := a.Judge(store.FilterNew); !Refused(err) {
+		t.Errorf("without judging: %v", err)
 	}
 	host := &language.Host{Launch: func(context.Context, string) (*language.Server, error) { return &language.Server{}, nil }}
 	t.Cleanup(host.Close)
 	m := language.Models()[0]
-	a.Judge = &judge.Judger{Store: st, Host: host,
+	a.Judger = &judge.Judger{Store: st, Host: host,
 		Model: func() (language.Model, string, error) { return language.Model{}, "", judge.ErrNoModel },
 		Ask: func(_ context.Context, _ *language.Server, msgs []language.Message, _ json.RawMessage, _ func(string)) (language.Answer, error) {
 			// Only the profile, not Tim's decisions before it.
@@ -59,27 +58,27 @@ func TestJudgePeople(t *testing.T) {
 			return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","shows_it":"yes","excluded":true,"why":"Coaching, no product."}`}, nil
 		},
 	}
-	var refused map[string]string
-	if code := call(t, a, "POST", "/api/judge", `{"from":"open"}`, &refused); code != http.StatusConflict ||
-		!strings.HasPrefix(refused["error"], "Download a language model in Settings first") {
-		t.Errorf("without a model: %d %v", code, refused)
+	var refused struct{ Error string }
+	if err := into(&refused)(a.Judge(store.FilterNew)); !Refused(err) ||
+		!strings.HasPrefix(refused.Error, "Download a language model in Settings first") {
+		t.Errorf("without a model: %v %v", err, refused)
 	}
-	a.Judge.Model = func() (language.Model, string, error) { return m, "/models/" + m.Name, nil }
-	if code := call(t, a, "POST", "/api/judge", `{"from":"everyone"}`, nil); code != http.StatusBadRequest {
-		t.Errorf("from everyone: %d", code)
+	a.Judger.Model = func() (language.Model, string, error) { return m, "/models/" + m.Name, nil }
+	if _, err := a.Judge("everyone"); !Refused(err) {
+		t.Errorf("down everyone: %v", err)
 	}
 	var job judge.Job
-	if code := call(t, a, "POST", "/api/judge", `{"from":"open"}`, &job); code != http.StatusOK || job.Total != 2 {
-		t.Fatalf("Judge: %d %+v", code, job)
+	if err := into(&job)(a.Judge(store.FilterNew)); err != nil || job.Total != 2 {
+		t.Fatalf("Judge: %v %+v", err, job)
 	}
-	a.Judge.Wait()
-	var row personDetail
-	call(t, a, "GET", "/api/people/"+itoa(maker), "", &row)
+	a.Judger.Wait()
+	var row PersonDetail
+	into(&row)(a.Person(maker))
 	if j := row.Judgement; j == nil || j.Verdict != "ask" || j.Label != "Worth asking" || j.Why != "Makes ceramics in Köln." {
 		t.Errorf("the maker's judgement %+v", row.Judgement)
 	}
 	// Under the verdict, the answers it comes from, one line each.
-	lines := func(who fitPartJSON) (out []string) {
+	lines := func(who FitPart) (out []string) {
 		for _, l := range who.Lines {
 			out = append(out, l.Mark+" "+l.Text)
 			if l.Passage != "" {
@@ -92,7 +91,7 @@ func TestJudgePeople(t *testing.T) {
 	if who := row.FitParts[0]; who.Key != "who" || who.Points != 40 || !slices.Equal(lines(who), wantLines) {
 		t.Errorf("Who they are %+v", who)
 	}
-	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)
+	into(&row)(a.Person(trainer))
 	wantLines = []string{"against Not for the podcast: Coaching, no product.", "against Among those the brief rules out", "for Runs a business of their own", "against Makes something real or brings people together", "neither Lives from it, not clear", "against Talks about what they built", "for Their profile shows what they built"}
 	if row.Judgement == nil || row.Judgement.Label != "Not for the podcast" || !row.Judgement.Rejected || !slices.Equal(lines(row.FitParts[0]), wantLines) {
 		t.Errorf("the trainer %+v %v", row.Judgement, lines(row.FitParts[0]))
@@ -102,39 +101,39 @@ func TestJudgePeople(t *testing.T) {
 	if len(row.Profiles) != 1 || row.Profiles[0].Review != "rejected" {
 		t.Errorf("the trainer's profiles %+v", row.Profiles)
 	}
-	var got judgingJSON
-	call(t, a, "GET", "/api/judge", "", &got)
+	var got Judging
+	into(&got)(a.Judging(), nil)
 	if got.Job == nil || got.Job.State != "done" || got.Agreement.Unjudged != 2 || got.Agreement.Connected.Ask != 0 || got.Rejected != 1 {
 		t.Errorf("before the check: %+v", got)
 	}
 	// Take back in Settings opens everyone the model rejected.
 	var took map[string]int
-	if code := call(t, a, "POST", "/api/judge/take-back", "{}", &took); code != http.StatusOK || took["taken_back"] != 1 {
-		t.Errorf("Take back: %d %v", code, took)
+	if err := into(&took)(a.TakeBackJudged()); err != nil || took["taken_back"] != 1 {
+		t.Errorf("Take back: %v %v", err, took)
 	}
-	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)
+	into(&row)(a.Person(trainer))
 	if row.Judgement == nil || row.Judgement.Rejected || row.Judgement.Verdict != "no" || row.Profiles[0].Review != "confirmed" {
 		t.Errorf("the trainer after Take back %+v %+v", row.Judgement, row.Profiles)
 	}
 	// Undo in the Edit menu rejects them again.
-	if code := call(t, a, "POST", "/api/undo", "{}", nil); code != http.StatusOK {
-		t.Errorf("Undo: %d", code)
+	if _, err := a.Undo(); err != nil {
+		t.Errorf("Undo: %v", err)
 	}
-	call(t, a, "GET", "/api/people/"+itoa(trainer), "", &row)
+	into(&row)(a.Person(trainer))
 	if row.Judgement == nil || !row.Judgement.Rejected {
 		t.Errorf("the trainer after Undo %+v", row.Judgement)
 	}
-	call(t, a, "POST", "/api/judge/take-back", "{}", &took)
+	into(&took)(a.TakeBackJudged())
 	// Check it against his decisions: whom he connected with and whom he
 	// rejected himself, never whom a round rejected.
-	if code := call(t, a, "POST", "/api/judge", `{"from":"decided"}`, &job); code != http.StatusOK || job.Total != 2 {
-		t.Fatalf("decided: %d %+v", code, job)
+	if err := into(&job)(a.JudgeDecided()); err != nil || job.Total != 2 {
+		t.Fatalf("decided: %v %+v", err, job)
 	}
-	a.Judge.Wait()
-	call(t, a, "GET", "/api/judge", "", &got)
+	a.Judger.Wait()
+	into(&got)(a.Judging(), nil)
 	// The model would ask the one he connected with, but no post of
 	// their own is known, so it counts as Maybe, as People shows it.
-	want := agreementJSON{Connected: verdictsJSON{Maybe: 1}, Rejected: verdictsJSON{No: 1}}
+	want := Agreement{Connected: Verdicts{Maybe: 1}, Rejected: Verdicts{No: 1}}
 	if got.Agreement != want {
 		t.Errorf("agreement %+v, want %+v", got.Agreement, want)
 	}
@@ -145,23 +144,23 @@ func TestJudgePeople(t *testing.T) {
 	})
 	// A new brief makes every verdict on the old one unjudged, so
 	// Compare asks again rather than count the old.
-	if code := call(t, a, "PATCH", "/api/settings/"+store.JudgeBrief, `{"value":"Judge for My First Memory, anew."}`, nil); code != http.StatusOK {
-		t.Fatalf("a new brief: %d", code)
+	if _, err := a.PatchSetting(store.JudgeBrief, "\"Judge for My First Memory, anew.\""); err != nil {
+		t.Fatalf("a new brief: %v", err)
 	}
-	call(t, a, "GET", "/api/judge", "", &got)
-	if want := (agreementJSON{Unjudged: 2}); got.Agreement != want {
+	into(&got)(a.Judging(), nil)
+	if want := (Agreement{Unjudged: 2}); got.Agreement != want {
 		t.Errorf("after a new brief %+v, want %+v", got.Agreement, want)
 	}
-	if code := call(t, a, "POST", "/api/judge", `{"from":"decided"}`, &job); code != http.StatusOK || job.Total != 2 {
-		t.Fatalf("decided again: %d %+v", code, job)
+	if err := into(&job)(a.JudgeDecided()); err != nil || job.Total != 2 {
+		t.Fatalf("decided again: %v %+v", err, job)
 	}
-	a.Judge.Wait()
-	call(t, a, "GET", "/api/judge", "", &got)
+	a.Judger.Wait()
+	into(&got)(a.Judging(), nil)
 	if got.Agreement != want {
 		t.Errorf("judged on the new brief %+v, want %+v", got.Agreement, want)
 	}
-	if code := call(t, a, "POST", "/api/judge/cancel", "{}", nil); code != http.StatusConflict {
-		t.Errorf("Stop with nothing under way: %d", code)
+	if err := a.StopJudging(); !Refused(err) {
+		t.Errorf("Stop with nothing under way: %v", err)
 	}
 	// Whom the app had no profile text of says Not judged, and the page
 	// Tim pastes on them is judged at once, as a run's people are.
@@ -172,24 +171,24 @@ func TestJudgePeople(t *testing.T) {
 		bare = p.ID
 		return nil
 	})
-	call(t, a, "GET", "/api/people/"+itoa(bare), "", &row)
+	into(&row)(a.Person(bare))
 	if !row.NotJudged || row.Judgement != nil {
 		t.Errorf("without a text: not judged %v, %+v", row.NotJudged, row.Judgement)
 	}
-	if code := call(t, a, "PUT", "/api/people/"+itoa(bare)+"/profile", `{"text":"Probe Bare\nInhaberin, Probe Keramik\nBonn\n\nAbout\nIch töpfere Tassen in meiner Werkstatt."}`, nil); code != http.StatusOK {
-		t.Fatalf("paste: %d", code)
+	if _, err := a.pasteProfile(bare, "Probe Bare\nInhaberin, Probe Keramik\nBonn\n\nAbout\nIch töpfere Tassen in meiner Werkstatt."); err != nil {
+		t.Fatalf("paste: %v", err)
 	}
-	a.Judge.Wait()
-	call(t, a, "GET", "/api/people/"+itoa(bare), "", &row)
+	a.Judger.Wait()
+	into(&row)(a.Person(bare))
 	// Worth asking for the model, but a pasted page has no post of
 	// their own, so Maybe.
 	if row.NotJudged || row.Judgement == nil || row.Judgement.Verdict != "maybe" || row.Judgement.Label != "Maybe" {
 		t.Errorf("after the paste: not judged %v, %+v", row.NotJudged, row.Judgement)
 	}
 	// Their row on People says so too, never the model's own ask.
-	var list struct{ People []personJSON }
-	call(t, a, "GET", "/api/people?filter=new", "", &list)
-	i := slices.IndexFunc(list.People, func(r personJSON) bool { return r.ID == bare })
+	var list struct{ People []Person }
+	into(&list)(a.People(PeopleQuery{Filter: "new"}))
+	i := slices.IndexFunc(list.People, func(r Person) bool { return r.ID == bare })
 	if i < 0 || list.People[i].Judgement == nil || list.People[i].Judgement.Verdict != "maybe" || list.People[i].Judgement.Label != "Maybe" {
 		t.Errorf("their row: %d of %d", i, len(list.People))
 	}

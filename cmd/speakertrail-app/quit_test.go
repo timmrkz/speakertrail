@@ -2,11 +2,9 @@ package main
 
 // Ported from FrameFairy's cmd/framefairy-app/quit_test.go at abb9007,
 // with a test each for what Speaker Trail adds: the time the question
-// lasts told with it, a logout of the Mac, and POST /api/quit/stay.
+// lasts told with it, a logout of the Mac, and StayOpen.
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -28,7 +26,7 @@ func newLeaving(asked bool) (*leaving, *leaveProbe) {
 	l := &leaving{
 		asked:  func() bool { return asked },
 		system: func() bool { return false },
-		say: func(what quitWord) {
+		say: func(what QuitWord) {
 			p.mu.Lock()
 			p.said = append(p.said, string(what))
 			p.mu.Unlock()
@@ -244,38 +242,13 @@ func TestALogoutQuitsAtOnce(t *testing.T) {
 	})
 }
 
-// Escape or a click on the question asks POST /api/quit/stay, and the next
-// Cmd+Q asks again. Any other request is no endpoint, and takes nothing
-// away.
-func TestStayOverTheAPIAsksAgain(t *testing.T) {
+// Escape or a click on the question calls StayOpen, and the next Cmd+Q
+// asks again.
+func TestStayOpenAsksAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l, p := newLeaving(false)
-		h := quitAPI{leave: l}
 		l.shouldQuit()
-		for _, c := range []struct {
-			method, path string
-			code         int
-		}{
-			{"GET", "/api/quit/stay", http.StatusNotFound},
-			{"POST", "/api/quit/other", http.StatusNotFound},
-		} {
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, nil))
-			if rec.Code != c.code {
-				t.Errorf("%s %s: code %d, want %d", c.method, c.path, rec.Code, c.code)
-			}
-		}
-		l.mu.Lock()
-		asked := !l.askedAt.IsZero()
-		l.mu.Unlock()
-		if !asked {
-			t.Fatal("a request that is no endpoint took the question away")
-		}
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/quit/stay", nil))
-		if rec.Code != http.StatusNoContent {
-			t.Fatalf("POST /api/quit/stay: code %d, want 204", rec.Code)
-		}
+		(&SpeakerTrail{leave: l}).StayOpen()
 		if l.shouldQuit() {
 			t.Fatal("quit")
 		}

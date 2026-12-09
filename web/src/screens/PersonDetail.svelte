@@ -6,7 +6,7 @@
   // never drift apart. The name stands in the row of the cross above it, which the
   // pane and the sheet draw, so onname tells them the name.
   import { tick, untrack } from 'svelte'
-  import { api, ApiError, type PersonDetail, type Review } from '../lib/api'
+  import { api, ApiError, Review, type PersonDetail } from '../lib/api'
   import { Load } from '../lib/load.svelte'
   import { PASTE_HINT, pasting } from '../lib/paste.svelte'
   import { undoHistory } from '../lib/history.svelte'
@@ -51,7 +51,7 @@
 
   // The parent keys this by id, so the id never changes here.
   function load() {
-    person.run(() => api.person(id)).then(shown)
+    person.run(() => api.Person(id)).then(shown)
   }
   function shown() {
     notes = savedNotes = person.data?.notes ?? ''
@@ -83,7 +83,7 @@
     if (untrack(() => judgeWatch.lastJudged) === id) untrack(() => reread())
   })
   function reread() {
-    return person.run(() => api.person(id), { quiet: true }).then(() => {
+    return person.run(() => api.Person(id), { quiet: true }).then(() => {
       if (person.data) onname?.(person.data.id, person.data.name)
     })
   }
@@ -152,16 +152,16 @@
   async function toggleRejected() {
     if (!profile || reviewing) return
     const of = profile
-    const next: Review = of.review === 'rejected' ? 'confirmed' : 'rejected'
+    const next = of.review === Review.reviewRejected ? Review.reviewConfirmed : Review.reviewRejected
     reviewing = true
     pressing = next
     rowProblem.clear()
     needsChoice = false
     try {
       const noted = await saveNotes()
-      await api.patchProfile(of.id, next)
+      await api.PatchProfile(of.id, next)
       // The app says what follows from it, the link and the facts.
-      const fresh = await api.person(id)
+      const fresh = await api.Person(id)
       if (await onmoved?.(next === 'rejected' && noted)) return
       person.data = fresh
     } catch (e) {
@@ -190,7 +190,7 @@
     rowProblem.clear()
     needsChoice = false
     try {
-      person.data = await api.patchPerson(id, { snooze_months: months })
+      person.data = await api.PatchPerson(id, { snooze_months: months })
       onmoved?.()
     } catch (e) {
       rowProblem.failed(e)
@@ -255,7 +255,7 @@
     noteState = 'saving'
     noteProblem.clear()
     try {
-      const updated = await api.patchPerson(id, { notes: text })
+      const updated = await api.PatchPerson(id, { notes: text })
       savedNotes = updated.notes
       if (person.data) person.data = { ...person.data, notes: updated.notes }
       noteState = 'saved'
@@ -280,7 +280,7 @@
     rowProblem.clear()
     needsChoice = false
     try {
-      await api.openLinkedin(id)
+      await api.OpenLinkedin(id)
     } catch (err) {
       // A choice still to make in Settings is not something that went
       // wrong, so it stays out of Settings, Logs.
@@ -317,7 +317,7 @@
     stopping = true
     rowProblem.clear()
     try {
-      await api.cancelDraft(id)
+      await api.CancelDraft(id)
     } catch (e) {
       stopping = false
       rowProblem.say(e)
@@ -335,7 +335,7 @@
     rowProblem.clear()
     needsChoice = false
     try {
-      person.data = await api.patchPerson(id, { connected: connecting })
+      person.data = await api.PatchPerson(id, { connected: connecting })
       // Connecting drafts their first message, and taking it back stops
       // the draft, so the box shows it at once, before the event.
       draftWatch.read()

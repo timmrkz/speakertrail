@@ -5,7 +5,7 @@
 // Exa or the model and lets it go, so nothing waits on the clock.
 // `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, call, callPath, isCall, argsOf, failCall } from '../lib/bridge.mjs'
 import { drawn, reads } from '../lib/settled.mjs'
 
 // The template the walks draft with, one variation each, so a message is
@@ -22,19 +22,14 @@ function message(origin, first, part = hook) {
 }
 const writing = { portrait: '…', reason: '…' }
 
-async function api(method, path, body) {
-  const r = await fetch(`${url}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
-  if (!r.ok) throw new Error(`${method} ${path} answered ${r.status}: ${await r.text()}`)
-  return r.status === 204 ? undefined : r.json()
-}
-const origin = (text) => api('PUT', '/api/template/parts/origin', { variations: [text] })
-const use = (name) => api('POST', '/api/language/use', { name })
+const origin = (text) => call('PutTemplatePart', 'origin', [text], null)
+const use = (name) => call('UseLanguageModel', name)
 const gemma = 'gemma-4-26B_q4_0-it.gguf'
 const qwen = 'Qwen3-14B-Q4_K_M.gguf'
 
-const kept = (id) => api('GET', `/api/people/${id}`).then((p) => p.draft)
+const kept = (id) => call('Person', id).then((p) => p.draft)
 // The draft of a person as the app has it now.
-const job = async (id) => (await api('GET', '/api/drafts')).find((j) => j.person_id === id)
+const job = async (id) => (await call('DraftJobs')).find((j) => j.person_id === id)
 
 const box = (page) => page.locator('.first-message textarea')
 // Connect while a draft is written: it carries the beam and the fill, and
@@ -57,10 +52,10 @@ const places = (page) => page.evaluate(() => {
 })
 const step = (page) => page.locator('.first-message .step')
 // Empties their message, so the next time they open it is drafted anew.
-const fresh = (id) => api('PATCH', `/api/people/${id}`, { draft: '' })
+const fresh = (id) => call('PatchPerson', id, { draft: '' })
 // Connects with them from the app's side, which drafts their message
 // when they have none, as the Connect button does.
-const connect = (id) => api('PATCH', `/api/people/${id}`, { connected: true })
+const connect = (id) => call('PatchPerson', id, { connected: true })
 
 // Opens a person and connects with them, as Tim does once he connected
 // on LinkedIn, which drafts their message when they have none. Opening
@@ -164,7 +159,7 @@ const walks = [
         await act(page).click()
         await told(page, 1009, 'cancelled')
         await page.locator('.person button.connect[aria-busy="false"]').waitFor()
-        if (!(await api('GET', '/api/people/1009')).connected) return 'stopping the draft took the Connect back'
+        if (!(await call('Person', 1009)).connected) return 'stopping the draft took the Connect back'
         if (await step(page).count()) return 'the message still says it is written'
         return ''
       } finally {
@@ -195,7 +190,7 @@ const walks = [
         if (await act(page).count()) return 'Connect carries the beam of a draft for someone not connected'
         await page.locator('.person button.connect').click()
         await page.locator('.person button.connect[aria-pressed="true"]').waitFor()
-        if (!(await api('GET', '/api/people/1006')).connected) return 'Connect did not connect them'
+        if (!(await call('Person', 1006)).connected) return 'Connect did not connect them'
         if (['cancelled', 'failed'].includes((await job(1006))?.state)) return `Connect stopped the draft, ${(await job(1006))?.state}`
         return ''
       } finally {
@@ -246,10 +241,10 @@ const walks = [
       if ((await mark.evaluate((b) => getComputedStyle(b).opacity)) !== '0') return 'the copy mark shows with the pointer away from the box'
       await box(page).hover()
       if ((await mark.evaluate((b) => getComputedStyle(b).opacity)) !== '1') return 'the copy mark does not show with the pointer on the box'
-      const asked = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/clipboard')
+      const asked = page.waitForRequest((r) => isCall(r, 'Copy'))
       await mark.click()
       await page.waitForFunction(() => document.querySelector('.first-message button.copy')?.getAttribute('aria-label') === 'Copied')
-      const copied = (await asked).postDataJSON().text
+      const [copied] = argsOf(await asked)
       if (copied !== `${first} PS`) return `Copy copied ${JSON.stringify(copied)}`
       if (await page.locator('.first-message .problem, .toast').count()) return 'a copy that worked says something went wrong'
       // The tick stays while it shows, with the pointer gone.
@@ -375,8 +370,8 @@ const walks = [
     async run(page) {
       await open(page, 1001)
       await drafted(page, message(firstOrigin, 'Tom'))
-      await page.route('**/api/people/1001', (route) => route.request().method() === 'PATCH'
-        ? route.fulfill({ status: 500, json: { error: 'The file could not be written.' } })
+      await page.route(`**${callPath('PatchPerson')}`, (route) => argsOf(route.request())[0] === 1001
+        ? failCall(route, 'The file could not be written.')
         : route.fallback())
       await box(page).fill('Hallo Tom')
       await box(page).blur()
@@ -454,7 +449,7 @@ const walks = [
       // app's answers until the page took the event.
       await bridge.language('unload')
       await bridge.language('fails', 'The language model stopped answering')
-      await page.route(/\/api\/drafts$/, async (route) => {
+      await page.route(`**${callPath('DraftJobs')}`, async (route) => {
         const answer = await route.fetch()
         await told(page, 1008, 'failed')
         await route.fulfill({ response: answer })
@@ -502,7 +497,7 @@ const walks = [
       // the draft is done.
       let release
       const held = new Promise((r) => (release = r))
-      await page.route('**/api/drafts', async (route) => {
+      await page.route(`**${callPath('DraftJobs')}`, async (route) => {
         const answer = await route.fetch()
         await held
         await route.fulfill({ response: answer })
@@ -512,7 +507,7 @@ const walks = [
       await bridge.language('release')
       await told(page, 1007, 'done')
       release()
-      await answered('/api/drafts')
+      await answered(callPath('DraftJobs'))
       await drawn(page)
       if (await step(page).count()) return 'the draft went back to writing after it was done'
       return ''
@@ -523,7 +518,7 @@ const walks = [
     async run(page) {
       // Both answers in, then the rail is read, rather than a wait on
       // the clock.
-      const answered = Promise.all([page.waitForResponse('**/api/keys'), page.waitForResponse('**/api/language')])
+      const answered = Promise.all([page.waitForResponse(`**${callPath('Keys')}`), page.waitForResponse(`**${callPath('Language')}`)])
       await page.goto(`${url}/app/people/1000`)
       await answered
       await box(page).waitFor()
@@ -534,7 +529,7 @@ const walks = [
   {
     name: 'Settings in the sidebar wears a red dot without the Exa key',
     async run(page) {
-      await api('DELETE', '/api/keys/exa', {})
+      await call('RemoveKey')
       try {
         await page.goto(`${url}/app/people/1000`)
         const settings = page.locator('a.nav[href="/app/settings"]')
@@ -543,7 +538,7 @@ const walks = [
         if (title !== 'Settings. Runs need the Exa key') return `Settings in the sidebar says ${JSON.stringify(title)}`
         return ''
       } finally {
-        await api('PUT', '/api/keys/exa', { key: 'invented' })
+        await call('SetKey', 'invented')
       }
     },
   },
@@ -585,7 +580,7 @@ const walks = [
     // The key is at the top of Settings, not at the language model.
     name: 'A draft that failed for want of the Exa key leads to the key in Settings',
     async run(page) {
-      await api('DELETE', '/api/keys/exa', {})
+      await call('RemoveKey')
       try {
         // Sara's profile was never read, so the draft reads it first.
         await open(page, 1002)
@@ -597,7 +592,7 @@ const walks = [
         if (!top) return 'the key is not in view'
         return ''
       } finally {
-        await api('PUT', '/api/keys/exa', { key: 'invented' })
+        await call('SetKey', 'invented')
       }
     },
   },

@@ -4,7 +4,7 @@
 // Report had focus, testing #24 on 17 November 2026. `make bridge-walks` runs
 // them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, callPath } from '../lib/bridge.mjs'
 import { drawn, reads } from '../lib/settled.mjs'
 
 // The pixels of a control's box, painted.
@@ -98,7 +98,7 @@ async function edgeChange(page, control) {
 
 // settle waits until the page has read the answers that draw above the
 // controls a walk measures, and drawn them. Each moves what is under
-// it: the title bar's height, /api/chrome, by 14 px, and the language
+// it: the title bar's height, Chrome, by 14 px, and the language
 // model's row on Settings by 77 px. One that landed between a box and
 // its picture made Download's edge seem 22 % lit in CI on 18 November
 // 2026, #37.
@@ -106,7 +106,7 @@ async function settle(page, answered, paths) {
   // Says that it waits now, for the walk below that holds those answers
   // until then.
   await page.evaluate(() => dispatchEvent(new Event('walk-settle')))
-  for (const path of ['/api/chrome', ...paths]) await answered(path)
+  for (const path of [callPath('Chrome'), ...paths]) await answered(path)
   await drawn(page)
 }
 
@@ -136,7 +136,7 @@ async function settingsFocus(page, answered) {
   await page.locator('main button', { hasText: 'System' }).waitFor()
   // The rows above Download and its own: the Exa key, where LinkedIn
   // opens, the language model and the speech model.
-  await settle(page, answered, ['/api/keys', '/api/linkedin', '/api/language', '/api/speech'])
+  await settle(page, answered, ['Keys', 'Linkedin', 'Language', 'Speech'].map(callPath))
   return measure(page, settings)
 }
 
@@ -230,7 +230,7 @@ walks.push({
   theme: 'dark',
   name: 'Settings measures Download only once the answers that move it have landed',
   async run(page) {
-    const moving = ['/api/chrome', '/api/language']
+    const moving = ['Chrome', 'Language'].map(callPath)
     let release
     const letGo = new Promise((done) => (release = done))
     await page.exposeFunction('walkLetGo', () => release())

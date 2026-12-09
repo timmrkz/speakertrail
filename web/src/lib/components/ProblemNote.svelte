@@ -26,7 +26,7 @@
   function reportIt() {
     const words = of.text
     of.clear()
-    api.reportAbout(words).catch((e) => of.say(e))
+    api.ReportAbout(words).catch((e) => of.say(e))
   }
 </script>
 

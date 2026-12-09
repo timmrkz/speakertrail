@@ -386,9 +386,12 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   It does so in the search field too, rather than typing a /, so after
   a pasted link and Enter the next / selects the link (Tim, 7 December
   2026). A / still goes into a note, a first message or any other field.
-  Escape there gives the keyboard back to the page through `stepOut`,
-  like every field, and keeps the words, so the arrow keys go up and
-  down People again (Tim, testing #139).
+  Escape there takes two steps (Tim, 9 December 2026). With words in
+  the field it empties it, keeps the keyboard there and shows the list
+  as before the search at once, and Cmd+Z brings the words back. On the
+  empty field it gives the keyboard back to the page through `stepOut`,
+  like every field, so the arrow keys go up and down People again (Tim,
+  testing #139).
   The arrow keys go up and down People, and Escape puts the person away.
   Each asks `pageKey` in `lib/keys.ts` first, which lets the key through
   to a field, a list to pick from or a dialog, and while ⌘, Ctrl or Alt

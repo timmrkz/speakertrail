@@ -1,0 +1,38 @@
+# Temporary, removed before the pull request merges: plays tones into a
+# loopback device on a Mac and records them the three ways
+# experiments/mic/main.go names, to see what Dictate's audio queue hands
+# the speech model next to what FrameFairy's malgo hands it.
+name: Microphone experiment
+
+on:
+  push:
+    branches: [claude/project-thread-5jq35g]
+    paths: [experiments/**, .github/workflows/mic-experiment.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mic:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+      - name: A loopback device
+        run: |
+          brew install --cask blackhole-2ch
+          brew install switchaudio-osx
+          sudo killall coreaudiod || true
+          sleep 8
+          SwitchAudioSource -a
+          SwitchAudioSource -t input -s "BlackHole 2ch"
+          SwitchAudioSource -t output -s "BlackHole 2ch"
+          SwitchAudioSource -c -t input
+          SwitchAudioSource -c -t output
+      - name: Record the tones
+        working-directory: experiments/mic
+        run: go run .

@@ -505,9 +505,12 @@ func (l *listening) Listen() (int, error) {
 
 // describeDevices logs what kind of microphone and speakers the system
 // chose for a recording, see audioDevices, after Listen has answered.
-// Through Bluetooth headphones the first words after the start sound
-// were lost (9 December 2026), and the log now says when the headphones
-// were in use.
+// FrameFairy's, through miniaudio, logs the rates each device can run at
+// and whether the two have one name. This logs how each is connected,
+// the rate it runs at now and whether the two are one device, which says
+// more about headphones and names nobody. With Bluetooth headphones the
+// start sound came before they carried the voice (9 December 2026), and
+// the log now says when they were in use.
 func describeDevices(r *recording) {
 	d := devices()
 	r.line(zerolog.InfoLevel).Str("input", connected(d.input)).Str("output", connected(d.output)).

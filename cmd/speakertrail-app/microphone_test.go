@@ -221,7 +221,7 @@ func TestADeviceSaysHowItIsConnected(t *testing.T) {
 	}
 	for code, want := range map[uint32]string{
 		four("bltn"): "built in", four("blue"): "Bluetooth", four("usb "): "USB",
-		four("virt"): "virtual", four("cont"): "Continuity", four("abcd"): "abcd", 0: "none",
+		four("virt"): "virtual", four("ccwl"): "Continuity, wireless", four("abcd"): "abcd", 0: "unknown",
 	} {
 		if got := connected(code); got != want {
 			t.Errorf("%08x is said as %q, want %q", code, got, want)

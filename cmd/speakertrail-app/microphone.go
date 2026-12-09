@@ -111,16 +111,17 @@ type audioDevices struct {
 }
 
 // connected says how a device is connected, from Core Audio's
-// kAudioDeviceTransportType, in a word, or its four letters for one it
-// does not know, or none when there is no device.
+// kAudioDeviceTransportType in AudioHardwareBase.h, in a word, or its four
+// letters for one it does not know. 0 is Core Audio's unknown, and what
+// is left when there is no device or it did not say.
 func connected(transport uint32) string {
 	known := map[string]string{
 		"bltn": "built in", "blue": "Bluetooth", "blea": "Bluetooth LE", "usb ": "USB",
-		"virt": "virtual", "grup": "aggregate", "cont": "Continuity", "airp": "AirPlay",
-		"hdmi": "HDMI", "dprt": "DisplayPort", "thun": "Thunderbolt", "pci ": "PCI", "1394": "FireWire",
+		"virt": "virtual", "grup": "aggregate", "ccwd": "Continuity, wired", "ccwl": "Continuity, wireless",
+		"airp": "AirPlay", "hdmi": "HDMI", "dprt": "DisplayPort", "thun": "Thunderbolt", "pci ": "PCI", "1394": "FireWire",
 	}
 	if transport == 0 {
-		return "none"
+		return "unknown"
 	}
 	code := string([]byte{byte(transport >> 24), byte(transport >> 16), byte(transport >> 8), byte(transport)})
 	if word, ok := known[code]; ok {

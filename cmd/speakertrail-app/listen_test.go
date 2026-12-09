@@ -1442,3 +1442,56 @@ func TestWarmingAndDictatingAtOnceLoadOnce(t *testing.T) {
 		t.Errorf("the model was loaded %d times, want once", got)
 	}
 }
+
+// The app loads the speech model downloaded in Settings as it opens: the
+// wiring of the app, not only warm, starts it, and the first dictation
+// finds it loaded. Without the call in wire this fails.
+func TestTheAppLoadsTheSpeechModelAsItOpens(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+	t.Setenv("SPEAKERTRAIL_DIR", filepath.Join(home, "app"))
+	t.Setenv("EXA_API_KEY", "")
+	theLog.open(filepath.Join(home, "logs", "app.log"))
+	t.Cleanup(theLog.close)
+	model := filepath.Join(speech.Dir(filepath.Join(home, "app")), speech.Models()[0].Name)
+	if err := os.MkdirAll(model, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(model, "tokens.txt"), []byte("x 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	answers, e, dir, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var opened atomic.Int32
+	w := wire(answers, e, dir, shell{
+		emit:    func(string, any) {},
+		openURL: func(string) error { return nil },
+		speech: func(string) (speech.Recognizer, error) {
+			opened.Add(1)
+			return sayingSpeech{}, nil
+		},
+		mic:  func() microphone { return &playingMicrophone{samples: tone(1)} },
+		quit: func() {},
+	})
+	t.Cleanup(func() {
+		w.dictate.running.Wait()
+		w.stop()
+	})
+	w.dictate.running.Wait()
+	if got := opened.Load(); got != 1 {
+		t.Fatalf("the model was loaded %d times as the app opened, want once", got)
+	}
+	if _, err := w.dictate.Listen(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.dictate.StopListening(); err != nil {
+		t.Fatal(err)
+	}
+	if got := opened.Load(); got != 1 {
+		t.Errorf("the first dictation loaded the model again, %d loads in all", got)
+	}
+}

@@ -21,7 +21,7 @@
     if (undoHistory.changed === undoneAt) return
     untrack(() => {
       status = 'idle'
-      api.linkedin().then((w) => (where = w)).catch((e) => (error = errorText(e)))
+      api.Linkedin().then((w) => (where = w)).catch((e) => (error = errorText(e)))
     })
   })
   // Where LinkedIn opens comes into view when Undo or Redo changed it.
@@ -33,7 +33,7 @@
   // The LinkedIn button sends here when nothing is chosen, so the menu is
   // brought into view and focused, ready to pick.
   let menu = $state<HTMLButtonElement>()
-  api.linkedin().then((w) => {
+  api.Linkedin().then((w) => {
     where = w
     if (location.hash === '#linkedin') {
       requestAnimationFrame(() => {
@@ -62,7 +62,7 @@
     status = 'saving'
     error = ''
     try {
-      where = await api.setLinkedin(app, folder)
+      where = await api.SetLinkedin(app, folder)
       status = 'saved'
     } catch (e) {
       status = 'idle'

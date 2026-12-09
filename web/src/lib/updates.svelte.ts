@@ -92,7 +92,7 @@ export class Updates {
   async check(): Promise<string> {
     this.checking = true
     try {
-      this.heard(await api.checkForUpdates())
+      this.heard(await api.CheckForUpdates())
       return ''
     } catch (e) {
       return e instanceof Error ? e.message : 'Something went wrong'
@@ -106,7 +106,7 @@ export class Updates {
   async follow(channel: string): Promise<string> {
     this.picking = channel
     try {
-      this.heard(await api.followChannel(channel))
+      this.heard(await api.FollowChannel(channel))
       return ''
     } catch (e) {
       this.ask()
@@ -123,7 +123,7 @@ export class Updates {
   ask() {
     const at = this.#told
     api
-      .updates()
+      .Updates()
       .then((u) => this.#told === at && this.heard(u))
       .catch(() => {})
   }

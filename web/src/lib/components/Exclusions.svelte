@@ -14,7 +14,7 @@
   // the people it hid back, and Undo in the Edit menu puts it back.
   const list = new Load<Exclusions>()
   $effect(() => {
-    list.run(api.exclusions)
+    list.run(api.Exclusions)
   })
   // What Undo and Redo took back or did again shows at once. The list
   // opens when it was an exclusion, and comes into view, so the change is
@@ -24,7 +24,7 @@
   const undoneAt = undoHistory.changed
   $effect(() => {
     if (undoHistory.changed === undoneAt) return
-    untrack(() => list.run(api.exclusions, { quiet: true }))
+    untrack(() => list.run(api.Exclusions, { quiet: true }))
   })
   $effect(() => {
     if (!undoHistory.reveal((t) => t.kind === 'exclusion')) return
@@ -48,7 +48,7 @@
     busy = true
     problem.clear()
     try {
-      const answer = await api.addExclusion(input)
+      const answer = await api.AddExclusion(input)
       list.data = answer
       return answer.added
     } catch (err) {
@@ -78,7 +78,7 @@
     removing = x.id
     problem.clear()
     try {
-      list.data = await api.deleteExclusion(x.id)
+      list.data = await api.DeleteExclusion(x.id)
     } catch (err) {
       problem.failed(err)
     } finally {

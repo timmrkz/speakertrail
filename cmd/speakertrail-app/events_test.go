@@ -5,6 +5,7 @@ import (
 	"go/build"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"maps"
 	"reflect"
 	"slices"
@@ -17,8 +18,7 @@ import (
 )
 
 // told is every event the Go side tells the window, by its name, with the
-// Go type of what it carries, nil for a cue. It is the table the tests of
-// the channel read, and TestEveryEventIsHeardAndEveryHeardEventIsSent
+// Go type of what it carries. TestEveryEventIsRegisteredAsItIsDeclared
 // holds it to the constants in events.go.
 var told = map[string]reflect.Type{
 	string(updatesEvent):      carries(updatesEvent),
@@ -41,33 +41,36 @@ var told = map[string]reflect.Type{
 func carries[T any](event[T]) reflect.Type { return reflect.TypeFor[T]() }
 
 // An event is a name both sides write: Go when it tells the window, the
-// interface when it listens. Nothing in either language checks that the
-// two agree, so a name spelled one way in Go and another in api.ts is an
-// event that goes nowhere, and a window that waits on it waits for good.
-// The walks' bridge once wrote every name again on its own, so a name
-// wrong in the app passed every walk.
+// window when it listens. The window hears what Go registers with Wails,
+// with the type the generator writes for it, see the init in events.go,
+// so a name or a type registered other than events.go declares it is an
+// event the window waits on for good, or reads wrong. api.ts hears every
+// event the generator wrote, which its types check.
 //
-// Every event events.go names is heard in api.ts, and every event api.ts
-// listens for is one events.go names. Every event is sent somewhere in
+// Every event events.go names is registered under its name, with the
+// type it carries, and nothing else is. Every event is sent somewhere in
 // the app, outside the tests, and nothing in the app tells the window
 // past events.go, by a name of its own.
 //
-// On the real disk: what is read is the app's own source and the
-// interface's.
-func TestEveryEventIsHeardAndEveryHeardEventIsSent(t *testing.T) {
+// On the real disk: what is read is the app's own source.
+func TestEveryEventIsRegisteredAsItIsDeclared(t *testing.T) {
 	named := eventConstants(t)
 	if want := slices.Sorted(maps.Keys(told)); !slices.Equal(slices.Sorted(maps.Values(named)), want) {
 		t.Fatalf("the table of events in this test is %v, events.go names %v", want, slices.Sorted(maps.Values(named)))
 	}
-	heard := heardEvents(t)
-	for name := range told {
-		if _, ok := heard[name]; !ok {
-			t.Errorf("Go tells the window %q, which api.ts never listens for", name)
+	registered := registeredEvents(t)
+	for name, carries := range told {
+		got, ok := registered[name]
+		switch {
+		case !ok:
+			t.Errorf("events.go declares %q, which it never registers with Wails", name)
+		case got != typeName(carries):
+			t.Errorf("events.go registers %q as carrying %s, it is declared carrying %s", name, got, typeName(carries))
 		}
 	}
-	for name, h := range heard {
+	for name := range registered {
 		if _, ok := told[name]; !ok {
-			t.Errorf("api.ts:%d listens for %q, which Go never tells the window", h.line, name)
+			t.Errorf("events.go registers %q, which it does not declare", name)
 		}
 	}
 	sent := sends(t)
@@ -84,7 +87,7 @@ func TestEveryEventIsHeardAndEveryHeardEventIsSent(t *testing.T) {
 // What wire wires each part to is the event of its name: two events
 // that carry the same type could be swapped without a compiler noticing.
 // The parts main wires itself, updates, the log and the title bars, are
-// held by TestEveryEventIsHeardAndEveryHeardEventIsSent alone.
+// held by TestEveryEventIsRegisteredAsItIsDeclared alone.
 func TestEveryPartTellsTheWindowOnItsOwnEvent(t *testing.T) {
 	b := openBridge(t)
 	w := b.wired
@@ -150,63 +153,87 @@ func eventConstants(t *testing.T) map[string]string {
 	return out
 }
 
-// aListen is one Events.On in api.ts: the line it is on and what the
-// handler takes the data as, "" for nothing.
-type aListen struct {
-	line int
-	as   string
-}
-
-// Every event api.ts listens for, by name. Each is heard by its name
-// written out, so a name made up as the app runs is refused.
+// registeredEvents is every event the init in events.go registers with
+// Wails, application.RegisterEvent[T]("name"), by its name, with T as
+// typeName writes it. The generator reads these calls as they are
+// written, so this does too.
 //
-// On the real disk: what is read is the interface's own source.
-func heardEvents(t *testing.T) map[string]aListen {
+// On the real disk: what is read is the app's own source.
+func registeredEvents(t *testing.T) map[string]string {
 	t.Helper()
-	text := apiText(t)
-	out := map[string]aListen{}
-	for at := 0; ; {
-		i := strings.Index(text[at:], "Events.On(")
-		if i < 0 {
-			break
-		}
-		i += at
-		inside, end := bracketed(text, i+len("Events.On"))
-		at = end
-		line := 1 + strings.Count(text[:i], "\n")
-		parts := split(inside)
-		name, err := unquoted(parts[0])
-		if err != nil {
-			t.Errorf("api.ts:%d listens for %s, a name not written out", line, parts[0])
-			continue
-		}
-		if _, twice := out[name]; twice {
-			t.Errorf("api.ts:%d listens for %q a second time", line, name)
-		}
-		out[name] = aListen{line: line, as: dataAs(parts[1])}
+	file, err := parser.ParseFile(token.NewFileSet(), "events.go", nil, 0)
+	if err != nil {
+		t.Fatalf("reading events.go: %v", err)
 	}
+	// Each package events.go imports, by the name it is used by.
+	imports := map[string]string{}
+	for _, spec := range file.Imports {
+		path, _ := strconv.Unquote(spec.Path.Value)
+		name := path[strings.LastIndex(path, "/")+1:]
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		imports[name] = path
+	}
+	out := map[string]string{}
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		index, ok := call.Fun.(*ast.IndexExpr)
+		if !ok {
+			return true
+		}
+		if sel, ok := index.X.(*ast.SelectorExpr); !ok || sel.Sel.Name != "RegisterEvent" {
+			return true
+		}
+		if len(call.Args) != 1 {
+			t.Fatalf("events.go registers an event with %d arguments", len(call.Args))
+		}
+		lit, ok := call.Args[0].(*ast.BasicLit)
+		if !ok || lit.Kind != token.STRING {
+			t.Errorf("events.go registers an event by a name not written out, which the generator cannot read")
+			return true
+		}
+		name, _ := strconv.Unquote(lit.Value)
+		if _, twice := out[name]; twice {
+			t.Errorf("events.go registers %q twice", name)
+		}
+		switch ty := index.Index.(type) {
+		case *ast.Ident:
+			out[name] = appPackage + "." + ty.Name
+			if types.Universe.Lookup(ty.Name) != nil {
+				out[name] = ty.Name
+			}
+		case *ast.SelectorExpr:
+			pkg, _ := ty.X.(*ast.Ident)
+			if pkg == nil {
+				t.Fatalf("events.go registers %q with a type it does not name", name)
+			}
+			out[name] = imports[pkg.Name] + "." + ty.Sel.Name
+		default:
+			t.Errorf("events.go registers %q with a type it does not name", name)
+		}
+		return true
+	})
 	if len(out) < 10 {
-		t.Fatalf("found only %d events api.ts listens for, the parsing is wrong", len(out))
+		t.Fatalf("found only %d events events.go registers, the parsing is wrong", len(out))
 	}
 	return out
 }
 
-// dataAs is the type a handler takes the event's data as: what follows
-// "ev.data as", or the type Boolean or String makes of it.
-func dataAs(handler string) string {
-	switch {
-	case strings.Contains(handler, "Boolean(ev.data"):
-		return "boolean"
-	case strings.Contains(handler, "String(ev.data"):
-		return "string"
+// appPackage is the import path of the app's package main as a test
+// sees it, where its types are.
+var appPackage = reflect.TypeFor[SpeakerTrail]().PkgPath()
+
+// typeName is a Go type as registeredEvents writes it: its package's path
+// and its name, or its name alone for one of Go's own, like bool.
+func typeName(t reflect.Type) string {
+	if t.PkgPath() == "" {
+		return t.Name()
 	}
-	i := strings.Index(handler, "ev.data as ")
-	if i < 0 {
-		return ""
-	}
-	rest := handler[i+len("ev.data as "):]
-	inside, _ := bracketed("("+rest, 0)
-	return strings.TrimSpace(inside)
+	return t.PkgPath() + "." + t.Name()
 }
 
 // sends are the events the app sends: each constant that is told to
@@ -337,16 +364,4 @@ func builtIntoTheApp(t *testing.T, path string) bool {
 		}
 	}
 	return false
-}
-
-// unquoted is a string api.ts writes out, in the single quotes its
-// style has, or in double quotes.
-func unquoted(s string) (string, error) {
-	if len(s) >= 2 && s[0] == '\'' && s[len(s)-1] == '\'' && !strings.ContainsAny(s[1:len(s)-1], "'\\") {
-		return s[1 : len(s)-1], nil
-	}
-	if !strings.HasPrefix(s, `"`) {
-		return "", strconv.ErrSyntax
-	}
-	return strconv.Unquote(s)
 }

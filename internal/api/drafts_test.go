@@ -39,41 +39,41 @@ func TestDraftAFirstMessage(t *testing.T) {
 	// Without a model connecting drafts nothing, and the person page says
 	// why from the language model's standing.
 	a.Drafter.Model = func() (language.Model, string, error) { return language.Model{}, "", draft.ErrNoModel }
-	if _, err := a.PatchPerson(id, personPatch{Connected: ptr(true)}); err != nil {
+	if _, err := a.PatchPerson(id, PersonPatch{Connected: ptr(true)}); err != nil {
 		t.Fatalf("connect without a model: %v", err)
 	}
 	if jobs := a.Drafter.Jobs(); len(jobs) != 0 {
 		t.Errorf("without a model: %+v", jobs)
 	}
-	a.PatchPerson(id, personPatch{Connected: ptr(false)})
+	a.PatchPerson(id, PersonPatch{Connected: ptr(false)})
 	a.Drafter.Model = func() (language.Model, string, error) { return m, "/models/" + m.Name, nil }
 	// Connecting with them drafts it (Tim, 4 December 2026).
-	if _, err := a.PatchPerson(id, personPatch{Connected: ptr(true)}); err != nil {
+	if _, err := a.PatchPerson(id, PersonPatch{Connected: ptr(true)}); err != nil {
 		t.Fatalf("connect: %v", err)
 	}
 	a.Drafter.Wait()
 	// Marked connected again with a message, they get no other.
-	a.PatchPerson(id, personPatch{Connected: ptr(true)})
+	a.PatchPerson(id, PersonPatch{Connected: ptr(true)})
 	a.Drafter.Wait()
 	var jobs []draft.Job
 	into(&jobs)(a.DraftJobs(), nil)
 	if len(jobs) != 1 || jobs[0].State != "done" {
 		t.Errorf("jobs %+v", jobs)
 	}
-	var p personDetail
+	var p PersonDetail
 	into(&p)(a.Person(id))
 	if !strings.HasPrefix(p.Draft, "Hallo Mara,\n\nsuper cool mit dir zu connecten. Du bist mir in meinem LinkedIn Feed aufgefallen, weil du töpferst.\n") ||
 		!strings.Contains(p.Draft, "als Töpferin zu erzählen") || p.DraftedAt == nil || p.ProfileReadAt == nil {
 		t.Errorf("person %+v", p)
 	}
-	into(&p)(a.PatchPerson(id, personPatch{Draft: ptr("Hallo Mara, danke!")}))
+	into(&p)(a.PatchPerson(id, PersonPatch{Draft: ptr("Hallo Mara, danke!")}))
 	if p.Draft != "Hallo Mara, danke!" || p.DraftedAt == nil {
 		t.Errorf("edited draft %q drafted at %v", p.Draft, p.DraftedAt)
 	}
 	// An emptied message was drafted at no time, so the person page says
 	// nothing was drafted over an empty box (review of #60, 22 November
 	// 2026).
-	into(&p)(a.PatchPerson(id, personPatch{Draft: ptr("")}))
+	into(&p)(a.PatchPerson(id, PersonPatch{Draft: ptr("")}))
 	if p.Draft != "" || p.DraftedAt != nil {
 		t.Errorf("emptied draft %q drafted at %v", p.Draft, p.DraftedAt)
 	}
@@ -117,7 +117,7 @@ func TestAPastedPageFindsItsPersonAndDrafts(t *testing.T) {
 	}
 	page := "Home\nMara Beispiel\n· 1st\nGründerin | Probe Keramik\nDortmund, North Rhine-Westphalia, Germany\nAbout\nIch töpfere."
 	var out struct {
-		Person   personDetail
+		Person   PersonDetail
 		Named    bool
 		Drafting bool
 	}
@@ -125,7 +125,7 @@ func TestAPastedPageFindsItsPersonAndDrafts(t *testing.T) {
 		t.Fatalf("paste: %v %+v", err, out)
 	}
 	a.Drafter.Wait()
-	var p personDetail
+	var p PersonDetail
 	into(&p)(a.Person(id))
 	if p.Name != "Mara Beispiel" || !strings.Contains(p.Draft, "weil du töpferst.") {
 		t.Errorf("person %q, draft %q", p.Name, p.Draft)
@@ -204,7 +204,7 @@ func TestUndoOfAPasteStopsTheDraftItStarted(t *testing.T) {
 	writing := <-asked
 	// Whatever the test finds, the draft ends with it.
 	t.Cleanup(func() { _ = a.Drafter.Cancel(id); a.Drafter.Wait() })
-	a.PatchPerson(id, personPatch{Notes: ptr("Töpfert")})
+	a.PatchPerson(id, PersonPatch{Notes: ptr("Töpfert")})
 	a.Undo()
 	if writing.Err() != nil {
 		t.Error("the undo of the notes stopped the draft")
@@ -221,7 +221,7 @@ func TestUndoOfAPasteStopsTheDraftItStarted(t *testing.T) {
 		t.Fatal("the undo of the page left the draft running")
 	}
 	a.Drafter.Wait()
-	var p personDetail
+	var p PersonDetail
 	into(&p)(a.Person(id))
 	if p.Draft != "" || p.ProfileReadAt != nil || p.Notes != "" {
 		t.Errorf("after undo: draft %q, profile read at %v, notes %q", p.Draft, p.ProfileReadAt, p.Notes)
@@ -261,7 +261,7 @@ func TestUndoOfARunStopsTheDraftOfWhomItTakesOut(t *testing.T) {
 		},
 		Pick: func(int) int { return 0 },
 	}
-	if _, err := a.PatchPerson(id, personPatch{Connected: ptr(true)}); err != nil {
+	if _, err := a.PatchPerson(id, PersonPatch{Connected: ptr(true)}); err != nil {
 		t.Fatalf("draft: %v", err)
 	}
 	writing := <-asked
@@ -368,7 +368,7 @@ func TestOneLinkOpensThePersonAndDrafts(t *testing.T) {
 	if n := f.reads("https://www.linkedin.com/in/ida-probe"); n != 1 {
 		t.Errorf("Exa was asked %d times for the profile, want once", n)
 	}
-	var p personDetail
+	var p PersonDetail
 	into(&p)(a.Person(added.Open))
 	if p.Name != "Ida Probe" || !strings.HasPrefix(p.Draft, "Hallo Ida,") || !strings.Contains(p.Draft, "weil du ein Studio hast.") {
 		t.Errorf("person %q, draft %q", p.Name, p.Draft)
@@ -524,7 +524,7 @@ func TestOneLinkToSomeoneHereDrafts(t *testing.T) {
 	}
 	e.Wait()
 	a.Drafter.Wait()
-	var p personDetail
+	var p PersonDetail
 	into(&p)(a.Person(id))
 	if !p.Connected || !strings.HasPrefix(p.Draft, "Hallo Ida,") || !strings.Contains(p.Draft, "weil du ein Studio hast.") {
 		t.Errorf("connected %v, draft %q", p.Connected, p.Draft)
@@ -551,7 +551,7 @@ func TestOneLinkToSomeoneHereDrafts(t *testing.T) {
 		t.Errorf("after redo: connected %v, draft %q", p.Connected, p.Draft)
 	}
 	// What Tim made of it stays when he looks them up again.
-	a.PatchPerson(id, personPatch{Draft: ptr("Hallo Ida, mein eigener Text.")})
+	a.PatchPerson(id, PersonPatch{Draft: ptr("Hallo Ida, mein eigener Text.")})
 	added = answer{}
 	if err := into(&added)(a.AddPeople(link)); err != nil || added.Open != id || added.Drafting {
 		t.Fatalf("again: %v %+v", err, added)
@@ -612,7 +612,7 @@ func TestUndoOfALinkToSomeoneHereStopsItsDraft(t *testing.T) {
 	if jobs := a.Drafter.Jobs(); len(jobs) != 1 || jobs[0].State != "cancelled" {
 		t.Errorf("jobs %+v", jobs)
 	}
-	var p personDetail
+	var p PersonDetail
 	if err := into(&p)(a.Person(id)); err != nil || p.Connected || p.Draft != "" {
 		t.Errorf("after undo: %v, connected %v, draft %q", err, p.Connected, p.Draft)
 	}
@@ -646,7 +646,7 @@ func TestARejectStopsTheDraft(t *testing.T) {
 		Pick: func(int) int { return 0 },
 	}
 	t.Cleanup(func() { _ = a.Drafter.Cancel(id); a.Drafter.Wait() })
-	if _, err := a.PatchPerson(id, personPatch{Connected: ptr(true)}); err != nil {
+	if _, err := a.PatchPerson(id, PersonPatch{Connected: ptr(true)}); err != nil {
 		t.Fatalf("connect: %v", err)
 	}
 	writing := <-asked
@@ -659,7 +659,7 @@ func TestARejectStopsTheDraft(t *testing.T) {
 	}
 	a.Drafter.Wait()
 	// Marked connected again, someone rejected gets no draft.
-	a.PatchPerson(id, personPatch{Connected: ptr(true)})
+	a.PatchPerson(id, PersonPatch{Connected: ptr(true)})
 	if jobs := a.Drafter.Jobs(); len(jobs) != 1 || jobs[0].State != "cancelled" {
 		t.Errorf("connected once rejected: %+v", jobs)
 	}
@@ -690,21 +690,21 @@ func TestUndoAfterAnEmptiedMessageIsDraftedAgain(t *testing.T) {
 		},
 		Pick: func(int) int { return 0 },
 	}
-	a.PatchPerson(other, personPatch{Notes: ptr("Messe Köln")})
+	a.PatchPerson(other, PersonPatch{Notes: ptr("Messe Köln")})
 	// Marked connected again, as Tim can with the button, they are
 	// drafted when they have no message.
 	connect := func() {
 		t.Helper()
-		if _, err := a.PatchPerson(id, personPatch{Connected: ptr(true)}); err != nil {
+		if _, err := a.PatchPerson(id, PersonPatch{Connected: ptr(true)}); err != nil {
 			t.Fatalf("connect: %v", err)
 		}
 		a.Drafter.Wait()
 	}
 	connect()
-	var p personDetail
+	var p PersonDetail
 	into(&p)(a.Person(id))
 	first := p.Draft
-	a.PatchPerson(id, personPatch{Draft: ptr("")})
+	a.PatchPerson(id, PersonPatch{Draft: ptr("")})
 	a.Drafter.Pick = func(n int) int { return n - 1 }
 	connect()
 	into(&p)(a.Person(id))
@@ -769,7 +769,7 @@ func TestUndoAfterARejectTakesBackTheReject(t *testing.T) {
 	if err := a.PatchProfile(id, "rejected"); err != nil {
 		t.Fatalf("reject: %v", err)
 	}
-	if _, err := a.PatchPerson(next, personPatch{Connected: ptr(true)}); err != nil {
+	if _, err := a.PatchPerson(next, PersonPatch{Connected: ptr(true)}); err != nil {
 		t.Fatalf("connect: %v", err)
 	}
 	a.Drafter.Wait()
@@ -777,7 +777,7 @@ func TestUndoAfterARejectTakesBackTheReject(t *testing.T) {
 	if err := into(&u)(a.Undo()); err != nil || !u.Done {
 		t.Fatalf("undo: %v %+v", err, u)
 	}
-	var p personDetail
+	var p PersonDetail
 	into(&p)(a.Person(id))
 	if len(p.Profiles) == 0 || p.Profiles[0].Review == "rejected" {
 		t.Error("the reject is still there after Undo")
@@ -817,7 +817,7 @@ func TestConnectDraftsAndTakingItBackStops(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = a.Drafter.Cancel(id); a.Drafter.Wait() })
 	for _, takeBack := range []string{"button", "undo"} {
-		if _, err := a.PatchPerson(id, personPatch{Connected: ptr(true)}); err != nil {
+		if _, err := a.PatchPerson(id, PersonPatch{Connected: ptr(true)}); err != nil {
 			t.Fatalf("connect: %v", err)
 		}
 		// A draft is under way, or the model would never be asked.
@@ -826,7 +826,7 @@ func TestConnectDraftsAndTakingItBackStops(t *testing.T) {
 		}
 		writing := <-asked
 		if takeBack == "button" {
-			a.PatchPerson(id, personPatch{Connected: ptr(false)})
+			a.PatchPerson(id, PersonPatch{Connected: ptr(false)})
 		} else {
 			var u store.Undone
 			if err := into(&u)(a.Undo()); err != nil || !u.Done {
@@ -839,7 +839,7 @@ func TestConnectDraftsAndTakingItBackStops(t *testing.T) {
 		}
 		a.Drafter.Wait()
 	}
-	var p personDetail
+	var p PersonDetail
 	into(&p)(a.Person(id))
 	if p.Connected || p.Draft != "" {
 		t.Errorf("connected %v, draft %q", p.Connected, p.Draft)

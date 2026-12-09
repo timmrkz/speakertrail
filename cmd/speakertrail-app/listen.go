@@ -136,9 +136,8 @@ type Loudness struct {
 const listenEvery = 400 * time.Millisecond
 
 // copySaid is a copy of what was said for a Dictation, empty and never
-// nil when nothing was, because the window reads its length, see
-// filledWhereBuilt. slices.Clone would hand back nil. Ported from
-// FrameFairy's listen.go.
+// nil when nothing was, so the window is told a list, as FrameFairy's
+// listen.go does. slices.Clone would hand back nil.
 func copySaid(said []string) []string {
 	return append([]string{}, said...)
 }

@@ -15,7 +15,7 @@ class DraftWatch {
       // Taken the way a told job is, see put: the list is asked as a person
       // opens, and an end told while it was on its way is newer than what
       // it says.
-      const all = await api.drafts()
+      const all = await api.DraftJobs()
       const next: Record<number, DraftJob> = { ...this.jobs }
       for (const j of all) {
         const here = next[j.person_id]

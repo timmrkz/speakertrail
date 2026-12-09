@@ -78,7 +78,7 @@ class Pasting {
     // Chrome's HTML came with it.
     said(`paste: a page of ${text.length} characters, ${html ? `with HTML and ${links.length} links` : 'as text alone'}`)
     try {
-      const r = await api.pastePage(text, links, openPerson())
+      const r = await api.PastePage(text, links, openPerson())
       const id = r.person.id
       this.changed++
       if (openPerson() !== id) navigate(`/app/people/${id}`)

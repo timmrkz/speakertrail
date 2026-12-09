@@ -136,6 +136,12 @@ walk.
   its windows, Wails's `Events`, reach the page as server-sent events on
   `/bridge/events`. It takes the place of `@wailsio/runtime` in a build of the interface for
   the bridge, `web/bridge/vite.config.ts`, into `web/node_modules/.bridge`.
+  What the generated bindings in `web/bindings` take from the runtime
+  besides, `Create` and `CancellablePromise`, are the real runtime's, so
+  an answer and an event's data are made into the generator's types as
+  in the app, an event by `Create.Events`, which the bindings fill.
+  FrameFairy's bridge has no need of them, since it writes its types by
+  hand.
   It is built with `NODE_ENV=development` and not minified, so
   Svelte's checks for development stay in.
   The page's `window.__listening` settles once it hears the Go side.

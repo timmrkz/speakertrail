@@ -27,21 +27,21 @@ const quitAgain = 3 * time.Second
 // app is on its way out. FrameFairy sends the word alone, and its
 // interface kept its own 3000 ms, a second copy of quitAgain.
 type Quitting struct {
-	What quitWord `json:"what"`
+	What QuitWord `json:"what"`
 	MS   int64    `json:"ms,omitempty"`
 }
 
-// quitWord is what Cmd+Q says: ask for the question, going once the app
+// QuitWord is what Cmd+Q says: ask for the question, going once the app
 // is on its way out.
-type quitWord string
+type QuitWord string
 
 const (
-	quitAsk   quitWord = "ask"
-	quitGoing quitWord = "going"
+	quitAsk   QuitWord = "ask"
+	quitGoing QuitWord = "going"
 )
 
 // quitSaid is what the interface is told for the word leaving says.
-func quitSaid(what quitWord) Quitting {
+func quitSaid(what QuitWord) Quitting {
 	if what == quitAsk {
 		return Quitting{What: what, MS: quitAgain.Milliseconds()}
 	}
@@ -88,7 +88,7 @@ type leaving struct {
 	system func() bool
 	// say tells the interface: "ask" for the question, "going" once the app
 	// is on its way out.
-	say func(quitWord)
+	say func(QuitWord)
 	// stop stops everything the app started, and quit quits for real.
 	stop func()
 	quit func()

@@ -102,7 +102,8 @@ FrameFairy has these as `bindings_test.go`, `channel_test.go` with
 1 with 5: FrameFairy's design as it is.
 
 ```
-web/src/lib/api.ts             the window: call<T>(Method, ...args), Events.On
+web/src/lib/api.ts             the window: api.<Method>(...args), on<Event>
+web/bindings                   the calls, types and events Wails writes from Go
    ^            ^
 Wails' Call     the bridge's /call       a call by main.SpeakerTrail.<Method>
 Wails' events   the bridge's /bridge/events
@@ -129,9 +130,9 @@ What differs from FrameFairy, each because Speaker Trail has it so:
 
 - The window no longer knows a path, a method or a status. A call named
   wrong, with the wrong number of arguments, or a field on one side and
-  not the other, fails `go test` on Linux in seconds.
-- `api.ts` holds its types by hand again. The test is what keeps them
-  true. That is FrameFairy's trade too.
+  not the other, fails a check in seconds, before the merge.
+- `api.ts` held its types by hand again, held by tests, FrameFairy's
+  trade, until Tim chose the generator, see What the types decide below.
 - Wails' calls carry no limit on their size where the HTTP API took
   1 MB. What could be large, a pasted picture, is refused by its size in
   Go, as before.
@@ -254,15 +255,53 @@ Tim's that has it.
 
 ### What the types decide
 
-This is Tim's choice, and asked of him. The pull request is built as 1,
-as FrameFairy has it, because CLAUDE.md has a port copy FrameFairy as it
-is, and that wins over a skill. The recommendation is to keep 1:
+Asked of Tim with 1 recommended, as FrameFairy has it. Tim, 9 December
+2026, chose 2: Wails' generator, its files committed. So the types are
+made from Go, as section 4 of the architecture skill says, and
+Speaker Trail no longer copies FrameFairy on this point.
 
-- It costs no tool, no module and no step, and catches every drift the
-  others catch, a union's values included since this pull request.
-- 3 is the way to go if the sign above counts, and it would be a pull
-  request of its own in both apps, with the skill and FrameFairy's
-  record changed with it.
-- Kept, 1 leaves section 4 of the architecture skill saying what neither
-  app does. That line is changed in FrameFairy first, where the skill
-  comes from, then copied here.
+How it is built, measured once it was:
+
+- `go tool wails3 generate bindings -ts -names -d web/bindings
+  ./cmd/speakertrail-app`, with `wails3` pinned as a `tool` in `go.mod`.
+  It writes 22 files, 5855 lines: 84 methods, 78 types, 14 enums and the
+  15 events. `go.sum` went from 50 lines to 391. The tool's modules are
+  not built into the app, which imports none of them, but two the app
+  uses moved up with them, `golang.org/x/crypto` and `golang.org/x/net`.
+- It takes 1.5 seconds with Go's build cache, and about 70 seconds with
+  an empty one, where Go builds `wails3` first.
+- The Go types the window reads are exported under the names the window
+  gave them, like `Person` for `personJSON`. Where a Go name says less
+  without its package, like `draft.Job`, `api.ts` re-exports it under the
+  window's name, `DraftJob`. A field Go leaves out when empty is
+  `omitempty`, so the window may leave it out too.
+- Every event is registered with `application.RegisterEvent[T]` in
+  `events.go`, so its type is written too, Wails refuses data of
+  another type, and `api.ts` must hear every one or its types fail.
+- The window calls the generated functions through `api` in `api.ts`,
+  which times each for the app's log, makes a failure `ApiError` and
+  copies each answer and event into plain objects with
+  `structuredClone`. Svelte follows plain objects and lists, never an
+  instance of a class, and the generator answers with classes.
+- The window writes an enum member wherever it hands Go a value, like
+  `PeopleFilter.FilterNew`. Comparing with `'new'` still works. Each
+  enum also has `$zero`, the empty string, which Go never sends, so a
+  table by value names it too.
+- The bridge's runtime hands the bindings the real runtime's `Create`
+  and `CancellablePromise`, and makes each event's data as the real
+  runtime does.
+- Gone: `bindings_test.go` as it was, `channel_test.go`,
+  `tstypes_test.go` and `windowlists_test.go`, 1426 lines less. In
+  their place `TestTheBindingsAreWhatWailsMakes`, which runs the
+  generator and fails while `web/bindings` differs, writing it anew
+  outside CI, `TestEveryEventIsRegisteredAsItIsDeclared`, and
+  `calls.test.ts`, which fails on a method Go binds and the window never
+  calls. That found two bound since before this change, `CheckSearch`,
+  now gone, and `PasteProfile`, now `pasteProfile`, for the tests alone.
+- `ci.yml`'s filter `goread` takes `web/bindings/**` in place of
+  `web/src/lib/api.ts`, since no Go test reads `api.ts` now.
+
+It would prove wrong if Wails' generator changed its output with each
+release in ways the window has to follow by hand, or if the 70 seconds
+of a cold build cache became the time of every CI run. FrameFairy keeps
+1 until Tim asks for the same change there.

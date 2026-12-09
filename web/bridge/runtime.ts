@@ -6,6 +6,18 @@
 // is the Go side's, which is the point of it. Ported from FrameFairy's
 // frontend/preview/wails-bridge.ts.
 
+// @ts-expect-error: the package keeps the types of create.js apart, in types/
+import * as made from '../node_modules/@wailsio/runtime/dist/create.js'
+import type * as Made from '../node_modules/@wailsio/runtime/types/create'
+import { CancellablePromise } from '@wailsio/runtime/cancellable'
+
+// What the generated bindings take from the runtime besides calls and
+// events, the real ones: how an answer and an event's data are made into
+// the generator's types, which web/bindings/events registers by event
+// name in Create.Events, and the promise a call hands back.
+export const Create = made as typeof Made
+export { CancellablePromise }
+
 type Listener = (ev: { name: string; data: unknown }) => void
 const listeners = new Map<string, Set<Listener>>()
 
@@ -25,7 +37,10 @@ walk.__heard = {}
 walk.__said = {}
 source.onmessage = (message) => {
   const { name, data } = JSON.parse(message.data) as { name: string; data: unknown }
-  for (const fn of listeners.get(name) ?? []) fn({ name, data })
+  // Made into the generator's type, as the real runtime does.
+  const make = (Create.Events as Record<string, (d: unknown) => unknown>)[name]
+  const made = make ? make(data) : data
+  for (const fn of listeners.get(name) ?? []) fn({ name, data: made })
   walk.__heard[name] = (walk.__heard[name] ?? 0) + 1
   walk.__said[name] = data
 }
@@ -54,24 +69,28 @@ class RuntimeError extends Error {
 // method by their path, as it did each request when the window asked
 // over HTTP, see walks/lib/settled.mjs.
 export const Call = {
-  async ByName(name: string, ...args: unknown[]): Promise<unknown> {
-    const answer = await fetch(`/bridge/call/${name.split('.').pop()}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, args }),
-    })
-    const body = await answer.text()
-    if (!answer.ok) {
-      let failed: { message?: string; cause?: unknown } = {}
-      try {
-        failed = JSON.parse(body)
-      } catch {
-        failed = { message: body.trim() }
-      }
-      throw new RuntimeError(failed.message ?? body.trim(), failed.cause)
-    }
-    return body ? JSON.parse(body) : null
+  ByName(name: string, ...args: unknown[]): CancellablePromise<unknown> {
+    return CancellablePromise.resolve(byName(name, ...args))
   },
+}
+
+async function byName(name: string, ...args: unknown[]): Promise<unknown> {
+  const answer = await fetch(`/bridge/call/${name.split('.').pop()}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, args }),
+  })
+  const body = await answer.text()
+  if (!answer.ok) {
+    let failed: { message?: string; cause?: unknown } = {}
+    try {
+      failed = JSON.parse(body)
+    } catch {
+      failed = { message: body.trim() }
+    }
+    throw new RuntimeError(failed.message ?? body.trim(), failed.cause)
+  }
+  return body ? JSON.parse(body) : null
 }
 
 // window.__call(method, ...args) calls the app's service as the

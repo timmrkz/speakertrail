@@ -86,7 +86,7 @@ func newAPI(t *testing.T) (*API, *store.Store, *engine.Engine) {
 
 func TestARunFromStartToPeople(t *testing.T) {
 	a, st, e := newAPI(t)
-	var added searchJSON
+	var added Source
 	if err := into(&added)(a.AddSearch("Gründerin Köln")); err != nil {
 		t.Fatalf("add: %v", err)
 	}
@@ -105,14 +105,14 @@ func TestARunFromStartToPeople(t *testing.T) {
 		t.Fatalf("start: %v %+v", err, started)
 	}
 	e.Wait()
-	var current struct{ Run *runJSON }
+	var current struct{ Run *Run }
 	into(&current)(a.RunNow(), nil)
 	if current.Run != nil {
 		t.Errorf("a run still goes: %+v", current.Run)
 	}
 	var run struct {
-		Run    runJSON
-		Checks []checkJSON
+		Run    Run
+		Checks []Check
 	}
 	if err := into(&run)(a.Run(started.RunID)); err != nil {
 		t.Fatalf("run: %v", err)
@@ -122,7 +122,7 @@ func TestARunFromStartToPeople(t *testing.T) {
 	}
 
 	var people struct {
-		People []personJSON
+		People []Person
 		Counts map[string]int
 	}
 	// People opens on New, which says how many days ago each came in.
@@ -155,8 +155,8 @@ func TestARunFromStartToPeople(t *testing.T) {
 		t.Errorf("a part of a day: %v", err)
 	}
 
-	var detail personDetail
-	if err := into(&detail)(a.PatchPerson(p.ID, personPatch{Notes: ptr("Ask about the studio"), Connected: ptr(true)})); err != nil {
+	var detail PersonDetail
+	if err := into(&detail)(a.PatchPerson(p.ID, PersonPatch{Notes: ptr("Ask about the studio"), Connected: ptr(true)})); err != nil {
 		t.Fatalf("connect: %v", err)
 	}
 	if !detail.Connected || detail.Notes != "Ask about the studio" || len(detail.Sightings) != 1 || detail.Sightings[0].Source != "Gründerin Köln" {
@@ -190,11 +190,11 @@ func TestARunFromStartToPeople(t *testing.T) {
 	if len(people.People) != 1 || people.People[0].ID != p.ID || people.People[0].Day != nil {
 		t.Errorf("connected = %+v", people)
 	}
-	if _, err := a.PatchPerson(999, personPatch{Connected: ptr(true)}); !Missing(err) {
+	if _, err := a.PatchPerson(999, PersonPatch{Connected: ptr(true)}); !Missing(err) {
 		t.Errorf("nobody: %v", err)
 	}
 	// Not connected and her profile rejected, she is only under Rejected.
-	a.PatchPerson(p.ID, personPatch{Connected: ptr(false)})
+	a.PatchPerson(p.ID, PersonPatch{Connected: ptr(false)})
 	if err := a.PatchProfile(p.ID, "rejected"); err != nil {
 		t.Fatalf("reject: %v", err)
 	}
@@ -205,10 +205,10 @@ func TestARunFromStartToPeople(t *testing.T) {
 	a.PatchProfile(p.ID, "confirmed")
 	// Snoozed for six months, she is only under Snoozed, with the day she
 	// comes back. Brought back, she is under New and marked back.
-	if _, err := a.PatchPerson(p.ID, personPatch{SnoozeMonths: ptr(5)}); !Refused(err) {
+	if _, err := a.PatchPerson(p.ID, PersonPatch{SnoozeMonths: ptr(5)}); !Refused(err) {
 		t.Errorf("snoozed for 5 months: %v", err)
 	}
-	if err := into(&detail)(a.PatchPerson(p.ID, personPatch{SnoozeMonths: ptr(6)})); err != nil {
+	if err := into(&detail)(a.PatchPerson(p.ID, PersonPatch{SnoozeMonths: ptr(6)})); err != nil {
 		t.Fatalf("snooze: %v", err)
 	}
 	if detail.SnoozedUntil == nil || !detail.SnoozedUntil.Equal(t0.AddDate(0, 6, 0)) || detail.Back {
@@ -218,14 +218,14 @@ func TestARunFromStartToPeople(t *testing.T) {
 	if len(people.People) != 1 || people.People[0].SnoozedUntil == nil || people.Counts["new"] != 0 || people.Counts["snoozed"] != 1 {
 		t.Errorf("people once snoozed = %+v", people)
 	}
-	into(&detail)(a.PatchPerson(p.ID, personPatch{SnoozeMonths: ptr(0)}))
+	into(&detail)(a.PatchPerson(p.ID, PersonPatch{SnoozeMonths: ptr(0)}))
 	into(&people)(a.People(PeopleQuery{Filter: "new"}))
 	if detail.SnoozedUntil != nil || len(people.People) != 1 || !people.People[0].Back || people.Counts["snoozed"] != 0 || people.Counts["new"] != 1 {
 		t.Errorf("people brought back = %+v", people)
 	}
-	a.PatchPerson(p.ID, personPatch{Connected: ptr(true)})
+	a.PatchPerson(p.ID, PersonPatch{Connected: ptr(true)})
 
-	var searches struct{ Sources []searchJSON }
+	var searches struct{ Sources []Source }
 	into(&searches)(a.Searches(""), nil)
 	if len(searches.Sources) != 1 || searches.Sources[0].People != 1 || searches.Sources[0].PeopleConnected != 1 || searches.Sources[0].Status != "active" {
 		t.Errorf("searches = %+v", searches)
@@ -234,16 +234,16 @@ func TestARunFromStartToPeople(t *testing.T) {
 
 func TestPauseAndResume(t *testing.T) {
 	a, _, _ := newAPI(t)
-	var s searchJSON
+	var s Source
 	into(&s)(a.AddSearch("Yogalehrerin Bonn"))
-	into(&s)(a.PatchSearch(s.ID, searchPatch{Paused: ptr(true)}))
+	into(&s)(a.PatchSearch(s.ID, SearchPatch{Paused: ptr(true)}))
 	if s.Status != "retired" {
 		t.Errorf("paused: %s", s.Status)
 	}
 	if _, err := a.StartRun(); !Refused(err) {
 		t.Errorf("a run with every search paused: %v", err)
 	}
-	into(&s)(a.PatchSearch(s.ID, searchPatch{Paused: ptr(false)}))
+	into(&s)(a.PatchSearch(s.ID, SearchPatch{Paused: ptr(false)}))
 	if s.Status != "candidate" {
 		t.Errorf("resumed: %s", s.Status)
 	}
@@ -254,8 +254,8 @@ func TestPauseAndResume(t *testing.T) {
 // only those that hold the words looked for.
 func TestSearchesComeInTheOrderRunsTakeThem(t *testing.T) {
 	a, _, _ := newAPI(t)
-	add := func(query string) searchJSON {
-		var s searchJSON
+	add := func(query string) Source {
+		var s Source
 		if err := into(&s)(a.AddSearch(query)); err != nil {
 			t.Fatalf("add %s: %v", query, err)
 		}
@@ -264,10 +264,10 @@ func TestSearchesComeInTheOrderRunsTakeThem(t *testing.T) {
 	first := add("Yogalehrerin Bonn")
 	add("Tanzschule Essen")
 	add("Coach Köln")
-	a.PatchSearch(first.ID, searchPatch{Paused: ptr(true)})
+	a.PatchSearch(first.ID, SearchPatch{Paused: ptr(true)})
 
 	type answer struct {
-		Sources          []searchJSON
+		Sources          []Source
 		All              int
 		LedToConnections int `json:"led_to_connections"`
 		Paused           int
@@ -347,7 +347,7 @@ func itoa(n int64) string {
 
 func TestExclusions(t *testing.T) {
 	a, _, _ := newAPI(t)
-	var list exclusionsJSON
+	var list Exclusions
 	if into(&list)(a.Exclusions(), nil); len(list.Exclusions) != 6 || list.Exclusions[0].Phrase != "LinkedIn" {
 		t.Fatalf("the starting exclusions: %+v", list)
 	}
@@ -383,7 +383,7 @@ func TestExclusionsAnswerTheirOrderAndCounts(t *testing.T) {
 		d.AddFound(store.Found{URL: "https://www.linkedin.com/in/ole-beispiel", Name: "Ole Beispiel", Headline: "Ärztin und Coach"}, s, 1, t0)
 		return nil
 	})
-	var list exclusionsJSON
+	var list Exclusions
 	phrases := func() string {
 		var out []string
 		for _, x := range list.Exclusions {
@@ -404,7 +404,7 @@ func TestExclusionsAnswerTheirOrderAndCounts(t *testing.T) {
 	coach := list.Exclusions[0].ID
 	into(&list)(a.AddExclusion("Ärztin"))
 	want("Ärztin added", "Ärztin 1, Coach 1, LinkedIn 0, Online Marketing 0, Performance Marketing 0, Personal Branding 0, Sichtbarkeit 0, Social Media Marketing 0, hiding 2")
-	var again exclusionsJSON
+	var again Exclusions
 	into(&again)(a.Exclusions(), nil)
 	if fmt.Sprint(again) != fmt.Sprint(list) {
 		t.Errorf("a reload gave %+v, want what adding answered, %+v", again, list)
@@ -416,7 +416,7 @@ func TestExclusionsAnswerTheirOrderAndCounts(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 6 {
 		wg.Go(func() {
-			var got exclusionsJSON
+			var got Exclusions
 			if err := into(&got)(a.AddExclusion(fmt.Sprintf("Ölmalerei %d", i))); err != nil {
 				t.Errorf("adding %d: %v", i, err)
 			}
@@ -444,18 +444,18 @@ func TestJudgeCountsAreNewsWithoutWords(t *testing.T) {
 			City: "Köln", BornAbout: 2000, AgeReason: "Bachelor", Text: "# Probe Anders\n\nAtelier."}, s, 0, t0)
 		return nil
 	})
-	type peopleJSON struct {
-		People []personJSON
-		Filter string    `json:"filter"`
-		Judge  judgeJSON `json:"judge"`
+	type PeopleList struct {
+		People []Person
+		Filter string     `json:"filter"`
+		Judge  JudgeCount `json:"judge"`
 	}
-	var people peopleJSON
+	var people PeopleList
 	into(&people)(a.People(PeopleQuery{Filter: "new"}))
-	if people.Filter != "new" || people.Judge != (judgeJSON{List: "new", Total: 2, First: 2}) || len(people.People) != 2 || people.People[1].Name != "Probe Altfund" ||
+	if people.Filter != "new" || people.Judge != (JudgeCount{List: "new", Total: 2, First: 2}) || len(people.People) != 2 || people.People[1].Name != "Probe Altfund" ||
 		people.People[1].Day == nil || *people.People[1].Day < 28 {
 		t.Errorf("on New: %+v", people)
 	}
-	people = peopleJSON{}
+	people = PeopleList{}
 	into(&people)(a.People(PeopleQuery{Q: "Altfund", Filter: "new", First: true}))
 	if people.Filter != "new" || people.Judge.Total != 2 || len(people.People) != 1 || people.People[0].Day != nil {
 		t.Errorf("with words: %+v", people)
@@ -463,8 +463,8 @@ func TestJudgeCountsAreNewsWithoutWords(t *testing.T) {
 	// Judge counts the list Tim is on: Rejected under Rejected, New under
 	// any other. Tim, 8 December 2026: "So where does the one hundred
 	// ninety one come from?"
-	for filter, want := range map[store.Filter]judgeJSON{"rejected": {List: "rejected"}, "connected": {List: "new", Total: 2, First: 2}} {
-		people = peopleJSON{}
+	for filter, want := range map[store.Filter]JudgeCount{"rejected": {List: "rejected"}, "connected": {List: "new", Total: 2, First: 2}} {
+		people = PeopleList{}
 		into(&people)(a.People(PeopleQuery{Filter: filter}))
 		if people.Judge != want {
 			t.Errorf("Judge under %s: %+v, want %+v", filter, people.Judge, want)
@@ -485,12 +485,12 @@ func TestStopAnswersTheStoppedRun(t *testing.T) {
 	}
 	// How far it is comes from the app, the fill of Stop and the count New
 	// or Connected shows (#109).
-	var current struct{ Run *runJSON }
+	var current struct{ Run *Run }
 	into(&current)(a.RunNow(), nil)
 	if p := current.Run.Progress; p == nil || p.Done != 0 || p.Of != 1 || p.Fraction != 0 {
 		t.Errorf("the run going reads one profile, and says %+v", p)
 	}
-	var stopped struct{ Run *runJSON }
+	var stopped struct{ Run *Run }
 	if err := into(&stopped)(a.StopRun(id)); err != nil {
 		t.Fatalf("stop: %v", err)
 	}

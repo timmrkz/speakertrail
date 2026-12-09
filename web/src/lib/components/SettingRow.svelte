@@ -41,7 +41,7 @@
     status = 'saving'
     error = ''
     try {
-      const updated = await api.patchSetting(setting.key, text)
+      const updated = await api.PatchSetting(setting.key, text)
       shown = JSON.stringify(updated.value)
       onsaved(updated)
       text = toText(updated.value)

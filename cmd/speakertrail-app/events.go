@@ -4,17 +4,18 @@ import (
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
 	"github.com/timmrkz/speakertrail/internal/draft"
 	"github.com/timmrkz/speakertrail/internal/judge"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // What the Go side tells the window by itself, without being asked, as
-// FrameFairy's events.go does. Each event is heard by its name in
-// lib/api.ts, with the data it carries there, and the names are written
-// here and nowhere else on the Go side. The walks' bridge tells the window
-// through the same events and the same wiring, wire in routes.go, so a
-// name or a part left unwired here is one the walks see.
-// TestEveryEventIsHeardAndEveryHeardEventIsSent holds the names to
-// lib/api.ts both ways, and TestTheInterfaceReadsTheFieldsGoSends what
-// each carries.
+// FrameFairy's events.go does. Each event is registered with Wails in the
+// init below, so the generator writes its name and its type into
+// web/bindings, and lib/api.ts hears it by that name. The names are
+// written here and nowhere else on the Go side. The walks' bridge tells
+// the window through the same events and the same wiring, wire in
+// routes.go, so a name or a part left unwired here is one the walks see.
+// TestEveryEventIsRegisteredAsItIsDeclared holds the registrations to the
+// constants.
 
 // emitter is what tells the window: Wails' app.Event in the app, the
 // bridge's bus in the walks.
@@ -38,7 +39,7 @@ func (e event[T]) to(w emitter, data T) {
 	}
 }
 
-// Every event, in the order lib/api.ts hears them.
+// Every event.
 const (
 	// updatesEvent is where updates stand.
 	updatesEvent event[UpdateState] = "updates"
@@ -69,5 +70,28 @@ const (
 	// quitEvent is what Cmd+Q asks or says.
 	quitEvent event[Quitting] = "quit"
 	// undoEvent is Undo or Redo in the Edit menu.
-	undoEvent event[undoHow] = "undo"
+	undoEvent event[UndoHow] = "undo"
 )
+
+// Every event is registered with Wails, with the type it carries, so
+// Wails' binding generator gives the window its type and Wails refuses
+// data of another type. The generator reads these calls as they are
+// written, so each names its type and its name again. TestEveryEventIsRegisteredAsItIsDeclared
+// holds them to the constants above.
+func init() {
+	application.RegisterEvent[UpdateState]("updates")
+	application.RegisterEvent[LogStatus]("applog")
+	application.RegisterEvent[Chrome]("chrome")
+	application.RegisterEvent[Chrome]("chrome-report")
+	application.RegisterEvent[SpeechState]("speech")
+	application.RegisterEvent[LanguageState]("language")
+	application.RegisterEvent[draft.Job]("draft")
+	application.RegisterEvent[judge.Job]("judge")
+	application.RegisterEvent[apipkg.RunNow]("run")
+	application.RegisterEvent[Dictation]("dictation")
+	application.RegisterEvent[Loudness]("loudness")
+	application.RegisterEvent[bool]("report-window")
+	application.RegisterEvent[ReportDraft]("report-draft")
+	application.RegisterEvent[Quitting]("quit")
+	application.RegisterEvent[UndoHow]("undo")
+}

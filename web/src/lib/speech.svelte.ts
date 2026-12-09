@@ -18,7 +18,7 @@ class SpeechWatch {
 
   async read() {
     try {
-      this.state = await api.speech()
+      this.state = await api.Speech()
       this.loaded = true
     } catch {
       // Settings says what went wrong when it asks itself.

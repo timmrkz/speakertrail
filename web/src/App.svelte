@@ -24,7 +24,7 @@
   function stayOpen(): boolean {
     if (leaving !== 'ask') return false
     leaving = null
-    api.stayOpen().catch(() => {})
+    api.StayOpen().catch(() => {})
     return true
   }
 
@@ -48,7 +48,7 @@
     let asked: ReturnType<typeof setTimeout> | undefined
     const noQuit = onQuit((q) => {
       clearTimeout(asked)
-      leaving = q.what
+      leaving = q.what || null
       if (q.what === 'ask') asked = setTimeout(() => (leaving = null), q.ms)
     })
     return () => {

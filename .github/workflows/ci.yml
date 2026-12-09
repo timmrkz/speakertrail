@@ -37,10 +37,10 @@ jobs:
   # Makefile or a workflow is Go, and the files of web/ Go reads, goread:
   # the package that embeds the built interface, dist/.keep, which
   # keeps the folder it embeds there before the interface is built, and
-  # .npmrc and package.json, which tests read, and src/lib/api.ts, the
-  # window's calls, events and types, which Go tests hold to Go. The
-  # interface is web/, the Makefile and the workflows. See CI in
-  # docs/BUILD.md.
+  # .npmrc and package.json, which tests read, and bindings/, the calls,
+  # events and types Wails' generator writes from Go, which a Go test
+  # holds to what it makes. The interface is web/, the Makefile and the
+  # workflows. See CI in docs/BUILD.md.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -65,7 +65,7 @@ jobs:
               - '!**/*.md'
               - '!.claude/**'
             goread:
-              - 'web/{*.go,dist/.keep,.npmrc,package.json,src/lib/api.ts}'
+              - 'web/{*.go,dist/.keep,.npmrc,package.json,bindings/**}'
             interface:
               - '{web/**,.github/workflows/**,Makefile}'
 

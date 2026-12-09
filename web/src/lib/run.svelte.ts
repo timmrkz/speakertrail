@@ -58,7 +58,7 @@ class RunWatch {
   // right.
   async read(): Promise<void> {
     try {
-      this.take(await api.runNow())
+      this.take(await api.RunNow())
     } catch {
       // Keep what is shown.
     }
@@ -92,7 +92,7 @@ class RunWatch {
     this.tick++
     if (before && !run) {
       api
-        .run(before.id)
+        .Run(before.id)
         .then((r) => {
           this.ended = r.run
           ended(r.run)
@@ -108,7 +108,7 @@ class RunWatch {
     this.problem.clear()
     // Starting shows until the app said which run goes.
     try {
-      const r = await api.startRun()
+      const r = await api.StartRun()
       if (!r.started) toast.show('A run is already going')
       await this.read()
     } catch (e) {
@@ -144,7 +144,7 @@ class RunWatch {
     this.problem.clear()
     if (!this.run) this.ended = null
     try {
-      const r = await api.addPeople(text)
+      const r = await api.AddPeople(text)
       // The run the links started or joined shows before Adding ends.
       if (r.run) await this.read()
       if (!r.open || r.new.length) this.added = r
@@ -179,7 +179,7 @@ class RunWatch {
     this.busy = 'stopping'
     this.problem.clear()
     try {
-      const r = await api.stopRun(run.id)
+      const r = await api.StopRun(run.id)
       this.run = null
       this.ended = r.run
       this.tick++

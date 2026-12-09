@@ -13,27 +13,27 @@ import (
 // The template a first message is put together from, as Settings edits
 // it, see store.Template and docs/api.md, First message template.
 
-// templateJSON is the template with what the app and the model fill in.
-type templateJSON struct {
-	Parts  []partJSON    `json:"parts"`
-	Fields []store.Field `json:"fields"`
+// FirstMessageTemplate is the template with what the app and the model fill in.
+type FirstMessageTemplate struct {
+	Parts  []TemplatePart `json:"parts"`
+	Fields []store.Field  `json:"fields"`
 	// Changed says Tim changed it, so Reset has something to put back.
 	Changed bool `json:"changed"`
 }
 
-// partJSON is a part, and why it cannot be taken out, empty when it can.
+// TemplatePart is a part, and why it cannot be taken out, empty when it can.
 // The app says it, so the window only shows it.
-type partJSON struct {
+type TemplatePart struct {
 	Name       string   `json:"name"`
 	Variations []string `json:"variations"`
 	Kept       string   `json:"kept,omitempty"`
 }
 
-func templateOf(d *store.Data) templateJSON {
+func templateOf(d *store.Data) FirstMessageTemplate {
 	t := d.FirstMessageTemplate()
-	parts := make([]partJSON, 0, len(t.Parts))
+	parts := make([]TemplatePart, 0, len(t.Parts))
 	for _, p := range t.Parts {
-		out := partJSON{Name: p.Name, Variations: p.Variations}
+		out := TemplatePart{Name: p.Name, Variations: p.Variations}
 		if out.Variations == nil {
 			out.Variations = []string{}
 		}
@@ -44,7 +44,7 @@ func templateOf(d *store.Data) templateJSON {
 	}
 	// Origin first, where the message starts, and the rest by name, so
 	// Tim finds a part where he looks for it (30 November 2026).
-	slices.SortFunc(parts, func(a, b partJSON) int {
+	slices.SortFunc(parts, func(a, b TemplatePart) int {
 		switch {
 		case a.Name == b.Name:
 			return 0
@@ -55,12 +55,12 @@ func templateOf(d *store.Data) templateJSON {
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
-	return templateJSON{Parts: parts, Fields: store.TemplateFields, Changed: d.Template != nil}
+	return FirstMessageTemplate{Parts: parts, Fields: store.TemplateFields, Changed: d.Template != nil}
 }
 
 // Template is the first message's template, as Settings shows it.
-func (a *API) Template() templateJSON {
-	var out templateJSON
+func (a *API) Template() FirstMessageTemplate {
+	var out FirstMessageTemplate
 	a.Store.Read(func(d *store.Data) { out = templateOf(d) })
 	return out
 }
@@ -69,8 +69,8 @@ func (a *API) Template() templateJSON {
 // notFound for a part that is not there, refused with what is wrong when
 // the template that comes of it cannot work. Undo in the Edit menu takes
 // it back.
-func (a *API) changeTemplate(fn func(d *store.Data) error) (templateJSON, error) {
-	var out templateJSON
+func (a *API) changeTemplate(fn func(d *store.Data) error) (FirstMessageTemplate, error) {
+	var out FirstMessageTemplate
 	err := a.edit(store.TemplateThing(), func(d *store.Data) error {
 		err := fn(d)
 		switch {
@@ -87,30 +87,30 @@ func (a *API) changeTemplate(fn func(d *store.Data) error) (templateJSON, error)
 
 // AddTemplatePart adds a part named as Tim typed it, with one empty
 // variation, and answers the template with the name it was given.
-func (a *API) AddTemplatePart(name string) (templateAddedJSON, error) {
-	var out templateAddedJSON
+func (a *API) AddTemplatePart(name string) (TemplateAdded, error) {
+	var out TemplateAdded
 	err := a.edit(store.TemplateThing(), func(d *store.Data) error {
 		added, err := d.AddTemplatePart(name)
 		if err != nil {
 			return errBad{errors.New(draft.Sentence(err.Error()))}
 		}
-		out.templateJSON, out.Added = templateOf(d), added
+		out.FirstMessageTemplate, out.Added = templateOf(d), added
 		return nil
 	})
 	return out, err
 }
 
-// templateAddedJSON is the template, with the name the part just added
+// TemplateAdded is the template, with the name the part just added
 // was given.
-type templateAddedJSON struct {
-	templateJSON
+type TemplateAdded struct {
+	FirstMessageTemplate
 	Added string `json:"added"`
 }
 
 // PutTemplatePart gives the part called name its variations, or adds it
 // at at. An at of nil, or below 0, leaves it where it is, or adds it at
 // the end.
-func (a *API) PutTemplatePart(name string, variations []string, at *int) (templateJSON, error) {
+func (a *API) PutTemplatePart(name string, variations []string, at *int) (FirstMessageTemplate, error) {
 	where := -1
 	if at != nil {
 		where = *at
@@ -121,12 +121,12 @@ func (a *API) PutTemplatePart(name string, variations []string, at *int) (templa
 }
 
 // DeleteTemplatePart takes the part called name out.
-func (a *API) DeleteTemplatePart(name string) (templateJSON, error) {
+func (a *API) DeleteTemplatePart(name string) (FirstMessageTemplate, error) {
 	return a.changeTemplate(func(d *store.Data) error { return d.RemoveTemplatePart(name) })
 }
 
 // ResetTemplate puts Tim's first template back.
-func (a *API) ResetTemplate() (templateJSON, error) {
+func (a *API) ResetTemplate() (FirstMessageTemplate, error) {
 	return a.changeTemplate(func(d *store.Data) error {
 		d.ResetTemplate()
 		return nil

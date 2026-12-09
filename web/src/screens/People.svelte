@@ -1,7 +1,7 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
   import { tick, untrack } from 'svelte'
-  import { api, type JudgeCount, type LinksFound, type PeopleFilter, type Person, type PersonDetail as Detail } from '../lib/api'
+  import { api, PeopleFilter, type JudgeCount, type LinkAct, type LinksFound, type MatchIn, type PeopleList, type Person, type PersonDetail as Detail } from '../lib/api'
   import { fmtAbout, fmtLeft, fmtUntil, plural } from '../lib/format'
   import { pageKey, typing } from '../lib/keys'
   import { sheet } from '../lib/sheet'
@@ -24,12 +24,12 @@
   // Each list has its own order, the newest first and then the best
   // fit, which the app keeps, so there is no order to pick (Tim, 6
   // December 2026). People opens on New.
-  let filter = $state<PeopleFilter>('new')
+  let filter = $state<PeopleFilter>(PeopleFilter.FilterNew)
   let reload = $state(0)
 
   const people = new Load<Person[]>()
   // How many each filter shows, so an empty filter never hides the rest.
-  let counts = $state<Record<PeopleFilter, number> | null>(null)
+  let counts = $state<PeopleList['counts'] | null>(null)
 
   $effect(() => {
     document.title = 'People · Speaker Trail'
@@ -44,7 +44,7 @@
   let linksFor = $state<string | null>(null)
 
   // Whom Judge judges on the list shown, as Go decides, see JudgeCount.
-  let judgeCount = $state<JudgeCount>({ list: 'new', total: 0, first: 0 })
+  let judgeCount = $state<JudgeCount>({ list: PeopleFilter.FilterNew, total: 0, first: 0 })
 
   // New words show the first filter, left to right, that has someone,
   // when the one Tim picked has nobody, rather than leaving him on an
@@ -88,9 +88,9 @@
     const fresh = params.q.trim() !== '' && params.q !== movedFor
     const own = picks ?? params.filter
     const before = pickedFilters
-    let r: Awaited<ReturnType<typeof api.people>>
+    let r: Awaited<ReturnType<typeof api.People>>
     try {
-      r = await api.people(fresh ? { ...params, filter: own, first: true } : params)
+      r = await api.People(fresh ? { ...params, filter: own, first: true } : params)
     } catch (e) {
       // An Enter whose words the app could not read adds nobody later
       // by itself.
@@ -222,7 +222,7 @@
       runWatch.added = null
       q = ''
       setQuery('')
-      pickFilter('connected')
+      pickFilter(PeopleFilter.FilterConnected)
       reload++
     })
   })
@@ -253,8 +253,8 @@
   // drawn anew and the row in hand keeps the keyboard. The app gives
   // each day once, and a day given again gets a key of its own.
   let groups = $derived.by(() => {
-    const out: { key: string; day: number | undefined; people: Person[] }[] = []
-    const seen = new Map<number | undefined, number>()
+    const out: { key: string; day: number | null | undefined; people: Person[] }[] = []
+    const seen = new Map<number | null | undefined, number>()
     for (const p of people.data ?? []) {
       const last = out.at(-1)
       if (last && last.day === p.day) {
@@ -280,13 +280,13 @@
   // they are and where People turned for them, also a search run they
   // joined.
   let count = $derived(runCount(runWatch.run))
-  let counted = $derived<PeopleFilter>(runWatch.run?.kind === 'add' || runWatch.run?.progress?.reads_expected ? 'connected' : 'new')
+  let counted = $derived<PeopleFilter>(runWatch.run?.kind === 'add' || runWatch.run?.progress?.reads_expected ? PeopleFilter.FilterConnected : PeopleFilter.FilterNew)
   let filters = $derived(
     ([
-      { value: 'new', label: 'New' },
-      { value: 'connected', label: 'Connected' },
-      { value: 'rejected', label: 'Rejected' },
-      { value: 'snoozed', label: 'Snoozed' },
+      { value: PeopleFilter.FilterNew, label: 'New' },
+      { value: PeopleFilter.FilterConnected, label: 'Connected' },
+      { value: PeopleFilter.FilterRejected, label: 'Rejected' },
+      { value: PeopleFilter.FilterSnoozed, label: 'Snoozed' },
     ] as { value: PeopleFilter; label: string }[]).map((f) => ({
       ...f,
       count: f.value === counted && count ? `${count.done} of ${count.of}` : counts?.[f.value],
@@ -304,7 +304,7 @@
   // greyed out for a link that leads to nobody. Enter does the same.
   let going = $derived(runWatch.run)
   let linked = $derived(links && query === q ? links : null)
-  let mode = $derived<'run' | 'add' | 'open' | 'none'>(linked ? linked.act : 'run')
+  let mode = $derived<'run' | LinkAct>(linked ? linked.act : 'run')
   let runLabel = $derived(
     runWatch.busy === 'adding' ? 'Adding' : mode === 'add' ? (linked!.new > 1 ? `Add ${linked!.new}` : 'Add') : mode === 'open' ? 'Open' : mode === 'none' ? 'Add'
       : runWatch.busy === 'starting' ? 'Starting' : runWatch.busy === 'stopping' ? 'Stopping' : going ? 'Stop' : 'Run',
@@ -354,9 +354,10 @@
   }
 
   // Where a word of the search was found that the row does not show,
-  // see docs/api.md.
-  const MATCH_IN = { roles: 'Roles', notes: 'Notes', profile: 'Profile' } as const
-  const MATCH_TITLE = { roles: 'the roles they hold now', notes: 'your notes', profile: 'the profile' } as const
+  // see docs/api.md. Go never sends a match without where, the
+  // generator's type names the empty one all the same.
+  const MATCH_IN: Record<MatchIn, string> = { '': '', roles: 'Roles', notes: 'Notes', profile: 'Profile' }
+  const MATCH_TITLE: Record<MatchIn, string> = { '': '', roles: 'the roles they hold now', notes: 'your notes', profile: 'the profile' }
 
   const age = (p: Person) => p.linkedin?.age ?? null
   // A person's second line, the way a search has one: what they do,
@@ -577,12 +578,12 @@
       return { title: 'Nobody rejected', text: query ? 'Nobody whose profile you rejected matches this search.' : 'People whose LinkedIn profile you said is not them show here.' }
     }
     const matches = (n: number) => (n === 1 ? 'matches' : 'match')
-    if (snoozed && query && !connected && !rejected) return { title: 'Only under Snoozed', text: `${plural(snoozed, 'person', 'people')} you snoozed ${matches(snoozed)} this search.`, show: 'snoozed' }
-    if (snoozed && !query && !open) return { title: 'Nobody left to go through', text: `${plural(snoozed, 'person', 'people')} snoozed until later. Press Run to find more.`, show: 'snoozed' }
-    if (connected && rejected && query) return { title: 'Only under Connected and Rejected', text: `${plural(connected, 'person', 'people')} you connected with and ${rejected} whose profile you rejected match this search.`, show: 'connected' }
-    if (connected && query) return { title: 'Only under Connected', text: `${plural(connected, 'person', 'people')} you connected with ${matches(connected)} this search.`, show: 'connected' }
-    if (rejected && query) return { title: 'Only under Rejected', text: `${plural(rejected, 'person', 'people')} whose profile you rejected ${matches(rejected)} this search.`, show: 'rejected' }
-    if (connected || rejected) return { title: 'Nobody left to go through', text: 'Everyone found is connected or rejected. Press Run to find more.', show: connected ? 'connected' : 'rejected' }
+    if (snoozed && query && !connected && !rejected) return { title: 'Only under Snoozed', text: `${plural(snoozed, 'person', 'people')} you snoozed ${matches(snoozed)} this search.`, show: PeopleFilter.FilterSnoozed }
+    if (snoozed && !query && !open) return { title: 'Nobody left to go through', text: `${plural(snoozed, 'person', 'people')} snoozed until later. Press Run to find more.`, show: PeopleFilter.FilterSnoozed }
+    if (connected && rejected && query) return { title: 'Only under Connected and Rejected', text: `${plural(connected, 'person', 'people')} you connected with and ${rejected} whose profile you rejected match this search.`, show: PeopleFilter.FilterConnected }
+    if (connected && query) return { title: 'Only under Connected', text: `${plural(connected, 'person', 'people')} you connected with ${matches(connected)} this search.`, show: PeopleFilter.FilterConnected }
+    if (rejected && query) return { title: 'Only under Rejected', text: `${plural(rejected, 'person', 'people')} whose profile you rejected ${matches(rejected)} this search.`, show: PeopleFilter.FilterRejected }
+    if (connected || rejected) return { title: 'Nobody left to go through', text: 'Everyone found is connected or rejected. Press Run to find more.', show: connected ? PeopleFilter.FilterConnected : PeopleFilter.FilterRejected }
     return { title: query ? 'No match' : 'Nobody found yet', text: query ? 'Nobody matches this search.' : PRESS_RUN }
   })
 
@@ -637,7 +638,7 @@
         return done(true)
       }
       const to = list[Math.min(at, list.length - 1)].id
-      api.person(to).then((p) => p, () => null).then((p) => {
+      api.Person(to).then((p) => p, () => null).then((p) => {
         // Tim opened someone else while the next person was read.
         if (openId !== id) return done(false)
         handed = p
@@ -707,7 +708,7 @@
             {@const show = empty.show}
             <button class="btn" type="button" onclick={() => pickFilter(show)}>Show under {filters.find((f) => f.value === show)?.label}</button>
           {:else if query || filter !== 'new'}
-            <button class="btn" type="button" onclick={() => ((q = ''), setQuery(''), pickFilter('new'))}>Show New</button>
+            <button class="btn" type="button" onclick={() => ((q = ''), setQuery(''), pickFilter(PeopleFilter.FilterNew))}>Show New</button>
           {/if}
         </EmptyState>
       {:else}

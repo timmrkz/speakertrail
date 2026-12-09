@@ -1,14 +1,35 @@
 # Calls
 
-The window calls the app through Wails bindings, as FrameFairy does.
-One service is bound, `SpeakerTrail` in `cmd/speakertrail-app/routes.go`,
-which holds `*api.API` from `internal/api`. Every exported method of
-either is a call the window makes as `main.SpeakerTrail.<Method>`,
-through `call` in `web/src/lib/api.ts`, and its arguments are the
-method's, in order. The calls live inside the app and nothing outside it
-can reach them, so there is no login. The app's own calls, the log,
-Report a Problem, Dictate, the models, updates and the window, are in
+The window calls the app through Wails bindings. One service is bound,
+`SpeakerTrail` in `cmd/speakertrail-app/routes.go`, which holds
+`*api.API` from `internal/api`. Every exported method of either is a
+call the window makes, and its arguments are the method's, in order.
+The calls live inside the app and nothing outside it can reach them, so
+there is no login. The app's own calls, the log, Report a Problem,
+Dictate, the models, updates and the window, are in
 `cmd/speakertrail-app/service.go`.
+
+Wails' binding generator writes the calls, and the types of what they
+take and answer, from the Go into `web/bindings`, committed:
+`go tool wails3 generate bindings -ts -names -d web/bindings
+./cmd/speakertrail-app`, pinned in `go.mod`. A Go type with string
+constants, like `store.Filter`, becomes a TypeScript enum, so the window
+sends `PeopleFilter.FilterNew`, never `'new'`. A field Go leaves out when
+it is empty, `omitempty`, is optional, and a pointer may be null.
+The window calls them through `api` in `web/src/lib/api.ts`, which times
+each call for the app's log and turns a failure into `ApiError`, and
+re-exports the types under the names the window gives them, like
+`PeopleFilter` for `store.Filter`. What a call answers is made into the
+generator's classes, so a list Go sends as null is an empty one, and then
+copied into plain objects, which Svelte can follow. FrameFairy writes its
+types by hand and holds them to Go with tests, Speaker Trail does not,
+see [the decision](decisions/2026-12-08-the-window-calls-go-through-wails.md).
+
+`TestTheBindingsAreWhatWailsMakes` runs the generator and fails when
+`web/bindings` is not what it makes. Outside CI it writes them anew,
+so `make test` brings them up to date and they only need committing.
+The window's types check every call against them, and `calls.test.ts`
+that the window calls every method Go binds.
 
 All times are RFC 3339 strings in UTC. A call that fails rejects with
 `ApiError`, read from the `Failure` Go returns, `{"error": "…",
@@ -21,16 +42,12 @@ search or part the app does not have, taken out in the meantime, fails
 with "Not found". Any other failure says only that something went wrong,
 and the app's log says what.
 
-What Go sends the window, an answer or a Wails event, has its type
-written by hand in `api.ts`, as in FrameFairy. Go's tests hold the
-window to Go: `TestEveryCallReachesItsMethod` that each call names a
-bound method with as many arguments, `TestTheInterfaceReadsTheFieldsGoSends`
-that each field a type reads is one Go sends, null where Go can send
-null, and a union of strings is exactly the constants of its Go type, `TestEveryEventIsHeardAndEveryHeardEventIsSent` that the events
-in `cmd/speakertrail-app/events.go` are the ones the window listens to,
-and `TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt` that a list
-the window reads is never null. See
-[the decision](decisions/2026-12-08-the-window-calls-go-through-wails.md).
+What Go tells the window unasked is a Wails event, declared in
+`cmd/speakertrail-app/events.go` and registered there with the type it
+carries, so the generator writes its name and type too, and Wails
+refuses data of another type. `api.ts` hears every one, which its types
+check, and `TestEveryEventIsRegisteredAsItIsDeclared` holds the
+registrations to the declarations.
 
 Some fields say little in the app, left from the server that ran in
 Docker: a person has no appearances, a search has no URL.
@@ -252,9 +269,9 @@ holds a profile under another link, like de.linkedin.com. That is one
 more search, and only a profile under the same link name counts, never a
 namesake. A link with no name in it asks nothing more.
 
-`PasteProfile(id, text)` keeps a LinkedIn
-profile page Tim copied in Chrome, all of it with ⌘A and ⌘C, as the
-person's profile, for someone Exa's index lacks. The app never requests
+A pasted page is a LinkedIn
+profile page Tim copied in Chrome, all of it with ⌘A and ⌘C, kept as a
+person's profile, for someone Exa's index lacks, see `PastePage` below. The app never requests
 LinkedIn: Tim opened the page. The name is the line that spells the name
 in the link, also without initials, on the page or in the link, like
 "Mara Beispiel" under /in/mara-s-beispiel, or with a title or more around it,
@@ -293,10 +310,10 @@ December 2026). A first message they have stays as it is. It is a step that `Und
 [Undo](#undo), which also stops the draft it started, if it still
 runs. Once the draft is written it is part of the paste's step, so one
 undo takes back the page and the draft, and a redo does both again
-(#161). Refused for a paste with no text, not found for an id nobody has.
+(#161). Refused for a paste with no text.
 
 `PastePage(text, links, open)` keeps a page pasted anywhere on People as the profile of the
-person it belongs to, and answers as the call above, so the window opens
+person it belongs to, and answers as above, so the window opens
 them. `links` are every link in the HTML Chrome copied with the page,
 of which the app takes the first 5000 profile links, `open` the person
 open, or 0. The page is theirs whose profile link it
@@ -387,9 +404,6 @@ answers it. The same search again, in any case, is refused.
 
 `PatchSearch(id, patch)` with `{"paused": true}` pauses a search, and
 `{"paused": false}` resumes it, due in the next run. `{"notes": "..."}` keeps a note.
-
-`CheckSearch(id)` asks this one search now, as a run of its
-own. While a run goes it is refused.
 
 ## Runs
 
@@ -795,7 +809,7 @@ A draft is
 `state` is `queued`, `reading` (their profile from Exa, when the app has
 no text of it yet, by the link and then by the name in it, like a run's
 read: a draft whose profile Exa lacks fails and says to paste it, see
-`PasteProfile`. While the going run reads their profile,
+`PastePage`. While the going run reads their profile,
 or has it still to read, the draft waits for that read instead, and
 when the run found no copy it fails without asking Exa again), `loading` (the model, when it is not loaded), `writing`,
 `done`, `failed` or `cancelled`. `text` is the message, from `writing` on

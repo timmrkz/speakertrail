@@ -15,33 +15,33 @@ import (
 // errNoJudge is judging asked for where no language model can run.
 const errNoJudge = "Judging needs the Mac app"
 
-// judgingJSON is the judging under way or the last, and how often the
+// Judging is the judging under way or the last, and how often the
 // model agrees with Tim.
-type judgingJSON struct {
+type Judging struct {
 	// Job is null before the first judging since the app started.
-	Job       *judge.Job    `json:"job"`
-	Agreement agreementJSON `json:"agreement"`
+	Job       *judge.Job `json:"job"`
+	Agreement Agreement  `json:"agreement"`
 	// Rejected counts the people the model's no rejected, which Tim has
 	// not taken back.
 	Rejected int `json:"rejected"`
 }
 
-// agreementJSON says what the model made of the people Tim decided on
+// Agreement says what the model made of the people Tim decided on
 // himself: whom he connected with, and whose profile he rejected by his
 // own hand. Unjudged counts those of them it has not judged yet.
-type agreementJSON struct {
-	Connected verdictsJSON `json:"connected"`
-	Rejected  verdictsJSON `json:"rejected"`
-	Unjudged  int          `json:"unjudged"`
+type Agreement struct {
+	Connected Verdicts `json:"connected"`
+	Rejected  Verdicts `json:"rejected"`
+	Unjudged  int      `json:"unjudged"`
 }
 
-type verdictsJSON struct {
+type Verdicts struct {
 	Ask   int `json:"ask"`
 	Maybe int `json:"maybe"`
 	No    int `json:"no"`
 }
 
-func (v *verdictsJSON) add(verdict string) {
+func (v *Verdicts) add(verdict string) {
 	switch verdict {
 	case store.Ask:
 		v.Ask++
@@ -56,8 +56,8 @@ func (v *verdictsJSON) add(verdict string) {
 // the brief and the profile text there are now, its verdicts as they
 // count now, as People shows them. A round's rejections were Claude's
 // guesses, so they do not count.
-func agreement(d *store.Data, now time.Time) agreementJSON {
-	var out agreementJSON
+func agreement(d *store.Data, now time.Time) Agreement {
+	var out Agreement
 	for _, p := range d.People {
 		switch {
 		case !d.Decided(p):
@@ -78,8 +78,8 @@ func agreement(d *store.Data, now time.Time) agreementJSON {
 
 // Judging is the judging under way or the last, how often the model
 // agrees with Tim, and how many people its no rejected.
-func (a *API) Judging() judgingJSON {
-	var out judgingJSON
+func (a *API) Judging() Judging {
+	var out Judging
 	if a.Judger != nil {
 		out.Job = a.Judger.Now()
 	}
@@ -94,16 +94,16 @@ func (a *API) Judging() judgingJSON {
 	return out
 }
 
-// takenBackJudgedJSON is how many people taking back the model's no
+// JudgedTakenBack is how many people taking back the model's no
 // opened again.
-type takenBackJudgedJSON struct {
+type JudgedTakenBack struct {
 	TakenBack int `json:"taken_back"`
 }
 
 // TakeBackJudged opens again everyone the model's no rejected, so it
 // never rejects them again, and says how many. Undo in the Edit menu
 // takes it back.
-func (a *API) TakeBackJudged() (takenBackJudgedJSON, error) {
+func (a *API) TakeBackJudged() (JudgedTakenBack, error) {
 	n := 0
 	// One step of Undo, which rejects them all again.
 	err := a.Store.Bring(func(d *store.Data) []store.Thing { return d.JudgingRejectedPeople() }, func(d *store.Data) ([]int64, error) {
@@ -111,10 +111,10 @@ func (a *API) TakeBackJudged() (takenBackJudgedJSON, error) {
 		return nil, nil
 	})
 	if err != nil {
-		return takenBackJudgedJSON{}, a.changed(err)
+		return JudgedTakenBack{}, a.changed(err)
 	}
 	a.Log.Info("the language model's rejections were taken back", "people", n)
-	return takenBackJudgedJSON{TakenBack: n}, nil
+	return JudgedTakenBack{TakenBack: n}, nil
 }
 
 // Judge starts Judge on People, down the list People shows under

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, type LanguageModel, type ModelProgress } from '../api'
+  import { api, StandingMark, type LanguageModel, type ModelProgress } from '../api'
   import { fmtLeft, size } from '../format'
   import { languageWatch } from '../language.svelte'
   import ModelRow, { type Line } from './ModelRow.svelte'
@@ -55,13 +55,16 @@
 
   // The answer is how the models stand with it picked, shown at once.
   async function use(name: string) {
-    languageWatch.take(await api.useLanguageModel(name))
+    languageWatch.take(await api.UseLanguageModel(name))
   }
 
   function ready(m: LanguageModel): Line {
     // What stands in the way is the app's to say, see LanguageStanding.
     const st = languageWatch.state.standing
-    if (st.mark !== 'ok') return { text: `${st.why}.`, tone: st.mark, state: st.mark }
+    if (st.mark !== StandingMark.markOK) {
+      const mark = st.mark === StandingMark.markWarn ? 'warn' : 'err'
+      return { text: `${st.why}.`, tone: mark, state: mark }
+    }
     const from = m.shared ? `By ${m.maker}, shared with FrameFairy on disk.` : `By ${m.maker}.`
     // Loaded as the app starts and kept until it quits, Tim's choice, and
     // said while it loads and when it could not.
@@ -73,7 +76,7 @@
 </script>
 
 <ModelRow id="language" heading="Language model" watch={languageWatch}
-  install={api.installLanguageModel} cancel={api.cancelLanguageDownload} remove={api.removeLanguageModel}
+  install={api.InstallLanguageModel} cancel={api.CancelLanguageDownload} remove={api.RemoveLanguageModel}
   room={(m) => m.download} {downloading} {ready}
   cancelTitle={() => 'Stop the download. What has arrived stays, and Download carries on from it'}
   pick={{ head: 'Draft with', label: 'Language model', title: 'The model that writes drafts. One not downloaded yet is fetched with Download', options, onpick: use }}

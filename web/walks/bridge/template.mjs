@@ -210,7 +210,7 @@ const walks0 = [
         return { stopped: e.defaultPrevented, asked }
       }, message)
       if (left.stopped) return 'the window took the paste from the box'
-      if (left.asked.some((u) => /\/bridge\/call\/(People|Person|PastePage|PasteProfile|AddPeople)$/.test(u))) return `the paste asked the app ${left.asked.join(', ')}`
+      if (left.asked.some((u) => /\/bridge\/call\/(People|Person|PastePage|AddPeople)$/.test(u))) return `the paste asked the app ${left.asked.join(', ')}`
       // A synthetic paste puts no text in, so the text goes in as the
       // browser puts a paste in.
       const put = (text) => page.evaluate((text) => {

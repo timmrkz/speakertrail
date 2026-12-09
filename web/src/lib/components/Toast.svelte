@@ -12,7 +12,7 @@
   function reportIt() {
     const words = toast.message
     toast.hide()
-    api.reportAbout(words).catch(() => {})
+    api.ReportAbout(words).catch(() => {})
   }
 </script>
 

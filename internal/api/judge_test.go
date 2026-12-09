@@ -72,13 +72,13 @@ func TestJudgePeople(t *testing.T) {
 		t.Fatalf("Judge: %v %+v", err, job)
 	}
 	a.Judger.Wait()
-	var row personDetail
+	var row PersonDetail
 	into(&row)(a.Person(maker))
 	if j := row.Judgement; j == nil || j.Verdict != "ask" || j.Label != "Worth asking" || j.Why != "Makes ceramics in Köln." {
 		t.Errorf("the maker's judgement %+v", row.Judgement)
 	}
 	// Under the verdict, the answers it comes from, one line each.
-	lines := func(who fitPartJSON) (out []string) {
+	lines := func(who FitPart) (out []string) {
 		for _, l := range who.Lines {
 			out = append(out, l.Mark+" "+l.Text)
 			if l.Passage != "" {
@@ -101,7 +101,7 @@ func TestJudgePeople(t *testing.T) {
 	if len(row.Profiles) != 1 || row.Profiles[0].Review != "rejected" {
 		t.Errorf("the trainer's profiles %+v", row.Profiles)
 	}
-	var got judgingJSON
+	var got Judging
 	into(&got)(a.Judging(), nil)
 	if got.Job == nil || got.Job.State != "done" || got.Agreement.Unjudged != 2 || got.Agreement.Connected.Ask != 0 || got.Rejected != 1 {
 		t.Errorf("before the check: %+v", got)
@@ -133,7 +133,7 @@ func TestJudgePeople(t *testing.T) {
 	into(&got)(a.Judging(), nil)
 	// The model would ask the one he connected with, but no post of
 	// their own is known, so it counts as Maybe, as People shows it.
-	want := agreementJSON{Connected: verdictsJSON{Maybe: 1}, Rejected: verdictsJSON{No: 1}}
+	want := Agreement{Connected: Verdicts{Maybe: 1}, Rejected: Verdicts{No: 1}}
 	if got.Agreement != want {
 		t.Errorf("agreement %+v, want %+v", got.Agreement, want)
 	}
@@ -148,7 +148,7 @@ func TestJudgePeople(t *testing.T) {
 		t.Fatalf("a new brief: %v", err)
 	}
 	into(&got)(a.Judging(), nil)
-	if want := (agreementJSON{Unjudged: 2}); got.Agreement != want {
+	if want := (Agreement{Unjudged: 2}); got.Agreement != want {
 		t.Errorf("after a new brief %+v, want %+v", got.Agreement, want)
 	}
 	if err := into(&job)(a.JudgeDecided()); err != nil || job.Total != 2 {
@@ -175,7 +175,7 @@ func TestJudgePeople(t *testing.T) {
 	if !row.NotJudged || row.Judgement != nil {
 		t.Errorf("without a text: not judged %v, %+v", row.NotJudged, row.Judgement)
 	}
-	if _, err := a.PasteProfile(bare, "Probe Bare\nInhaberin, Probe Keramik\nBonn\n\nAbout\nIch töpfere Tassen in meiner Werkstatt."); err != nil {
+	if _, err := a.pasteProfile(bare, "Probe Bare\nInhaberin, Probe Keramik\nBonn\n\nAbout\nIch töpfere Tassen in meiner Werkstatt."); err != nil {
 		t.Fatalf("paste: %v", err)
 	}
 	a.Judger.Wait()
@@ -186,9 +186,9 @@ func TestJudgePeople(t *testing.T) {
 		t.Errorf("after the paste: not judged %v, %+v", row.NotJudged, row.Judgement)
 	}
 	// Their row on People says so too, never the model's own ask.
-	var list struct{ People []personJSON }
+	var list struct{ People []Person }
 	into(&list)(a.People(PeopleQuery{Filter: "new"}))
-	i := slices.IndexFunc(list.People, func(r personJSON) bool { return r.ID == bare })
+	i := slices.IndexFunc(list.People, func(r Person) bool { return r.ID == bare })
 	if i < 0 || list.People[i].Judgement == nil || list.People[i].Judgement.Verdict != "maybe" || list.People[i].Judgement.Label != "Maybe" {
 		t.Errorf("their row: %d of %d", i, len(list.People))
 	}

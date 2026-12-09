@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func names(tj templateJSON) string {
+func names(tj FirstMessageTemplate) string {
 	var out []string
 	for _, p := range tj.Parts {
 		out = append(out, p.Name)
@@ -17,7 +17,7 @@ func names(tj templateJSON) string {
 // part taken out and put back where it was, and his first template back.
 func TestTimEditsTheTemplate(t *testing.T) {
 	a, _, _ := newAPI(t)
-	var tj templateJSON
+	var tj FirstMessageTemplate
 	if into(&tj)(a.Template(), nil); tj.Changed ||
 		names(tj) != "origin condition ending extra greeting hook_frame intensity invitation invite_verb opener podcast question signoff" || len(tj.Fields) != 3 {
 		t.Fatalf("at first: %s %+v", names(tj), tj.Fields)
@@ -33,7 +33,7 @@ func TestTimEditsTheTemplate(t *testing.T) {
 	}
 	// The app says which parts cannot go, and why, so the window only
 	// shows it.
-	var now templateJSON
+	var now FirstMessageTemplate
 	into(&now)(a.Template(), nil)
 	kept := map[string]string{}
 	for _, p := range now.Parts {
@@ -72,7 +72,7 @@ func TestTimEditsTheTemplate(t *testing.T) {
 	if !strings.Contains(names(before), "wave") {
 		t.Errorf("after undo the parts are %s, want wave back", names(before))
 	}
-	tj = templateJSON{}
+	tj = FirstMessageTemplate{}
 	if err := into(&tj)(a.ResetTemplate()); err != nil || tj.Changed || names(tj) != first {
 		t.Errorf("reset: %v %s", err, names(tj))
 	}

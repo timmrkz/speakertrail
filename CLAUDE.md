@@ -26,7 +26,7 @@ Start with [README.md](README.md). In short:
 | the app, its window | `cmd/speakertrail-app/` | |
 | the file: people, searches, runs, settings | `internal/store/` | |
 | runs of profile searches | `internal/engine/` | |
-| the calls the window makes through Wails, the service and its events | `internal/api/`, `cmd/speakertrail-app/routes.go`, `service.go`, `events.go`, `web/src/lib/api.ts` | [docs/api.md](docs/api.md) |
+| the calls the window makes through Wails, the service and its events | `internal/api/`, `cmd/speakertrail-app/routes.go`, `service.go`, `events.go`, `web/src/lib/api.ts`, `web/bindings/`, which Wails writes from Go | [docs/api.md](docs/api.md) |
 | the Exa key, in its own file | `internal/keys/` | [docs/BUILD.md](docs/BUILD.md) |
 | the app's log, rotated, in `~/Library/Logs/Speaker Trail` | `cmd/speakertrail-app/applog.go` | [docs/LOGGING.md](docs/LOGGING.md) |
 | Report a Problem, its screen recordings, Dictate, the speech models in Settings | `cmd/speakertrail-app/bugs.go`, `report.go`, `recording.go`, `listen.go`, `speechmodels.go`, `internal/speech/` | [docs/LOGGING.md](docs/LOGGING.md), [docs/api.md](docs/api.md) |
@@ -110,8 +110,10 @@ that, the skills listed last show their name without what they are for.
   makes necessary and name every difference, never redesign it (Tim, 13
   and 21 November 2026). Copy from FrameFairy's main as it stands that
   day. Tim's standing exceptions: the flat look (#45), updates that
-  download only what changed (#40), and where updates stand and Report a
-  Problem's details said by Go, not the window (7 December, #109).
+  download only what changed (#40), where updates stand and Report a
+  Problem's details said by Go, not the window (7 December, #109), and
+  the window's calls and types made by Wails' generator into
+  `web/bindings` (9 December, #203).
 - **Report plainly.** What changed, what to test and how, what is still open.
   Name bugs you found on the way, including your own.
 - **Watch a pull request, quietly.** Subscribe to its events and act on

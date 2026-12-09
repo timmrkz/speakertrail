@@ -72,7 +72,7 @@
   function saveNow() {
     if (saving) clearTimeout(saving)
     saving = null
-    if (loaded) api.saveReportText(what).catch(() => {})
+    if (loaded) api.SaveReportText(what).catch(() => {})
   }
 
   // The pictures as the app says the draft holds them, in their order,
@@ -145,7 +145,7 @@
     saving = null
     cleared = { text, pics, undone: false }
     try {
-      tookNewest(await newest(() => api.clearReport()))
+      tookNewest(await newest(() => api.ClearReport()))
     } catch (e) {
       oops(sentence(e))
     }
@@ -182,7 +182,7 @@
         saving = null
         await before
         try {
-          took(await api.clearReport())
+          took(await api.ClearReport())
         } catch (e) {
           oops(sentence(e))
         }
@@ -192,7 +192,7 @@
       let last: ReportDraft | null = null
       for (const p of c.pics) {
         try {
-          last = await api.putBackPicture(p.id)
+          last = await api.PutBackPicture(p.id)
         } catch (e) {
           oops(sentence(e))
         }
@@ -252,7 +252,7 @@
     unclear()
     attaching = true
     try {
-      tookNewest(await newest(() => api.attachPictures()))
+      tookNewest(await newest(() => api.AttachPictures()))
     } catch (e) {
       oops(sentence(e))
     } finally {
@@ -270,7 +270,7 @@
     pressed = true
     people = !people
     const on = people
-    newest(() => api.takePeople(on)).then(tookNewest, (e) => {
+    newest(() => api.TakePeople(on)).then(tookNewest, (e) => {
       people = !on
       oops(sentence(e))
     })
@@ -298,7 +298,7 @@
   function removePicture(p: ReportPicture) {
     unclear()
     pressing = p.id
-    newest(() => api.removePicture(p.id)).then(
+    newest(() => api.RemovePicture(p.id)).then(
       (d) => {
         if (d?.pictures.some((q) => q.id === p.id && q.removed)) offered[p.id] = true
         tookNewest(d)
@@ -312,7 +312,7 @@
   function putBack(id: string) {
     unclear()
     pressing = id
-    newest(() => api.putBackPicture(id)).then(tookNewest, (e) => oops(sentence(e))).finally(() => {
+    newest(() => api.PutBackPicture(id)).then(tookNewest, (e) => oops(sentence(e))).finally(() => {
       if (pressing === id) pressing = ''
     })
   }
@@ -328,7 +328,7 @@
       const reader = new FileReader()
       reader.onload = () => {
         const data = String(reader.result).replace(/^data:[^,]*,/, '')
-        newest(() => api.attachPasted(f.name || (f.type.startsWith('video/') ? 'Pasted recording' : 'Pasted picture.png'), data)).then(tookNewest, (err) => oops(sentence(err)))
+        newest(() => api.AttachPasted(f.name || (f.type.startsWith('video/') ? 'Pasted recording' : 'Pasted picture.png'), data)).then(tookNewest, (err) => oops(sentence(err)))
       }
       reader.readAsDataURL(f)
     }
@@ -420,7 +420,7 @@
   // run, and what a drop on the window attaches.
   onMount(() => {
     api
-      .reportDraft()
+      .ReportDraft()
       .then((d) => {
         if (d.text && !what) {
           field.value = d.text
@@ -468,7 +468,7 @@
       // People goes along when the draft says so, so a press of People
       // still on its way is waited for.
       await turn
-      await api.reportProblem(what)
+      await api.ReportProblem(what)
       // The report holds it all, and the next one starts empty.
       field.value = ''
       what = ''

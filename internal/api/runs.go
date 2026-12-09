@@ -8,36 +8,36 @@ import (
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
-// stepKind is a step of a run: a check of a search or a read of a
+// StepKind is a step of a run: a check of a search or a read of a
 // profile.
-type stepKind string
+type StepKind string
 
 const (
-	stepCheck stepKind = "check"
-	stepRead  stepKind = "read"
+	stepCheck StepKind = "check"
+	stepRead  StepKind = "read"
 )
 
-// fixAction is the one thing that fixes what failed in a run: retire the
+// FixAction is the one thing that fixes what failed in a run: retire the
 // search, check it again, or nothing.
-type fixAction string
+type FixAction string
 
 const (
-	actionNone   fixAction = ""
-	actionRetire fixAction = "retire"
-	actionCheck  fixAction = "check"
+	actionNone   FixAction = ""
+	actionRetire FixAction = "retire"
+	actionCheck  FixAction = "check"
 )
 
-// nowJSON is what a going run does at this moment: a check of a search
+// RunStep is what a going run does at this moment: a check of a search
 // or a read of a profile, and since when.
-type nowJSON struct {
-	Kind  stepKind  `json:"kind"`
+type RunStep struct {
+	Kind  StepKind  `json:"kind"`
 	Label string    `json:"label"`
 	Since time.Time `json:"since"`
 }
 
-// progressJSON says how far a going run is: the searches it asks and the
+// RunProgress says how far a going run is: the searches it asks and the
 // profiles of people added from links it reads.
-type progressJSON struct {
+type RunProgress struct {
 	Checks        int `json:"checks"`
 	ChecksDone    int `json:"checks_done"`
 	Reads         int `json:"reads"`
@@ -52,28 +52,28 @@ type progressJSON struct {
 	// Fraction is Done of Of, from 0 to 1, or -1 while there is nothing to
 	// count, for the fill of Stop (#109).
 	Fraction    float64   `json:"fraction"`
-	Now         []nowJSON `json:"now"`
+	Now         []RunStep `json:"now"`
 	SecondsLeft *int64    `json:"seconds_left"`
 }
 
-type runJSON struct {
-	ID             int64         `json:"id"`
-	Kind           string        `json:"kind"`
-	State          string        `json:"state"`
-	ReadsFailed    int           `json:"reads_failed"`
-	Progress       *progressJSON `json:"progress"`
-	StartedAt      time.Time     `json:"started_at"`
-	FinishedAt     *time.Time    `json:"finished_at"`
-	SourcesChecked int           `json:"sources_checked"`
-	PeopleNew      int           `json:"people_new"`
-	Errors         int           `json:"errors"`
+type Run struct {
+	ID             int64        `json:"id"`
+	Kind           string       `json:"kind"`
+	State          string       `json:"state"`
+	ReadsFailed    int          `json:"reads_failed"`
+	Progress       *RunProgress `json:"progress"`
+	StartedAt      time.Time    `json:"started_at"`
+	FinishedAt     *time.Time   `json:"finished_at"`
+	SourcesChecked int          `json:"sources_checked"`
+	PeopleNew      int          `json:"people_new"`
+	Errors         int          `json:"errors"`
 }
 
 // recentChecks is how many of the last checks say how long one takes.
 const recentChecks = 200
 
-func runOf(d *store.Data, r *store.Run, going int64, now, reading map[int64]time.Time) runJSON {
-	out := runJSON{ID: r.ID, Kind: r.Kind, StartedAt: r.StartedAt, FinishedAt: ptrTime(r.FinishedAt), State: "finished"}
+func runOf(d *store.Data, r *store.Run, going int64, now, reading map[int64]time.Time) Run {
+	out := Run{ID: r.ID, Kind: r.Kind, StartedAt: r.StartedAt, FinishedAt: ptrTime(r.FinishedAt), State: "finished"}
 	switch {
 	case r.ID == going:
 		out.State, out.FinishedAt = "going", nil
@@ -105,7 +105,7 @@ func runOf(d *store.Data, r *store.Run, going int64, now, reading map[int64]time
 		}
 	}
 	if out.State == "going" {
-		pr := &progressJSON{Checks: len(r.Searches), ChecksDone: len(r.Checks), Reads: len(r.Links), ReadsDone: len(r.Reads), Now: []nowJSON{}}
+		pr := &RunProgress{Checks: len(r.Searches), ChecksDone: len(r.Checks), Reads: len(r.Links), ReadsDone: len(r.Reads), Now: []RunStep{}}
 		pr.ReadsExpected = pr.Reads
 		pr.Done, pr.Of, pr.Fraction = pr.ChecksDone+pr.ReadsDone, pr.Checks+max(pr.Reads, pr.ReadsExpected), -1
 		if pr.Of > 0 {
@@ -116,16 +116,16 @@ func runOf(d *store.Data, r *store.Run, going int64, now, reading map[int64]time
 			if s := d.Search(id); s != nil {
 				label = s.Query
 			}
-			pr.Now = append(pr.Now, nowJSON{Kind: stepCheck, Label: label, Since: since})
+			pr.Now = append(pr.Now, RunStep{Kind: stepCheck, Label: label, Since: since})
 		}
 		for id, since := range reading {
 			label := ""
 			if p := d.Person(id); p != nil {
 				label = p.Name
 			}
-			pr.Now = append(pr.Now, nowJSON{Kind: stepRead, Label: label, Since: since})
+			pr.Now = append(pr.Now, RunStep{Kind: stepRead, Label: label, Since: since})
 		}
-		slices.SortFunc(pr.Now, func(a, b nowJSON) int { return a.Since.Compare(b.Since) })
+		slices.SortFunc(pr.Now, func(a, b RunStep) int { return a.Since.Compare(b.Since) })
 		// How long is left, from how long the last checks and reads took,
 		// side by side. Nothing is said until there is something to
 		// measure.
@@ -162,7 +162,7 @@ func runOf(d *store.Data, r *store.Run, going int64, now, reading map[int64]time
 // event run each time the going run moves on, see engine.Engine.Moved,
 // so the window follows a run without asking (#109).
 type RunNow struct {
-	Run *runJSON `json:"run"`
+	Run *Run `json:"run"`
 	// Took is about how long a run by hand took lately, in seconds,
 	// null until one finished, which Run says under the pointer.
 	Took *int64 `json:"took_seconds"`
@@ -207,10 +207,10 @@ func took(runs []*store.Run) *int64 {
 }
 
 // runNow is the run with id as it stands now, nil when there is none.
-func (a *API) runNow(id int64) *runJSON {
+func (a *API) runNow(id int64) *Run {
 	going, now := a.Engine.Going()
 	reading, _ := a.Engine.Reading()
-	var out *runJSON
+	var out *Run
 	a.Store.Read(func(d *store.Data) {
 		if run := d.Run(id); run != nil {
 			v := runOf(d, run, going, now, reading)
@@ -221,104 +221,104 @@ func (a *API) runNow(id int64) *runJSON {
 }
 
 // StartRun starts a run by hand, or answers the one going already.
-func (a *API) StartRun() (startedJSON, error) {
+func (a *API) StartRun() (RunStarted, error) {
 	id, started, err := a.Engine.Start("manual", 0)
 	if err != nil {
-		return startedJSON{}, a.startFailed(err)
+		return RunStarted{}, a.startFailed(err)
 	}
-	return startedJSON{RunID: id, Started: started}, nil
+	return RunStarted{RunID: id, Started: started}, nil
 }
 
-// startedJSON is the run Run started, or the one that went already when
+// RunStarted is the run Run started, or the one that went already when
 // Started is false.
-type startedJSON struct {
+type RunStarted struct {
 	RunID   int64 `json:"run_id"`
 	Started bool  `json:"started"`
 }
 
-// stoppedJSON is a run as it ended once stopped, null if it is gone.
-type stoppedJSON struct {
-	Run *runJSON `json:"run"`
+// RunStopped is a run as it ended once stopped, null if it is gone.
+type RunStopped struct {
+	Run *Run `json:"run"`
 }
 
 // StopRun stops run id, and answers it as it ended.
-func (a *API) StopRun(id int64) (stoppedJSON, error) {
+func (a *API) StopRun(id int64) (RunStopped, error) {
 	if !a.Engine.Stop(id) {
-		return stoppedJSON{}, refused("That run is not going")
+		return RunStopped{}, refused("That run is not going")
 	}
 	// The run as it ended, so the window shows the app's answer rather
 	// than a stopped run it made up (#108). Stop returns once the end is
 	// saved.
-	return stoppedJSON{Run: a.runNow(id)}, nil
+	return RunStopped{Run: a.runNow(id)}, nil
 }
 
-// sourceRefJSON is the search a check asked, or the one it was since it
+// SourceRef is the search a check asked, or the one it was since it
 // was removed.
-type sourceRefJSON struct {
+type SourceRef struct {
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
 	URL    string `json:"url"`
 	Status string `json:"status"`
 }
 
-type checkJSON struct {
-	ID          int           `json:"id"`
-	Source      sourceRefJSON `json:"source"`
-	Mode        string        `json:"mode"`
-	HTTPStatus  int           `json:"http_status"`
-	PeopleFound int           `json:"people_found"`
-	Error       string        `json:"error"`
-	DurationMS  int64         `json:"duration_ms"`
-	CheckedAt   string        `json:"checked_at"`
-	FetchID     *int64        `json:"fetch_id"`
+type Check struct {
+	ID          int       `json:"id"`
+	Source      SourceRef `json:"source"`
+	Mode        string    `json:"mode"`
+	HTTPStatus  int       `json:"http_status"`
+	PeopleFound int       `json:"people_found"`
+	Error       string    `json:"error"`
+	DurationMS  int64     `json:"duration_ms"`
+	CheckedAt   string    `json:"checked_at"`
+	FetchID     *int64    `json:"fetch_id"`
 }
 
-// failureJSON is what failed in a run, in plain words, and Action the
+// RunFailure is what failed in a run, in plain words, and Action the
 // one thing that fixes it.
-type failureJSON struct {
-	What   stepKind       `json:"what"`
-	Source *sourceRefJSON `json:"source"`
-	Reason string         `json:"reason"`
-	Action fixAction      `json:"action"`
-	Count  int            `json:"count"`
-	Detail string         `json:"detail"`
+type RunFailure struct {
+	What   StepKind   `json:"what"`
+	Source *SourceRef `json:"source"`
+	Reason string     `json:"reason"`
+	Action FixAction  `json:"action"`
+	Count  int        `json:"count"`
+	Detail string     `json:"detail"`
 }
 
-// runDetailJSON is one run with its checks and what failed in it.
-type runDetailJSON struct {
-	Run      runJSON       `json:"run"`
-	Checks   []checkJSON   `json:"checks"`
-	Failures []failureJSON `json:"failures"`
+// RunDetail is one run with its checks and what failed in it.
+type RunDetail struct {
+	Run      Run          `json:"run"`
+	Checks   []Check      `json:"checks"`
+	Failures []RunFailure `json:"failures"`
 }
 
 // Run is run id with its checks and what failed in it.
-func (a *API) Run(id int64) (runDetailJSON, error) {
+func (a *API) Run(id int64) (RunDetail, error) {
 	going, now := a.Engine.Going()
 	reading, _ := a.Engine.Reading()
-	var out *runDetailJSON
+	var out *RunDetail
 	a.Store.Read(func(d *store.Data) {
 		run := d.Run(id)
 		if run == nil {
 			return
 		}
-		out = &runDetailJSON{Run: runOf(d, run, going, now, reading), Checks: []checkJSON{}, Failures: []failureJSON{}}
+		out = &RunDetail{Run: runOf(d, run, going, now, reading), Checks: []Check{}, Failures: []RunFailure{}}
 		for i, c := range run.Checks {
-			ref := sourceRefJSON{ID: c.SearchID, Name: "a search since removed", Status: "retired"}
+			ref := SourceRef{ID: c.SearchID, Name: "a search since removed", Status: "retired"}
 			if s := d.Search(c.SearchID); s != nil {
 				ref.Name, ref.Status = s.Query, s.Status
 			}
 			status := 200
 			if c.Error != "" {
 				status = 0
-				out.Failures = append(out.Failures, failureJSON{What: stepCheck, Source: &ref, Reason: "Exa did not answer this search",
+				out.Failures = append(out.Failures, RunFailure{What: stepCheck, Source: &ref, Reason: "Exa did not answer this search",
 					Action: actionCheck, Count: 1, Detail: c.Error})
 			}
-			out.Checks = append(out.Checks, checkJSON{ID: i + 1, Source: ref, Mode: "search", HTTPStatus: status,
+			out.Checks = append(out.Checks, Check{ID: i + 1, Source: ref, Mode: "search", HTTPStatus: status,
 				PeopleFound: c.PeopleFound, Error: c.Error, DurationMS: c.DurationMS, CheckedAt: c.At.Format(time.RFC3339)})
 		}
 	})
 	if out == nil {
-		return runDetailJSON{}, notFound()
+		return RunDetail{}, notFound()
 	}
 	return *out, nil
 }

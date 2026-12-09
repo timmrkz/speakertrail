@@ -179,7 +179,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *SpeakerT
 	w.leave = &leaving{
 		asked:  func() bool { return ups.Load().relaunchingNow() },
 		system: quitBySystem,
-		say:    func(what quitWord) { quitEvent.to(sh.tell, quitSaid(what)) },
+		say:    func(what QuitWord) { quitEvent.to(sh.tell, quitSaid(what)) },
 		stop:   w.stop,
 		quit:   sh.quit,
 	}

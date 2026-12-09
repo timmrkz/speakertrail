@@ -10,35 +10,35 @@ import (
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
-type lastCheckJSON struct {
+type LastCheck struct {
 	PeopleFound int    `json:"people_found"`
 	HTTPStatus  int    `json:"http_status"`
 	Mode        string `json:"mode"`
 	Error       string `json:"error"`
 }
 
-// searchJSON is a profile search in the shape of a source, which is what
+// Source is a profile search in the shape of a source, which is what
 // the interface knows it as.
-type searchJSON struct {
-	ID             int64          `json:"id"`
-	Name           string         `json:"name"`
-	Kind           string         `json:"kind"`
-	URL            *string        `json:"url"`
-	Query          string         `json:"query"`
-	Category       string         `json:"category"`
-	City           string         `json:"city"`
-	Status         string         `json:"status"`
-	FetchMode      string         `json:"fetch_mode"`
-	Notes          string         `json:"notes"`
-	LastCheckedAt  *time.Time     `json:"last_checked_at"`
-	NextCheckAt    *time.Time     `json:"next_check_at"`
-	Checks         int            `json:"checks"`
-	EmptyInRow     int            `json:"empty_checks_in_row"`
-	Points         float64        `json:"points"`
-	LastCheck      *lastCheckJSON `json:"last_check"`
-	Health         string         `json:"health"`
-	HealthNote     string         `json:"health_note"`
-	DiscoveredFrom string         `json:"discovered_from"`
+type Source struct {
+	ID             int64      `json:"id"`
+	Name           string     `json:"name"`
+	Kind           string     `json:"kind"`
+	URL            *string    `json:"url"`
+	Query          string     `json:"query"`
+	Category       string     `json:"category"`
+	City           string     `json:"city"`
+	Status         string     `json:"status"`
+	FetchMode      string     `json:"fetch_mode"`
+	Notes          string     `json:"notes"`
+	LastCheckedAt  *time.Time `json:"last_checked_at"`
+	NextCheckAt    *time.Time `json:"next_check_at"`
+	Checks         int        `json:"checks"`
+	EmptyInRow     int        `json:"empty_checks_in_row"`
+	Points         float64    `json:"points"`
+	LastCheck      *LastCheck `json:"last_check"`
+	Health         string     `json:"health"`
+	HealthNote     string     `json:"health_note"`
+	DiscoveredFrom string     `json:"discovered_from"`
 	// MadeFrom is the search a run made this one from, see store.Spread.
 	MadeFrom string `json:"made_from,omitempty"`
 	// Round is the round from Claude that added it, see store.Round.
@@ -51,8 +51,8 @@ type searchJSON struct {
 	PausedWhy string `json:"paused_why,omitempty"`
 }
 
-func searchOf(s *store.Search, y store.SearchYield) searchJSON {
-	out := searchJSON{
+func searchOf(s *store.Search, y store.SearchYield) Source {
+	out := Source{
 		ID: s.ID, Name: s.Query, Kind: "profile_search", Query: s.Query, Category: "Profile search",
 		City: place.CityOf(s.Query), Status: s.Status, FetchMode: "auto", Notes: s.Notes,
 		LastCheckedAt: ptrTime(s.LastRun), NextCheckAt: ptrTime(s.NextRun), Checks: s.Runs,
@@ -60,7 +60,7 @@ func searchOf(s *store.Search, y store.SearchYield) searchJSON {
 		People: y.People, PeopleConnected: y.Connected, PausedWhy: s.PausedWhy,
 	}
 	if c := s.Last; c != nil {
-		out.LastCheck = &lastCheckJSON{PeopleFound: c.PeopleFound, Mode: "search", Error: c.Error, HTTPStatus: 200}
+		out.LastCheck = &LastCheck{PeopleFound: c.PeopleFound, Mode: "search", Error: c.Error, HTTPStatus: 200}
 		out.Health = "ok"
 		if c.Error != "" {
 			out.LastCheck.HTTPStatus = 0
@@ -73,20 +73,20 @@ func searchOf(s *store.Search, y store.SearchYield) searchJSON {
 // searches lists the profile searches in the order runs take them, see
 // store.Data.InRunOrder, those whose words hold q if it is given. The
 // counts are of every search, whatever q is.
-// searchesJSON is what Searches shows.
-type searchesJSON struct {
-	Sources []searchJSON `json:"sources"`
+// Searches is what Searches shows.
+type Searches struct {
+	Sources []Source `json:"sources"`
 	// All is how many searches there are, LedToConnections how many
 	// found someone Tim connected with, Paused how many are paused.
-	All              int     `json:"all"`
-	LedToConnections int     `json:"led_to_connections"`
-	Paused           int     `json:"paused"`
-	Top              topJSON `json:"top"`
+	All              int      `json:"all"`
+	LedToConnections int      `json:"led_to_connections"`
+	Paused           int      `json:"paused"`
+	Top              TopByFit `json:"top"`
 }
 
-// topJSON is the line on Searches: of the last connections from the
+// TopByFit is the line on Searches: of the last connections from the
 // order of open people, up to Of, how many were in its top Of then.
-type topJSON struct {
+type TopByFit struct {
 	Of   int `json:"of"`
 	Last int `json:"last"`
 	Top  int `json:"top"`
@@ -94,14 +94,14 @@ type topJSON struct {
 
 // Searches is the profile searches in the order runs take them, those
 // whose words hold q, and the counts and the line on Searches.
-func (a *API) Searches(q string) searchesJSON {
+func (a *API) Searches(q string) Searches {
 	q = strings.ToLower(strings.TrimSpace(q))
-	var out searchesJSON
+	var out Searches
 	a.Store.Read(func(d *store.Data) {
 		out.Top.Of = store.TopOf
 		out.Top.Last, out.Top.Top = d.TopByFit()
 		yields := d.Yields()
-		out.Sources = make([]searchJSON, 0, len(d.Searches))
+		out.Sources = make([]Source, 0, len(d.Searches))
 		for _, s := range d.InRunOrder(a.Store.Now()) {
 			out.All++
 			if yields[s.ID].Connected > 0 {
@@ -119,8 +119,8 @@ func (a *API) Searches(q string) searchesJSON {
 }
 
 // search is the search id, or notFound.
-func (a *API) search(id int64) (searchJSON, error) {
-	var out *searchJSON
+func (a *API) search(id int64) (Source, error) {
+	var out *Source
 	a.Store.Read(func(d *store.Data) {
 		if s := d.Search(id); s != nil {
 			v := searchOf(s, d.Yields()[id])
@@ -128,13 +128,13 @@ func (a *API) search(id int64) (searchJSON, error) {
 		}
 	})
 	if out == nil {
-		return searchJSON{}, notFound()
+		return Source{}, notFound()
 	}
 	return *out, nil
 }
 
 // AddSearch adds a profile search of query, as typed.
-func (a *API) AddSearch(query string) (searchJSON, error) {
+func (a *API) AddSearch(query string) (Source, error) {
 	var id int64
 	err := a.Store.Add(func(d *store.Data) (store.Thing, error) {
 		s, err := d.AddSearch(query, 0, a.Store.Now())
@@ -146,23 +146,23 @@ func (a *API) AddSearch(query string) (searchJSON, error) {
 	})
 	switch {
 	case errors.Is(err, store.ErrSearchExists):
-		return searchJSON{}, refused("That search is there already")
+		return Source{}, refused("That search is there already")
 	case err != nil:
-		return searchJSON{}, refused(capital(err.Error()))
+		return Source{}, refused(capital(err.Error()))
 	}
 	return a.search(id)
 }
 
-// searchPatch is what changes a search: paused pauses it, or resumes it,
+// SearchPatch is what changes a search: paused pauses it, or resumes it,
 // and notes keeps a note. What is left out stays.
-type searchPatch struct {
-	Paused *bool   `json:"paused"`
-	Notes  *string `json:"notes"`
+type SearchPatch struct {
+	Paused *bool   `json:"paused,omitempty"`
+	Notes  *string `json:"notes,omitempty"`
 }
 
 // PatchSearch pauses a search, paused true, or resumes it, paused false,
 // and changes its notes. Undo in the Edit menu takes it back.
-func (a *API) PatchSearch(id int64, patch searchPatch) (searchJSON, error) {
+func (a *API) PatchSearch(id int64, patch SearchPatch) (Source, error) {
 	if err := a.edit(store.SearchThing(id), func(d *store.Data) error {
 		s := d.Search(id)
 		if s == nil {
@@ -181,22 +181,9 @@ func (a *API) PatchSearch(id int64, patch searchPatch) (searchJSON, error) {
 		}
 		return nil
 	}); err != nil {
-		return searchJSON{}, err
+		return Source{}, err
 	}
 	return a.search(id)
-}
-
-// CheckSearch runs one search now, as a run of its own.
-func (a *API) CheckSearch(id int64) error {
-	if _, err := a.search(id); err != nil {
-		return err
-	}
-	if _, started, err := a.Engine.Start("check", id); err != nil {
-		return a.startFailed(err)
-	} else if !started {
-		return refused("A run is going. Check again once it has ended")
-	}
-	return nil
 }
 
 // startFailed is what a run that did not start fails the call with.

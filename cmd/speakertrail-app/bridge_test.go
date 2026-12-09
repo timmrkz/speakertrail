@@ -299,6 +299,13 @@ func (b *bridge) speechModel() error {
 	return os.WriteFile(filepath.Join(model, "tokens.txt"), []byte("x 0\n"), 0o644)
 }
 
+// boundAs is how Wails names a method of the service in the app: the path
+// of the service's package, its type and the method, see getMethods in
+// Wails' bindings.go. The path of a program's package main is "main" in
+// the program, and in a test it is the package's import path, so it is
+// written here.
+var boundAs = "main." + reflect.TypeFor[SpeakerTrail]().Name() + "."
+
 // inventedChrome is Chrome's Local State with three invented profiles.
 const inventedChrome = `{"profile":{"info_cache":{
 	"Default":{"name":"Privat"},
@@ -490,8 +497,9 @@ func callHandler(svc *SpeakerTrail) http.Handler {
 			failed(w, http.StatusBadRequest, err)
 			return
 		}
-		// The method by the name Wails knows it by in the app, so a call
-		// named wrong in api.ts fails here as it fails there.
+		// The method by the name Wails knows it by in the app, as the
+		// generated bindings name it, so a call named wrong fails here as it
+		// fails there.
 		name, bound := strings.CutPrefix(call.Name, boundAs)
 		if !bound {
 			failed(w, http.StatusNotFound, fmt.Errorf("%s is no method of the app, Wails names them %s<Method>", call.Name, boundAs))
@@ -670,7 +678,7 @@ func (b *bridge) handler(dist string) http.Handler {
 	// Undo or Redo in the Edit menu, which tells the window as appMenu
 	// does, see menu.go.
 	mux.HandleFunc("POST /bridge/menu/{how}", func(w http.ResponseWriter, r *http.Request) {
-		how := undoHow(r.PathValue("how"))
+		how := UndoHow(r.PathValue("how"))
 		if how != undoIt && how != redoIt {
 			http.Error(w, `{"error":"undo or redo"}`, http.StatusBadRequest)
 			return

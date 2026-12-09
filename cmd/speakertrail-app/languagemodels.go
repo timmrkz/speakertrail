@@ -64,20 +64,20 @@ type LanguageState struct {
 	Seq int64 `json:"seq"`
 }
 
-// standingMark is how a language model stands: ok, warn or err.
-type standingMark string
+// StandingMark is how a language model stands: ok, warn or err.
+type StandingMark string
 
 const (
-	markOK   standingMark = "ok"
-	markWarn standingMark = "warn"
-	markErr  standingMark = "err"
+	markOK   StandingMark = "ok"
+	markWarn StandingMark = "warn"
+	markErr  StandingMark = "err"
 )
 
 // LanguageStanding is whether drafts can be written: ok, warn when a
 // download would do, err when this Mac or this build cannot. Why says
 // what stands in the way, empty when nothing does.
 type LanguageStanding struct {
-	Mark standingMark `json:"mark"`
+	Mark StandingMark `json:"mark"`
 	Why  string       `json:"why"`
 }
 

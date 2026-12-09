@@ -20,13 +20,13 @@ import (
 // web/src/lib/fieldundo.ts, and anywhere else, or in a field showing
 // what the app put in with no step of its own, the app takes back the
 // last change Tim made, see internal/store/history.go.
-// undoHow is what the Edit menu asks the page to do.
-type undoHow string
+// UndoHow is what the Edit menu asks the page to do.
+type UndoHow string
 
 // Undo and Redo in the Edit menu.
 const (
-	undoIt undoHow = "undo"
-	redoIt undoHow = "redo"
+	undoIt UndoHow = "undo"
+	redoIt UndoHow = "redo"
 )
 
 func appMenu(app *application.App) *application.Menu {
@@ -36,7 +36,7 @@ func appMenu(app *application.App) *application.Menu {
 	}
 	menu.AddRole(application.FileMenu)
 	edit := menu.AddSubmenu("Edit")
-	tell := func(how undoHow) {
+	tell := func(how UndoHow) {
 		if w := app.Window.Current(); w != nil {
 			undoEvent.to(emitterFunc(w.EmitEvent), how)
 		}

@@ -13,9 +13,9 @@ import (
 )
 
 type linksPeople struct {
-	People []personJSON
+	People []Person
 	Counts map[string]int
-	Links  *linksJSON
+	Links  *LinksFound
 }
 
 // Links pasted into the search say what Add would do with them, Add adds
@@ -172,14 +172,14 @@ func TestUndoAddingPeople(t *testing.T) {
 	if _, err := a.Person(added.New[0]); !Missing(err) {
 		t.Errorf("the person taken out is still there: %v", err)
 	}
-	var jo personDetail
+	var jo PersonDetail
 	if into(&jo)(a.Person(found)); jo.Connected {
 		t.Error("Jo is still connected after the undo")
 	}
 	if err := into(&u)(a.Redo()); err != nil || !u.Done || u.Said != "Put back 1 person you added" {
 		t.Fatalf("redo: %v %+v", err, u)
 	}
-	var back personDetail
+	var back PersonDetail
 	if err := into(&back)(a.Person(added.New[0])); err != nil || back.Name != "neu-hier-3" || !back.Connected {
 		t.Errorf("after the redo: %v %+v", err, back)
 	}
@@ -205,7 +205,7 @@ func TestPastingAProfile(t *testing.T) {
 		}
 		Named bool
 	}
-	if err := into(&out)(a.PasteProfile(added.New[0], page)); err != nil {
+	if err := into(&out)(a.pasteProfile(added.New[0], page)); err != nil {
 		t.Fatalf("paste: %v", err)
 	}
 	if out.Person.Name != "Neu Hier" || out.Person.Headline != "Gründerin | Hier Studio" || out.Person.City != "Dortmund" || out.Person.ProfileReadAt == nil || !out.Named {
@@ -230,10 +230,10 @@ func TestPastingAProfile(t *testing.T) {
 			t.Errorf("after Undo %+v", p)
 		}
 	})
-	if _, err := a.PasteProfile(added.New[0], "  \n "); !Refused(err) {
+	if _, err := a.pasteProfile(added.New[0], "  \n "); !Refused(err) {
 		t.Errorf("an empty paste: %v", err)
 	}
-	if _, err := a.PasteProfile(999999, page); !Missing(err) {
+	if _, err := a.pasteProfile(999999, page); !Missing(err) {
 		t.Errorf("nobody: %v", err)
 	}
 }

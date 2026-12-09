@@ -88,7 +88,7 @@ endif
 # and commit, is BUILD_VERSION.
 VERSION := $(shell awk -F'"' '/^const appVersion = /{ print $$2; exit }' cmd/speakertrail-app/appfiles.go)
 
-UI_SOURCES := $(shell find web/src web/public -type f 2>/dev/null) web/index.html web/package.json \
+UI_SOURCES := $(shell find web/src web/public web/bindings -type f 2>/dev/null) web/index.html web/package.json \
 	web/vite.config.ts web/tsconfig.json
 UI_BUILT := web/dist/index.html
 # The .txt is the update key's public half, built into the app, so a new

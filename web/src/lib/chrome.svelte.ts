@@ -1,7 +1,7 @@
 // Ported from FrameFairy's lib/chrome.svelte.ts at 57bca0c. It asks the
 // app's call Chrome and hears the event chrome. The report window
 // follows its own, Chrome('report') and the event chrome-report.
-import { api, onChrome, type Chrome } from './api'
+import { api, onChrome, WindowName, type Chrome } from './api'
 
 // Where macOS put the title bar and its buttons. All zeros away from
 // macOS, where the system draws its own title bar, and then the bar is
@@ -33,9 +33,9 @@ class TitleBar {
   // a resize, either way through fullscreen, another display, another
   // scale, light or dark, or back from the Dock, see watchChrome in
   // chrome.go.
-  follow(window: 'app' | 'report' = 'app'): () => void {
+  follow(window: WindowName = WindowName.windowApp): () => void {
     api
-      .chrome(window)
+      .Chrome(window)
       .then((c) => (this.chrome = c))
       .catch(() => {})
     return onChrome(window, (c) => (this.chrome = c))

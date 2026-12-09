@@ -3,10 +3,10 @@
 // the event language whenever that changes, and this is asked once when a
 // screen that shows it opens and after each press. The same as the speech
 // models, see speech.svelte.ts and cmd/speakertrail-app/languagemodels.go.
-import { api, onLanguage, type LanguageModel, type LanguageState } from './api'
+import { api, onLanguage, StandingMark, type LanguageModel, type LanguageState } from './api'
 
 class LanguageWatch {
-  state = $state<LanguageState>({ models: [], folder: '', server: false, standing: { mark: 'ok', why: '' }, seq: 0 })
+  state = $state<LanguageState>({ models: [], folder: '', server: false, standing: { mark: StandingMark.markOK, why: '' }, seq: 0 })
   // Whether the app has answered once, so nothing is said about the
   // models before it is known.
   loaded = $state(false)
@@ -25,7 +25,7 @@ class LanguageWatch {
 
   async read() {
     try {
-      this.take(await api.language())
+      this.take(await api.Language())
     } catch {
       // Settings says what went wrong when it asks itself.
     }

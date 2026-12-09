@@ -21,13 +21,13 @@
   import ThemeRow from '../lib/components/ThemeRow.svelte'
 
   const settings = new Load<Setting[]>()
-  settings.run(api.settings)
+  settings.run(api.Settings)
   // What Undo and Redo in the Edit menu took back or did again shows at
   // once. Only a change after Settings opened counts.
   const undoneAt = undoHistory.changed
   $effect(() => {
     if (undoHistory.changed === undoneAt) return
-    untrack(() => settings.run(api.settings, { quiet: true }))
+    untrack(() => settings.run(api.Settings, { quiet: true }))
   })
 
   let q = $state('')
@@ -79,7 +79,7 @@
 
   {#if settings.error && !settings.data}
     <EmptyState icon="alert" tone="bad" title="Could not load the settings" text={settings.error}>
-      <button class="btn" type="button" onclick={() => settings.run(api.settings)}><Icon name="refresh" />Try again</button>
+      <button class="btn" type="button" onclick={() => settings.run(api.Settings)}><Icon name="refresh" />Try again</button>
     </EmptyState>
   {:else if !settings.data}
     <Skeleton count={6} />

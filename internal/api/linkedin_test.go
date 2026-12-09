@@ -79,7 +79,7 @@ func TestLinkedInOpensInTheChosenProfile(t *testing.T) {
 	var where struct {
 		App, Folder string
 		Known       bool
-		Browsers    []browserJSON
+		Browsers    []Browser
 	}
 	if err := into(&where)(a.SetLinkedin("Google Chrome", "Profile 1")); err != nil || !where.Known || where.Folder != "Profile 1" {
 		t.Errorf("choose: %v %+v", err, where)

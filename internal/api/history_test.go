@@ -18,13 +18,13 @@ func TestUndoAndRedoChangesToAPerson(t *testing.T) {
 		id = p.ID
 		return nil
 	})
-	if _, err := a.PatchPerson(id, personPatch{Connected: ptr(true)}); err != nil {
+	if _, err := a.PatchPerson(id, PersonPatch{Connected: ptr(true)}); err != nil {
 		t.Fatalf("connect: %v", err)
 	}
 	if err := a.PatchProfile(id, "rejected"); err != nil {
 		t.Fatalf("reject: %v", err)
 	}
-	var p personDetail
+	var p PersonDetail
 	step := func(how string) store.Undone {
 		t.Helper()
 		do := a.Undo
@@ -67,7 +67,7 @@ func TestAnUndoOfWhatChangedSinceIsRefused(t *testing.T) {
 		id = p.ID
 		return nil
 	})
-	a.PatchPerson(id, personPatch{Notes: ptr("Töpfert")})
+	a.PatchPerson(id, PersonPatch{Notes: ptr("Töpfert")})
 	st.Update(func(d *store.Data) error {
 		d.Person(id).Notes = "changed elsewhere"
 		return nil
@@ -82,18 +82,18 @@ func TestAnUndoOfWhatChangedSinceIsRefused(t *testing.T) {
 // so the page opens it.
 func TestUndoSearchesExclusionsTheTemplateAndSettings(t *testing.T) {
 	a, _, _ := newAPI(t)
-	var s searchJSON
+	var s Source
 	if err := into(&s)(a.AddSearch("Keramik Köln")); err != nil {
 		t.Fatalf("add a search: %v", err)
 	}
-	if _, err := a.PatchSearch(s.ID, searchPatch{Paused: ptr(true)}); err != nil {
+	if _, err := a.PatchSearch(s.ID, SearchPatch{Paused: ptr(true)}); err != nil {
 		t.Fatalf("pause: %v", err)
 	}
-	var added exclusionsJSON
+	var added Exclusions
 	if err := into(&added)(a.AddExclusion("Hochzeitsplanung")); err != nil {
 		t.Fatalf("add an exclusion: %v", err)
 	}
-	var x exclusionJSON
+	var x Exclusion
 	for _, e := range added.Exclusions {
 		if e.Phrase == "Hochzeitsplanung" {
 			x = e
@@ -115,7 +115,7 @@ func TestUndoSearchesExclusionsTheTemplateAndSettings(t *testing.T) {
 			t.Fatalf("undo: %v %+v, want %+v", err, u, want)
 		}
 	}
-	var tpl templateJSON
+	var tpl FirstMessageTemplate
 	undo(store.TemplateThing())
 	into(&tpl)(a.Template(), nil)
 	if tpl.Changed {
@@ -136,24 +136,24 @@ func TestUndoSearchesExclusionsTheTemplateAndSettings(t *testing.T) {
 		t.Errorf("after undo the setting is %s, want 10", set.Value)
 	}
 	undo(store.ExclusionThing(x.ID))
-	var xs exclusionsJSON
+	var xs Exclusions
 	into(&xs)(a.Exclusions(), nil)
-	if !slices.ContainsFunc(xs.Exclusions, func(e exclusionJSON) bool { return e.ID == x.ID && e.Phrase == "Hochzeitsplanung" }) {
+	if !slices.ContainsFunc(xs.Exclusions, func(e Exclusion) bool { return e.ID == x.ID && e.Phrase == "Hochzeitsplanung" }) {
 		t.Errorf("after undo the exclusions are %+v, want Hochzeitsplanung back with its id", xs)
 	}
 	undo(store.ExclusionThing(x.ID))
 	undo(store.SearchThing(s.ID))
 	undo(store.SearchThing(s.ID))
 	var list struct {
-		Sources []searchJSON `json:"sources"`
+		Sources []Source `json:"sources"`
 	}
 	into(&list)(a.Searches(""), nil)
-	if slices.ContainsFunc(list.Sources, func(o searchJSON) bool { return o.ID == s.ID }) {
+	if slices.ContainsFunc(list.Sources, func(o Source) bool { return o.ID == s.ID }) {
 		t.Error("after undoing the add the search is still there")
 	}
 	a.Redo()
 	into(&list)(a.Searches(""), nil)
-	if !slices.ContainsFunc(list.Sources, func(o searchJSON) bool { return o.ID == s.ID && o.Status == "candidate" }) {
+	if !slices.ContainsFunc(list.Sources, func(o Source) bool { return o.ID == s.ID && o.Status == "candidate" }) {
 		t.Errorf("after redo the searches are %+v, want Keramik Köln back with its id", list.Sources)
 	}
 }

@@ -215,14 +215,24 @@ func TestQuittingWithABuildReadyInstallsIt(t *testing.T) {
 	c.mu.Lock()
 	c.leaving = false
 	c.mu.Unlock()
-	c.keepForRestore()
+	c.keepForRestore(true)
 	c.installOnQuit()
 	if len(started) != 0 {
 		t.Errorf("started on the way out for Restore: %v", started)
 	}
-
+	// A Restore that failed lets the build go in on the next quit.
 	c.mu.Lock()
-	c.restoring = false
+	c.leaving = false
+	c.mu.Unlock()
+	c.keepForRestore(false)
+	c.installOnQuit()
+	if len(started) != 1 {
+		t.Errorf("after a Restore that failed, started %v, want the build", started)
+	}
+
+	started = nil
+	c.mu.Lock()
+	c.leaving = false
 	c.relaunching = true
 	c.mu.Unlock()
 	c.installOnQuit()

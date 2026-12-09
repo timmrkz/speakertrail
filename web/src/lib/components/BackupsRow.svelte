@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, onBackups, type BackupAbout, type BackupsState } from '../api'
+  import { api, ApiError, onBackups, type BackupAbout, type BackupsState } from '../api'
   import { fmtDateTime, plural, size } from '../format'
   import { Problem } from '../problem.svelte'
   import Busy from './Busy.svelte'
@@ -27,6 +27,14 @@
   let all = $state(false)
 
   const backing = $derived(pressing === 'now' || !!st?.busy)
+
+  // What the app refused, like a backup while one is being made, is said
+  // as it is, and Tim can put it right himself. What failed on the Mac
+  // has Report beside it.
+  function said(p: Problem, err: unknown) {
+    if (err instanceof ApiError && err.refused) p.say(err)
+    else p.failed(err)
+  }
   const shown = $derived(st ? (all ? st.backups : st.backups.slice(0, FEW)) : [])
 
   async function read() {
@@ -43,7 +51,7 @@
     try {
       st = await api.BackUpNow()
     } catch (err) {
-      problem.failed(err)
+      said(problem, err)
     } finally {
       pressing = ''
     }
@@ -55,7 +63,7 @@
     try {
       st = await api.ChooseBackupFolder(useDefault)
     } catch (err) {
-      problem.failed(err)
+      said(problem, err)
     } finally {
       pressing = ''
     }
@@ -66,7 +74,7 @@
     try {
       await api.ShowBackups()
     } catch (err) {
-      problem.say(err)
+      said(problem, err)
     }
   }
 
@@ -77,7 +85,7 @@
     try {
       about = await api.LookAtBackup(name)
     } catch (err) {
-      restoreProblem.say(err)
+      said(restoreProblem, err)
     }
   }
 
@@ -95,7 +103,7 @@
       // The app quits from here and opens again with the backup.
       await api.RestoreBackup(asking)
     } catch (err) {
-      restoreProblem.failed(err)
+      said(restoreProblem, err)
       restoring = false
     }
   }
@@ -170,7 +178,7 @@
     {#if restoreProblem.text}<ProblemNote of={restoreProblem} />{/if}
     {#snippet actions()}
       <button class="btn" type="button" disabled={restoring} onclick={cancel}>Cancel</button>
-      <button class="btn primary" type="button" disabled={!about || restoring} onclick={restore}>
+      <button class="btn primary" type="button" disabled={!about || restoring || backing} title={backing && !restoring ? 'A backup is being made. Restore once it is done' : undefined} onclick={restore}>
         {#if restoring}<Busy />{/if}{restoring ? 'Restoring' : 'Restore'}
       </button>
     {/snippet}

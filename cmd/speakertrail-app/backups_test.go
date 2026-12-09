@@ -1,11 +1,14 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
+	apipkg "github.com/timmrkz/speakertrail/internal/api"
 	"github.com/timmrkz/speakertrail/internal/backups"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
@@ -29,6 +32,19 @@ func backingOver(t *testing.T, idle bool) (*backing, string, *[]string) {
 		reopen: func() error { *did = append(*did, "reopen"); return nil },
 		quit:   func() { *did = append(*did, "quit") },
 	}
+	// A build that is ready is kept before anything is staged, so a quit
+	// while Restore backs up never puts it in place.
+	b.keepUpdate = func(keep bool) {
+		_, err := os.Stat(filepath.Join(dir, store.RestoreDir))
+		switch {
+		case keep && err == nil:
+			*did = append(*did, "kept the build too late")
+		case keep:
+			*did = append(*did, "kept the build")
+		default:
+			*did = append(*did, "let the build go")
+		}
+	}
 	e, err := b.k.BackUp()
 	if err != nil {
 		t.Fatal(err)
@@ -41,8 +57,8 @@ func TestRestoreQuitsAndOpensAgainWithTheBackupWaiting(t *testing.T) {
 	if err := b.restore(name); err != nil {
 		t.Fatal(err)
 	}
-	if got := *did; len(got) != 2 || got[0] != "reopen" || got[1] != "quit" {
-		t.Errorf("restore did %q, want reopen and quit", got)
+	if got := *did; !slices.Equal(got, []string{"kept the build", "reopen", "quit"}) {
+		t.Errorf("restore did %q, want the build kept, reopen and quit", got)
 	}
 	if !b.restoring.Load() {
 		t.Error("Cmd+Q's question would be asked on the way out")
@@ -54,8 +70,8 @@ func TestRestoreQuitsAndOpensAgainWithTheBackupWaiting(t *testing.T) {
 
 func TestNoRestoreWhileARunGoes(t *testing.T) {
 	b, name, did := backingOver(t, false)
-	if err := b.restore(name); err == nil {
-		t.Fatal("restored while a run goes")
+	if err := backupError(b.restore(name)); !refused(err) {
+		t.Fatalf("restored while a run goes: %v, want it refused", err)
 	}
 	if len(*did) != 0 || b.restoring.Load() {
 		t.Errorf("restore did %q", *did)
@@ -70,8 +86,8 @@ func TestAFailedRestoreLetsRunsStartAgain(t *testing.T) {
 	if err := b.restore("Speaker Trail 2020-01-01 at 00.00.00.zip"); err == nil {
 		t.Fatal("a backup that is not there was restored")
 	}
-	if got := *did; len(got) != 1 || got[0] != "reopened the engine" {
-		t.Errorf("restore did %q, want the engine open again", got)
+	if got := *did; !slices.Equal(got, []string{"kept the build", "let the build go", "reopened the engine"}) {
+		t.Errorf("restore did %q, want the build let go and the engine open again", got)
 	}
 }
 
@@ -91,4 +107,10 @@ func TestNoBackupIsMadeOnceTheAppStopped(t *testing.T) {
 		t.Error("the hourly look still runs")
 	default:
 	}
+}
+
+// refused says err is one the window hears as refused, see backupError.
+func refused(err error) bool {
+	var f *apipkg.Failure
+	return errors.As(err, &f) && f.Refused
 }

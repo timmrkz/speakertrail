@@ -79,19 +79,23 @@ Each backup in Settings has Restore, shown under the pointer. It asks
 first, saying how many people and searches the backup holds. Then:
 
 1. The app refuses while a run goes, as Relaunch does on Updates.
-2. The files as they are now are backed up, so the restore can be taken
+2. The backup is checked: a file of at most 256 MB, a zip with
+   `speakertrail.json` that can be read, of a version this build knows,
+   with texts and judgements that are JSON. A backup made by a newer
+   Speaker Trail is refused, as the app's file is, see `store.Version`.
+3. The files as they are now are backed up, so the restore can be taken
    back by restoring that one. If that backup fails, nothing is
-   restored. On a new Mac with nothing yet, there is nothing to back up.
-3. The backup is checked: a zip with `speakertrail.json` that can be
-   read, of a version this build knows, with texts and judgements that
-   are JSON. A backup made by a newer Speaker Trail is refused, as the
-   app's file is, see `store.Version`.
+   restored. While the app holds nobody, as on a new Mac, there is
+   nothing to keep and no backup is made, as with the daily one.
 4. Its files wait in `restore/` in the app's folder, written whole and
    then renamed into place.
 5. The app quits and opens again, by a step of its own that waits for it
    to be gone, `reopen.go`, the way Relaunch opens a new build. A build
    of Updates that is ready does not go in place on this quit, since it
    would swap the app while the step opens it. It goes in on the next.
+   It is held from the moment Restore is pressed, so quitting while the
+   backup of step 3 is made holds it too, and a Restore that fails lets
+   it go again.
 6. `store.Open` puts the waiting files in place before it reads the
    app's file. The files as they were go to `before-restore/` first. A
    file the backup lacks is removed, so verdicts of the people before

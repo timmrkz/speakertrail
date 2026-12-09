@@ -361,3 +361,106 @@ func TestANewMacWithNobodyMakesNoBackupBesideRealOnes(t *testing.T) {
 		t.Errorf("%d backups, want the one from the old Mac", n)
 	}
 }
+
+// On a new Mac the app holds nobody yet, though it wrote its file at
+// start. Restore puts the old Mac's backup in place without first
+// backing up that nobody beside it.
+func TestARestoreOnANewMacBacksUpNobodyFirst(t *testing.T) {
+	old, _ := keeper(t)
+	add(t, old, "ada")
+	first, err := old.BackUp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, _ := old.Folder()
+
+	fresh, c := keeper(t)
+	if err := fresh.Store.Update(func(d *store.Data) error { return d.Start(fresh.now()) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh.SetFolder(folder); err != nil {
+		t.Fatal(err)
+	}
+	c.move(48 * time.Hour)
+	if about, err := fresh.Restore(first.Name); err != nil || about.People != 1 {
+		t.Fatalf("Restore: %+v, %v", about, err)
+	}
+	if list := names(t, fresh); len(list) != 1 || list[0] != first.Name {
+		t.Errorf("backups %q, want only the one from the old Mac", list)
+	}
+}
+
+// What Tim can put right himself, or need not, is refused: a backup
+// being made, a name or a file that is no backup. The Mac failing, like
+// a folder it cannot write, is not.
+func TestWhatCannotBeIsRefusedAndTheMacFailingIsNot(t *testing.T) {
+	k, c := keeper(t)
+	add(t, k, "ada")
+	first, err := k.BackUp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, _ := k.Folder()
+	notZip := "Speaker Trail 2026-12-01 at 10.00.00.zip"
+	if err := os.WriteFile(filepath.Join(folder, notZip), []byte("not a zip"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"../x", "speakertrail.json", "Speaker Trail 2026-12-07 at 22.00.00.zip", notZip} {
+		if _, err := k.Look(name); !Refused(err) {
+			t.Errorf("Look(%q): %v, want it refused", name, err)
+		}
+		if _, err := k.Restore(name); !Refused(err) {
+			t.Errorf("Restore(%q): %v, want it refused", name, err)
+		}
+	}
+	if !Refused(ErrBusy) || !Refused(ErrClosed) {
+		t.Error("a backup being made, or the app quitting, is not refused")
+	}
+
+	// The folder turns into a file: the backup of what is here fails,
+	// and that is the Mac failing, not Tim asking wrong.
+	add(t, k, "bo")
+	c.move(time.Minute)
+	held := filepath.Join(t.TempDir(), first.Name)
+	if err := os.Rename(filepath.Join(folder, first.Name), held); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(folder, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.BackUp(); err == nil || Refused(err) {
+		t.Errorf("a backup into a file: %v, want it failed, not refused", err)
+	}
+}
+
+// A file named like a backup but larger than any backup is refused
+// before it is read.
+func TestAFileTooLargeToBeABackupIsNotRead(t *testing.T) {
+	k, _ := keeper(t)
+	add(t, k, "ada")
+	if _, err := k.BackUp(); err != nil {
+		t.Fatal(err)
+	}
+	folder, _ := k.Folder()
+	name := "Speaker Trail 2026-12-01 at 10.00.00.zip"
+	f, err := os.Create(filepath.Join(folder, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Sparse, so the test writes nothing of its size.
+	if err := f.Truncate(maxFile + 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Look(name); !Refused(err) || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("Look: %v, want it refused as too large", err)
+	}
+	if _, err := k.Restore(name); !Refused(err) || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("Restore: %v, want it refused as too large", err)
+	}
+}

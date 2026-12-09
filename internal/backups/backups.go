@@ -61,6 +61,26 @@ var ErrBusy = errors.New("a backup is being made already")
 // ErrClosed says the app is on its way out and makes no more backups.
 var ErrClosed = errors.New("the app is quitting")
 
+// maxFile is the largest file Look and Restore read as a backup. One of
+// Tim's is a few megabytes, packed. A larger file named like a backup is
+// refused before it is read, so it is never held in memory.
+const maxFile = 256 << 20
+
+// refused is an error that asks for what cannot be: a name or a file
+// that is no backup. Tim can put it right himself, or need not. The rest
+// are the Mac failing, like a folder it cannot write.
+type refused struct{ error }
+
+func (r refused) Unwrap() error { return r.error }
+
+// Refused says err asks for what cannot be, rather than the Mac failing:
+// a backup being made already, the app quitting, or a name or a file
+// that is no backup.
+func Refused(err error) bool {
+	var r refused
+	return errors.Is(err, ErrBusy) || errors.Is(err, ErrClosed) || errors.As(err, &r)
+}
+
 // Keeper makes the backups. It is safe to use from several goroutines.
 type Keeper struct {
 	Store *store.Store
@@ -464,31 +484,62 @@ func sameDay(a, b time.Time) bool {
 func (k *Keeper) path(name string) (string, error) {
 	folder, _ := k.Folder()
 	if name != filepath.Base(name) || parse(name).IsZero() {
-		return "", fmt.Errorf("%q is not a backup", name)
+		return "", refused{fmt.Errorf("%q is not a backup", name)}
 	}
 	p := filepath.Join(folder, name)
 	info, err := os.Lstat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", refused{fmt.Errorf("%q is no longer in the folder", name)}
+	}
 	if err != nil {
 		return "", err
 	}
 	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%q is not a backup", name)
+		return "", refused{fmt.Errorf("%q is not a backup", name)}
 	}
 	return p, nil
+}
+
+// open opens the backup called name in the folder, and reads what it
+// holds, refused when it is no backup or too large to be one.
+func (k *Keeper) open(name string) (*os.File, int64, store.About, error) {
+	p, err := k.path(name)
+	if err != nil {
+		return nil, 0, store.About{}, err
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, 0, store.About{}, err
+	}
+	info, err := f.Stat()
+	switch {
+	case err != nil:
+	case !info.Mode().IsRegular():
+		err = refused{fmt.Errorf("%q is not a backup", name)}
+	case info.Size() > maxFile:
+		err = refused{errors.New("this file is too large to be a backup of Speaker Trail")}
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, 0, store.About{}, err
+	}
+	about, err := store.ReadBackup(f, info.Size())
+	if err != nil {
+		_ = f.Close()
+		return nil, 0, store.About{}, refused{err}
+	}
+	return f, info.Size(), about, nil
 }
 
 // Look says what the backup called name holds, for Tim to see before he
 // restores it.
 func (k *Keeper) Look(name string) (store.About, error) {
-	p, err := k.path(name)
+	f, _, about, err := k.open(name)
 	if err != nil {
 		return store.About{}, err
 	}
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return store.About{}, err
-	}
-	return store.ReadBackup(bytes.NewReader(b), int64(len(b)))
+	_ = f.Close()
+	return about, nil
 }
 
 // Restore puts the backup called name in place for the next time the app
@@ -506,23 +557,26 @@ func (k *Keeper) Restore(name string) (store.About, error) {
 }
 
 func (k *Keeper) restore(name string) (store.About, error) {
-	p, err := k.path(name)
+	f, size, _, err := k.open(name)
 	if err != nil {
 		return store.About{}, err
 	}
-	b, err := os.ReadFile(p)
-	if err != nil {
+	defer func() { _ = f.Close() }()
+	// What is here now first, unless it holds nobody, as on a new Mac,
+	// where the app wrote its file at start: a backup of that would be
+	// the newest beside the real ones, as in Daily. A restore that cannot
+	// keep what is here does not go on.
+	current, err := k.Store.Current()
+	switch {
+	case errors.Is(err, store.ErrNothingYet):
+	case err != nil:
 		return store.About{}, err
+	case current.People > 0:
+		if _, err := k.backUp(); err != nil {
+			return store.About{}, fmt.Errorf("what is here now could not be backed up first, so nothing was restored: %w", err)
+		}
 	}
-	if _, err := store.ReadBackup(bytes.NewReader(b), int64(len(b))); err != nil {
-		return store.About{}, err
-	}
-	// What is here now first, unless there is nothing yet, as on a new
-	// Mac. A restore that cannot keep what is here does not go on.
-	if _, err := k.backUp(); err != nil && !errors.Is(err, store.ErrNothingYet) {
-		return store.About{}, fmt.Errorf("what is here now could not be backed up first, so nothing was restored: %w", err)
-	}
-	about, err := store.Stage(k.Dir, bytes.NewReader(b), int64(len(b)))
+	about, err := store.Stage(k.Dir, f, size)
 	if err != nil {
 		return store.About{}, err
 	}

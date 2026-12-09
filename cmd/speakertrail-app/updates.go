@@ -986,12 +986,14 @@ func (c *updating) saidStarted() {
 // app quits for Restore, which opens this build again by a step of its
 // own, see reopen.go. Both at once would race: one opens the app while
 // the other swaps it. The build goes in place on the next quit instead.
-func (c *updating) keepForRestore() {
+// Restore keeps it from before it starts, so a quit while it backs up
+// leaves the build too, and lets it go again when it fails.
+func (c *updating) keepForRestore(keep bool) {
 	if c == nil {
 		return
 	}
 	c.mu.Lock()
-	c.restoring = true
+	c.restoring = keep
 	c.mu.Unlock()
 }
 

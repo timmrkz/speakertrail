@@ -41,8 +41,9 @@ type backing struct {
 	reopen func() error
 	quit   func()
 	// keepUpdate keeps a build that is ready from going in place as the
-	// app quits for Restore, see updating.keepForRestore.
-	keepUpdate func()
+	// app quits for Restore, or lets it go again when Restore failed, see
+	// updating.keepForRestore.
+	keepUpdate func(keep bool)
 	// restoring is set once a restore is staged and the app is on its
 	// way out, so Cmd+Q's question is not asked, see leaving.asked.
 	restoring atomic.Bool
@@ -87,26 +88,35 @@ func (b *backing) stop() {
 	})
 }
 
+// errRunGoing refuses Restore while a run goes.
+var errRunGoing = errors.New("a run is going. Restore when it is done")
+
 // restore puts the backup called name in place and opens the app again.
 // Never while a run goes, which the quit would stop half way, as
-// Relaunch on Updates.
+// Relaunch on Updates. A build that is ready is kept from going in place
+// from the start, since Tim may quit while Restore backs up what is here,
+// and the app then still opens again.
 func (b *backing) restore(name string) error {
 	reopen := func() {}
 	if b.idle != nil {
 		var ok bool
 		if reopen, ok = b.idle(); !ok {
-			return errors.New("a run is going. Restore when it is done")
+			return errRunGoing
 		}
 	}
+	keep := func(keep bool) {
+		if b.keepUpdate != nil {
+			b.keepUpdate(keep)
+		}
+	}
+	keep(true)
 	if _, err := b.k.Restore(name); err != nil {
+		keep(false)
 		reopen()
 		return err
 	}
 	theLog.line(zerolog.InfoLevel, "backups").Msg("a backup is restored once the app opens again")
 	b.restoring.Store(true)
-	if b.keepUpdate != nil {
-		b.keepUpdate()
-	}
 	if err := b.reopen(); err != nil {
 		// The backup waits all the same, and is put in place the next
 		// time Tim opens the app.
@@ -125,7 +135,7 @@ func (s *SpeakerTrail) Backups() backups.State { return s.backups.k.State() }
 // BackUpNow makes a backup now, whether one is due or not.
 func (s *SpeakerTrail) BackUpNow() (backups.State, error) {
 	if _, err := s.backups.k.BackUp(); err != nil {
-		return backups.State{}, failure(err)
+		return backups.State{}, backupError(err)
 	}
 	return s.backups.k.State(), nil
 }
@@ -167,19 +177,30 @@ func (s *SpeakerTrail) ShowBackups() error {
 	} else if _, err := os.Stat(target); err != nil {
 		return refusal(errors.New("there is no backup yet, and no folder to show"))
 	}
-	return refusal(s.backups.show(target))
+	return failure(s.backups.show(target))
 }
 
 // LookAtBackup says what the backup called name in the folder holds, for
 // Tim to see before he restores it.
 func (s *SpeakerTrail) LookAtBackup(name string) (store.About, error) {
 	about, err := s.backups.k.Look(name)
-	return about, refusal(err)
+	return about, backupError(err)
 }
 
 // RestoreBackup backs up what is here, puts the backup called name in
 // place for the next start, quits and opens again. Refused while a run
 // goes.
 func (s *SpeakerTrail) RestoreBackup(name string) error {
-	return refusal(s.backups.restore(name))
+	return backupError(s.backups.restore(name))
+}
+
+// backupError is the backups' error as the window hears it: refused when
+// it asks for what cannot be, like a backup while one is being made or a
+// file that is no backup, which Tim can put right himself, and failed
+// when the Mac failed, like a folder it cannot write.
+func backupError(err error) error {
+	if backups.Refused(err) || errors.Is(err, errRunGoing) {
+		return refusal(err)
+	}
+	return failure(err)
 }

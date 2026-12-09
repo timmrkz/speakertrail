@@ -185,7 +185,7 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *SpeakerT
 			Log:  theLog.slog("backups", zerolog.TraceLevel),
 			Told: func(st backups.State) { backupsEvent.to(sh.tell, st) }},
 		pick: sh.pickFolder, show: sh.show, idle: e.CloseIfIdle, reopen: sh.reopen, quit: sh.quit,
-		keepUpdate: func() { ups.Load().keepForRestore() },
+		keepUpdate: func(keep bool) { ups.Load().keepForRestore(keep) },
 	}
 	// Nothing the app started outlives it: a run, a draft, a judging and a
 	// download are stopped, the microphone is closed and the speech model

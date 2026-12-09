@@ -99,7 +99,7 @@ with `dorny/paths-filter`. As in FrameFairy.
 
 | Changed | Starts |
 | --- | --- |
-| Go: any file outside `web/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `web/` Go reads, its Go files, `web/dist/.keep`, `web/.npmrc`, `web/package.json` and `web/src/lib/shapes.ts`, the filter `goread` | `go`, `make lint` and `make unit`, `bridge`, `make bridge-walks`, and `macos`, the app built on a Mac and its Go tests |
+| Go: any file outside `web/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `web/` Go reads, its Go files, `web/dist/.keep`, `web/.npmrc`, `web/package.json` and `web/bindings/`, which a Go test holds to what Wails makes of the Go, the filter `goread` | `go`, `make lint` and `make unit`, `bridge`, `make bridge-walks`, and `macos`, the app built on a Mac and its Go tests |
 | the interface: `web/`, the Makefile and `.github/workflows/` | `web`, `make interface` and the interface built, and `bridge`. Not `macos`, since the build of the pull request in `builds.yml` makes the app with its interface on a Mac already, and a Mac is scarce |
 | only the docs, `docs/`, any `.md`, `.claude/` | nothing |
 
@@ -249,7 +249,12 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   its own, the Go module and `@wailsio/runtime` together, through one
   group that spans Go and npm, because the two must be the same
   version, and only the window on the Mac would show it when they are
-  not. `internal/workflows` fails when they differ. The speech library's Go module is left out, because it moves
+  not. `internal/workflows` fails when they differ. A new Wails may
+  write `web/bindings` differently, so its pull request fails
+  `TestTheBindingsAreWhatWailsMakes` in CI until a session runs `make
+  unit`, which writes them anew, and pushes them to it. The tool's own
+  modules, which `go.mod` lists for `wails3`, move with the other Go
+  modules. The speech library's Go module is left out, because it moves
   with the checksums `carry.go` pins. TypeScript stays below 7 until
   svelte-check accepts 7. Playwright moves by hand, with
   `scripts/cloud-setup.sh`, once cloud sessions carry the Chromium it

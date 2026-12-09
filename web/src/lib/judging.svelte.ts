@@ -1,7 +1,7 @@
 // The judging under way, as the app says it stands: the language model
 // judges one person after another, and the app sends the event judge each
 // time it moves on. See internal/judge and docs/api.md, Judging.
-import { api, onJudge, type JudgeJob, type Judgement, type Judging, type PeopleFilter } from './api'
+import { api, onJudge, PeopleFilter, type JudgeJob, type Judgement, type Judging } from './api'
 import { Problem } from './problem.svelte'
 
 class JudgeWatch {
@@ -24,7 +24,7 @@ class JudgeWatch {
 
   async read() {
     try {
-      const j = await api.judging()
+      const j = await api.Judging()
       this.agreement = j.agreement
       this.rejected = j.rejected
       if (j.job) this.put(j.job)
@@ -52,7 +52,7 @@ class JudgeWatch {
     this.busy = true
     this.problem.clear()
     try {
-      this.put(await api.judge(from, filter))
+      this.put(await (from === 'decided' ? api.JudgeDecided() : api.Judge(filter ?? PeopleFilter.FilterNew)))
     } catch (e) {
       this.problem.say(e)
     } finally {
@@ -67,7 +67,7 @@ class JudgeWatch {
     this.takingBack = true
     this.problem.clear()
     try {
-      await api.takeBackJudged()
+      await api.TakeBackJudged()
       this.judged++
       await this.read()
     } catch (e) {
@@ -81,7 +81,7 @@ class JudgeWatch {
     if (this.busy) return
     this.busy = true
     try {
-      await api.stopJudging()
+      await api.StopJudging()
     } catch {
       // It ended meanwhile, and the event says so.
     } finally {

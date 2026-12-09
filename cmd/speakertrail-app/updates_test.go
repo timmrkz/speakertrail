@@ -1350,3 +1350,18 @@ func TestCheckIsAnsweredWithWhereThingsStand(t *testing.T) {
 		t.Errorf("Check on main: %s %q", s.Phase, s.Standing.Head)
 	}
 }
+
+// Before the channel list is read, the window is told an empty list of
+// channels, never null, since it reads the list as always there. The
+// macos job found it null on 8 December 2026, where the list came later
+// than on Linux.
+func TestTheChannelsAreAListBeforeTheListIsRead(t *testing.T) {
+	u := &updating{load: func() string { return "" }}
+	body, err := json.Marshal(u.State())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), `"channels":[]`) {
+		t.Errorf("before the list is read the window is told %s", body)
+	}
+}

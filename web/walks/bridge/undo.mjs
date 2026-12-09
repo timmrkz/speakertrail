@@ -175,7 +175,7 @@ const walks0 = [
       const state = page.locator('#linkedin .state')
       await state.filter({ hasText: /\S/ }).waitFor()
       const was = await state.innerText()
-      await page.evaluate(() => fetch('/api/linkedin', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'Google Chrome', folder: 'Profile 1' }) }))
+      await page.evaluate(() => window.__call('SetLinkedin', 'Google Chrome', 'Profile 1'))
       await page.reload()
       await state.filter({ hasText: 'Arbeit' }).waitFor()
       await menu(page, 'undo')

@@ -417,14 +417,6 @@ func (r *reporting) AttachPasted(name, data string) ReportDraft {
 	return r.attach("pasted", []handed{{name: name, data: b, err: err}})
 }
 
-// PastedTooBig turns away a paste too big to be read, by its name.
-func (r *reporting) PastedTooBig(name string) ReportDraft {
-	if name == "" {
-		name = "Pasted file"
-	}
-	return r.attach("pasted", []handed{{name: name, err: errTooBig}})
-}
-
 // RemovePicture removes a picture or a recording from the draft. It can
 // be put back.
 func (r *reporting) RemovePicture(id string) ReportDraft {
@@ -826,7 +818,7 @@ func (r *reporting) clear(sent []string) {
 
 // servePicture answers the report window's preview of a picture, by its
 // id alone, from the draft's folder and nowhere else, at
-// /api/report/picture?id=p3.
+// /report-picture?id=p3.
 func (r *reporting) servePicture(w http.ResponseWriter, req *http.Request) {
 	id := req.URL.Query().Get("id")
 	if r == nil || !pictureID.MatchString(id) {

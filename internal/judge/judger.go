@@ -131,12 +131,12 @@ func (j *Judger) Now() *Job {
 // to the ones before (Tim, 5 December 2026). Under Rejected whom the
 // model or the app rejected and the model has not judged on the brief and
 // text there are now, and the job is from rejected.
-func (j *Judger) Open(filter string) (Job, error) {
+func (j *Judger) Open(filter store.Filter) (Job, error) {
 	var ids []int64
 	j.Store.Read(func(d *store.Data) {
 		ids = d.JudgeList(filter, j.now())
 	})
-	if store.JudgeListOf(filter) == "rejected" {
+	if store.JudgeListOf(filter) == store.FilterRejected {
 		return j.Start("rejected", ids)
 	}
 	return j.Start("open", ids)

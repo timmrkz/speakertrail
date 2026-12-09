@@ -1,5 +1,6 @@
-// A tiny path router on the History API. The Go server answers index.html
-// for every path outside /api, so every path here is a real URL.
+// A tiny path router on the History API. The app answers index.html for
+// every path that is no file of the interface, so every path here is a
+// real URL.
 
 type Params = Record<string, string>
 
@@ -9,13 +10,12 @@ class Router {
 
   constructor() {
     window.addEventListener('popstate', () => this.sync())
-    // Same-origin links navigate in place. New tabs, downloads, /api and
+    // Same-origin links navigate in place. New tabs, downloads and
     // modified clicks keep the browser default.
     document.addEventListener('click', (e) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       const a = (e.target as Element | null)?.closest?.('a')
       if (!a || a.target || a.hasAttribute('download') || a.origin !== location.origin) return
-      if (a.pathname.startsWith('/api/')) return
       e.preventDefault()
       // The hash goes along, so a link can point at one part of a page.
       this.go(a.pathname + a.search + a.hash)

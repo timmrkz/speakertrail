@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, AppEvent, on, type BackupAbout, type BackupsState } from '../api'
+  import { api, onBackups, type BackupAbout, type BackupsState } from '../api'
   import { fmtDateTime, plural, size } from '../format'
   import { Problem } from '../problem.svelte'
   import Busy from './Busy.svelte'
@@ -31,7 +31,7 @@
 
   async function read() {
     try {
-      st = await api.backups()
+      st = await api.Backups()
     } catch (err) {
       problem.failed(err)
     }
@@ -41,7 +41,7 @@
     problem.clear()
     pressing = 'now'
     try {
-      st = await api.backUpNow()
+      st = await api.BackUpNow()
     } catch (err) {
       problem.failed(err)
     } finally {
@@ -53,7 +53,7 @@
     problem.clear()
     pressing = 'folder'
     try {
-      st = await api.pickBackupFolder(useDefault)
+      st = await api.ChooseBackupFolder(useDefault)
     } catch (err) {
       problem.failed(err)
     } finally {
@@ -64,7 +64,7 @@
   async function show() {
     problem.clear()
     try {
-      await api.showBackups()
+      await api.ShowBackups()
     } catch (err) {
       problem.say(err)
     }
@@ -75,7 +75,7 @@
     about = null
     restoreProblem.clear()
     try {
-      about = await api.lookAtBackup(name)
+      about = await api.LookAtBackup(name)
     } catch (err) {
       restoreProblem.say(err)
     }
@@ -93,7 +93,7 @@
     restoring = true
     try {
       // The app quits from here and opens again with the backup.
-      await api.restoreBackup(asking)
+      await api.RestoreBackup(asking)
     } catch (err) {
       restoreProblem.failed(err)
       restoring = false
@@ -101,7 +101,7 @@
   }
 
   $effect(() => {
-    const off = on(AppEvent.backups, (data) => (st = data))
+    const off = onBackups((data) => (st = data))
     read()
     return off
   })

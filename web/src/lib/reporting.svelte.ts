@@ -11,7 +11,7 @@ class Reporting {
   listen(): () => void {
     const off = onReportWindow((open) => (this.open = open))
     api
-      .reportWindowOpen()
+      .ReportWindowOpen()
       .then((open) => (this.open = open))
       .catch(() => {})
     return off

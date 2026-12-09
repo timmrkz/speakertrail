@@ -5,7 +5,7 @@
 // from another says so on Searches, and so does one that paused itself.
 // `make bridge-walks` runs it.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, call, callPath, isAnswer } from '../lib/bridge.mjs'
 
 let failed = 0
 async function walk(name, fn) {
@@ -45,7 +45,7 @@ const days = (page) => page.locator('main .rows-wrap').evaluate((wrap) => {
 for (const width of [1280, 390]) {
   await walk(`At ${width} px, New comes first, with no order to pick, a day at a time, the best fit first in each`, async (browser) => {
     const page = await browser.newPage({ viewport: { width, height: 800 } })
-    const answer = page.waitForResponse((r) => r.url().includes('/api/people?'))
+    const answer = page.waitForResponse((r) => isAnswer(r, 'People'))
     await page.goto(`${url}/app/people`)
     const body = await (await answer).json()
     await page.locator('main .prow').first().waitFor()
@@ -116,7 +116,7 @@ for (const width of [1280, 390]) {
     // On a day nobody came in, the first list has a line over it too,
     // right under the filters. The app's own answer without its last 24
     // hours shows it.
-    await page.route('**/api/people?*', async (route) => {
+    await page.route(`**${callPath('People')}`, async (route) => {
       const answer = await route.fetch()
       const body = await answer.json()
       await route.fulfill({ response: answer, json: { ...body, people: body.people.filter((p) => p.day) } })
@@ -175,7 +175,7 @@ await walk('Searches shows the searches in the order runs take them', async (bro
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   await page.goto(`${url}/app/searches`)
   await page.locator('li.search').first().waitFor()
-  const sent = await page.evaluate(() => fetch('/api/sources?kind=profile_search').then((r) => r.json()))
+  const sent = await call('Searches', '')
   const shown = await page.locator('li.search b').evaluateAll((b) => b.map((x) => x.textContent.trim()))
   expect(`Searches showed ${shown.join(', ')}, the Go side sent ${sent.sources.map((s) => s.query).join(', ')}`,
     shown.join('|') === sent.sources.map((s) => s.query).join('|'))
@@ -188,7 +188,7 @@ await walk('Searches shows the searches in the order runs take them', async (bro
 
 await walk('Searches opened on some words shows only the searches that hold them, and the count of every search', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
-  const every = await (await fetch(`${url}/api/sources?kind=profile_search`)).json()
+  const every = await call('Searches', '')
   await page.goto(`${url}/app/searches?q=k%C3%B6ln`)
   await page.locator('li.search').first().waitFor()
   const shown = await page.locator('li.search b').evaluateAll((b) => b.map((x) => x.textContent.trim()))

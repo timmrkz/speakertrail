@@ -1,9 +1,7 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
-	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -13,12 +11,13 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/timmrkz/speakertrail/internal/backups"
+	"github.com/timmrkz/speakertrail/internal/store"
 )
 
 // The backups of the app's files, made once a day into iCloud Drive or
 // the folder Tim picks, and put back with Restore, in Settings, Backups.
 // What a backup holds and how a restore goes is internal/backups and
-// store.Backup, see docs/backup.md. This is what the window asks, and
+// store.Backup, see docs/backup.md. This is what the window calls, and
 // the hourly look whether one is due.
 
 // backupEvery is how often the app looks whether a backup is due. It
@@ -117,99 +116,70 @@ func (b *backing) restore(name string) error {
 	return nil
 }
 
-// backupsAPI answers Settings, Backups, at /api/backups.
-//
-//	GET  /api/backups                   where the backups stand, backups.State
-//	POST /api/backups/now               makes a backup now
-//	POST /api/backups/folder            {"default": false} asks for a folder, true goes back to the default
-//	POST /api/backups/show              shows the newest backup, or the folder, in Finder
-//	GET  /api/backups/look?name=…       what a backup holds, store.About
-//	POST /api/backups/restore           {"name": "…"} restores it, and the app opens again
-//
-// Where the backups stand changes on its own too, as the daily backup is
-// made, and is sent as the event backups.
-type backupsAPI struct{ b *backing }
+// The calls of Settings, Backups. Where the backups stand changes on its
+// own too, as the daily backup is made, and is sent as the event backups.
 
-func (a backupsAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	k := a.b.k
-	failed := func(status int, err error) { refuse(w, status, err.Error()) }
-	switch r.Method + " " + r.URL.Path {
-	case "GET /api/backups":
-		answer(w, http.StatusOK, k.State())
-	case "POST /api/backups/now":
-		if _, err := k.BackUp(); err != nil {
-			failed(http.StatusConflict, err)
-			return
-		}
-		answer(w, http.StatusOK, k.State())
-	case "POST /api/backups/folder":
-		var body struct {
-			Default bool `json:"default"`
-		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-			refuse(w, http.StatusBadRequest, "The request is not valid JSON")
-			return
-		}
-		folder := ""
-		if !body.Default {
-			picked, err := a.b.pick()
-			if err != nil {
-				failed(http.StatusConflict, err)
-				return
-			}
-			if picked == "" {
-				answer(w, http.StatusOK, k.State())
-				return
-			}
-			folder = picked
-		}
-		if err := k.SetFolder(folder); err != nil {
-			failed(http.StatusConflict, err)
-			return
-		}
-		// A folder that holds no backup of today gets one, before the
-		// answer. Made after it, the event that says so could reach the
-		// window first, and the answer then put back the empty folder.
-		if _, _, err := k.Daily(); err != nil {
-			theLog.line(zerolog.WarnLevel, "backups").Err(err).Msg("no backup could be made in the folder picked")
-		}
-		answer(w, http.StatusOK, k.State())
-	case "POST /api/backups/show":
-		st := k.State()
-		target := st.Folder
-		if len(st.Backups) > 0 {
-			target = filepath.Join(st.Folder, st.Backups[0].Name)
-		} else if _, err := os.Stat(target); err != nil {
-			failed(http.StatusConflict, errors.New("there is no backup yet, and no folder to show"))
-			return
-		}
-		if err := a.b.show(target); err != nil {
-			failed(http.StatusConflict, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	case "GET /api/backups/look":
-		about, err := k.Look(r.URL.Query().Get("name"))
-		if err != nil {
-			failed(http.StatusConflict, err)
-			return
-		}
-		answer(w, http.StatusOK, about)
-	case "POST /api/backups/restore":
-		var body struct {
-			Name string `json:"name"`
-		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-			refuse(w, http.StatusBadRequest, "The request is not valid JSON")
-			return
-		}
-		if err := a.b.restore(body.Name); err != nil {
-			failed(http.StatusConflict, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	default:
-		refuse(w, http.StatusNotFound, "No such endpoint")
+// Backups is where the backups stand.
+func (s *SpeakerTrail) Backups() backups.State { return s.backups.k.State() }
+
+// BackUpNow makes a backup now, whether one is due or not.
+func (s *SpeakerTrail) BackUpNow() (backups.State, error) {
+	if _, err := s.backups.k.BackUp(); err != nil {
+		return backups.State{}, failure(err)
 	}
+	return s.backups.k.State(), nil
+}
+
+// ChooseBackupFolder asks for the folder backups go in, in the open box,
+// or with useDefault goes back to iCloud Drive. A folder that holds no
+// backup of today gets one before the answer: made after it, the event
+// that says so could reach the window first, and the answer then put
+// back the empty folder.
+func (s *SpeakerTrail) ChooseBackupFolder(useDefault bool) (backups.State, error) {
+	k := s.backups.k
+	folder := ""
+	if !useDefault {
+		picked, err := s.backups.pick()
+		if err != nil {
+			return backups.State{}, failure(err)
+		}
+		if picked == "" {
+			return k.State(), nil
+		}
+		folder = picked
+	}
+	if err := k.SetFolder(folder); err != nil {
+		return backups.State{}, refusal(err)
+	}
+	if _, _, err := k.Daily(); err != nil {
+		theLog.line(zerolog.WarnLevel, "backups").Err(err).Msg("no backup could be made in the folder picked")
+	}
+	return k.State(), nil
+}
+
+// ShowBackups shows the newest backup in Finder, or the folder while it
+// holds none.
+func (s *SpeakerTrail) ShowBackups() error {
+	st := s.backups.k.State()
+	target := st.Folder
+	if len(st.Backups) > 0 {
+		target = filepath.Join(st.Folder, st.Backups[0].Name)
+	} else if _, err := os.Stat(target); err != nil {
+		return refusal(errors.New("there is no backup yet, and no folder to show"))
+	}
+	return refusal(s.backups.show(target))
+}
+
+// LookAtBackup says what the backup called name in the folder holds, for
+// Tim to see before he restores it.
+func (s *SpeakerTrail) LookAtBackup(name string) (store.About, error) {
+	about, err := s.backups.k.Look(name)
+	return about, refusal(err)
+}
+
+// RestoreBackup backs up what is here, puts the backup called name in
+// place for the next start, quits and opens again. Refused while a run
+// goes.
+func (s *SpeakerTrail) RestoreBackup(name string) error {
+	return refusal(s.backups.restore(name))
 }

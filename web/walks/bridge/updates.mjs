@@ -3,7 +3,7 @@
 // never by its pull request's title, a list only as wide as that name,
 // and a row that still fits a window 390 px wide. `make bridge-walks` runs it.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, callPath } from '../lib/bridge.mjs'
 
 let failed = 0
 async function walk(name, fn) {
@@ -114,7 +114,7 @@ await walk('A pull request followed that was merged says merged in amber, one cl
     expect(`${ended}: the line's mark is ${seen.mark}, want ${colour}, ${seen.want}`, seen.mark === seen.want)
     // Check is answered with where things stand, which stays gone, and
     // the button is Check again rather than Checking for ever (#108).
-    const answered = page.waitForResponse((r) => r.url().endsWith('/api/updates/check'))
+    const answered = page.waitForResponse((r) => r.url().endsWith(callPath('CheckForUpdates')))
     await page.locator('.status button.act').click()
     await answered
     await page.waitForFunction(() => document.querySelector('.status button.act')?.textContent.trim() === 'Check')

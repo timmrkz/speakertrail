@@ -1,10 +1,12 @@
 <script lang="ts">
-  import type { Profile } from '../api'
+  import type { Profile, Review } from '../api'
   import { PLATFORM_LABEL, PLATFORM_SHORT } from '../format'
 
   // Small platform tags. Confirmed ones are green, rejected ones struck out.
   let { profiles }: { profiles: Profile[] } = $props()
-  const REVIEW = { open: 'not checked yet', confirmed: 'confirmed', rejected: 'rejected' }
+  // Go never sends a profile without a review. The generator's type
+  // names the empty one all the same.
+  const REVIEW: Record<Review, string> = { '': '', open: 'not checked yet', confirmed: 'confirmed', rejected: 'rejected' }
 </script>
 
 {#if profiles.length}

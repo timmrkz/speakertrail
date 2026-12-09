@@ -23,7 +23,7 @@
 </script>
 
 <ModelRow id="speech" heading="Speech model" watch={speechWatch}
-  install={api.installSpeechModel} cancel={api.cancelSpeechDownload} remove={api.removeSpeechModel}
+  install={api.InstallSpeechModel} cancel={api.CancelSpeechDownload} remove={api.RemoveSpeechModel}
   room={(m) => m.unpacked} {downloading}
   ready={(m) => ({ text: `By ${m.maker}. ${m.languages}.`, tone: '', state: 'ok' })}
   cancelTitle={(p) => (p?.text === 'unpacking'

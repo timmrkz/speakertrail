@@ -16,7 +16,9 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
 export default defineConfig((env) =>
   mergeConfig((app as (e: typeof env) => UserConfig)(env), {
-    resolve: { alias: { '@wailsio/runtime': here('./runtime.ts') } },
+    // Only the runtime itself: what it exports by a path of its own, like
+    // @wailsio/runtime/cancellable, is the real one.
+    resolve: { alias: [{ find: /^@wailsio\/runtime$/, replacement: here('./runtime.ts') }] },
     build: { outDir: here('../node_modules/.bridge'), emptyOutDir: true, minify: false },
   }),
 )

@@ -5,12 +5,12 @@
 // person's row of buttons is walked in person.mjs beside it, the first
 // message in walks/bridge/draft.mjs. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, callPath, failCall, argsOf, isAnswer, ask } from '../lib/bridge.mjs'
 
-const refuse = (page, glob, method, error = 'The file could not be written.') =>
-  page.route(glob, (route) => route.request().method() === method
-    ? route.fulfill({ status: 500, json: { error } })
-    : route.fallback())
+// refuse fails every call of method, as the app does when it cannot
+// write its file.
+const refuse = (page, method, error = 'The file could not be written.') =>
+  page.route(`**${callPath(method)}`, (route) => failCall(route, error))
 
 // What a line says, the Report beside it included.
 const words = async (line) => (await line.innerText()).trim()
@@ -19,7 +19,7 @@ const walks0 = [
   {
     name: 'Pausing a search the app refuses says so on its row, with Report and no toast, and goes with the next click',
     async run(page) {
-      await refuse(page, '**/api/sources/*', 'PATCH')
+      await refuse(page, 'PatchSearch')
       await page.goto(`${url}/app/searches`)
       await page.locator('li.search').first().waitFor()
       // The row by its words, since a paused search moves down the list.
@@ -32,7 +32,7 @@ const walks0 = [
       if (await page.locator('.toast').count()) return 'a toast shows too'
       if ((await first.locator('button.toggle').innerText()) !== 'Pause') return 'the search shows as paused'
       if ((await page.locator('.problem').count()) !== 1) return 'it shows somewhere else too'
-      await page.unroute('**/api/sources/*')
+      await page.unroute(`**${callPath('PatchSearch')}`)
       await first.locator('button.toggle').click()
       await first.locator('button.toggle', { hasText: 'Resume' }).waitFor()
       if (await line.count()) return 'the line stays after pausing worked'
@@ -45,7 +45,7 @@ const walks0 = [
   {
     name: 'Removing an exclusion the app refuses says so under its field, and a search typed with no words says what it needs there',
     async run(page) {
-      await refuse(page, '**/api/exclusions/*', 'DELETE')
+      await refuse(page, 'DeleteExclusion')
       await page.goto(`${url}/app/searches`)
       await page.locator('details.exclusions summary').click()
       const chip = page.locator('li.phrase').first()
@@ -73,9 +73,7 @@ const walks0 = [
   {
     name: 'Run the app refuses says why under Run, with no toast, and goes once a run starts',
     async run(page) {
-      await page.route('**/api/runs', (route) => route.request().method() === 'POST'
-        ? route.fulfill({ status: 409, json: { error: 'Paste the Exa key in Settings first.' } })
-        : route.fallback())
+      await page.route(`**${callPath('StartRun')}`, (route) => failCall(route, 'Paste the Exa key in Settings first.', { refused: true }))
       await page.goto(`${url}/app/people`)
       const run = page.locator('.controls button.start', { hasText: 'Run' })
       await run.click()
@@ -85,7 +83,7 @@ const walks0 = [
       if ((await words(line)) !== 'Paste the Exa key in Settings first.') return `the line says ${JSON.stringify(await words(line))}`
       if (await page.locator('.toast').count()) return 'a toast shows too'
       if ((await run.innerText()).trim() !== 'Run') return `the button says ${await run.innerText()}`
-      await page.unroute('**/api/runs')
+      await page.unroute(`**${callPath('StartRun')}`)
       await run.click()
       await line.waitFor({ state: 'detached' })
       await page.locator('.controls button.start', { hasText: 'Stop' }).click()
@@ -98,9 +96,8 @@ const walks0 = [
     // where they went in, not in a toast.
     name: 'Links added that wait for the Exa key say so under Run, with no toast',
     async run(page) {
-      await page.route('**/api/people', (route) => route.request().method() === 'POST'
-        ? route.fulfill({ json: { run: 0, new: [], here: [], connected: [], other: 0, drafting: false, wait: 'Add the Exa key in Settings first, runs ask Exa for the profiles' } })
-        : route.fallback())
+      await page.route(`**${callPath('AddPeople')}`, (route) =>
+        route.fulfill({ json: { run: 0, new: [], here: [], connected: [], other: 0, drafting: false, wait: 'Add the Exa key in Settings first, runs ask Exa for the profiles' } }))
       await page.goto(`${url}/app/people`)
       const field = page.locator('main .search input')
       await field.fill('https://www.linkedin.com/in/example-nobody-here')
@@ -140,7 +137,7 @@ const walks0 = [
     // with it is a toast, as Tim chose on 27 November 2026.
     name: 'Undo in the Edit menu the app refuses says so in a toast',
     async run(page) {
-      await page.route('**/api/undo', (route) => route.fulfill({ status: 500, json: { error: 'The file could not be written.' } }))
+      await page.route(`**${callPath('Undo')}`, (route) => failCall(route, 'The file could not be written.'))
       await page.goto(`${url}/app/searches`)
       await page.locator('li.search').first().waitFor()
       await bridge.menu(page, 'undo')
@@ -159,17 +156,16 @@ const walks0 = [
     async run(page) {
       await fetch(`${url}/bridge/profile-texts`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 1000: '# Lea Probe\n\nPersonal Trainerin, selbstständig in Köln.' }) })
-      await page.route('**/api/people', (route) => route.request().method() === 'POST'
-        ? route.fulfill({ json: { run: 0, new: [], here: [], connected: [], other: 0, drafting: false, wait: 'Add the Exa key in Settings first, runs ask Exa for the profiles' } })
-        : route.fallback())
+      await page.route(`**${callPath('AddPeople')}`, (route) =>
+        route.fulfill({ json: { run: 0, new: [], here: [], connected: [], other: 0, drafting: false, wait: 'Add the Exa key in Settings first, runs ask Exa for the profiles' } }))
       // The first answer to the link waits until let go.
       let letGo
       const held = new Promise((r) => (letGo = r))
       let asked
       const seen = new Promise((r) => (asked = r))
       let first = true
-      await page.route('**/api/people?*', async (route) => {
-        if (!first || !route.request().url().includes('linkedin')) return route.fallback()
+      await page.route(`**${callPath('People')}`, async (route) => {
+        if (!first || !argsOf(route.request())[0]?.q?.includes('linkedin')) return route.fallback()
         first = false
         asked()
         await held
@@ -183,8 +179,8 @@ const walks0 = [
       await field.press('Enter')
       await seen
       // The model judges Lea, and the list reads again, quietly.
-      const started = await fetch(`${url}/api/judge`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from: 'open' }) })
-      if (!started.ok) return `Judge answered ${started.status}`
+      const started = await ask('Judge', 'new')
+      if (!started.ok) return `Judge failed: ${started.body.message}`
       await page.waitForFunction(() => window.__said?.judge?.state === 'done')
       letGo()
       const line = page.locator('.controls .problem')
@@ -198,22 +194,21 @@ const walks0 = [
     name: 'Enter on a link the app could not read adds nobody later by itself',
     async run(page) {
       const posts = []
-      await page.route('**/api/people', (route) => {
-        if (route.request().method() !== 'POST') return route.fallback()
+      await page.route(`**${callPath('AddPeople')}`, (route) => {
         posts.push(route.request().postData())
         return route.fulfill({ json: { run: 0, new: [], here: [], connected: [], other: 0, drafting: false, wait: '' } })
       })
       let first = true
-      await page.route('**/api/people?*', (route) => {
-        if (!first || !route.request().url().includes('linkedin')) return route.fallback()
+      await page.route(`**${callPath('People')}`, (route) => {
+        if (!first || !argsOf(route.request())[0]?.q?.includes('linkedin')) return route.fallback()
         first = false
-        return route.fulfill({ status: 500, json: { error: 'The file could not be read.' } })
+        return failCall(route, 'The file could not be read.')
       })
       await page.goto(`${url}/app/people`)
       await page.locator('main .prow').first().waitFor()
       const field = page.locator('main .search input')
       const link = 'https://www.linkedin.com/in/example-nobody-here'
-      const answer = (q) => page.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === q)
+      const answer = (q) => page.waitForResponse((r) => isAnswer(r, 'People') && argsOf(r.request())[0]?.q === q)
       let asked = answer(link)
       await field.fill(link)
       await field.press('Enter')

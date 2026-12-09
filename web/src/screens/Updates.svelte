@@ -60,7 +60,7 @@
     problem = ''
     restarting = true
     try {
-      await api.relaunch()
+      await api.RestartToUpdate()
     } catch (e) {
       restarting = false
       problem = errorText(e)
@@ -82,7 +82,7 @@
     // Through the app, since the web view refuses the window's own
     // clipboard, see docs/api.md, Copy.
     try {
-      await api.copy(text)
+      await api.Copy(text)
     } catch (e) {
       copied = false
       copyRefused = 'Could not copy it. Select the text and press Cmd+C.'
@@ -130,7 +130,7 @@
           <span class="version">{update.version}</span>
           <span class="faint small">
             {#if update.commit}Commit <button class="link" type="button" title="Opens this commit on GitHub"
-                onclick={() => api.openCommit().catch((e) => (problem = errorText(e)))}>{short(update.commit)}</button>
+                onclick={() => api.OpenCommit().catch((e) => (problem = errorText(e)))}>{short(update.commit)}</button>
             {:else}Built on this Mac{/if}
           </span>
         </div>

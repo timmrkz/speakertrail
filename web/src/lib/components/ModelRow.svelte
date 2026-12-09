@@ -16,7 +16,7 @@
 
   // A watch of the models, see speech.svelte.ts and language.svelte.ts.
   export interface RowWatch<M extends RowModel> {
-    state: { models: M[]; folder: string; job?: ModelJob }
+    state: { models: M[]; folder: string; job?: ModelJob | null }
     readonly loaded: boolean
     readonly inUse: M | undefined
     read(): Promise<void>
@@ -184,7 +184,7 @@
   const line = $derived.by((): Line => {
     if (!watch.loaded) return { text: '', tone: '', state: 'busy' }
     if (!model) return { text: `No ${heading.toLowerCase()} is offered.`, tone: 'err', state: 'err' }
-    if (running || starting) return { text: downloading(model, running?.progress), tone: '', state: 'busy' }
+    if (running || starting) return { text: downloading(model, running?.progress ?? undefined), tone: '', state: 'busy' }
     if (failed) return { text: failed, tone: 'err', state: 'err' }
     if (!model.installed) return { text: `Not downloaded yet. ${size(model.download)}.`, tone: 'warn', state: 'warn' }
     return ready(model)
@@ -239,7 +239,7 @@
         {#if running}
           <!-- The download carries the beam and the fill in the one control
                that can do something about it. -->
-          <button class="btn act" type="button" disabled={cancelling} onclick={cancel} title={cancelTitle(running.progress)}>
+          <button class="btn act" type="button" disabled={cancelling} onclick={cancel} title={cancelTitle(running.progress ?? undefined)}>
             <Busy {fraction} />{cancelling ? 'Cancelling' : 'Cancel'}
           </button>
         {:else if model && !model.installed}

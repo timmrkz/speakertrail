@@ -74,7 +74,7 @@ for (const [who, id] of [['someone new', null], ['someone already kept', 1003]])
   await walk(`/ after a pasted link of ${who} and Enter selects the link instead of typing a /`, async (page) => {
     await page.goto(`${url}/app/people`)
     await page.locator('main .prow').first().waitFor()
-    const link = id ? await page.evaluate(async (id) => (await (await fetch(`/api/people/${id}`)).json()).linkedin?.url ?? '', id) : 'https://www.linkedin.com/in/someone-invented'
+    const link = id ? await page.evaluate(async (id) => (await window.__call('Person', id)).linkedin?.url ?? '', id) : 'https://www.linkedin.com/in/someone-invented'
     if (!link) return `person ${id} has no profile link`
     await page.keyboard.press('/')
     await page.keyboard.insertText(link)
@@ -105,34 +105,97 @@ await walk('/ with ⌘, Ctrl or Alt held in the search field is left to the fiel
   return ''
 })
 
-// Escape gives the keyboard back to the page, with the words kept, so
-// the arrow keys go up and down People again. Tim, testing #139 on 29
-// November 2026.
-await walk('Escape in the search field gives the keyboard back, keeping its words', async (page) => {
+// Escape takes two steps (Tim, 9 December 2026). With words in the
+// search field it empties it, keeps the keyboard there and shows People
+// as before the search at once. On the empty field the next Escape gives
+// the keyboard back to the page, so the arrow keys go up and down People
+// again (Tim, testing #139). Cmd+Z brings the words back.
+await walk('Escape empties the search field first, then gives the keyboard back', async (page) => {
+  // The page's clock stands still, and moves only when the walk moves it,
+  // so the list can come back after Escape only without the pause typing
+  // waits for.
+  await page.clock.install()
   await page.goto(`${url}/app/people`)
-  await page.locator('main .prow').first().waitFor()
+  const rows = page.locator('main .prow')
+  await rows.first().waitFor()
+  const all = await rows.count()
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
   await page.keyboard.press('/')
-  await page.keyboard.type('e')
+  await page.keyboard.type('zzzz')
+  await page.clock.runFor(250)
+  await rows.first().waitFor({ state: 'detached' })
   await page.keyboard.press('Escape')
-  const f = await focused(page)
-  if (f.label === 'Search people') return 'the search field kept the keyboard'
-  const kept = await page.getByRole('searchbox', { name: 'Search people' }).inputValue()
-  if (kept !== 'e') return `the field held ${JSON.stringify(kept)} after Escape`
+  let f = await focused(page)
+  if (f.label !== 'Search people') return `the first Escape took the keyboard to ${f.label || 'nothing'}`
+  if (f.value !== '') return `the first Escape left ${JSON.stringify(f.value)} in the field`
+  await rows.nth(all - 1).waitFor()
+  await page.clock.resume()
+  // The words come back with Cmd+Z, and go again with Escape.
+  await page.keyboard.press('ControlOrMeta+z')
+  f = await focused(page)
+  if (f.value !== 'zzzz') return `Cmd+Z after Escape left ${JSON.stringify(f.value)}`
+  await page.keyboard.press('Escape')
+  f = await focused(page)
+  if (f.value !== '' || f.label !== 'Search people') return `Escape after Cmd+Z left ${JSON.stringify(f.value)} with the keyboard on ${f.label || 'nothing'}`
+  await page.keyboard.press('Escape')
+  f = await focused(page)
+  if (f.label === 'Search people') return 'the second Escape left the keyboard in the empty field'
   await page.keyboard.press('ArrowDown')
   await page.waitForURL(/\/app\/people\/\d+$/)
   return ''
 })
 
+// Words the page put in come back with Cmd+Z too, like a link pasted on
+// People, which the page writes into the search. Cmd+Z never takes back
+// Tim's last change in the app instead.
+await walk('Cmd+Z after Escape brings back a link pasted on People', async (page) => {
+  await page.goto(`${url}/app/people`)
+  await page.locator('main .prow').first().waitFor()
+  const link = 'https://www.linkedin.com/in/someone-invented'
+  await page.evaluate((link) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', link)
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, link)
+  const field = page.getByRole('searchbox', { name: 'Search people' })
+  if ((await field.inputValue()) !== link) return `the paste left ${JSON.stringify(await field.inputValue())} in the search`
+  await field.focus()
+  await page.keyboard.press('Escape')
+  if ((await field.inputValue()) !== '') return `Escape left ${JSON.stringify(await field.inputValue())} in the search`
+  await page.keyboard.press('ControlOrMeta+z')
+  const back = await field.inputValue()
+  return back === link ? '' : `Cmd+Z after Escape left ${JSON.stringify(back)} in the search`
+})
+
+// Searches and Settings take the same two steps.
+for (const p of pages.slice(1)) {
+  await walk(`Escape empties ${p.label} first, then gives the keyboard back`, async (page) => {
+    await page.goto(`${url}${p.path}`)
+    const field = page.getByRole('searchbox', { name: p.label })
+    await field.waitFor()
+    await page.keyboard.press('/')
+    await page.keyboard.type('ab')
+    await page.keyboard.press('Escape')
+    let f = await focused(page)
+    if (f.label !== p.label || f.value !== '') return `the first Escape left ${JSON.stringify(f.value)} with the keyboard on ${f.label || 'nothing'}`
+    await page.keyboard.press('Escape')
+    f = await focused(page)
+    return f.label === p.label ? 'the second Escape left the keyboard in the empty field' : ''
+  })
+}
+
 // An Escape that ends Dictation, or one held with ⌘, is not for the field.
-await walk('Escape while text is composed, or with ⌘ held, leaves the keyboard in the search field', async (page) => {
+await walk('Escape while text is composed, or with ⌘ held, leaves the search field and its words alone', async (page) => {
   await page.goto(`${url}/app/people`)
   const field = page.getByRole('searchbox', { name: 'Search people' })
   await field.waitFor()
+  await field.fill('ab')
   for (const how of [{ isComposing: true }, { metaKey: true }]) {
     await field.focus()
     await field.dispatchEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...how })
     const f = await focused(page)
     if (f.label !== 'Search people') return `Escape with ${Object.keys(how)[0]} took the keyboard out of the field`
+    if (f.value !== 'ab') return `Escape with ${Object.keys(how)[0]} left ${JSON.stringify(f.value)} in the field`
   }
   return ''
 })

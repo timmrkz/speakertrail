@@ -10,15 +10,16 @@
   import { titleBar } from '../lib/chrome.svelte'
   import { followGround } from '../lib/ground.svelte'
   import { theme, type ThemeChoice } from '../lib/theme.svelte'
+  import { WindowName } from '../lib/api'
 
   // The window's own colour is the page's ground, as in the app's
   // window, see lib/ground.svelte.ts.
-  $effect(() => followGround('report'))
+  $effect(() => followGround(WindowName.windowReport))
 
   onMount(() => {
     // Wails lets files be dropped only where the page says so.
     document.documentElement.toggleAttribute('data-file-drop-target', true)
-    const noChrome = titleBar.follow('report')
+    const noChrome = titleBar.follow(WindowName.windowReport)
     // Light or dark, changed in Settings in the app's window, reaches this
     // one through the storage both share.
     const themed = (e: StorageEvent) => {

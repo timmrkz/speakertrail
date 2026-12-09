@@ -1,34 +1,60 @@
-# HTTP API
+# Calls
 
-The interface talks to the app through this JSON API. It runs inside the
-app, behind its window, and nothing outside the app can reach it, so there
-is no login. `internal/api` answers it.
+The window calls the app through Wails bindings. One service is bound,
+`SpeakerTrail` in `cmd/speakertrail-app/routes.go`, which holds
+`*api.API` from `internal/api`. Every exported method of either is a
+call the window makes, and its arguments are the method's, in order.
+The calls live inside the app and nothing outside it can reach them, so
+there is no login. The app's own calls, the log, Report a Problem,
+Dictate, the models, updates and the window, are in
+`cmd/speakertrail-app/service.go`.
 
-All times are RFC 3339 strings in UTC. Errors are always
-`{"error": "message"}` with a fitting status code, `Failure`. POST, PATCH and PUT take
-only JSON with `Content-Type: application/json`, anything else gets 415.
+Wails' binding generator writes the calls, and the types of what they
+take and answer, from the Go into `web/bindings`, committed:
+`go tool wails3 generate bindings -ts -names -d web/bindings
+./cmd/speakertrail-app`, pinned in `go.mod`. A Go type with string
+constants, like `store.Filter`, becomes a TypeScript enum, so the window
+sends `PeopleFilter.FilterNew`, never `'new'`. A field Go leaves out when
+it is empty, `omitempty`, is optional, and a pointer may be null.
+The window calls them through `api` in `web/src/lib/api.ts`, which times
+each call for the app's log and turns a failure into `ApiError`, and
+re-exports the types under the names the window gives them, like
+`PeopleFilter` for `store.Filter`. What a call answers is made into the
+generator's classes, so a list Go sends as null is an empty one, and then
+copied into plain objects, which Svelte can follow. FrameFairy writes its
+types by hand and holds them to Go with tests, Speaker Trail does not,
+see [the decision](decisions/2026-12-08-the-window-calls-go-through-wails.md).
 
-Every shape the app sends, an answer or a Wails event, is a Go type named
-once for the window, in `api.Shapes` in `internal/api/shapes.go` and
-`windowShapes` in `cmd/speakertrail-app/shapes.go`, and every event in
-`cmd/speakertrail-app/events.go` with the type it carries. The window's
-types in `web/src/lib/shapes.ts` are made from them by `internal/shapes`,
-never written by hand: `TestTheWindowsShapesAreMadeFromGo` writes the file
-anew when Go changed, outside CI, and fails until it is committed. A
-struct inside a shape that has no name of its own fails it too. Every
-answer the tests and the walks send is held to a name as well, by the
-`TestMain` of `internal/api` and of `cmd/speakertrail-app`. Which shape
-each request answers is said once, in `api.ts`. A string that takes only
-a few values is a named Go type with constants, given to the window as a
-union with `shapes.Union`. See
-[the decision](decisions/2026-12-08-the-windows-shapes-come-from-go.md).
+`TestTheBindingsAreWhatWailsMakes` runs the generator and fails when
+`web/bindings` is not what it makes. Outside CI it writes them anew,
+so `make test` brings them up to date and they only need committing.
+The window's types check every call against them, and `calls.test.ts`
+that the window calls every method Go binds.
+
+All times are RFC 3339 strings in UTC. A call that fails rejects with
+`ApiError`, read from the `Failure` Go returns, `{"error": "…",
+"refused": true, "choose": true}`. `error` is what the window shows.
+`refused` says the call asked for what cannot be, like a search that is
+there already, text that is no number, or a check while a run goes, and the
+window says it beside what was typed. `choose` says a choice in Settings
+is what it needs, like where LinkedIn opens. A call that names a person,
+search or part the app does not have, taken out in the meantime, fails
+with "Not found". Any other failure says only that something went wrong,
+and the app's log says what.
+
+What Go tells the window unasked is a Wails event, declared in
+`cmd/speakertrail-app/events.go` and registered there with the type it
+carries, so the generator writes its name and type too, and Wails
+refuses data of another type. `api.ts` hears every one, which its types
+check, and `TestEveryEventIsRegisteredAsItIsDeclared` holds the
+registrations to the declarations.
 
 Some fields say little in the app, left from the server that ran in
 Docker: a person has no appearances, a search has no URL.
 
 ## People
 
-`GET /api/people?q=lea&filter=new`
+`People({q: 'lea', filter: 'new', first: false})`
 
 `filter` is `new`, the default, `connected`, `rejected` or `snoozed`.
 `counts` says how many people each filter would show. There is no list
@@ -44,7 +70,7 @@ has its own order, the newest first and the best fit where it ties:
 
 So New reads, day by day, the way Judge goes down it.
 
-With `first=true` and words in `q`, a filter that has nobody with them
+With `first` true and words in `q`, a filter that has nobody with them
 gives way to the first of `new`, `connected`, `rejected` and
 `snoozed` that has someone, and `filter` in the answer says which filter
 the people are of. People asks so for new words, with the filter Tim
@@ -121,7 +147,7 @@ name, and Tim would not see it. Someone whose link has no name in it
 takes the one with their name as their own, which LinkedIn opens and
 Exa knows. Until a run reads or Tim pastes their profile, they have no
 name or work to be known by. A page Tim pastes with its links, see
-`POST /api/people/profile`, gives them their link at once.
+`PastePage`, gives them their link at once.
 
 Builds before 30 November 2026 kept such a profile as a new person,
 open and new, without Tim's connection, notes or message. Opening the
@@ -202,7 +228,7 @@ the link nor by the name in the link, `failed` with
 `read_error` when the last read failed, or empty once read. A run reads
 the profiles before it asks its searches.
 
-`POST /api/people` with `{"text": "…"}` adds the people behind the
+`AddPeople(text)` adds the people behind the
 LinkedIn profile links in the text, as connected and named by the handle
 in the link, and has a run read their profiles: the run going, or a run
 of its own that reads only those and asks no search. Words and other
@@ -234,7 +260,7 @@ Exa key or budget the people are added all the same, and `wait` says why
 their profiles wait for the next run. A profile the going run read
 already, or failed to, waits for the next run too, so no run reads one
 twice. Someone whose profile Exa did not have, or could not give, is
-asked for again when added again. 400 when the text holds no profile
+asked for again when added again. Refused when the text holds no profile
 link. Each read is one call to Exa's index, never LinkedIn, counted
 against the month's budget. When the index has no copy under the link,
 the read asks Exa's people search once more by the name in the link,
@@ -243,9 +269,9 @@ holds a profile under another link, like de.linkedin.com. That is one
 more search, and only a profile under the same link name counts, never a
 namesake. A link with no name in it asks nothing more.
 
-`PUT /api/people/{id}/profile` with `{"text": "…"}` keeps a LinkedIn
-profile page Tim copied in Chrome, all of it with ⌘A and ⌘C, as the
-person's profile, for someone Exa's index lacks. The app never requests
+A pasted page is a LinkedIn
+profile page Tim copied in Chrome, all of it with ⌘A and ⌘C, kept as a
+person's profile, for someone Exa's index lacks, see `PastePage` below. The app never requests
 LinkedIn: Tim opened the page. The name is the line that spells the name
 in the link, also without initials, on the page or in the link, like
 "Mara Beispiel" under /in/mara-s-beispiel, or with a title or more around it,
@@ -273,22 +299,21 @@ it, and so are email addresses and phone numbers. A read of them Exa is still as
 it, and a run that had not begun it drops it. A search that finds them
 later keeps the page and its headline, and takes only what Exa adds,
 like when they were last active, since Exa's copy is older. It answers `{"person": {…},
-"named": true, "drafting": true, "added": false}`: `person` as `GET
-/api/people/{id}` gives it, and `named` whether the name on the page is
+"named": true, "drafting": true, "added": false}`: `person` as `Person`
+gives it, and `named` whether the name on the page is
 the one in their link, which makes sure the page is theirs. A page whose
 name is not is read all the same, its name the line LinkedIn puts above
 "· 1st". `drafting` says the paste started the first message, as
 Connect does, see [Drafts](#drafts), for anyone with no first message yet, new or
 here already, connected or not, so a paste does the whole thing (Tim, 2
-December 2026). A first message they have stays as it is. It is a step that `POST /api/undo` takes back, see
+December 2026). A first message they have stays as it is. It is a step that `Undo` takes back, see
 [Undo](#undo), which also stops the draft it started, if it still
 runs. Once the draft is written it is part of the paste's step, so one
 undo takes back the page and the draft, and a redo does both again
-(#161). 400 for a paste with no text, 404 for an id nobody has.
+(#161). Refused for a paste with no text.
 
-`POST /api/people/profile` with `{"text": "…", "links": ["…"], "open":
-7}` keeps a page pasted anywhere on People as the profile of the
-person it belongs to, and answers as the call above, so the window opens
+`PastePage(text, links, open)` keeps a page pasted anywhere on People as the profile of the
+person it belongs to, and answers as above, so the window opens
 them. `links` are every link in the HTML Chrome copied with the page,
 of which the app takes the first 5000 profile links, `open` the person
 open, or 0. The page is theirs whose profile link it
@@ -306,19 +331,19 @@ unless someone else has it, and a link with no name gives way
 to it.
 
 A page nobody here has adds them, as a link does, and answers the same
-with `"added": true`. Adding them is a step that `POST /api/undo` takes
+with `"added": true`. Adding them is a step that `Undo` takes
 back, as for a link, see [Undo](#undo). The page kept as their profile, and
 the draft it starts, are part of adding them, no step of their own. Their link is the page's own in `links`: the one in
 the name on the page, else the one it holds most often. A page pasted
 as text alone has none, so Exa is asked once for a LinkedIn profile by
 the name and headline on it, a search from the month's budget, and only
 a profile whose name is the page's counts. They are connected when the
-page says "· 1st". 422 when the link stays missing, or the page shows
-no name above how Tim is connected to them, 409 when more than one
-person has its name and no link tells them apart, or no Exa search is
-left this month, 400 for a paste with no text.
+page says "· 1st". Refused when the link stays missing, the page shows
+no name above how Tim is connected to them, more than one
+person has its name and no link tells them apart, no Exa search is
+left this month, or the paste has no text.
 
-`GET /api/people/{id}` gives one person, with `notes`, `fit_evidence` and
+`Person(id)` gives one person, with `notes`, `fit_evidence` and
 `sightings`: each search that found the person, newest first. `draft` is
 the first message to them, empty before the first draft, and
 `drafted_at` when the language model wrote it. `profile_read_at` is when
@@ -336,28 +361,27 @@ Each part has `lines`, what the person shows under it, each
 under `who` the signals with their passages, under the others the part's
 why, marked by how much of the part it gave.
 
-`PATCH /api/people/{id}` with `{"connected": true}`, `{"connected": false}`,
-`{"notes": "..."}`, `{"draft": "..."}` or `{"snooze_months": 6}` answers the person as `GET`
+`PatchPerson(id, patch)` with `{"connected": true}`, `{"connected": false}`,
+`{"notes": "..."}`, `{"draft": "..."}` or `{"snooze_months": 6}` answers the person as `Person`
 does. An empty `draft` clears `drafted_at` too. `snooze_months` is 3, 6
 or 12, and snoozes the person until that many months from now, or 0,
 which brings someone snoozed back now and leaves anyone else as they
-are. Any other number is 400. Connecting with someone ends their snooze.
+are. Any other number is refused. Connecting with someone ends their snooze.
 Connecting with someone who has no first message drafts it, and
 `{"connected": false}` stops that draft, see [Drafts](#drafts).
 
-`PATCH /api/profiles/{id}` with `{"review": "confirmed"}`, `"rejected"` or
-`"open"`. A person has one profile, so its id is the person's.
+`PatchProfile(id, how)` with `confirmed`, `rejected` or
+`open`. A person has one profile, so its id is the person's.
 
-Each of these is a step that `POST /api/undo` takes back, see
+Each of these is a step that `Undo` takes back, see
 [Undo](#undo). The first message Connect has the language model write
 is not, see [Drafts](#drafts).
 
 ## Searches
 
-The interface calls them sources, so the paths say `sources`. Every one is
-a profile search.
+Every one is a profile search. The answer still calls them `sources`.
 
-`GET /api/sources?kind=profile_search&q=köln` lists them in the order
+`Searches(q)`, like `Searches('köln')`, lists them in the order
 runs take them, and with `q` only those whose words hold it. First the
 searches due now, the way the next run takes them: those that never ran,
 then those that led to connections, then the rest. Then those waiting for
@@ -375,25 +399,20 @@ the last people Tim connected with from People, up to `of`, how many
 were in its top `of` by fit when he did. Someone he connected with from a link or
 before 29 November 2026 has no place and is not counted.
 
-`POST /api/sources` with `{"query": "Yogalehrerin Bonn"}` adds a search and
-answers 201 with it. The same search again, in any case, gets 409.
+`AddSearch('Yogalehrerin Bonn')` adds a search and
+answers it. The same search again, in any case, is refused.
 
-Only profile searches can be added, another `kind` gets 400.
-
-`PATCH /api/sources/{id}` with `{"paused": true}` pauses a search, and
+`PatchSearch(id, patch)` with `{"paused": true}` pauses a search, and
 `{"paused": false}` resumes it, due in the next run. `{"notes": "..."}` keeps a note.
-
-`POST /api/sources/{id}/check` asks this one search now, as a run of its
-own, and answers 202. While a run goes it gets 409.
 
 ## Runs
 
-`POST /api/runs` starts a run of the due searches, and of the profiles
+`StartRun()` starts a run of the due searches, and of the profiles
 of people added from links that a run before did not read, and answers
 `{"run_id": 3, "started": true}`. When a run already goes, `started` is
 false and `run_id` is that run. Without an Exa key, with the key kept
 back by macOS because its password box was closed, with the month's
-budget spent, or with nothing to search it gets 409 and says which.
+budget spent, or with nothing to search it is refused and says which.
 
 A run takes `profile_searches_per_run` searches. When fewer are due, it
 makes new ones to fill the room, so Run always searches: a kind of person
@@ -404,7 +423,7 @@ connections, the most first, and take turns. A kind with more searches paused th
 added still going, or with words of an exclusion, is left alone. Only when
 no kind is left to spread is there nothing to search.
 
-`GET /api/runs/current` answers `{"run": null, "took_seconds": 50,
+`RunNow()` answers `{"run": null, "took_seconds": 50,
 "seq": 7}` or the going run in `run`. The app sends the same, `RunNow`,
 as the Wails event `run` each time the going run moves on: it starts, a
 search is asked or a profile read, or ends being, links join it or Undo
@@ -422,12 +441,11 @@ asked or read now and since when, and `seconds_left`, measured from the last 200
 searches asked and the last 200 profiles read. `seconds_left` is null until there is something to
 measure.
 
-`POST /api/runs/{id}/stop` stops a going run and answers `{"run": …}`,
-the run as it ended, once its end is saved, or 409 when that run is not
-going.
+`StopRun(id)` stops a going run and answers `{"run": …}`,
+the run as it ended, once its end is saved, and is refused when that run
+is not going.
 
-`GET /api/runs` lists the last 50 runs, newest first. `GET /api/runs/{id}`
-gives one, with its `checks` and its `failures`.
+`Run(id)` gives one run, with its `checks` and its `failures`.
 
 A run's `state` is `going`, `finished`, `stopped`, or `interrupted` when
 the app was closed while it went. A run started by adding links has the `kind`
@@ -437,7 +455,7 @@ Exa's index yet is no failure, its person says so.
 
 ## Settings and the key
 
-`GET /api/settings` lists every setting with its value and what it
+`Settings()` lists every setting with its value and what it
 does, and a number setting with `min`, the least it takes, 0, which its field's
 arrow keys step no lower than. `hook_prompt` is the prompt the language model writes the hook of a
 first message from, see Drafts, and must keep `{{profile}}`. It was
@@ -445,30 +463,29 @@ first message from, see Drafts, and must keep `{{profile}}`. It was
 prompt kept under that name is dropped when the file is read. `home_city`
 is Where you are, the city in NRW the fit measures distances from, empty
 until Tim sets it. It takes a city the app knows in any spelling, like
-`"Cologne"`, and keeps its German name, `"Köln"`. Any other place gets
-400. Where LinkedIn opens is not one of them, it has its own endpoints
-below. `PATCH /api/settings/{key}` with `{"text": "5"}` changes one, as
+`"Cologne"`, and keeps its German name, `"Köln"`. Any other place is
+refused. Where LinkedIn opens is not one of them, it has its own calls
+below. `PatchSetting(key, '5')` changes one, as
 Tim typed it: the app reads it by the setting's `kind`, `number` or
-`text`, a number with a full stop or a comma. `{"value": 5}`, JSON of
-the setting's kind, does the same. Text that is no number gets 400 with
-words the window shows, so does a value of the wrong kind, a negative
+`text`, a number with a full stop or a comma. Text that is no number is
+refused with words the window shows, so is a negative
 number, and a part of a number where the setting counts whole ones,
-like `2.5` days. An unknown key gets 404. Each setting says its `group`,
+like `2.5` days. An unknown key is not found. Each setting says its `group`,
 the part of Settings it sits in: `searches`, `drafts` for `hook_prompt`
 with the language model, or `judging` for `judge_brief`. The window
 checks nothing itself (#109).
 
-`GET /api/keys` says whether the Exa key is saved and how many searches
+`Keys()` says whether the Exa key is saved and how many searches
 this month used, never the key itself:
 
 ```json
-{ "keys": [{ "provider": "exa", "used": 12, "budget": 1000, "set": true }] }
+[{ "provider": "exa", "used": 12, "budget": 1000, "set": true }]
 ```
 
-`PUT /api/keys/exa` with `{"key": "..."}` saves the key in its file, `exa-key` in the app's folder, and
-answers 204. An empty key, or one of only spaces, gets 400 with words
-the window shows, and the saved key stays. `DELETE /api/keys/exa`
-removes it and answers 204.
+`SetKey(key)` saves the key in its file, `exa-key` in the app's folder.
+An empty key, or one of only spaces, is refused with words
+the window shows, and the saved key stays. `RemoveKey()`
+removes it.
 
 ## Where LinkedIn opens
 
@@ -477,7 +494,7 @@ in to LinkedIn, with `open -n -a <browser> --args
 --profile-directory=<folder> <link>`. The app never asks LinkedIn for
 anything itself. See `internal/browser`.
 
-`GET /api/linkedin` answers the choice and what this Mac has, read from
+`Linkedin()` answers the choice and what this Mac has, read from
 each Chromium browser's `Local State` every time:
 
 ```json
@@ -490,87 +507,84 @@ each Chromium browser's `Local State` every time:
 `known` is false when nothing is chosen or the chosen profile is gone. One
 browser with one profile counts as chosen.
 
-`PUT /api/linkedin` with `{"app": "Google Chrome", "folder": "Profile 1"}`
-chooses. A browser or profile that is not on this Mac gets 400.
+`SetLinkedin('Google Chrome', 'Profile 1')`
+chooses. A browser or profile that is not on this Mac is refused.
 
-`POST /api/people/{id}/linkedin` with `{}` opens that person's LinkedIn
-profile there and answers 204. The interface names the person and the
+`OpenLinkedin(id)` opens that person's LinkedIn
+profile there. The interface names the person and the
 app takes the link from its file, so it opens nothing else. A rejected
 profile opens too, so Tim can look at it again. A person without a
-profile gets 404. With nothing
-chosen, or a browser that is gone, it answers 409 with what to do and
+profile is not found. With nothing
+chosen, or a browser that is gone, it is refused with what to do and
 `"choose": true`, and the interface leads to Settings.
-
-`GET /api/me` always answers `{"logged_in": true}`.
 
 ## Updates
 
-`/api/updates` is answered by the app itself, not by `internal/api`. See
-[UPDATES.md](UPDATES.md).
+`Updates`, `CheckForUpdates`, `FollowChannel`, `RestartToUpdate` and
+`OpenCommit` are the app's own calls. See [UPDATES.md](UPDATES.md).
 
 ## The app's log
 
-`/api/log` is answered by the app itself, not by `internal/api`. See
-[LOGGING.md](LOGGING.md) and `cmd/speakertrail-app/applog_api.go`.
+The log's calls are the app's own. See
+[LOGGING.md](LOGGING.md) and `cmd/speakertrail-app/service.go`.
 
-| Request | What it does |
+| Call | What it does |
 | --- | --- |
-| `POST /api/log/said` | the window's lines, `[{"at": 1763215200000, "level": "warn", "act": "a3", "toast": false, "text": "…"}]`, at most 400 written from one request, each cut at 2000 characters, the body at most 2 MB |
-| `POST /api/log/acted` | the person's act, `{"id": "a3", "at": 1763215200000, "what": "pressed button.btn \"Run\""}` |
-| `GET /api/log` | the log as Settings shows it, `{"path": "…/app.log", "files": 2, "bytes": 2430000, "lines": 9812, "toasts": [{"at": 1763215200000, "text": "…"}]}` |
-| `POST /api/log/watch` | `{"on": true}` while Settings is open, so the log is sent as the Wails event `applog` as lines are written, at most once a second |
-| `POST /api/log/show` | shows the log in Finder, 409 while there is none |
-| `DELETE /api/log` | removes every file of the log, and nothing else in its folder, and answers the log as it is then |
+| `Said(lines)` | the window's lines, `[{"at": 1763215200000, "level": "warn", "act": "a3", "toast": false, "text": "…"}]`, at most 400 written from one call, each cut at 2000 characters |
+| `Acted(act)` | the person's act, `{"id": "a3", "at": 1763215200000, "what": "pressed button.btn \"Run\""}` |
+| `AppLog()` | the log as Settings shows it, `{"path": "…/app.log", "files": 2, "bytes": 2430000, "lines": 9812, "toasts": [{"at": 1763215200000, "text": "…"}]}` |
+| `WatchAppLog(on)` | true while Settings is open, so the log is sent as the Wails event `applog` as lines are written, at most once a second |
+| `ShowAppLog()` | shows the log in Finder, refused while there is none |
+| `RemoveAppLog()` | removes every file of the log, and nothing else in its folder, and answers the log as it is then |
 
 The two the window says the log with are sent as they are, never timed
-or said themselves. Every other request the window makes is timed, see
+or said themselves. Every other call the window makes is timed, see
 What the window says in LOGGING.md.
 
 ## Backups
 
-`/api/backups` is answered by the app itself, not by `internal/api`. See
+The backups' calls are the app's own, not `internal/api`'s. See
 [backup.md](backup.md) and `cmd/speakertrail-app/backups.go`.
 
-| Request | What it does |
+| Call | What it does |
 | --- | --- |
-| `GET /api/backups` | where the backups stand, `{"folder": "…", "shown": "iCloud Drive/Speaker Trail Backups", "chosen": false, "busy": false, "failed": "…", "backups": [{"name": "Speaker Trail 2026-12-08 at 22.15.03.zip", "made": "2026-12-08T22:15:03+01:00", "bytes": 412000}], "unreadable": "…"}`, newest first |
-| `POST /api/backups/now` | makes a backup now and answers the state, 409 with why it failed |
-| `POST /api/backups/folder` | `{"default": false}` asks for a folder in the open box, `true` goes back to iCloud Drive. A folder without a backup from today gets one, and then the state is answered |
-| `POST /api/backups/show` | shows the newest backup in Finder, or the folder while it holds none |
-| `GET /api/backups/look?name=…` | what a backup in the folder holds, `{"app": "0.1.0-pr202.abc1234", "made": "…", "version": 1, "people": 412, "searches": 37, "sum": "…"}`, 409 for a name that is no backup there |
-| `POST /api/backups/restore` | `{"name": "…"}` backs up what is here, puts the backup in place for the next start, quits and opens again. 409 while a run goes |
+| `Backups()` | where the backups stand, `{"folder": "…", "shown": "iCloud Drive/Speaker Trail Backups", "chosen": false, "busy": false, "failed": "…", "backups": [{"name": "Speaker Trail 2026-12-08 at 22.15.03.zip", "made": "2026-12-08T22:15:03+01:00", "bytes": 412000}], "unreadable": "…"}`, newest first |
+| `BackUpNow()` | makes a backup now and answers the state, fails with why it failed |
+| `ChooseBackupFolder(useDefault)` | false asks for a folder in the open box, true goes back to iCloud Drive. A folder without a backup from today gets one, and then the state is answered |
+| `ShowBackups()` | shows the newest backup in Finder, or the folder while it holds none |
+| `LookAtBackup(name)` | what a backup in the folder holds, `{"app": "0.1.0-pr202.abc1234", "made": "…", "version": 1, "people": 412, "searches": 37, "sum": "…"}`, refused for a name that is no backup there |
+| `RestoreBackup(name)` | backs up what is here, puts the backup in place for the next start, quits and opens again. Refused while a run goes |
 
 Where the backups stand is sent again whenever it changes, as the Wails
 event `backups`, so a backup made by the hourly look shows at once.
 
 ## The title bar and the window's colour
 
-`GET /api/chrome` is answered by the app itself, not by `internal/api`.
+`Chrome('app')` is the app's own call.
 It says how tall the title bar macOS laid out is and where its three
 buttons are, in whole CSS pixels, `{"bar": 30, "left": 12, "right": 72}`.
 All zeros mean the system draws its own title bar. The page asks once
 when it starts and hears every change after on the Wails event called
-`chrome`. `GET /api/chrome?window=report` answers the same for the
+`chrome`. `Chrome('report')` answers the same for the
 report window, whose changes come as `chrome-report`. See
 `cmd/speakertrail-app/chrome.go`.
 
-`PUT /api/ground`, `{"dark": true}`, is answered by the app itself too.
+`Ground(window, dark)` is the app's own too.
 The page says whether it shows dark, when it starts and whenever that
 changes, the Mac's own or a theme picked in Settings, and the window
 takes the page's ground, `--bg` in `app.css`, as its own colour. That
 colour shows wherever the page has not painted yet, a strip along an
-edge while it is dragged. `?window=report` is the report window's page.
-It answers 204. See `cmd/speakertrail-app/ground.go`.
+edge while it is dragged. `window` is `app` or `report`, the report
+window's page. See `cmd/speakertrail-app/ground.go`.
 
 ## Copy
 
-`POST /api/clipboard` with `{"text": "…"}` puts the text on the Mac's
-clipboard and answers 204. It is answered by the app itself, not by
-`internal/api`, see `cmd/speakertrail-app/clipboard.go`. The window's own
+`Copy(text)` puts the text on the Mac's
+clipboard. It is the app's own call, see `cmd/speakertrail-app/clipboard.go`. The window's own
 `navigator.clipboard.writeText` is refused in the app's web view with a
 `NotAllowedError`, so the copy mark
 on a first message and Copy on the Updates page ask the app instead. When
-the Mac does not take it, the answer is 500 with an `error` that says to
+the Mac does not take it, the call fails with an `error` that says to
 select the text and press Cmd+C.
 
 ## Quitting
@@ -589,38 +603,36 @@ away from the main thread, see `cmd/speakertrail-app/quit.go`.
 The Go side tells the page on the Wails event called `quit`,
 `{"what": "ask", "ms": 3000}` for the first press, with how long the
 question stays, and `{"what": "going"}` once the app is on its way out.
-The page answers over HTTP, answered by the app itself, not by
-`internal/api`:
-
-`POST /api/quit/stay` is the question taken away, with Escape or a click,
-so the next Cmd+Q asks again rather than quitting. It answers 204.
+The page answers with the app's own call
+`StayOpen()`, the question taken away, with Escape or a click,
+so the next Cmd+Q asks again rather than quitting.
 
 ## Exclusions
 
 An exclusion is a word or phrase, like "Online Marketing". A profile
 search leaves out anyone whose headline or current roles contain one, and
-`GET /api/people` hides those found before, unless Tim connected with
+`People` hides those found before, unless Tim connected with
 them. A phrase matches at the start of a word, in any case, whatever
 stands between its words, and also written as one word: "Online
 Marketing" matches "Online-Marketing-Expertin" and "#onlinemarketing", but
 "Coach" does not match "Lifecoach".
 
-`GET /api/exclusions` answers `{"exclusions": [{"id": 1, "phrase":
+`Exclusions()` answers `{"exclusions": [{"id": 1, "phrase":
 "Online Marketing", "people": 3}], "hiding": 3}`, in the German order of
 the phrases, "Ärztin" with the A, whatever their case. `people` is how
 many people one hides now, and `hiding` how many they hide together.
 Someone two exclusions match counts for the first.
 
-`POST /api/exclusions` with `{"phrase": "Personal Branding"}` adds one and
-answers every exclusion the same way, with 201, since a new one may take
+`AddExclusion('Personal Branding')` adds one and
+answers every exclusion the same way, since a new one may take
 people from the others. The phrase keeps its words, with single spaces
 between them, at most 60 characters, and `added` says it as it was
-kept. The same phrase twice answers 409, one without a word or longer
-than 60 characters 400, with words the window shows. The window sends
+kept. The same phrase twice is refused, so is one without a word or longer
+than 60 characters, with words the window shows. The window sends
 what was typed as it is, and so does adding a search (#109).
 
-`DELETE /api/exclusions/{id}` removes one and answers every exclusion
-left, with 200. The people it hid come back, or count for another that
+`DeleteExclusion(id)` removes one and answers every exclusion
+left. The people it hid come back, or count for another that
 matches them. The window neither sorts nor counts exclusions itself
 (#105).
 
@@ -630,7 +642,7 @@ A round is one pass of tuning the searches and the points of the fit
 with Claude, pasted into Rounds in Settings, see
 [fit-score.md](fit-score.md#rounds-with-claude).
 
-`GET /api/rounds` answers `{"rounds": [...], "points_now": {...}}`, the
+`Rounds()` answers `{"rounds": [...], "points_now": {...}}`, the
 newest round first. Each is `{"n": 2, "at": "...", "text": "Speaker
 Trail round 2\n...", "adds": ["Jungunternehmerin Köln"], "pauses":
 ["Fitnessstudio Inhaber"], "paused": 6, "rejected": 120, "rejected_names": ["Mara Probe", ...], "points": [{"key":
@@ -647,9 +659,9 @@ their order, the signals a round set, each as `{"key", "label", "part",
 "points"}`, and whether they are where they began. `part` says the
 points are what a part gives at most.
 
-`POST /api/rounds` with `{"text": "..."}` applies a round whole and
-answers every round with 201. A round the app cannot take changes
-nothing and answers 400 with what refused it, like `Line 2: the app does
+`ApplyRound(text)` applies a round whole and
+answers every round. A round the app cannot take changes
+nothing and is refused with what refused it, like `Line 2: the app does
 not know this line`. The first line is `Speaker Trail round N`. The
 lines after it are `add search: <a kind of person and a city of NRW>`,
 `pause: <a kind of person>`, which pauses every search for it, and
@@ -665,7 +677,7 @@ LinkedIn, and is not there already. A round adds at most 10 searches, has
 at most 40 lines of 120 characters, and a kind it pauses is asked for by
 some search. A round with the number of one in place is refused.
 
-`POST /api/rounds/{n}/take-back` undoes the newest round and answers
+`TakeBackRound(n)` undoes the newest round and answers
 `{"Removed": 1, "Paused": 0, "Resumed": 6, "Unrejected": 120, "Points": true, "rounds":
 [...], "points_now": {...}}`. `Points` says the points are back as they
 were before the round, which they are unless Tim set them back to the
@@ -674,26 +686,26 @@ or is taking it now, and then it is paused, and so are the searches
 Spread made from it. A search it paused runs again, unless Tim changed
 it since. Whom it rejected is open again, `Unrejected`, unless Tim
 connected with them or took the rejection back himself since. Another
-round answers 409, one not in place 404. A search a
-round added says `"round": 2` in `GET /api/sources`.
+round is refused, one not in place not found. A search a
+round added says `"round": 2` in `Searches`.
 
-`POST /api/points/start` sets the points of the fit where they began,
-Back to the start, and answers like `GET /api/rounds`. It is a step of
+`PointsToStart()` sets the points of the fit where they began,
+Back to the start, and answers like `Rounds`. It is a step of
 Undo, which shows `{"kind": "points"}`.
 
 ## Speech models
 
-`/api/speech` is answered by the app itself, not by `internal/api`. It is
+The speech models' calls are the app's own. They are
 what Settings shows under Speech models, see
-`cmd/speakertrail-app/speech_api.go`. The models live in
+`cmd/speakertrail-app/speechmodels.go`. The models live in
 `~/Library/Application Support/Speaker Trail/models`.
 
-| Request | What it does |
+| Call | What it does |
 | --- | --- |
-| `GET /api/speech` | every model, whether it is on this Mac, the folder written with `~`, and the download under way, `{"models": [{"name": "…", "installed": false, …}], "folder": "~/Library/…/models", "job": {"id": "speech-1", "state": "running", "progress": {…}}}` |
-| `POST /api/speech/install` | `{"name": "…"}` fetches that model and answers the download at once |
-| `POST /api/speech/cancel` | `{"id": "speech-1"}` stops that download or its unpacking. What arrived stays and the next Download goes on from there, and an archive that arrived whole is unpacked again without being fetched again |
-| `DELETE /api/speech/models/{name}` | takes that model off the Mac, after Settings asked, and lets go of it if Dictate had it loaded |
+| `Speech()` | every model, whether it is on this Mac, the folder written with `~`, and the download under way, `{"models": [{"name": "…", "installed": false, …}], "folder": "~/Library/…/models", "job": {"id": "speech-1", "state": "running", "progress": {…}}}` |
+| `InstallSpeechModel(name)` | fetches that model and answers the download at once |
+| `CancelSpeechDownload(id)` | with an id like `speech-1`, stops that download or its unpacking. What arrived stays and the next Download goes on from there, and an archive that arrived whole is unpacked again without being fetched again |
+| `RemoveSpeechModel(name)` | takes that model off the Mac, after Settings asked, and lets go of it if Dictate had it loaded |
 
 `progress` says what the download does now in `text`, `fetching …` or
 `unpacking`, the share done from 0 to 1 in `fraction` and the seconds left
@@ -702,26 +714,26 @@ share is of what the model takes once unpacked, and the seconds left are
 at the pace it has kept so far.
 
 Where a download stands is sent as the Wails event `speech`, in the same
-shape as `GET /api/speech`.
+shape as `Speech`.
 
 ## Language models
 
-`/api/language` is answered by the app itself, the same as
+The language models' calls are the app's own, the same as
 [Speech models](#speech-models), see
 `cmd/speakertrail-app/languagemodels.go`. It is what Settings shows under
 Language model. The models live in the same folder.
 
-| Request | What it does |
+| Call | What it does |
 | --- | --- |
-| `GET /api/language` | every model, largest first, whether it is on this Mac, the folder written with `~`, whether the app carries llama-server to run one, and the download under way, `{"models": [{"name": "…", "title": "Gemma 4 26B A4B", "download": 14439363584, "needs": 16624595968, "fit": "fits", "recommended": true, "installed": false, "inUse": false, …}], "folder": "~/Library/…/models", "server": true, "job": {…}}` |
-| `POST /api/language/install` | `{"name": "…"}` fetches that model and answers the download at once |
-| `POST /api/language/cancel` | `{"id": "language-1"}` stops that download. What arrived stays and the next Download goes on from there |
-| `POST /api/language/use` | `{"name": "…"}` picks the model that drafts, downloaded or not, and answers in the shape of `GET /api/language`. 409 with why for a model that is not offered |
-| `DELETE /api/language/models/{name}` | takes that model off the Mac, after Settings asked. Not while a draft writes with it. Removing the model picked lets the choice go |
+| `Language()` | every model, largest first, whether it is on this Mac, the folder written with `~`, whether the app carries llama-server to run one, and the download under way, `{"models": [{"name": "…", "title": "Gemma 4 26B A4B", "download": 14439363584, "needs": 16624595968, "fit": "fits", "recommended": true, "installed": false, "inUse": false, …}], "folder": "~/Library/…/models", "server": true, "job": {…}}` |
+| `InstallLanguageModel(name)` | fetches that model and answers the download at once |
+| `CancelLanguageDownload(id)` | with an id like `language-1`, stops that download. What arrived stays and the next Download goes on from there |
+| `UseLanguageModel(name)` | picks the model that drafts, downloaded or not, and answers in the shape of `Language`. Refused with why for a model that is not offered |
+| `RemoveLanguageModel(name)` | takes that model off the Mac, after Settings asked. Not while a draft writes with it. Removing the model picked lets the choice go |
 
-`seq` in `GET /api/language` is higher for every state than for the one
-before it, so the window keeps the newer of the answer to `POST
-/api/language/use` and the event that says the model loads ahead,
+`seq` in `Language` is higher for every state than for the one
+before it, so the window keeps the newer of the answer to
+`UseLanguageModel` and the event that says the model loads ahead,
 whichever arrives last.
 
 A model FrameFairy has whole in `~/.framefairy/models`, by its size and
@@ -757,7 +769,7 @@ with another. `job` is in the shape of a speech model's
 download.
 
 Where a download stands is sent as the Wails event `language`, in the
-same shape as `GET /api/language`.
+same shape as `Language`.
 
 ## Drafts
 
@@ -783,11 +795,11 @@ user turn starts, so the next draft reads only the person's part again. See
 were asked for.
 
 There is no button to draft or draft again (Tim, 4 December 2026).
-Marking a person connected, `PATCH /api/people/{id}` with `connected`
+Marking a person connected, `PatchPerson` with `connected`
 true, drafts their first message when they have none, and taking it
 back stops the draft, if it still runs. On the person page Connect
 carries the draft's beam and fill while it is written, and a click on it
-then stops the draft, `POST /api/people/{id}/draft/cancel`, and leaves
+then stops the draft, `CancelDraft(id)`, and leaves
 them connected. Opening a person drafts
 nothing, since Tim writes only to whom he connected with (Tim, 4
 December 2026: "just opening a profile isn't the trigger anymore"). A
@@ -800,10 +812,10 @@ again, which drafts it anew from the template as it is then. Rejecting
 a profile stops its draft, if it still runs. A link or a pasted page
 starts one too, connected or not, see [People](#people).
 
-| Request | What it does |
+| Call | What it does |
 | --- | --- |
-| `GET /api/drafts` | the latest draft of each person since the app started, oldest first |
-| `POST /api/people/{id}/draft/cancel` | `{}` stops theirs, 204. 409 when none is under way |
+| `DraftJobs()` | the latest draft of each person since the app started, oldest first |
+| `CancelDraft(id)` | stops the draft of person `id`. Refused when none is under way |
 
 A draft is
 
@@ -814,7 +826,7 @@ A draft is
 `state` is `queued`, `reading` (their profile from Exa, when the app has
 no text of it yet, by the link and then by the name in it, like a run's
 read: a draft whose profile Exa lacks fails and says to paste it, see
-`PUT /api/people/{id}/profile`. While the going run reads their profile,
+`PastePage`. While the going run reads their profile,
 or has it still to read, the draft waits for that read instead, and
 when the run found no copy it fails without asking Exa again), `loading` (the model, when it is not loaded), `writing`,
 `done`, `failed` or `cancelled`. `text` is the message, from `writing` on
@@ -837,14 +849,14 @@ Settings fixes the failure, when something there does: `exa_key` for
 the Exa key or its monthly budget, `language_model` for the model and
 `template` for the first message template. `seq` is higher for every change than for
 the one before it, of any draft, so the window keeps the newer of the
-answer to `GET /api/drafts` and the event, whichever arrives last.
+answer to `DraftJobs` and the event, whichever arrives last.
 
 A draft that is done is kept on the person as `draft`. Reading a profile
 counts against Exa's monthly budget like a search. A draft that needs
 the Exa key fails with why when macOS keeps it back, and opening the
 person again asks macOS again. A draft a link or a pasted page started
-is part of the step the link or the page took, so one `POST
-/api/undo` takes back both, and a redo does both again, see
+is part of the step the link or the page took, so one `Undo`
+takes back both, and a redo does both again, see
 `store.Store.Follow` (#161). A link to someone connected already takes no step, so its draft is a
 step of its own. One Connect started is the app's
 own doing and no step, so an undo still takes back what Tim did last:
@@ -898,12 +910,13 @@ that part goes when the app opens the file. It answers in JSON held to
 ```
 See `internal/judge`.
 
-| Request | What it does |
+| Call | What it does |
 | --- | --- |
-| `GET /api/judge` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
-| `POST /api/judge` | `{"from": "open", "filter": "new"}` is Judge on People, down the list People shows, `store.Data.JudgeList`: under any list but Rejected everyone with a profile text once under New, from the top as People shows it, and under Rejected whom the model or the app rejected and the model has not judged on the brief and text there are now, a job `from` `rejected`. `{"from": "decided"}` everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once. 409 with why when no language model is downloaded |
-| `POST /api/judge/cancel` | `{}` stops the judging, 204. Whom it judged keeps the verdict. 409 when none is under way |
-| `POST /api/judge/take-back` | `{}` opens again everyone the model rejected, Take back in Settings, one step of Undo, and answers `{"taken_back": 12}`. The model never rejects them again |
+| `Judging()` | `{ "job": …, "agreement": … }`, the judging under way or the last since the app started, null before the first, and how often the model agrees with Tim |
+| `Judge(filter)` | `Judge('new')` is Judge on People, down the list People shows, `store.Data.JudgeList`: under any list but Rejected everyone with a profile text once under New, from the top as People shows it, and under Rejected whom the model or the app rejected and the model has not judged on the brief and text there are now, a job `from` `rejected`. Answers the job at once. Refused with why when no language model is downloaded, or for a filter People does not have |
+| `JudgeDecided()` | everyone Tim connected with or rejected himself not judged yet, Compare in Settings. Answers the job at once, refused as `Judge` is |
+| `StopJudging()` | stops the judging. Whom it judged keeps the verdict. Refused when none is under way |
+| `TakeBackJudged()` | opens again everyone the model rejected, Take back in Settings, one step of Undo, and answers `{"taken_back": 12}`. The model never rejects them again |
 
 Judge on People works down New from the top, in the order People shows
 it, the newest day first and the best fit within it, so the row it
@@ -1007,7 +1020,7 @@ and their row says Not judged, with how to give the app the text in its
 title (Tim, 4 December 2026: "Why is then there no label"). A page Tim
 pastes on someone open has them judged at once, `from` `paste`. The person shows the
 judgement as Who they are, see
-[fit-score.md](fit-score.md#1-who-they-are). `GET /api/people` says whom
+[fit-score.md](fit-score.md#1-who-they-are). `People` says whom
 Judge judges on the list it answers, `judge`, `{ "list": "new",
 "total": 12, "first": 4 }`: the list it goes down, how many, and how
 many of them for the first time on this brief and text,
@@ -1062,7 +1075,7 @@ marks the judgement `taken_back`, and the model never rejects them
 again. A new brief judges again whom it rejected and Tim did not take
 back, and whoever it no longer turns down is open again. A rejection of
 the model's is no decision of Tim's: it is no example and Compare does
-not count it, `store.Data.Decided`. `GET /api/judge` says how many it
+not count it, `store.Data.Decided`. `Judging` says how many it
 rejected, not taken back, as `rejected`.
 
 ## First message template
@@ -1086,14 +1099,14 @@ or when its box is left with something in it, and an empty box waits for
 the next, so a second paste is a third variation. Shift and Enter starts
 a new line in it. An empty variation is one added and then emptied.
 
-| Request | What it does |
+| Call | What it does |
 | --- | --- |
-| `GET /api/template` | the template, below, origin first and the other parts by name, whatever their place in the file |
-| `POST /api/template/parts` | `{"name": "wave"}` adds a part of that name, as typed, with one empty variation, at the end, and answers the template with `added`, the name it was given. A name that is empty, wrong, or a part's already gets 400 with why, and the part there keeps its variations |
-| `PUT /api/template/parts/{name}` | `{"variations": ["Hallo", ""], "at": 2}` gives the part its variations, or adds it at `at` in the file, at the end without one. A part that is there keeps its place there |
-| `DELETE /api/template/parts/{name}` | takes the part out. 404 for a part that is not there |
-| `DELETE /api/template` | puts Tim's first template back |
-| `GET /api/template/example?seed=7` | `{"text": "Hallo [first_name], ..."}`, one message put together at random, with what the app and the model fill in shown by name. The same seed makes the same picks, so Settings keeps its example while the text of a variation changes. Adding or removing one, or a `#part#`, can change the picks after it. Without a seed the picks are new each time |
+| `Template()` | the template, below, origin first and the other parts by name, whatever their place in the file |
+| `AddTemplatePart('wave')` | adds a part of that name, as typed, with one empty variation, at the end, and answers the template with `added`, the name it was given. A name that is empty, wrong, or a part's already is refused with why, and the part there keeps its variations |
+| `PutTemplatePart(name, ['Hallo', ''], 2)` | gives the part its variations, or adds it at `at` in the file, at the end when `at` is null. A part that is there keeps its place there |
+| `DeleteTemplatePart(name)` | takes the part out. Not found for a part that is not there |
+| `ResetTemplate()` | puts Tim's first template back |
+| `TemplateExample(seed)` | `"Hallo [first_name], ..."`, one message put together at random, with what the app and the model fill in shown by name. The same seed makes the same picks, so Settings keeps its example while the text of a variation changes. Adding or removing one, or a `#part#`, can change the picks after it. New example picks a new seed |
 
 Each change answers with the template:
 
@@ -1104,7 +1117,7 @@ Each change answers with the template:
   "changed": true }
 ```
 
-A change that leaves a template that cannot work answers 400 with why,
+A change that leaves a template that cannot work is refused with why,
 and changes nothing: a part named other than with small letters, digits
 and `_`, or with the name of a field, `#name#` for a part there is not,
 an invisible character, like a zero width space or a mark that turns text
@@ -1118,27 +1131,29 @@ can. `changed` says the template is not Tim's first one any more.
 
 ## Report a Problem
 
-`/api/report` is answered by the app itself, not by `internal/api`. It
-keeps the draft of a report in `~/Library/Application Support/Speaker
+Report a Problem's calls are the app's own. They
+keep the draft of a report in `~/Library/Application Support/Speaker
 Trail/report`, so a draft outlives the window and the app. See
-`cmd/speakertrail-app/report_api.go`, `bugs.go` and `report.go`. Errors
-answer 409 with a sentence the window shows over the field of the report.
+`cmd/speakertrail-app/service.go`, `bugs.go` and `report.go`. A call
+that fails says why in a sentence the window shows over the field of the
+report.
 
-| Request | What it does |
+| Call | What it does |
 | --- | --- |
-| `GET /api/report` | the draft, `{"text": "…", "pictures": [{"id": "p1", "name": "Screenshot….png", "width": 1440, "height": 900}], "attached": 1, "people": false}`. A screen recording has `"recording": "mov"`, the ending it is kept under, and no size. Pictures removed are in it in their place with `"removed": true`, so the window offers one back where it was, and `attached` counts the rest. The window neither orders the pictures nor counts them itself (#109) |
-| `GET /api/report/window` | `{"open": true}` while the report window is open |
-| `POST /api/report/open` | `{"how": "bugs"}` opens the report window, or brings it to the front |
-| `POST /api/report/about` | `{"text": "…"}` opens it with the words of a toast after what was written |
-| `PUT /api/report/text` | `{"text": "…"}` keeps what was written |
-| `GET /api/report/picture?id=p1` | the picture itself, as PNG. A recording has none |
-| `POST /api/report/pick` | asks for pictures and recordings in a Finder dialog, PNG or JPEG, and MP4, MOV, M4V, MKV or WebM |
-| `POST /api/report/pasted?name=…` | `{"name": "…", "data": "<base64>"}` adds a pasted picture or recording. One too big to be read is turned away by the name in the address, with the reason in the draft |
-| `POST /api/report/remove` | `{"id": "p1"}` takes a picture out, and keeps it aside for Put it back |
-| `POST /api/report/put-back` | `{"id": "p1"}` puts it back |
-| `POST /api/report/clear` | empties the draft, and keeps it aside for Undo. People stays as it is |
-| `PUT /api/report/people` | `{"people": true}` takes People along, and answers the draft. Every new draft starts with it off |
-| `POST /api/report/send` | `{"what": "…"}` makes the report, with `people.json` when the draft takes People, a zip on the Desktop, shows it in Finder, closes the window and answers `{"path": "~/Desktop/Speaker Trail report 2026-11-16 10.15.zip"}` |
+| `ReportDraft()` | the draft, `{"text": "…", "pictures": [{"id": "p1", "name": "Screenshot….png", "width": 1440, "height": 900}], "attached": 1, "people": false}`. A screen recording has `"recording": "mov"`, the ending it is kept under, and no size. Pictures removed are in it in their place with `"removed": true`, so the window offers one back where it was, and `attached` counts the rest. The window neither orders the pictures nor counts them itself (#109) |
+| `ReportWindowOpen()` | true while the report window is open |
+| `OpenReport(how)` | `OpenReport('bugs')` opens the report window, or brings it to the front |
+| `ReportAbout(text)` | opens it with the words of a toast after what was written |
+| `SaveReportText(text)` | keeps what was written |
+| `AttachPictures()` | asks for pictures and recordings in a Finder dialog, PNG or JPEG, and MP4, MOV, M4V, MKV or WebM |
+| `AttachPasted(name, data)` | adds a pasted picture or recording, `data` in base64. One too big is turned away by its name before it is read, with the reason in the draft |
+| `RemovePicture(id)` | `RemovePicture('p1')` takes a picture out, and keeps it aside for Put it back |
+| `PutBackPicture(id)` | puts it back |
+| `ClearReport()` | empties the draft, and keeps it aside for Undo. People stays as it is |
+| `TakePeople(on)` | true takes People along, and answers the draft. Every new draft starts with it off |
+| `ReportProblem(what)` | makes the report, with `people.json` when the draft takes People, a zip on the Desktop, shows it in Finder, closes the window and answers where, `"~/Desktop/Speaker Trail report 2026-11-16 10.15.zip"` |
+
+The window shows a picture from `/report-picture?id=p1`, the picture itself as PNG, which the app's asset server answers beside the interface. A recording has none.
 
 At most 10 pictures and recordings, each at most 10 MB. A recording is
 told by its first bytes and kept as it came, see
@@ -1158,16 +1173,15 @@ writes (Tim, 6 December 2026, #185). What it hears and why it stopped
 stand on the line over the notes, where Saved does.
 What is said in the notes is saved once the dictation ends.
 
-`/api/listen` is answered by the app itself, not by `internal/api`. Every
-request is a POST. See `cmd/speakertrail-app/listen.go`.
+Dictate's calls are the app's own. See `cmd/speakertrail-app/listen.go`.
 
-| Request | What it does |
+| Call | What it does |
 | --- | --- |
-| `POST /api/listen` | opens the microphone and answers `{"recording": 3}`. Without a speech model 409 says to download it in Settings |
-| `POST /api/listen/stop` | closes it and answers what was said, `{"recording": 3, "said": ["…"], "hearing": ""}` |
-| `POST /api/listen/settle` | `{"recording": 3, "pieces": 2, "text": "…"}`, the window took those pieces into its field |
-| `POST /api/listen/break` | `{"recording": 3, "pieces": 2}`, the window took them in and moved on, so the next piece starts afresh |
-| `POST /api/listen/cancel` | closes it and drops what was heard, 204 |
+| `Listen()` | opens the microphone and answers the recording's number, like `3`. Without a speech model it is refused and says to download it in Settings |
+| `StopListening()` | closes it and answers what was said, `{"recording": 3, "said": ["…"], "hearing": ""}` |
+| `SettleListening(recording, pieces, text)` | the window took those pieces into its field |
+| `BreakListening(recording, pieces)` | the window took them in and moved on, so the next piece starts afresh |
+| `CancelListening()` | closes it and drops what was heard |
 
 While the microphone is open, how loud it is goes out as the Wails event
 `loudness`, `{"recording": 3, "level": 0.4}`, and each piece the speech
@@ -1188,8 +1202,8 @@ knows nothing of text the app puts in, keeps one list for the whole
 page in WebKit, and put Tim's words in twice. See
 `cmd/speakertrail-app/menu.go` and `internal/store/history.go`.
 
-`POST /api/undo` takes back the last change Tim made, and `POST
-/api/redo` does again what the last undo took back. A change is one
+`Undo()` takes back the last change Tim made, and `Redo()`
+does again what the last undo took back. A change is one
 step: Connect, the notes, the first message, a draft a link or a paste
 started, Not this person
 and a pasted profile, each on one person. So is a search added, paused or
@@ -1239,13 +1253,13 @@ takes those changes. A search or an
 exclusion that was added is taken out by its undo, and one removed
 comes back with its id. A search a run took since, one a run under way
 takes, or one that found someone, stays, and so does an exclusion whose words were added again
-since: the undo answers 409, as below.
+since: the undo is refused, as below.
 
 An undo of a pasted page, or of a link that marked someone here
 connected, stops the draft it started, if it still runs, see
 `draft.Drafter.Undone`. An undo puts back only the
 fields the step changed, so what a run changed since stays. When one of those fields changed again since, it
-writes nothing and answers 409, "This has changed since, so it cannot be
+writes nothing and is refused, "This has changed since, so it cannot be
 taken back", and every step behind it in the same list goes, since they
 rest on it.
 

@@ -1,8 +1,8 @@
 package api
 
 import (
+	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"time"
 
@@ -11,20 +11,27 @@ import (
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
-type profileJSON struct {
+type Profile struct {
 	ID       int64  `json:"id"`
 	Platform string `json:"platform"`
 	URL      string `json:"url"`
-	Review   review `json:"review"`
+	Review   Review `json:"review"`
 }
 
 // review is how Tim reviewed a profile: open, confirmed or rejected.
-type review string
+type Review string
+
+// What a profile's review can be.
+const (
+	reviewOpen      Review = "open"
+	reviewConfirmed Review = "confirmed"
+	reviewRejected  Review = "rejected"
+)
 
 // reviews are what a profile's review can be.
-var reviews = []review{"open", "confirmed", "rejected"}
+var reviews = []Review{reviewOpen, reviewConfirmed, reviewRejected}
 
-type linkedInJSON struct {
+type LinkedInFacts struct {
 	// URL is the profile, null with the rest once it is rejected. The
 	// LinkedIn button takes its link from Profiles, so it stays.
 	URL       string `json:"url"`
@@ -37,8 +44,8 @@ type linkedInJSON struct {
 	LastActive *time.Time `json:"last_active"`
 }
 
-// personJSON is a person in the list.
-type personJSON struct {
+// Person is a person in the list.
+type Person struct {
 	ID        int64     `json:"id"`
 	Name      string    `json:"name"`
 	KnownAs   string    `json:"known_as"`
@@ -56,9 +63,9 @@ type personJSON struct {
 	Signals        []store.Signal `json:"signals"`
 	Appearances    int            `json:"appearances"`
 	NextAppearance any            `json:"next_appearance"`
-	Profiles       []profileJSON  `json:"profiles"`
+	Profiles       []Profile      `json:"profiles"`
 	Activity       any            `json:"activity"`
-	LinkedIn       *linkedInJSON  `json:"linkedin"`
+	LinkedIn       *LinkedInFacts `json:"linkedin"`
 	// Read says where the profile of someone added from a link stands:
 	// reading now, waiting its turn in the run, next for a run that
 	// reads it later, not_indexed when Exa's index does not hold it yet,
@@ -77,7 +84,7 @@ type personJSON struct {
 	// Judgement is the language model's verdict on them and why, null
 	// until it judged them. Why is the model's, untrusted, and shown as
 	// text.
-	Judgement *judgementJSON `json:"judgement"`
+	Judgement *Judgement `json:"judgement"`
 	// NotJudged says the person is open but the language model cannot
 	// judge them, since the app has no profile text of them, until a
 	// search finds them again or Tim pastes their page, see
@@ -98,7 +105,7 @@ type personJSON struct {
 	Match *store.Match `json:"match,omitempty"`
 }
 
-type judgementJSON struct {
+type Judgement struct {
 	// Verdict is ask, maybe or no, and Label what the window calls it.
 	Verdict string `json:"verdict"`
 	Label   string `json:"label"`
@@ -113,37 +120,37 @@ type judgementJSON struct {
 
 // judgementOf is the judgement on p as the window shows it, with the
 // verdict as it counts now.
-func judgementOf(p *store.Person, verdict string) *judgementJSON {
+func judgementOf(p *store.Person, verdict string) *Judgement {
 	j := p.Judgement
 	if j == nil {
 		return nil
 	}
-	return &judgementJSON{Verdict: verdict, Label: verdicts[verdict], Why: j.Why, Rejected: store.JudgingRejected(p), Times: max(len(j.Each), 1)}
+	return &Judgement{Verdict: verdict, Label: verdicts[verdict], Why: j.Why, Rejected: store.JudgingRejected(p), Times: max(len(j.Each), 1)}
 }
 
 // snooze says whether the person is snoozed or back from a snooze, as
 // of now.
-func (out *personJSON) snooze(p *store.Person, now time.Time) {
+func (out *Person) snooze(p *store.Person, now time.Time) {
 	if p.Snoozed(now) {
 		out.SnoozedUntil = ptrTime(p.SnoozedUntil)
 	}
 	out.Back = p.BackFromSnooze(now)
 }
 
-type sightingJSON struct {
+type Sighting struct {
 	SourceID  int64     `json:"source_id"`
 	Source    string    `json:"source"`
 	CheckedAt time.Time `json:"checked_at"`
 }
 
-// personDetail is a person on their sheet.
-type personDetail struct {
-	personJSON
-	Appearances  []any          `json:"appearances"`
-	Notes        string         `json:"notes"`
-	FitEvidence  string         `json:"fit_evidence"`
-	Affiliations []any          `json:"affiliations"`
-	Sightings    []sightingJSON `json:"sightings"`
+// PersonDetail is a person on their sheet.
+type PersonDetail struct {
+	Person
+	Appearances  []any      `json:"appearances"`
+	Notes        string     `json:"notes"`
+	FitEvidence  string     `json:"fit_evidence"`
+	Affiliations []any      `json:"affiliations"`
+	Sightings    []Sighting `json:"sightings"`
 	// Draft is the first message to them, as the language model wrote it
 	// at DraftedAt and as Tim changed it since, empty before the first.
 	Draft     string     `json:"draft"`
@@ -152,10 +159,10 @@ type personDetail struct {
 	// written from, nil while the app has none and a draft reads it first.
 	ProfileReadAt *time.Time `json:"profile_read_at"`
 	// FitParts are what the fit adds up, each with its points and why.
-	FitParts []fitPartJSON `json:"fit_parts"`
+	FitParts []FitPart `json:"fit_parts"`
 }
 
-type fitPartJSON struct {
+type FitPart struct {
 	Key    string `json:"key"`
 	Label  string `json:"label"`
 	Points int    `json:"points"`
@@ -163,12 +170,12 @@ type fitPartJSON struct {
 	// Lines are what the part shows under it, each with a tick or a
 	// cross: the signals of Who they are with their passages, or for the
 	// other parts their why.
-	Lines []fitLineJSON `json:"lines"`
+	Lines []FitLine `json:"lines"`
 }
 
-// fitLineJSON is one line under a part of the fit. Mark is "for",
+// FitLine is one line under a part of the fit. Mark is "for",
 // "against" or "neither".
-type fitLineJSON struct {
+type FitLine struct {
 	Mark    string `json:"mark"`
 	Text    string `json:"text"`
 	Passage string `json:"passage"`
@@ -186,9 +193,9 @@ var verdicts = map[string]string{store.Ask: "Worth asking", store.Maybe: "Maybe"
 // verdict is the model's verdict as it counts now, store.Data.VerdictOf.
 // posted says some post of their own is known, however old, so the line
 // on Talks about what they built says why it counts as no.
-func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judgement, verdict string, posted bool) []fitPartJSON {
+func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judgement, verdict string, posted bool) []FitPart {
 	marks := map[int]string{1: "for", 0: "neither", -1: "against"}
-	out := make([]fitPartJSON, 0, len(parts))
+	out := make([]FitPart, 0, len(parts))
 	active := 0
 	for _, pt := range parts {
 		if pt.Key == "active" {
@@ -196,13 +203,13 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 		}
 	}
 	for _, pt := range parts {
-		f := fitPartJSON{Key: pt.Key, Label: pt.Label, Points: pt.Points, Why: pt.Why, Lines: []fitLineJSON{}}
+		f := FitPart{Key: pt.Key, Label: pt.Label, Points: pt.Points, Why: pt.Why, Lines: []FitLine{}}
 		if pt.Key == "who" && judgement != nil {
 			// The verdict is the whole part, so the signals, which no
 			// longer count, are not listed under it.
 			// Why is the model's own sentence, not a passage of the
 			// profile, so it is the line itself, never shown as a quote.
-			f.Lines = append(f.Lines, fitLineJSON{Mark: marks[pt.Mark], Text: verdicts[verdict] + ": " + judgement.Why, FoundIn: "Judged by the language model on this Mac"})
+			f.Lines = append(f.Lines, FitLine{Mark: marks[pt.Mark], Text: verdicts[verdict] + ": " + judgement.Why, FoundIn: "Judged by the language model on this Mac"})
 			f.Lines = append(f.Lines, checkLines(judgement.Checks, active, posted)...)
 		}
 		if pt.Key == "who" && judgement == nil {
@@ -212,12 +219,12 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 					if s.For {
 						m = "for"
 					}
-					f.Lines = append(f.Lines, fitLineJSON{Mark: m, Text: s.Label, Passage: s.Passage, FoundIn: s.FoundIn})
+					f.Lines = append(f.Lines, FitLine{Mark: m, Text: s.Label, Passage: s.Passage, FoundIn: s.FoundIn})
 				}
 			}
 		}
 		if len(f.Lines) == 0 {
-			f.Lines = append(f.Lines, fitLineJSON{Mark: marks[pt.Mark], Text: pt.Why})
+			f.Lines = append(f.Lines, FitLine{Mark: marks[pt.Mark], Text: pt.Why})
 		}
 		out = append(out, f)
 	}
@@ -230,14 +237,14 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 // no while Active lately gives no points, active, as rubric.NoPostLately
 // decides for the points too. A judgement from before the questions has
 // none.
-func checkLines(c *store.Checks, active int, posted bool) []fitLineJSON {
+func checkLines(c *store.Checks, active int, posted bool) []FitLine {
 	if c == nil {
 		return nil
 	}
 	const found = "Answered by the language model on this Mac"
-	var out []fitLineJSON
+	var out []FitLine
 	if c.Excluded {
-		out = append(out, fitLineJSON{Mark: "against", Text: "Among those the brief rules out", FoundIn: found})
+		out = append(out, FitLine{Mark: "against", Text: "Among those the brief rules out", FoundIn: found})
 	}
 	for i, a := range c.Answers() {
 		if a == "" {
@@ -246,7 +253,7 @@ func checkLines(c *store.Checks, active int, posted bool) []fitLineJSON {
 			continue
 		}
 		label := store.Questions[i].Label
-		l := fitLineJSON{Mark: "neither", Text: label + ", not clear", FoundIn: found}
+		l := FitLine{Mark: "neither", Text: label + ", not clear", FoundIn: found}
 		switch a {
 		case store.Yes:
 			l.Mark, l.Text = "for", label
@@ -265,10 +272,10 @@ func checkLines(c *store.Checks, active int, posted bool) []fitLineJSON {
 }
 
 // listPerson gives a person as the list shows them, with their fit.
-func listPerson(p *store.Person, fit int, verdict string, now time.Time) personJSON {
-	out := personJSON{
+func listPerson(p *store.Person, fit int, verdict string, now time.Time) Person {
+	out := Person{
 		ID: p.ID, Name: p.Name, Headline: p.Headline, City: p.City, Fit: "other", FirstSeen: p.FirstSeen, RunID: p.FirstRunID,
-		FitScore: fit, Connected: p.Connected, Signals: p.Signals, Profiles: []profileJSON{},
+		FitScore: fit, Connected: p.Connected, Signals: p.Signals, Profiles: []Profile{},
 	}
 	if out.Signals == nil {
 		out.Signals = []store.Signal{}
@@ -279,13 +286,13 @@ func listPerson(p *store.Person, fit int, verdict string, now time.Time) personJ
 		// A person has one profile, so it goes by the person's id.
 		// Whom the language model rejected shows rejected, and opening
 		// the profile takes that back, see store.Data.Reviewed.
-		r := review(l.Review)
+		r := Review(l.Review)
 		if store.JudgingRejected(p) {
 			r = "rejected"
 		}
-		out.Profiles = append(out.Profiles, profileJSON{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: r})
+		out.Profiles = append(out.Profiles, Profile{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: r})
 		if !p.Rejected() {
-			lj := &linkedInJSON{URL: l.URL, AgeReason: l.AgeReason, Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
+			lj := &LinkedInFacts{URL: l.URL, AgeReason: l.AgeReason, Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
 			if l.BornAbout != 0 {
 				born, age := l.BornAbout, rubric.Age(l.BornAbout, now)
 				lj.BornAbout, lj.Age = &born, &age
@@ -296,7 +303,7 @@ func listPerson(p *store.Person, fit int, verdict string, now time.Time) personJ
 	return out
 }
 
-// reads is where the reads of the going run stand, see personJSON.Read.
+// reads is where the reads of the going run stand, see Person.Read.
 type reads struct {
 	reading map[int64]time.Time
 	waiting []int64
@@ -324,7 +331,7 @@ func readsNow(d *store.Data, reading map[int64]time.Time, waiting []int64) reads
 }
 
 // mark says where a person's profile read stands.
-func (r reads) mark(p *store.Person, out *personJSON) {
+func (r reads) mark(p *store.Person, out *Person) {
 	out.ReadError = p.ReadError
 	if since, ok := r.reading[p.ID]; ok {
 		out.Read, out.ReadSince, out.ReadMS = "reading", ptrTime(since), r.ms
@@ -342,11 +349,11 @@ func (r reads) mark(p *store.Person, out *personJSON) {
 	}
 }
 
-func detailPerson(d *store.Data, p *store.Person, now time.Time) personDetail {
+func detailPerson(d *store.Data, p *store.Person, now time.Time) PersonDetail {
 	fit, parts := d.Fit(p, now)
 	verdict := d.VerdictOf(p, now)
-	out := personDetail{personJSON: listPerson(p, fit, verdict, now), Appearances: []any{}, Affiliations: []any{},
-		Notes: p.Notes, FitEvidence: p.Evidence, Sightings: []sightingJSON{},
+	out := PersonDetail{Person: listPerson(p, fit, verdict, now), Appearances: []any{}, Affiliations: []any{},
+		Notes: p.Notes, FitEvidence: p.Evidence, Sightings: []Sighting{},
 		Draft: p.Draft, DraftedAt: ptrTime(p.DraftedAt)}
 	if p.LinkedIn.Text != "" {
 		out.ProfileReadAt = ptrTime(p.LinkedIn.TextAt)
@@ -359,49 +366,49 @@ func detailPerson(d *store.Data, p *store.Person, now time.Time) personDetail {
 		if search := d.Search(s.SearchID); search != nil {
 			name = search.Query
 		}
-		out.Sightings = append(out.Sightings, sightingJSON{SourceID: s.SearchID, Source: name, CheckedAt: s.At})
+		out.Sightings = append(out.Sightings, Sighting{SourceID: s.SearchID, Source: name, CheckedAt: s.At})
 	}
-	slices.SortFunc(out.Sightings, func(a, b sightingJSON) int { return b.CheckedAt.Compare(a.CheckedAt) })
+	slices.SortFunc(out.Sightings, func(a, b Sighting) int { return b.CheckedAt.Compare(a.CheckedAt) })
 	return out
 }
 
-// judgeJSON is whom Judge on People judges on the list People shows, so
+// JudgeCount is whom Judge on People judges on the list People shows, so
 // the window says the count Go decides. List is new or rejected, the list
 // it goes down, see store.JudgeListOf. Total is how many it judges, First
 // how many of them for the first time on this brief and text. Tim, 8
 // December 2026, of 191 with 92 under New: "So where does the one hundred
 // ninety one come from?"
-type judgeJSON struct {
-	List  string `json:"list"`
-	Total int    `json:"total"`
-	First int    `json:"first"`
+type JudgeCount struct {
+	List  store.Filter `json:"list"`
+	Total int          `json:"total"`
+	First int          `json:"first"`
 }
 
-// linksJSON is what a search for links holds: how many profiles are new
+// LinksFound is what a search for links holds: how many profiles are new
 // to the app, who is here already, by id, and how many other links,
 // like a company page.
-type linksJSON struct {
+type LinksFound struct {
 	New   int     `json:"new"`
 	Here  []int64 `json:"here"`
 	Other int     `json:"other"`
 	// Act is what Run turns into: add for profiles new to the app, open
 	// for the one person a link leads to who is here, none for links that
 	// add nobody, see actOf.
-	Act linkAct `json:"act"`
+	Act LinkAct `json:"act"`
 }
 
-// linkAct is what Run turns into for links: add, open or none.
-type linkAct string
+// LinkAct is what Run turns into for links: add, open or none.
+type LinkAct string
 
 const (
-	actAdd  linkAct = "add"
-	actOpen linkAct = "open"
-	actNone linkAct = "none"
+	actAdd  LinkAct = "add"
+	actOpen LinkAct = "open"
+	actNone LinkAct = "none"
 )
 
 // actOf is what adding links does, the same for the search that holds
 // them and for Add.
-func actOf(isNew int, here []int64, other int) linkAct {
+func actOf(isNew int, here []int64, other int) LinkAct {
 	switch {
 	case isNew > 0:
 		return actAdd
@@ -411,41 +418,50 @@ func actOf(isNew int, here []int64, other int) linkAct {
 	return actNone
 }
 
-// peopleJSON is the list People shows, GET /api/people.
-type peopleJSON struct {
-	People []personJSON `json:"people"`
+// PeopleList is the list People shows.
+type PeopleList struct {
+	People []Person `json:"people"`
 	// Counts are how many people each list holds, by its filter.
-	Counts map[string]int `json:"counts" ts:"Record<PeopleFilter, number>"`
-	// Links is set when the search holds links, see linksJSON. The
+	Counts map[store.Filter]int `json:"counts"`
+	// Links is set when the search holds links, see LinksFound. The
 	// people are then whom the links lead to, under any filter.
-	Links *linksJSON `json:"links"`
+	Links *LinksFound `json:"links"`
 	// Judge is whom Judge on People judges on the list shown, see
-	// judgeJSON.
-	Judge judgeJSON `json:"judge"`
+	// JudgeCount.
+	Judge JudgeCount `json:"judge"`
 	// Filter is the filter the people are of: the one asked for, or
 	// with first the first that has someone, see store.ShowPeople.
-	Filter string `json:"filter" ts:"PeopleFilter"`
+	Filter store.Filter `json:"filter"`
 }
 
-func (a *API) people(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	var out peopleJSON
+// PeopleQuery is what People asks for, see docs/api.md: the words of the
+// search, the filter, and with words, first, the first filter that has
+// someone when filter has nobody.
+type PeopleQuery struct {
+	Q      string       `json:"q,omitempty"`
+	Filter store.Filter `json:"filter,omitempty"`
+	First  bool         `json:"first,omitempty"`
+}
+
+// People is the people People shows, see store.ShowPeople.
+func (a *API) People(q PeopleQuery) (PeopleList, error) {
+	var out PeopleList
 	var err error
-	profiles, other := engine.Links(q.Get("q"))
+	profiles, other := engine.Links(q.Q)
 	reading, waiting := a.Engine.Reading()
 	a.Store.Read(func(d *store.Data) {
 		var people []*store.Person
 		now := a.Store.Now()
-		words := q.Get("q")
+		words := q.Q
 		if len(profiles) > 0 || other > 0 {
 			words = ""
 		}
-		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Filter: q.Get("filter"), Now: now,
-			First: q.Get("first") == "true"})
+		people, out.Counts, out.Filter, err = d.ShowPeople(store.PeopleQuery{Q: words, Filter: q.Filter, Now: now,
+			First: q.First})
 		out.Judge.List = store.JudgeListOf(out.Filter)
 		out.Judge.Total, out.Judge.First = d.JudgeCount(out.Filter, now)
 		if len(profiles) > 0 || other > 0 {
-			out.Links = &linksJSON{Here: []int64{}, Other: other}
+			out.Links = &LinksFound{Here: []int64{}, Other: other}
 			people = people[:0]
 			for _, link := range profiles {
 				if p := d.PersonByProfile(link); p != nil {
@@ -458,7 +474,7 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 			out.Links.Act = actOf(out.Links.New, out.Links.Here, other)
 		}
 		rs := readsNow(d, reading, waiting)
-		out.People = make([]personJSON, 0, len(people))
+		out.People = make([]Person, 0, len(people))
 		fitOf := d.Fitter(now)
 		hidden := d.Hidden()
 		for _, p := range people {
@@ -476,17 +492,16 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	if err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
-		return
+		return PeopleList{}, refused(err.Error())
 	}
 	for _, f := range store.Filters {
 		out.Counts[f] += 0
 	}
-	send(w, http.StatusOK, out)
+	return out, nil
 }
 
-// addedJSON is what came of adding links, POST /api/people.
-type addedJSON struct {
+// Added is what came of adding links, AddPeople.
+type Added struct {
 	engine.Added
 	// Open is the person for People to open: the one the links lead
 	// to who was here already, when they add nobody new, or the one
@@ -500,21 +515,15 @@ type addedJSON struct {
 	Drafting bool `json:"drafting"`
 }
 
-// addPeople adds the people behind the LinkedIn links in a text, as
+// AddPeople adds the people behind the LinkedIn links in a text, as
 // connected, and has a run read their profiles. Without a key or budget
 // they are added all the same, and wait says why their profiles wait
 // for the next run.
-func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Text string `json:"text"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
+func (a *API) AddPeople(text string) (Added, error) {
 	// Where Undo stood, so the draft the links start becomes part of their step.
 	mark := a.Store.Mark()
-	added, err := a.Engine.Add(in.Text)
-	out := addedJSON{Added: added}
+	added, err := a.Engine.Add(text)
+	out := Added{Added: added}
 	if actOf(len(added.New), added.Here, added.Other) == "open" {
 		out.Open = added.Here[0]
 	}
@@ -522,17 +531,12 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 		out.Open = added.New[0]
 	}
 	switch {
-	case errors.Is(err, engine.ErrNoLinks):
-		fail(w, http.StatusBadRequest, capital(err.Error()))
-		return
-	case errors.Is(err, engine.ErrClosed):
-		fail(w, http.StatusConflict, capital(err.Error()))
-		return
+	case errors.Is(err, engine.ErrNoLinks), errors.Is(err, engine.ErrClosed):
+		return Added{}, refused(capital(err.Error()))
 	case errors.Is(err, engine.ErrNoKey), errors.Is(err, engine.ErrUnread), errors.Is(err, engine.ErrNoBudget):
 		out.Wait = capital(err.Error())
 	case err != nil:
-		a.internal(w, r, err)
-		return
+		return Added{}, a.failed(err)
 	}
 	// The one person the links lead to is open, and their first message
 	// is what Tim does next, so it starts now, as a pasted page's does,
@@ -541,10 +545,10 @@ func (a *API) addPeople(w http.ResponseWriter, r *http.Request) {
 	// draft.Drafter.Await. Without the Exa key or budget a profile still
 	// to read waits for the next run, so no draft starts, and without a
 	// model the person page says why.
-	if out.Open != 0 && a.Drafts != nil && (out.Wait == "" || a.hasProfile(out.Open)) {
-		_, out.Drafting = a.Drafts.Linked(out.Open, mark)
+	if out.Open != 0 && a.Drafter != nil && (out.Wait == "" || a.hasProfile(out.Open)) {
+		_, out.Drafting = a.Drafter.Linked(out.Open, mark)
 	}
-	send(w, http.StatusOK, out)
+	return out, nil
 }
 
 // hasProfile says the app has the profile text of person id, which a
@@ -559,81 +563,56 @@ func (a *API) hasProfile(id int64) bool {
 	return has
 }
 
-func (a *API) sendPerson(w http.ResponseWriter, id int64) {
+// Person is everything the app knows about person id.
+func (a *API) Person(id int64) (PersonDetail, error) {
 	if out := a.detail(id); out != nil {
-		send(w, http.StatusOK, out)
-		return
+		return *out, nil
 	}
-	fail(w, http.StatusNotFound, "Not found")
+	return PersonDetail{}, notFound()
 }
 
 // detail is everything the app knows about one person, nil for nobody.
-func (a *API) detail(id int64) *personDetail {
-	var out *personDetail
+func (a *API) detail(id int64) *PersonDetail {
+	var out *PersonDetail
 	reading, waiting := a.Engine.Reading()
 	a.Store.Read(func(d *store.Data) {
 		if p := d.Person(id); p != nil {
 			v := detailPerson(d, p, a.Store.Now())
-			readsNow(d, reading, waiting).mark(p, &v.personJSON)
+			readsNow(d, reading, waiting).mark(p, &v.Person)
 			out = &v
 		}
 	})
 	return out
 }
 
-// pasteProfile keeps a LinkedIn page Tim copied in his browser as a
-// person's profile, see engine.Paste. Undo in the Edit menu takes it
+// pasteProfile keeps a LinkedIn page Tim copied in his browser as
+// person id's profile, see engine.Paste. Undo in the Edit menu takes it
 // back.
-func (a *API) pasteProfile(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	var body struct {
-		Text string `json:"text"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	a.paste(w, r, a.Store.Mark(), id, body.Text, nil, false)
+func (a *API) pasteProfile(id int64, text string) (PastedProfile, error) {
+	return a.paste(a.Store.Mark(), id, text, nil, false)
 }
 
-// pastePage keeps a LinkedIn page Tim pasted anywhere on People as
-// the profile of the person it belongs to, see engine.Whose. links are
-// the links in the page's HTML, open the person open, or 0.
-func (a *API) pastePage(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Text  string   `json:"text"`
-		Links []string `json:"links"`
-		Open  int64    `json:"open"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+// PastePage keeps a LinkedIn page Tim pasted anywhere on People as the
+// profile of the person it belongs to, see engine.Whose. links are the
+// links in the page's HTML, open the person open, or 0.
+func (a *API) PastePage(ctx context.Context, text string, links []string, open int64) (PastedProfile, error) {
 	// Where Undo stood, so the draft the page starts becomes part of its step, the
 	// paste or adding them.
 	mark := a.Store.Mark()
-	id, err := a.Engine.Whose(body.Text, body.Links, body.Open)
+	id, err := a.Engine.Whose(text, links, open)
 	added := false
 	// Someone new is added from the page, as a link adds them.
 	if errors.Is(err, engine.ErrNobodyPasted) {
-		id, added, err = a.Engine.AddPage(r.Context(), body.Text, body.Links)
+		id, added, err = a.Engine.AddPage(ctx, text, links)
 	}
 	switch {
-	case errors.Is(err, engine.ErrNothingPasted):
-		fail(w, http.StatusBadRequest, capital(err.Error()))
-		return
-	case errors.Is(err, engine.ErrManyPasted), errors.Is(err, engine.ErrNoBudget):
-		fail(w, http.StatusConflict, capital(err.Error()))
-		return
-	case errors.Is(err, engine.ErrNoPageLink), errors.Is(err, engine.ErrNoPageName):
-		fail(w, http.StatusUnprocessableEntity, capital(err.Error()))
-		return
+	case errors.Is(err, engine.ErrNothingPasted), errors.Is(err, engine.ErrManyPasted), errors.Is(err, engine.ErrNoBudget),
+		errors.Is(err, engine.ErrNoPageLink), errors.Is(err, engine.ErrNoPageName):
+		return PastedProfile{}, refused(capital(err.Error()))
 	case err != nil:
-		a.internal(w, r, err)
-		return
+		return PastedProfile{}, a.failed(err)
 	}
-	a.paste(w, r, mark, id, body.Text, body.Links, added)
+	return a.paste(mark, id, text, links, added)
 }
 
 // paste keeps text as the profile of person id, and answers with the
@@ -643,37 +622,33 @@ func (a *API) pastePage(w http.ResponseWriter, r *http.Request) {
 // step Undo in the Edit menu takes back, unless it added them: Undo on
 // the toast takes them out again, as for a link. mark is
 // store.Store.Mark from before, so the draft becomes part of the step.
-func (a *API) paste(w http.ResponseWriter, r *http.Request, mark, id int64, text string, links []string, added bool) {
+func (a *API) paste(mark, id int64, text string, links []string, added bool) (PastedProfile, error) {
 	named, err := a.Engine.Paste(id, text, links, added)
 	switch {
 	case errors.Is(err, store.ErrNoPerson):
-		fail(w, http.StatusNotFound, "Not found")
-		return
+		return PastedProfile{}, notFound()
 	case errors.Is(err, engine.ErrNothingPasted):
-		fail(w, http.StatusBadRequest, capital(err.Error()))
-		return
+		return PastedProfile{}, refused(capital(err.Error()))
 	case err != nil:
-		a.internal(w, r, err)
-		return
+		return PastedProfile{}, a.failed(err)
 	}
 	drafting := false
-	if a.Drafts != nil {
-		_, drafting = a.Drafts.Pasted(id, mark)
+	if a.Drafter != nil {
+		_, drafting = a.Drafter.Pasted(id, mark)
 	}
 	a.judgePasted(id)
 	out := a.detail(id)
 	if out == nil {
-		fail(w, http.StatusNotFound, "Not found")
-		return
+		return PastedProfile{}, notFound()
 	}
-	send(w, http.StatusOK, pastedJSON{*out, named, drafting, added})
+	return PastedProfile{*out, named, drafting, added}, nil
 }
 
-// pastedJSON is the answer to a paste: the person now, whether the page
+// PastedProfile is the answer to a paste: the person now, whether the page
 // gave their name, whether the paste started their first message, and
 // whether the page added them, someone new.
-type pastedJSON struct {
-	Person   personDetail `json:"person"`
+type PastedProfile struct {
+	Person   PersonDetail `json:"person"`
 	Named    bool         `json:"named"`
 	Drafting bool         `json:"drafting"`
 	Added    bool         `json:"added"`
@@ -684,7 +659,7 @@ type pastedJSON struct {
 // text, so a row that said Not judged gets its verdict. Without a model,
 // or once the app is closing, nothing starts and the paste stands.
 func (a *API) judgePasted(id int64) {
-	if a.Judge == nil {
+	if a.Judger == nil {
 		return
 	}
 	judge := false
@@ -694,106 +669,87 @@ func (a *API) judgePasted(id int64) {
 		judge = p != nil && d.Judgeable(p, now, d.Hidden())
 	})
 	if judge {
-		_, _ = a.Judge.Start("paste", []int64{id})
+		_, _ = a.Judger.Start("paste", []int64{id})
 	}
 }
 
-func (a *API) person(w http.ResponseWriter, r *http.Request) {
-	if id, ok := pathID(w, r); ok {
-		a.sendPerson(w, id)
-	}
+// PersonPatch is what changes a person. What is left out stays.
+type PersonPatch struct {
+	Notes *string `json:"notes,omitempty"`
+	// Connected is whether Tim connected with the person on LinkedIn.
+	Connected *bool `json:"connected,omitempty"`
+	// Draft is the first message as Tim changed it.
+	Draft *string `json:"draft,omitempty"`
+	// SnoozeMonths snoozes the person for 3, 6 or 12 months, and 0
+	// brings them back now, see store.Person.Snooze.
+	SnoozeMonths *int `json:"snooze_months,omitempty"`
 }
 
-func (a *API) patchPerson(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	var body struct {
-		Notes *string `json:"notes"`
-		// Connected is whether Tim connected with the person on LinkedIn.
-		Connected *bool `json:"connected"`
-		// Draft is the first message as Tim changed it.
-		Draft *string `json:"draft"`
-		// SnoozeMonths snoozes the person for 3, 6 or 12 months, and 0
-		// brings them back now, see store.Person.Snooze.
-		SnoozeMonths *int `json:"snooze_months"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	if !a.edit(w, r, store.PersonThing(id), func(d *store.Data) error {
+// PatchPerson changes person id, and answers them as they are then.
+func (a *API) PatchPerson(id int64, patch PersonPatch) (PersonDetail, error) {
+	if err := a.edit(store.PersonThing(id), func(d *store.Data) error {
 		p := d.Person(id)
 		if p == nil {
 			return errNotFound
 		}
 		now := a.Store.Now()
-		if body.Connected != nil {
-			d.Connect(p, *body.Connected, now)
+		if patch.Connected != nil {
+			d.Connect(p, *patch.Connected, now)
 		}
-		if body.SnoozeMonths != nil {
-			if err := p.Snooze(*body.SnoozeMonths, now); err != nil {
+		if patch.SnoozeMonths != nil {
+			if err := p.Snooze(*patch.SnoozeMonths, now); err != nil {
 				return errBad{err}
 			}
 		}
-		if body.Notes != nil {
-			p.Notes, p.UpdatedAt = *body.Notes, now
+		if patch.Notes != nil {
+			p.Notes, p.UpdatedAt = *patch.Notes, now
 		}
-		if body.Draft != nil {
-			p.Draft, p.UpdatedAt = *body.Draft, now
+		if patch.Draft != nil {
+			p.Draft, p.UpdatedAt = *patch.Draft, now
 			// An emptied message was drafted at no time.
 			if p.Draft == "" {
 				p.DraftedAt = time.Time{}
 			}
 		}
 		return nil
-	}) {
-		return
+	}); err != nil {
+		return PersonDetail{}, err
 	}
 	// Connecting with them drafts their first message, and taking it
 	// back stops the draft (Tim, 4 December 2026). A draft that already
 	// ended stays.
-	if body.Connected != nil && a.Drafts != nil {
-		if *body.Connected {
-			_, _, _ = a.Drafts.Due(id)
+	if patch.Connected != nil && a.Drafter != nil {
+		if *patch.Connected {
+			_, _, _ = a.Drafter.Due(id)
 		} else {
-			_ = a.Drafts.Cancel(id)
+			_ = a.Drafter.Cancel(id)
 		}
 	}
-	a.sendPerson(w, id)
+	return a.Person(id)
 }
 
-// patchProfile says whether a LinkedIn profile is the person's own. A
-// profile search finds people by their profile, so it is confirmed unless
-// Tim says otherwise. A draft of someone whose profile Tim rejects stops,
-// since they get none, and the next person's draft need not wait for it.
-func (a *API) patchProfile(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
+// PatchProfile says whether person id's LinkedIn profile is their own,
+// how being open, confirmed or rejected. A profile search finds people
+// by their profile, so it is confirmed unless Tim says otherwise. A draft
+// of someone whose profile Tim rejects stops, since they get none, and
+// the next person's draft need not wait for it.
+func (a *API) PatchProfile(id int64, how Review) error {
+	if !slices.Contains(reviews, how) {
+		return refused("review must be open, confirmed or rejected")
 	}
-	var body struct {
-		Review string `json:"review"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	if !slices.Contains(reviews, review(body.Review)) {
-		fail(w, http.StatusBadRequest, "review must be open, confirmed or rejected")
-		return
-	}
-	if a.edit(w, r, store.PersonThing(id), func(d *store.Data) error {
+	if err := a.edit(store.PersonThing(id), func(d *store.Data) error {
 		p := d.Person(id)
 		if p == nil || p.LinkedIn.URL == "" {
 			return errNotFound
 		}
-		d.Reviewed(p, body.Review, a.Store.Now())
+		d.Reviewed(p, string(how), a.Store.Now())
 		return nil
-	}) {
-		if body.Review == "rejected" && a.Drafts != nil {
-			// A draft that already ended has nothing to stop.
-			_ = a.Drafts.Cancel(id)
-		}
-		w.WriteHeader(http.StatusNoContent)
+	}); err != nil {
+		return err
 	}
+	if how == "rejected" && a.Drafter != nil {
+		// A draft that already ended has nothing to stop.
+		_ = a.Drafter.Cancel(id)
+	}
+	return nil
 }

@@ -38,6 +38,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -67,11 +68,16 @@ type bus struct {
 
 func newBus() *bus { return &bus{subs: map[chan []byte]struct{}{}} }
 
-// emit sends what the app tells its windows, the way Wails carries it.
-func (b *bus) emit(name string, data any) {
-	body, err := json.Marshal(map[string]any{"name": name, "data": data})
+// Emit sends what the app tells its windows, the way Wails carries it:
+// one piece of data as itself, none or several as a list.
+func (b *bus) Emit(name string, data ...any) bool {
+	var carried any = data
+	if len(data) == 1 {
+		carried = data[0]
+	}
+	body, err := json.Marshal(map[string]any{"name": name, "data": carried})
 	if err != nil {
-		return
+		return false
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -84,6 +90,34 @@ func (b *bus) emit(name string, data any) {
 		case c <- body:
 		default:
 			fmt.Fprintf(os.Stderr, "the bridge dropped %q for a page that did not keep up\n", name)
+		}
+	}
+	return true
+}
+
+// listen is a listener on the bus, as a page is, for a test.
+func (b *bus) listen() heard {
+	c := make(chan []byte, 256)
+	b.mu.Lock()
+	b.subs[c] = struct{}{}
+	b.mu.Unlock()
+	return c
+}
+
+// heard is what a listener on the bus was told.
+type heard chan []byte
+
+// drain is the names of the events told since the last drain.
+func (h heard) drain() []string {
+	var names []string
+	for {
+		select {
+		case body := <-h:
+			var ev struct{ Name string }
+			_ = json.Unmarshal(body, &ev)
+			names = append(names, ev.Name)
+		default:
+			return names
 		}
 	}
 }
@@ -127,7 +161,7 @@ type bridge struct {
 	bus   *bus
 	exa   *inventedExa
 	model *inventedModel
-	wired *wiring
+	wired *SpeakerTrail
 	// st is the app's store, which /bridge/profile-texts gives texts to.
 	st *store.Store
 	mu sync.Mutex
@@ -220,11 +254,11 @@ func openBridge(t *testing.T) *bridge {
 	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa, model: newInventedModel(t), st: e.Store}
 	answers.Browsers = openingChrome{Mac: answers.Browsers.(apipkg.Mac), b: b}
 	b.wired = wire(answers, e, dir, shell{
-		emit:    b.bus.emit,
+		tell:    b.bus,
 		openURL: func(string) error { return nil },
 		pick:    b.pick,
 		// The folder picked for backups is one the walk made, Picked in
-		// home, see bridge_backups_test.go.
+		// home, see backups.mjs.
 		pickFolder: func() (string, error) { return filepath.Join(home, "Picked"), nil },
 		home:       home,
 		reopen: func() error {
@@ -256,7 +290,7 @@ func openBridge(t *testing.T) *bridge {
 	}
 	// The title bar is where macOS put it on Tim's Mac: 30 high, the
 	// buttons from 12 to 72.
-	b.wired.chrome.Store(&chromeWatch{tell: func(c Chrome) { b.bus.emit("chrome", c) },
+	b.wired.chrome.Store(&chromeWatch{tell: func(c Chrome) { chromeAppEvent.to(b.bus, c) },
 		ask: func(*application.WebviewWindow) chromeRaw { return chromeRaw{bar: 30, left: 12, right: 72} }})
 	// The second Cmd+Q is timed by a clock that stands still, so it always
 	// comes in time, however slow the machine. The first press after
@@ -282,6 +316,13 @@ func (b *bridge) speechModel() error {
 	}
 	return os.WriteFile(filepath.Join(model, "tokens.txt"), []byte("x 0\n"), 0o644)
 }
+
+// boundAs is how Wails names a method of the service in the app: the path
+// of the service's package, its type and the method, see getMethods in
+// Wails' bindings.go. The path of a program's package main is "main" in
+// the program, and in a test it is the package's import path, so it is
+// written here.
+var boundAs = "main." + reflect.TypeFor[SpeakerTrail]().Name() + "."
 
 // inventedChrome is Chrome's Local State with three invented profiles.
 const inventedChrome = `{"profile":{"info_cache":{
@@ -449,12 +490,109 @@ func (b *bridge) reset() {
 	b.wired.report.clear(ids)
 }
 
-// handler answers the browser: /bridge/ is the walk's, the rest is the
-// app's own handler, its routes and the interface built for the bridge in
-// dist.
+// callHandler answers a call the way Wails does: the method of the
+// service by the name Wails gives it in the app, the arguments by
+// position, a leading context filled in, and the error, when there is
+// one, as a call that failed with its message and, as its cause, what
+// the error is as JSON, which Wails sends the window the same way, see
+// defaultMarshalError in Wails' bindings.go. Ported from FrameFairy's
+// bridge_test.go.
+func callHandler(svc *SpeakerTrail) http.Handler {
+	contextType := reflect.TypeFor[context.Context]()
+	errorType := reflect.TypeFor[error]()
+	failed := func(w http.ResponseWriter, status int, err error) {
+		cause, _ := json.Marshal(&err)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(map[string]any{"message": err.Error(), "cause": json.RawMessage(cause)})
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var call struct {
+			Name string            `json:"name"`
+			Args []json.RawMessage `json:"args"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&call); err != nil {
+			failed(w, http.StatusBadRequest, err)
+			return
+		}
+		// The method by the name Wails knows it by in the app, as the
+		// generated bindings name it, so a call named wrong fails here as it
+		// fails there.
+		name, bound := strings.CutPrefix(call.Name, boundAs)
+		if !bound {
+			failed(w, http.StatusNotFound, fmt.Errorf("%s is no method of the app, Wails names them %s<Method>", call.Name, boundAs))
+			return
+		}
+		method := reflect.ValueOf(svc).MethodByName(name)
+		if !method.IsValid() {
+			failed(w, http.StatusNotFound, fmt.Errorf("the service has no method %s", name))
+			return
+		}
+		kind := method.Type()
+		var in []reflect.Value
+		next := 0
+		for i := range kind.NumIn() {
+			at := kind.In(i)
+			if i == 0 && at == contextType {
+				in = append(in, reflect.ValueOf(r.Context()))
+				continue
+			}
+			v := reflect.New(at)
+			if next < len(call.Args) {
+				if err := json.Unmarshal(call.Args[next], v.Interface()); err != nil {
+					failed(w, http.StatusBadRequest, fmt.Errorf("%s argument %d: %w", name, next+1, err))
+					return
+				}
+			}
+			next++
+			in = append(in, v.Elem())
+		}
+		if next != len(call.Args) {
+			failed(w, http.StatusBadRequest, fmt.Errorf("%s takes %d arguments, got %d", name, next, len(call.Args)))
+			return
+		}
+		out, panicked := callSafely(method, in)
+		if panicked != nil {
+			failed(w, http.StatusInternalServerError, panicked)
+			return
+		}
+		var answer any
+		for _, v := range out {
+			if v.Type() == errorType {
+				if !v.IsNil() {
+					failed(w, http.StatusInternalServerError, v.Interface().(error))
+					return
+				}
+				continue
+			}
+			answer = v.Interface()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(answer)
+	})
+}
+
+// callSafely calls a method and turns a panic into the reason the call
+// failed, as Wails does, so a method that needs what the bridge does not
+// have fails that call and not the bridge.
+func callSafely(method reflect.Value, in []reflect.Value) (out []reflect.Value, panicked error) {
+	defer func() {
+		if r := recover(); r != nil {
+			panicked = fmt.Errorf("the call panicked: %v", r)
+		}
+	}()
+	return method.Call(in), nil
+}
+
+// handler answers the browser: /bridge/ is the walk's, /bridge/call/ the
+// calls the interface makes, the rest is the app's own handler, its
+// routes and the interface built for the bridge in dist.
 func (b *bridge) handler(dist string) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /bridge/events", b.bus)
+	// The method is in the path too, for the walks, see Call in
+	// web/bridge/runtime.ts, and the body names it as Wails does.
+	mux.Handle("POST /bridge/call/{method}", callHandler(b.wired))
 	// Exa holds every request until it is released, so a walk sees a read
 	// or a check on its way, see bridge_exa_test.go.
 	mux.HandleFunc("POST /bridge/exa/hold", func(w http.ResponseWriter, _ *http.Request) {
@@ -558,12 +696,12 @@ func (b *bridge) handler(dist string) http.Handler {
 	// Undo or Redo in the Edit menu, which tells the window as appMenu
 	// does, see menu.go.
 	mux.HandleFunc("POST /bridge/menu/{how}", func(w http.ResponseWriter, r *http.Request) {
-		how := r.PathValue("how")
-		if how != "undo" && how != "redo" {
+		how := UndoHow(r.PathValue("how"))
+		if how != undoIt && how != redoIt {
 			http.Error(w, `{"error":"undo or redo"}`, http.StatusBadRequest)
 			return
 		}
-		b.bus.emit("undo", how)
+		undoEvent.to(b.bus, how)
 		w.WriteHeader(http.StatusNoContent)
 	})
 	// Cmd+Q, which asks the app as macOS does, see quit.go.
@@ -651,20 +789,21 @@ func (b *bridge) handler(dist string) http.Handler {
 		b.mu.Unlock()
 		standIn(w, map[string][]string{"reports": reports, "shown": shown, "opened": opened, "grounds": grounds, "reopened": reopened})
 	})
-	mux.Handle("/", unloaded(handler(os.DirFS(dist), b.wired.api), os.Stdout))
+	mux.Handle("/", unloaded(handler(os.DirFS(dist), b.wired.report), os.Stdout))
 	return mux
 }
 
 // unloaded says on said, a line for each, which file of the interface the
 // page asked for and could not have, so walks/lib/bridge.mjs ends the walk
 // file at once, saying which, rather than keeping it waiting for a page
-// that cannot run, as titlebar.mjs did on #133 (#134). What /api answers
-// is the app's to say and a walk's to look at, so it is left out.
+// that cannot run, as titlebar.mjs did on #133 (#134). Whether a picture
+// of the report is there is the app's to say and a walk's to look at, so
+// it is left out.
 func unloaded(next http.Handler, said io.Writer) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen := &statusSeen{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(seen, r)
-		if seen.status >= http.StatusBadRequest && r.URL.Path != "/api" && !strings.HasPrefix(r.URL.Path, "/api/") {
+		if seen.status >= http.StatusBadRequest && r.URL.Path != "/report-picture" {
 			_, _ = fmt.Fprintf(said, "unloaded %s %d\n", r.URL.Path, seen.status)
 		}
 	})
@@ -848,7 +987,7 @@ func TestEveryPageHearsWhatTheBridgeIsTold(t *testing.T) {
 	for s := range senders {
 		wg.Go(func() {
 			for range each {
-				b.emit(fmt.Sprintf("sender-%d", s), s)
+				b.Emit(fmt.Sprintf("sender-%d", s), s)
 			}
 		})
 	}
@@ -909,14 +1048,14 @@ func aModelsDownloadTrickles(t *testing.T) {
 }
 
 // A file of the interface the page cannot have is named on the bridge's
-// output, and what /api answers, or a file that is there, is not.
+// output, and a picture of the report that is not there, or a file that
+// is, is not.
 func TestTheBridgeNamesAFileThePageCannotLoad(t *testing.T) {
 	t.Parallel()
 	ui := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}, "assets/app.js": {Data: []byte("//")}}
-	api := http.HandlerFunc(http.NotFound)
 	var said strings.Builder
-	h := unloaded(handler(ui, api), &said)
-	for _, p := range []string{"/app/people", "/assets/app.js", "/api/people/7", "/assets/not-built.js"} {
+	h := unloaded(handler(ui, nil), &said)
+	for _, p := range []string{"/app/people", "/assets/app.js", "/report-picture?id=p7", "/assets/not-built.js"} {
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, p, nil))
 	}
 	if got, want := said.String(), "unloaded /assets/not-built.js 404\n"; got != want {
@@ -934,7 +1073,7 @@ func TestTheBridgeEndsOnceNothingIsAnswered(t *testing.T) {
 			<-answer
 			w.WriteHeader(http.StatusNoContent)
 		})}
-		go a.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/people", nil))
+		go a.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/bridge/call/People", nil))
 		synctest.Wait()
 		closed := make(chan struct{})
 		go func() {
@@ -950,7 +1089,7 @@ func TestTheBridgeEndsOnceNothingIsAnswered(t *testing.T) {
 		close(answer)
 		<-closed
 		late := httptest.NewRecorder()
-		a.ServeHTTP(late, httptest.NewRequest(http.MethodGet, "/api/people", nil))
+		a.ServeHTTP(late, httptest.NewRequest(http.MethodPost, "/bridge/call/People", nil))
 		if late.Code != http.StatusServiceUnavailable {
 			t.Errorf("asked after close: %d", late.Code)
 		}
@@ -963,26 +1102,17 @@ func TestTheBridgeEndsOnceNothingIsAnswered(t *testing.T) {
 func TestClosingDownStopsEveryPartForGood(t *testing.T) {
 	b := openBridge(t)
 	b.wired.stop()
-	ask := func(method, path, body string) *httptest.ResponseRecorder {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(method, path, strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		b.wired.api.ServeHTTP(rec, req)
-		return rec
-	}
-	if rec := ask(http.MethodPost, "/api/runs", `{}`); rec.Code == http.StatusOK {
+	if rec := b.call("StartRun"); rec.Code == http.StatusOK {
 		t.Errorf("a run started after closing down: %s", rec.Body)
 	}
-	if rec := ask(http.MethodPatch, "/api/people/1001", `{"connected":true}`); rec.Code != http.StatusOK {
+	if rec := b.call("PatchPerson", 1001, map[string]any{"connected": true}); rec.Code != http.StatusOK {
 		t.Fatalf("connect: %d %s", rec.Code, rec.Body)
 	}
-	if rec := ask(http.MethodGet, "/api/drafts", ""); strings.Contains(rec.Body.String(), `"person_id":1001`) {
+	if rec := b.call("DraftJobs"); strings.Contains(rec.Body.String(), `"person_id":1001`) {
 		t.Errorf("a draft started after closing down: %s", rec.Body)
 	}
-	var speechJob ModelJob
-	rec := ask(http.MethodPost, "/api/speech/install", `{"name":"`+speech.Models()[0].Name+`"}`)
-	if err := json.Unmarshal(rec.Body.Bytes(), &speechJob); err != nil || speechJob.State != "failed" {
-		t.Errorf("a speech model's download after closing down: %s", rec.Body)
+	if j := b.wired.InstallSpeechModel(speech.Models()[0].Name); j.State != "failed" {
+		t.Errorf("a speech model's download after closing down: %+v", j)
 	}
 	installed := func(context.Context, func(*fetch.Progress)) error { return nil }
 	if j := b.wired.writers.get.start("model", "A model", 1, installed); j.State != "failed" {
@@ -991,8 +1121,20 @@ func TestClosingDownStopsEveryPartForGood(t *testing.T) {
 	b.wired.writers.get.wait()
 }
 
+// call calls the service's method as the window does, through the
+// bridge, its arguments and its answer as JSON.
+func (b *bridge) call(method string, args ...any) *httptest.ResponseRecorder {
+	body, err := json.Marshal(map[string]any{"name": boundAs + method, "args": args})
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	callHandler(b.wired).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/bridge/call/"+method, bytes.NewReader(body)))
+	return rec
+}
+
 // standIn answers what a stand-in serves a walk or the app, the bridge's
-// own routes and Exa's, which are no shape of the window's, see TestMain.
+// own routes and Exa's.
 func standIn(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(v)

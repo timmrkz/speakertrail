@@ -4,7 +4,7 @@
 // Documents, and the open box picks Picked in the home folder. See
 // docs/backup.md. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, isAnswer } from '../lib/bridge.mjs'
 
 const section = (page) => page.locator('section.group', { has: page.locator('h2', { hasText: /^Backups$/ }) })
 
@@ -25,9 +25,9 @@ const walks = [
       const kept = (await s.locator('.kept').first().innerText()).replace(/\s+/g, ' ').trim()
       if (!/^\w{3} \d{1,2} \w{3}, \d\d:\d\d \d+ KB Restore$/.test(kept)) return `the backup is listed as "${kept}"`
       // Show in Finder shows the newest backup, in its folder.
-      const showing = page.waitForResponse((r) => r.url().endsWith('/api/backups/show'))
+      const showing = page.waitForResponse((r) => isAnswer(r, 'ShowBackups'))
       await s.getByRole('button', { name: 'Show the backups in Finder' }).click()
-      if ((await showing).status() !== 204) return `Show in Finder answered ${(await showing).status()}`
+      if (!(await showing).ok()) return `Show in Finder answered ${(await showing).status()}`
       const shown = (await bridge.made()).shown
       if (!shown.some((p) => /^\/Documents\/Speaker Trail Backups\/Speaker Trail \d{4}-\d\d-\d\d at \d\d\.\d\d\.\d\d\.zip$/.test(p))) return `Finder was asked to show ${JSON.stringify(shown)}`
       return ''
@@ -88,9 +88,9 @@ const walks = [
       if (!(people > 0)) return `the backup holds ${people} people`
       if ((await page.evaluate(() => document.activeElement?.textContent?.trim())) !== 'Cancel') return 'the keyboard does not start on Cancel'
       const before = (await s.locator('.kept').count())
-      const restored = page.waitForResponse((r) => r.url().endsWith('/api/backups/restore'))
+      const restored = page.waitForResponse((r) => isAnswer(r, 'RestoreBackup'))
       await box.getByRole('button', { name: 'Restore' }).click()
-      if ((await restored).status() !== 204) return `Restore answered ${(await restored).status()}`
+      if (!(await restored).ok()) return `Restore answered ${(await restored).status()}`
       if ((await bridge.made()).reopened.length !== 1) return 'the app was not asked to open again'
       if (!(await box.getByRole('button', { name: 'Restoring' }).isVisible())) return 'Restore does not say it is restoring while the app quits'
 

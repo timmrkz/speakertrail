@@ -385,7 +385,7 @@ func TestThePreviewServesOnlyTheDraftsPictures(t *testing.T) {
 	_ = afero.WriteFile(files, "/config/settings.json", []byte("{}"), 0o600)
 	get := func(q string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		r.servePicture(rec, httptest.NewRequest("GET", "/api/report/picture?"+q, nil))
+		r.servePicture(rec, httptest.NewRequest("GET", "/report-picture?"+q, nil))
 		return rec
 	}
 	if rec := get("id=" + d.Pictures[0].ID); rec.Code != 200 || rec.Header().Get("Content-Type") != "image/png" {

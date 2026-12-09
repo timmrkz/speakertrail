@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import type { UpdateState } from './api'
+import { ChannelTone, type UpdateState } from './api'
 import { line, Updates } from './updates.svelte'
 
 // Ported from FrameFairy's updates.test.ts. Where things stand is the
@@ -32,7 +32,7 @@ const at = (u: Partial<UpdateState>): UpdateState => ({
   seq: 1,
   following: 'pr-400',
   followingLabel: 'PR #400',
-  tone: '',
+  tone: ChannelTone.toneNone,
   standing: { mark: 'ok', head: 'Up to date', more: 'This is the newest build of PR #400.', dot: '', conflict: false },
   ...u,
 })

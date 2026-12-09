@@ -16,7 +16,7 @@
   import Info from './Info.svelte'
 
   const tpl = new Load<FirstMessageTemplate>()
-  tpl.run(api.template)
+  tpl.run(api.Template)
   // What Undo and Redo in the Edit menu took back or did again shows at
   // once, in the example too. Only a change after Settings opened counts.
   const undoneAt = undoHistory.changed
@@ -24,7 +24,7 @@
     if (undoHistory.changed === undoneAt) return
     untrack(() => {
       errors = {}
-      void tpl.run(api.template, { quiet: true }).then(showExample)
+      void tpl.run(api.Template, { quiet: true }).then(showExample)
     })
   })
   // The template comes into view when Undo or Redo changed it.
@@ -46,7 +46,7 @@
   }
   async function showExample() {
     try {
-      example = await api.templateExample(seed)
+      example = await api.TemplateExample(seed)
       exampleError = ''
     } catch (e) {
       exampleError = errorText(e)
@@ -97,7 +97,7 @@
     return change(name, () => {
       const was = latest(name)
       const next = make(was)
-      return JSON.stringify(next) === JSON.stringify(was) ? undefined : api.putTemplatePart(name, next)
+      return JSON.stringify(next) === JSON.stringify(was) ? undefined : api.PutTemplatePart(name, next, null)
     })
   }
 
@@ -179,7 +179,7 @@
       toast.show(part.kept)
       return
     }
-    void change(part.name, () => api.deleteTemplatePart(part.name))
+    void change(part.name, () => api.DeleteTemplatePart(part.name))
   }
 
   let newPart = $state('')
@@ -191,7 +191,7 @@
     // with the name, and the name it gave the part (#109).
     addingPart = true
     try {
-      const answer = await api.addTemplatePart(newPart)
+      const answer = await api.AddTemplatePart(newPart)
       const name = answer.added
       tpl.data = answer
       newPart = newPartError = ''
@@ -209,7 +209,7 @@
   }
 
   function reset() {
-    void change('', api.resetTemplate)
+    void change('', api.ResetTemplate)
   }
 
   // The part that is open, one at a time, so the list stays short enough

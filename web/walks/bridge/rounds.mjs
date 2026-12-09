@@ -6,7 +6,7 @@
 // with the best fit (#68), and a round that rejects people by their id.
 // `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url, bridge, call } from '../lib/bridge.mjs'
 
 const ROUND = `Speaker Trail round 1
 add search: Jungunternehmerin Köln
@@ -65,7 +65,7 @@ const walks = [
       await page.locator('dialog[open] button.danger').click()
       await page.locator('details.round[data-round="1"]:not(.back)').waitFor({ state: 'detached' })
       if (await page.locator('details.round.back[data-round="1"]').first().getByRole('button', { name: 'Take back' }).count()) return 'a round taken back still offers Take back'
-      const after = await page.evaluate(() => fetch('/api/sources?kind=profile_search').then((r) => r.json()))
+      const after = await call('Searches', '')
       if (after.sources.some((s) => s.query === 'Jungunternehmerin Köln')) return 'a search the round added stayed after Take back'
       return ''
     },
@@ -127,14 +127,16 @@ const walks = [
       // Four rounds, put in place and taken back as the app would, so
       // the history holds at least four whatever the walks before left.
       const total = await page.evaluate(async () => {
-        const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
         for (let n = 41; n <= 44; n++) {
-          const r = await post('/api/rounds', { text: `Speaker Trail round ${n}\nadd search: Tanzschule Inhaberin ${n} Köln` })
-          if (!r.ok) return `round ${n}: ${await r.text()}`
+          try {
+            await window.__call('ApplyRound', `Speaker Trail round ${n}\nadd search: Tanzschule Inhaberin ${n} Köln`)
+          } catch (e) {
+            return `round ${n}: ${e.message}`
+          }
         }
         // Round 41 stays in place, the newest in place, under All rounds.
-        for (let n = 44; n >= 42; n--) await post(`/api/rounds/${n}/take-back`)
-        return (await fetch('/api/rounds').then((r) => r.json())).rounds.length
+        for (let n = 44; n >= 42; n--) await window.__call('TakeBackRound', n)
+        return (await window.__call('Rounds')).rounds.length
       })
       if (typeof total === 'string') return total
       await page.reload()
@@ -176,9 +178,9 @@ const walks = [
       // The person at the top of New, connected as the button on them
       // does. The fit puts them in the top 20 of the few open people.
       const best = await page.evaluate(async () => {
-        const r = await fetch('/api/people?filter=new').then((r) => r.json())
+        const r = await window.__call('People', { filter: 'new' })
         const p = r.people[0]
-        await fetch(`/api/people/${p.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connected: true }) })
+        await window.__call('PatchPerson', p.id, { connected: true })
         return p.id
       })
       if (!best) return 'People lists nobody'
@@ -197,7 +199,7 @@ const walks = [
       await page.goto(`${url}/app/settings`)
       const field = page.locator('#round-text')
       await field.waitFor()
-      const people = (filter) => page.evaluate((f) => fetch(`/api/people?filter=${f}`).then((r) => r.json()).then((j) => j.people), filter)
+      const people = (filter) => call('People', { filter }).then((j) => j.people)
       const open = (await people('new')).slice(0, 2)
       if (open.length < 2) return 'the mock has fewer than 2 open people'
       const before = (await people('rejected')).length

@@ -160,3 +160,44 @@ export const bridge = {
     return (await fetch(`${url}/bridge/made`)).json()
   },
 }
+
+// The interface calls the app's service as a POST to
+// /bridge/call/<Method>, with {name, args} in its body, see Call in
+// web/bridge/runtime.ts. A walk holds, fails or waits for the calls of
+// one method by that path, `**/bridge/call/Undo`.
+export const callPath = (method) => `/bridge/call/${method}`
+
+// argsOf is what a request of the page's handed its method.
+export const argsOf = (request) => request.postDataJSON()?.args ?? []
+
+// isCall says request is the page's call of method.
+export const isCall = (request, method) => request.method() === 'POST' && new URL(request.url()).pathname === callPath(method)
+
+// isAnswer says response answers the page's call of method.
+export const isAnswer = (response, method) => isCall(response.request(), method)
+
+// asksPeople says response answers the page's call of People for the
+// filter, as People asks when a filter is clicked.
+export const asksPeople = (response, filter) => isAnswer(response, 'People') && argsOf(response.request())[0]?.filter === filter
+
+// failCall answers a call held with page.route as one that failed in
+// Wails does: why as its message, and Go's api.Failure as its cause, with
+// what else the failure says, like refused or choose.
+export const failCall = (route, why, cause = {}) => route.fulfill({ status: 500, json: { message: why, cause: { error: why, ...cause } } })
+
+// call calls the app's service from the walk, as the interface does, and
+// gives the answer. A call that fails throws with its message.
+export async function call(method, ...args) {
+  const { ok, body } = await ask(method, ...args)
+  if (!ok) throw new Error(`${method}: ${body.message}`)
+  return body
+}
+
+// ask calls the app's service from the walk and gives whether the call
+// went through, and its answer or, when it failed, what Wails says, its
+// message and Go's api.Failure as its cause.
+export async function ask(method, ...args) {
+  const r = await fetch(`${url}${callPath(method)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: `main.SpeakerTrail.${method}`, args }) })
+  const text = await r.text()
+  return { ok: r.ok, body: text ? JSON.parse(text) : null }
+}

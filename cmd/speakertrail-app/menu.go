@@ -6,6 +6,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
+// UndoHow is what the Edit menu asks the page to do.
+type UndoHow string
+
+// Undo and Redo in the Edit menu.
+const (
+	undoIt UndoHow = "undo"
+	redoIt UndoHow = "redo"
+)
+
 // appMenu is the menu Wails gives every app, with one change: Undo and
 // Redo in Edit belong to the app. Ported from FrameFairy's menu.go.
 //
@@ -20,15 +29,6 @@ import (
 // web/src/lib/fieldundo.ts, and anywhere else, or in a field showing
 // what the app put in with no step of its own, the app takes back the
 // last change Tim made, see internal/store/history.go.
-// UndoHow is what the Edit menu asks the page to do.
-type UndoHow string
-
-// Undo and Redo in the Edit menu.
-const (
-	undoIt UndoHow = "undo"
-	redoIt UndoHow = "redo"
-)
-
 func appMenu(app *application.App) *application.Menu {
 	menu := application.NewMenu()
 	if runtime.GOOS != "windows" {

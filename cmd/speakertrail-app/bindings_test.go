@@ -26,6 +26,7 @@ import (
 // On the real disk: it runs the generator, pinned in go.mod, over the
 // app's own source, and reads and writes web/bindings.
 func TestTheBindingsAreWhatWailsMakes(t *testing.T) {
+	readTheGo(t)
 	made := filepath.Join(t.TempDir(), "bindings")
 	generate := exec.Command("go", "tool", "wails3", "generate", "bindings",
 		"-ts", "-names", "-d", made, "./cmd/speakertrail-app")
@@ -48,6 +49,34 @@ func TestTheBindingsAreWhatWailsMakes(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Fatalf("the bindings were not what Wails makes of the Go, in %v. They are now: commit them", differ)
+}
+
+// readTheGo reads the module's Go files and go.mod, which the generator
+// reads in a process of its own, where Go's test cache does not see it.
+// Read here, a change to any of them, a doc comment the generator copies
+// included, runs the test again rather than answer from the cache.
+//
+// On the real disk: what is read is the app's own source.
+func readTheGo(t *testing.T) {
+	t.Helper()
+	root := filepath.Join("..", "..")
+	for _, file := range []string{"go.mod", "go.sum"} {
+		if _, err := os.ReadFile(filepath.Join(root, file)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dir := range []string{"cmd", "internal"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || filepath.Ext(path) != ".go" {
+				return err
+			}
+			_, err = os.ReadFile(path)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // differences are the files that are in only one of two folders, or in

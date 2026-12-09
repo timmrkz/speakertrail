@@ -246,7 +246,12 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   its own, the Go module and `@wailsio/runtime` together, through one
   group that spans Go and npm, because the two must be the same
   version, and only the window on the Mac would show it when they are
-  not. `internal/workflows` fails when they differ. The speech library's Go module is left out, because it moves
+  not. `internal/workflows` fails when they differ. A new Wails may
+  write `web/bindings` differently, so its pull request fails
+  `TestTheBindingsAreWhatWailsMakes` in CI until a session runs `make
+  unit`, which writes them anew, and pushes them to it. The tool's own
+  modules, which `go.mod` lists for `wails3`, move with the other Go
+  modules. The speech library's Go module is left out, because it moves
   with the checksums `carry.go` pins. TypeScript stays below 7 until
   svelte-check accepts 7. Playwright moves by hand, with
   `scripts/cloud-setup.sh`, once cloud sessions carry the Chromium it

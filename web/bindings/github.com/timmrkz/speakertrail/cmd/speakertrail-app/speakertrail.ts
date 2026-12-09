@@ -5,7 +5,8 @@
  * SpeakerTrail is what the window calls, the one service bound to Wails,
  * as FrameFairy binds FrameFairy. Each exported method is a call the
  * window makes by the name Wails gives it, main.SpeakerTrail.<Method>,
- * see call in web/src/lib/api.ts. The calls on people, searches, runs and
+ * through the functions Wails' generator writes into web/bindings, see
+ * docs/api.md. The calls on people, searches, runs and
  * settings are api.API's, embedded, and the rest are the app's own, in
  * the files beside what they use. It also holds what main still needs of
  * the parts behind them once the window is made.

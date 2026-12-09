@@ -1,4 +1,11 @@
-# The window calls Go through Wails, as FrameFairy does
+# The window calls Go through Wails, with the bindings Wails makes
+
+Decided in two steps. On 8 December the transport, Wails' calls and
+events as FrameFairy has them, below. On 9 December the types: Tim
+chose Wails' generator over FrameFairy's types written by hand, see
+[What the types decide](#what-the-types-decide). The first part is kept
+as it was argued. Where it says the types stay written by hand, the
+next day overruled it.
 
 Replaces [The window's shapes come from Go](2026-12-08-the-windows-shapes-come-from-go.md),
 and the standing exception of 14 November 2026 that had the window ask
@@ -60,8 +67,9 @@ method and model. The window imports them, and the names and types
 follow Go by construction. It puts the `wails3` command in the build and
 in CI, and writes a folder of files a program made into the repository,
 or makes them at build time, so a pull request does not show them.
-That is the kind of file Tim asked to be rid of, and the reason
-FrameFairy turned it down on 13 November. Cost: a tool, a build step,
+That was read as the kind of file Tim asked to be rid of, a reading he
+corrected the next day, and it is why FrameFairy turned it down on 13
+November. Cost: a tool, a build step,
 a folder of made files.
 
 ### 3. Where state lives: several services
@@ -93,13 +101,15 @@ FrameFairy has these as `bindings_test.go`, `channel_test.go` with
   have it, 4 does not.
 - The types are written once in `api.ts` and held by a test, or made by
   a program. 1 and 5 hold, 2 makes, and the record this one replaces
-  made. Tim asked for no made files, so a test holds them.
+  made. Tim's words were read as no made files, so a test holds them,
+  until he chose 2 for the types the next day.
 - One service, one prefix. 1 and 2 have it, 3 does not.
 - Only 2 needs a tool in the build. Only 4 keeps HTTP.
 
 ## The decision
 
-1 with 5: FrameFairy's design as it is.
+1 with 5: FrameFairy's design as it is, for the transport. For the
+types, 2, Tim's choice of 9 December.
 
 ```
 web/src/lib/api.ts             the window: api.<Method>(...args), on<Event>
@@ -117,6 +127,9 @@ internal/store, engine, draft, judge
 
 What differs from FrameFairy, each because Speaker Trail has it so:
 
+- The calls, the types and the events are made by Wails' generator into
+  `web/bindings`, where FrameFairy writes them by hand in `api.ts`, by
+  Tim's choice of 9 December.
 - `SpeakerTrail` embeds `*api.API`, whose methods live in
   `internal/api`, with their tests, rather than in the main package.
 - An error the window shows by the field, or one that needs a choice in
@@ -136,8 +149,8 @@ What differs from FrameFairy, each because Speaker Trail has it so:
 - Wails' calls carry no limit on their size where the HTTP API took
   1 MB. What could be large, a pasted picture, is refused by its size in
   Go, as before.
-- It would prove wrong if the test grew rules of its own for every new
-  kind of type. Then simulation 2 is taken up again, in both apps.
+- Types written by hand would prove wrong if the test grew rules of its
+  own for every new kind of type. That sign was met, and Tim chose 2.
 
 ## The types, asked again
 

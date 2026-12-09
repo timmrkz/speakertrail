@@ -921,20 +921,6 @@ export enum StandingMark {
 };
 
 /**
- * appMenu is the menu Wails gives every app, with one change: Undo and
- * Redo in Edit belong to the app. Ported from FrameFairy's menu.go.
- * 
- * The stock ones hand the keys to the web view, whose undo only knows
- * about text being typed, and on macOS the menu takes Cmd+Z before the
- * page ever sees it. Report a Problem keeps its own undo, since a
- * dictation writes into its field and Clear empties it, see
- * web/src/screens/Report.svelte. These send an event called undo, which
- * Wails hands every window, and only the page Tim is in takes it, see
- * onUndo in web/src/lib/api.ts. It decides: a field being typed in
- * takes its own last step, kept by the page, see
- * web/src/lib/fieldundo.ts, and anywhere else, or in a field showing
- * what the app put in with no step of its own, the app takes back the
- * last change Tim made, see internal/store/history.go.
  * UndoHow is what the Edit menu asks the page to do.
  */
 export enum UndoHow {

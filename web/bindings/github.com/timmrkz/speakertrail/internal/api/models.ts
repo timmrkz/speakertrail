@@ -1006,10 +1006,13 @@ export class Person {
     /**
      * SnoozedUntil is when someone Tim snoozed comes back, null unless
      * they wait under Snoozed now. Back says their snooze ended in the
-     * last week, see store.Person.BackFromSnooze.
+     * last week, see store.Person.BackFromSnooze, and BackFromRejected
+     * that the app or the language model opened them again in the last
+     * week, see store.Person.BackFromRejected.
      */
     "snoozed_until": string | null;
     "back": boolean;
+    "back_from_rejected": boolean;
 
     /**
      * Judgement is the language model's verdict on them and why, null
@@ -1113,6 +1116,9 @@ export class Person {
         if (!("back" in $$source)) {
             this["back"] = false;
         }
+        if (!("back_from_rejected" in $$source)) {
+            this["back_from_rejected"] = false;
+        }
         if (!("judgement" in $$source)) {
             this["judgement"] = null;
         }
@@ -1130,8 +1136,8 @@ export class Person {
         const $$createField10_0 = $$createType26;
         const $$createField13_0 = $$createType28;
         const $$createField15_0 = $$createType30;
-        const $$createField22_0 = $$createType32;
-        const $$createField26_0 = $$createType34;
+        const $$createField23_0 = $$createType32;
+        const $$createField27_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("signals" in $$parsedSource) {
             $$parsedSource["signals"] = $$createField10_0($$parsedSource["signals"]);
@@ -1143,10 +1149,10 @@ export class Person {
             $$parsedSource["linkedin"] = $$createField15_0($$parsedSource["linkedin"]);
         }
         if ("judgement" in $$parsedSource) {
-            $$parsedSource["judgement"] = $$createField22_0($$parsedSource["judgement"]);
+            $$parsedSource["judgement"] = $$createField23_0($$parsedSource["judgement"]);
         }
         if ("match" in $$parsedSource) {
-            $$parsedSource["match"] = $$createField26_0($$parsedSource["match"]);
+            $$parsedSource["match"] = $$createField27_0($$parsedSource["match"]);
         }
         return new Person($$parsedSource as Partial<Person>);
     }
@@ -1198,10 +1204,13 @@ export class PersonDetail {
     /**
      * SnoozedUntil is when someone Tim snoozed comes back, null unless
      * they wait under Snoozed now. Back says their snooze ended in the
-     * last week, see store.Person.BackFromSnooze.
+     * last week, see store.Person.BackFromSnooze, and BackFromRejected
+     * that the app or the language model opened them again in the last
+     * week, see store.Person.BackFromRejected.
      */
     "snoozed_until": string | null;
     "back": boolean;
+    "back_from_rejected": boolean;
 
     /**
      * Judgement is the language model's verdict on them and why, null
@@ -1325,6 +1334,9 @@ export class PersonDetail {
         if (!("back" in $$source)) {
             this["back"] = false;
         }
+        if (!("back_from_rejected" in $$source)) {
+            this["back_from_rejected"] = false;
+        }
         if (!("judgement" in $$source)) {
             this["judgement"] = null;
         }
@@ -1369,12 +1381,12 @@ export class PersonDetail {
         const $$createField10_0 = $$createType26;
         const $$createField12_0 = $$createType28;
         const $$createField14_0 = $$createType30;
-        const $$createField21_0 = $$createType32;
-        const $$createField25_0 = $$createType34;
-        const $$createField26_0 = $$createType35;
-        const $$createField29_0 = $$createType35;
-        const $$createField30_0 = $$createType37;
-        const $$createField34_0 = $$createType39;
+        const $$createField22_0 = $$createType32;
+        const $$createField26_0 = $$createType34;
+        const $$createField27_0 = $$createType35;
+        const $$createField30_0 = $$createType35;
+        const $$createField31_0 = $$createType37;
+        const $$createField35_0 = $$createType39;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("signals" in $$parsedSource) {
             $$parsedSource["signals"] = $$createField10_0($$parsedSource["signals"]);
@@ -1386,22 +1398,22 @@ export class PersonDetail {
             $$parsedSource["linkedin"] = $$createField14_0($$parsedSource["linkedin"]);
         }
         if ("judgement" in $$parsedSource) {
-            $$parsedSource["judgement"] = $$createField21_0($$parsedSource["judgement"]);
+            $$parsedSource["judgement"] = $$createField22_0($$parsedSource["judgement"]);
         }
         if ("match" in $$parsedSource) {
-            $$parsedSource["match"] = $$createField25_0($$parsedSource["match"]);
+            $$parsedSource["match"] = $$createField26_0($$parsedSource["match"]);
         }
         if ("appearances" in $$parsedSource) {
-            $$parsedSource["appearances"] = $$createField26_0($$parsedSource["appearances"]);
+            $$parsedSource["appearances"] = $$createField27_0($$parsedSource["appearances"]);
         }
         if ("affiliations" in $$parsedSource) {
-            $$parsedSource["affiliations"] = $$createField29_0($$parsedSource["affiliations"]);
+            $$parsedSource["affiliations"] = $$createField30_0($$parsedSource["affiliations"]);
         }
         if ("sightings" in $$parsedSource) {
-            $$parsedSource["sightings"] = $$createField30_0($$parsedSource["sightings"]);
+            $$parsedSource["sightings"] = $$createField31_0($$parsedSource["sightings"]);
         }
         if ("fit_parts" in $$parsedSource) {
-            $$parsedSource["fit_parts"] = $$createField34_0($$parsedSource["fit_parts"]);
+            $$parsedSource["fit_parts"] = $$createField35_0($$parsedSource["fit_parts"]);
         }
         return new PersonDetail($$parsedSource as Partial<PersonDetail>);
     }

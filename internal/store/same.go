@@ -369,6 +369,10 @@ func (p *Person) join(o *Person) {
 	if !o.RejectedAt.IsZero() && (p.RejectedAt.IsZero() || o.RejectedAt.Before(p.RejectedAt)) {
 		p.RejectedAt = o.RejectedAt
 	}
+	// The later coming back stays, as New showed it.
+	if o.BackAt.After(p.BackAt) {
+		p.BackAt = o.BackAt
+	}
 	// The later judgement stays, since it read the newer brief or text.
 	if o.Judgement != nil && (p.Judgement == nil || o.Judgement.At.After(p.Judgement.At)) {
 		j := *o.Judgement

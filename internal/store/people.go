@@ -356,13 +356,19 @@ func (p *Person) Snoozed(now time.Time) bool {
 }
 
 // Seen is when the person came in as of now: when a search found them or
-// Tim added them, or when their snooze ended, if later. Someone back
-// from a snooze is treated as if just found (Tim, 29 November 2026).
+// Tim added them, when their snooze ended or when the app or the language
+// model opened them again, whichever is latest. Someone back from a
+// snooze is treated as if just found (Tim, 29 November 2026), and so is
+// someone back from Rejected (9 December 2026), see BackAt.
 func (p *Person) Seen(now time.Time) time.Time {
-	if !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) {
-		return p.SnoozedUntil
+	seen := p.FirstSeen
+	if !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) && p.SnoozedUntil.After(seen) {
+		seen = p.SnoozedUntil
 	}
-	return p.FirstSeen
+	if !p.BackAt.After(now) && p.BackAt.After(seen) {
+		seen = p.BackAt
+	}
+	return seen
 }
 
 // BackFor is how long People marks someone as back from a snooze, a
@@ -376,6 +382,13 @@ const BackFor = 7 * 24 * time.Hour
 // not back.
 func (p *Person) BackFromSnooze(now time.Time) bool {
 	return !p.Connected && !p.Rejected() && !p.SnoozedUntil.IsZero() && !p.SnoozedUntil.After(now) && now.Sub(p.SnoozedUntil) < BackFor
+}
+
+// BackFromRejected says whether the app or the language model opened the
+// person again within BackFor before now, see BackAt, so People can mark
+// them as back, as it does someone back from a snooze.
+func (p *Person) BackFromRejected(now time.Time) bool {
+	return !p.Connected && !p.Rejected() && !p.Snoozed(now) && !p.BackAt.IsZero() && !p.BackAt.After(now) && now.Sub(p.BackAt) < BackFor
 }
 
 // TopOf is how many of the last connections the line on Searches reads,

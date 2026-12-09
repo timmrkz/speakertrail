@@ -143,11 +143,16 @@ func (d *Data) CutLongTail(now time.Time) int {
 			// model to judge like anyone new.
 			if a := p.AutoRejected; a != nil && !a.TakenBack && strings.HasPrefix(a.Because, "Likely ") {
 				p.AutoRejected, p.UpdatedAt = nil, now
+				p.BackAt = now
 			}
 			continue
 		}
+		was := JudgingRejected(p)
 		if d.cut(p, now) {
 			n++
+		}
+		if was && !JudgingRejected(p) {
+			p.BackAt = now
 		}
 	}
 	return n
@@ -479,7 +484,12 @@ func (p *Person) Born() (int, string) {
 // before, and the verdict is what they come to together, see Together.
 // Why stays the one before when only it agrees with that verdict.
 func (d *Data) Judge(p *Person, j Judgement, now time.Time) bool {
-	old := p.Judgement
+	old, was := p.Judgement, JudgingRejected(p)
+	defer func() {
+		if was && !JudgingRejected(p) && !p.Connected && p.LinkedIn.Review != "rejected" && !p.Snoozed(now) {
+			p.BackAt = now
+		}
+	}()
 	if old != nil && old.TakenBack || p.AutoRejected != nil && p.AutoRejected.TakenBack {
 		j.TakenBack = true
 	}

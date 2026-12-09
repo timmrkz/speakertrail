@@ -78,9 +78,12 @@ type Person struct {
 	ReadError string     `json:"read_error,omitempty"`
 	// SnoozedUntil is when someone Tim snoozed comes back, null unless
 	// they wait under Snoozed now. Back says their snooze ended in the
-	// last week, see store.Person.BackFromSnooze.
-	SnoozedUntil *time.Time `json:"snoozed_until"`
-	Back         bool       `json:"back"`
+	// last week, see store.Person.BackFromSnooze, and BackFromRejected
+	// that the app or the language model opened them again in the last
+	// week, see store.Person.BackFromRejected.
+	SnoozedUntil     *time.Time `json:"snoozed_until"`
+	Back             bool       `json:"back"`
+	BackFromRejected bool       `json:"back_from_rejected"`
 	// Judgement is the language model's verdict on them and why, null
 	// until it judged them. Why is the model's, untrusted, and shown as
 	// text.
@@ -134,7 +137,7 @@ func (out *Person) snooze(p *store.Person, now time.Time) {
 	if p.Snoozed(now) {
 		out.SnoozedUntil = ptrTime(p.SnoozedUntil)
 	}
-	out.Back = p.BackFromSnooze(now)
+	out.Back, out.BackFromRejected = p.BackFromSnooze(now), p.BackFromRejected(now)
 }
 
 type Sighting struct {

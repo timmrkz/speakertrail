@@ -218,7 +218,15 @@ unless they are snoozed now. `back` says their snooze ended,
 by its date or by Tim's hand, during the last week, and they
 are neither connected nor rejected. Someone back is treated as if just
 found that day: their `day` counts from then, and `first_seen` stays
-when a search first found them.
+when a search first found them. `back_from_rejected` says the app or
+the language model opened them again during the last week, as a younger
+age or a looser brief does, kept on the person as `back_at`,
+`store.Person.BackFromRejected`. They too count as found then, so they
+come back on top of New, marked Back from Rejected. Tim, 9 December
+2026, of whom judging opened again: "I thought, well, yeah, they land
+right at the top. as if they were just discovered today [...] Where
+are those people now?" Until then they went back to the day a search
+first found them, below everyone found since.
 
 `read` says where the profile of someone added from a link, or whose
 text Exa cut, stands:
@@ -1051,8 +1059,8 @@ three such people still open at 13, 5 and 2: "I'm not sure if the
 judgment didn't happen or whether the rejection didn't happen because
 I thought that's the requirement now." Whom the model is still to
 judge, with a text and no judgement yet, waits for it. Whom it cut and no longer holds for, as a fit that
-rose or an age read younger, is open again at the next cut, and the
-model judges them like anyone new. It lives on the person as
+rose or an age read younger, is open again at the next cut, on top of
+New as if just found, and the model judges them like anyone new. It lives on the person as
 `auto_rejected`, `store.AutoRejection`, never in the profile's review.
 The person says why as `rejected_because`, like "Likely 45, over 40" or
 "A fit of 12, 15 or less", in the title of the row's verdict, with how

@@ -991,8 +991,8 @@ func TestAnAgeNoLongerSureOpensAgain(t *testing.T) {
 		BornAbout: t0.Year() - 38, AgeReason: "Apprenticeship from 2005", Text: "# Probe Wieder\n\nKeramik."}, s, 0, t0)
 	p.AutoRejected = &AutoRejection{Because: "Likely 43, over 40", At: t0}
 	d.CutLongTail(t0)
-	if p.AutoRejected != nil || JudgingRejected(p) {
-		t.Errorf("still rejected: %+v", p.AutoRejected)
+	if p.AutoRejected != nil || JudgingRejected(p) || !p.BackFromRejected(t0) {
+		t.Errorf("still rejected: %+v, or not marked back: %v", p.AutoRejected, p.BackAt)
 	}
 }
 
@@ -1064,6 +1064,46 @@ func TestTheModelsAgeDecides(t *testing.T) {
 	model.LinkedIn.BornAbout, model.LinkedIn.AgeReason = t0.Year()-29, "Headline says 29 in 2026"
 	if born, _ := model.Born(); born != t0.Year()-29 {
 		t.Errorf("the headline's age became %d", born)
+	}
+}
+
+// Whom the app or the model opens again comes back to New as if just
+// found, at the top, and People marks them as back. Tim, 9 December 2026:
+// "they land right at the top. as if they were just discovered today
+// [...] Where are those people now?"
+func TestBackFromRejectedIsNewAgain(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	add := func(n int, found time.Time) *Person {
+		p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-zurueck-%d", n), Name: fmt.Sprintf("Probe Zurück%d", n), Headline: "Inhaberin, Probe Keramik", Roles: "Inhaberin, Probe Keramik",
+			City: "Köln", BornAbout: t0.Year() - 46, AgeReason: "First job from 2002", LastActive: found, Text: fmt.Sprintf("# Probe Zurück%d\n\nKeramik.", n)}, s, 0, found)
+		p.LinkedIn.LastWrote, p.LinkedIn.Wrote = found, true
+		return p
+	}
+	old := add(1, t0.AddDate(0, 0, -5))
+	d.CutLongTail(t0)
+	if !old.Rejected() {
+		t.Fatal("not cut for age")
+	}
+	fresh := add(2, t0.Add(-time.Hour))
+	fresh.LinkedIn.BornAbout, fresh.LinkedIn.AgeReason = t0.Year()-30, "Bachelor from 2015"
+	later := t0.Add(2 * time.Hour)
+	age := 36
+	c := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes, Age: &age, AgeWhy: "Studium bis 2014"}
+	d.Judge(old, Judgement{Verdict: c.Verdict(), Why: "Töpfert.", At: later, Of: JudgedOf(d.Brief(), old.LinkedIn.Text), Checks: &c}, later)
+	if old.Rejected() || !old.BackAt.Equal(later) || !old.BackFromRejected(later) || Day(old, later) != 0 {
+		t.Errorf("opened again: rejected %v, back %v, marked %v, day %d", old.Rejected(), old.BackAt, old.BackFromRejected(later), Day(old, later))
+	}
+	if fresh.BackFromRejected(later) || old.BackFromRejected(later.Add(BackFor)) {
+		t.Error("marked as back: whom nothing rejected, or after a week")
+	}
+	list, _, _ := d.ListPeople(PeopleQuery{Filter: FilterNew, Now: later})
+	if len(list) != 2 || list[1] != old && list[0] != old {
+		t.Errorf("New holds %d", len(list))
+	}
+	if !old.Seen(later).After(fresh.Seen(later)) {
+		t.Errorf("back at %v, after whom a search found at %v", old.Seen(later), fresh.Seen(later))
 	}
 }
 

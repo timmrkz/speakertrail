@@ -327,6 +327,30 @@ const walks = [
       }
     },
   },
+  {
+    // Tim, 9 December 2026, of whom judging opened again: "I thought,
+    // well, yeah, they land right at the top. as if they were just
+    // discovered today [...] Where are those people now?" Whom the model
+    // no longer turns down comes back under New as if just found, marked.
+    name: 'Whom judging opens again is back on top of New, marked Back from Rejected',
+    async run(page) {
+      const before = await call('Person', LEA)
+      if (!before.judgement?.rejected) return `the trainer is not rejected: ${JSON.stringify(before.judgement)}`
+      await api('POST', '/bridge/profile-texts', { [LEA]: text('Lea Probe', 'Keramikerin mit eigener Werkstatt in Köln.') })
+      await people(page)
+      await page.locator('main .filters button', { hasText: 'Rejected' }).click()
+      await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('under Rejected'))
+      await button(page).click()
+      await told(page, { state: 'done', from: 'rejected' })
+      await page.locator('main .filters button', { hasText: 'New' }).click()
+      await page.locator(`#person-row-${LEA} .back`, { hasText: 'Back from Rejected' }).waitFor()
+      const { people: shown } = await call('People', { filter: 'new' })
+      const lea = shown.find((p) => p.id === LEA)
+      if (!lea?.back_from_rejected || lea.back) return `under New she is ${JSON.stringify(lea && { back: lea.back, back_from_rejected: lea.back_from_rejected })}`
+      if (lea.day !== 0 || shown[0].day !== 0) return `she came back on day ${lea.day}`
+      return ''
+    },
+  },
 ]
 
 const browser = await chromium.launch()

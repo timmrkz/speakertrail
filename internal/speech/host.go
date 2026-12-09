@@ -146,8 +146,8 @@ func (h *Host) closeLocked() {
 
 // Keep keeps the model in dir loaded when nobody dictates, once it has
 // been loaded, until it is called again for another or KeepNone, or the
-// app quits. Speaker Trail loads it on the first press of Dictate rather
-// than when the app opens, since most runs of the app dictate nothing.
+// app quits. Speaker Trail keeps it from the moment it opens, as
+// FrameFairy does, see warm in cmd/speakertrail-app/listen.go.
 func (h *Host) Keep(dir string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

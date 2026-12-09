@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"math"
 	"os"
@@ -47,6 +48,16 @@ func (m *playingMicrophone) start(heard func([]float32)) error {
 func (m *playingMicrophone) stop() {
 	close(m.stopped)
 	<-m.done
+}
+
+func (*playingMicrophone) chime([]float32) <-chan bool { return playedAtOnce() }
+
+// playedAtOnce is a sound a stand-in microphone has played as it is
+// asked.
+func playedAtOnce() <-chan bool {
+	played := make(chan bool, 1)
+	played <- true
+	return played
 }
 
 // tone is seconds of a quiet hum, which a microphone in a room hears.
@@ -185,6 +196,7 @@ type brokenMicrophone struct{}
 
 func (brokenMicrophone) start(func([]float32)) error { return errors.New("no input device") }
 func (brokenMicrophone) stop()                       {}
+func (brokenMicrophone) chime([]float32) <-chan bool { return playedAtOnce() }
 
 // The button can be pressed again and again, from a window that sends its
 // calls without waiting: every recording ends with words or nothing, never
@@ -222,10 +234,12 @@ func TestListeningAtOnce(t *testing.T) {
 	})
 }
 
-// talkingMicrophone hands over what the test says into it, when it says it.
+// talkingMicrophone hands over what the test says into it, when it says
+// it, and keeps what it was asked to do with its sounds, in order.
 type talkingMicrophone struct {
 	mu    sync.Mutex
 	heard func([]float32)
+	did   []string
 }
 
 func (m *talkingMicrophone) start(heard func([]float32)) error {
@@ -235,7 +249,34 @@ func (m *talkingMicrophone) start(heard func([]float32)) error {
 	return nil
 }
 
-func (*talkingMicrophone) stop() {}
+func (m *talkingMicrophone) stop() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.did = append(m.did, "stop")
+}
+
+func (m *talkingMicrophone) chime(sound []float32) <-chan bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch {
+	case slices.Equal(sound, startSound):
+		m.did = append(m.did, "start sound")
+	case slices.Equal(sound, stopSound):
+		m.did = append(m.did, "stop sound")
+	case slices.Equal(sound, aloneSound):
+		m.did = append(m.did, "louder stop sound")
+	default:
+		m.did = append(m.did, "another sound")
+	}
+	return playedAtOnce()
+}
+
+// done is what the microphone was asked to do so far.
+func (m *talkingMicrophone) done() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.did)
+}
 
 func (m *talkingMicrophone) say(samples ...[]float32) {
 	m.mu.Lock()
@@ -1333,3 +1374,124 @@ func (s *standInSpeech) Recognize(samples []float32, rate int) []speech.Token {
 }
 
 func (*standInSpeech) Close() {}
+
+// The speech model here is loaded as the app opens and kept, as
+// FrameFairy's is, so the first dictation hears with it at once: its
+// recording loads nothing more. Tim found Speaker Trail's dictation
+// slower than FrameFairy's, which loaded it on its first press.
+func TestTheSpeechModelIsLoadedAsTheAppOpens(t *testing.T) {
+	var opened atomic.Int32
+	speaking := &standInSpeech{}
+	f := testListening(t, func(dir string) (speech.Recognizer, error) {
+		opened.Add(1)
+		return speaking.open(dir)
+	})
+	f.warm()
+	if got := opened.Load(); got != 1 {
+		t.Fatalf("the model was loaded %d times as the app opened, want once", got)
+	}
+	if f.host.Held() {
+		t.Fatal("warming still holds the model, so it could not be removed")
+	}
+	_, dir := f.models.inUse()
+	rec, release, err := f.host.Speech(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if got := opened.Load(); got != 1 || rec == nil {
+		t.Errorf("the first dictation loaded the model again, %d loads in all", got)
+	}
+}
+
+// Without a speech model here nothing loads, and Dictate says to download
+// one, as before.
+func TestNoSpeechModelLoadsNothingAsTheAppOpens(t *testing.T) {
+	f := &listening{host: &speech.Host{Open: func(string) (speech.Recognizer, error) {
+		t.Error("a model was loaded with none here")
+		return nil, errors.New("none")
+	}}, models: newSpeechModels(t.TempDir(), nil)}
+	f.warm()
+}
+
+// Warming from several goroutines at once, while dictations ask for the
+// model the way a recording does, loads it once, and all of them share
+// it.
+func TestWarmingAndDictatingAtOnceLoadOnce(t *testing.T) {
+	var opened atomic.Int32
+	speaking := &standInSpeech{}
+	f := testListening(t, func(dir string) (speech.Recognizer, error) {
+		opened.Add(1)
+		return speaking.open(dir)
+	})
+	_, dir := f.models.inUse()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(f.warm)
+		wg.Go(func() {
+			rec, err := f.opener()(dir)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			rec.Close()
+		})
+	}
+	wg.Wait()
+	if got := opened.Load(); got != 1 {
+		t.Errorf("the model was loaded %d times, want once", got)
+	}
+}
+
+// The app loads the speech model downloaded in Settings as it opens: the
+// wiring of the app, not only warm, starts it, and the first dictation
+// finds it loaded. Without the call in wire this fails.
+func TestTheAppLoadsTheSpeechModelAsItOpens(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+	t.Setenv("SPEAKERTRAIL_DIR", filepath.Join(home, "app"))
+	t.Setenv("EXA_API_KEY", "")
+	theLog.open(filepath.Join(home, "logs", "app.log"))
+	t.Cleanup(theLog.close)
+	model := filepath.Join(speech.Dir(filepath.Join(home, "app")), speech.Models()[0].Name)
+	if err := os.MkdirAll(model, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(model, "tokens.txt"), []byte("x 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	answers, e, dir, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var opened atomic.Int32
+	w := wire(answers, e, dir, shell{
+		emit:    func(string, any) {},
+		openURL: func(string) error { return nil },
+		speech: func(string) (speech.Recognizer, error) {
+			opened.Add(1)
+			return sayingSpeech{}, nil
+		},
+		mic:  func() microphone { return &playingMicrophone{samples: tone(1)} },
+		quit: func() {},
+	})
+	t.Cleanup(func() {
+		w.dictate.running.Wait()
+		w.stop()
+	})
+	w.dictate.running.Wait()
+	if got := opened.Load(); got != 1 {
+		t.Fatalf("the model was loaded %d times as the app opened, want once", got)
+	}
+	if _, err := w.dictate.Listen(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.dictate.StopListening(); err != nil {
+		t.Fatal(err)
+	}
+	if got := opened.Load(); got != 1 {
+		t.Errorf("the first dictation loaded the model again, %d loads in all", got)
+	}
+}

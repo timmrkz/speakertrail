@@ -12,11 +12,14 @@ package main
 int32_t micMake(uintptr_t mic, double rate, uint32_t frames, int buffers, AudioQueueRef *queue, int *step);
 int32_t micStart(AudioQueueRef queue);
 void micClose(AudioQueueRef queue);
+int32_t spkOpen(uintptr_t spk, double rate, uint32_t frames, int buffers, AudioQueueRef *queue, int *step);
+void micDevice(AudioQueueRef queue, double *rate, uint32_t *channels);
 */
 import "C"
 
 import (
 	"runtime/cgo"
+	"sync"
 	"unsafe"
 
 	"github.com/timmrkz/speakertrail/internal/speech"
@@ -31,9 +34,18 @@ import (
 // It replaced malgo, a Go wrapper of miniaudio, 96,000 lines of C for
 // every system and every sound feature, of which Dictate used this one
 // job, issue #177. What is here is small enough to read in full.
+//
+// Its sounds, the start and the stop sound of dictation, play through
+// queues of their own on the output device, see chimes in chime.go, as
+// FrameFairy plays them through miniaudio. running is the listening's,
+// which counts the goroutine that lets go of the queue after stop.
 type systemMicrophone struct {
-	queue  *audioQueue
-	handle cgo.Handle
+	running *sync.WaitGroup
+	queue   *audioQueue
+	handle  cgo.Handle
+	sounds  *chimes
+	// device is the input device as the queue found it once it ran.
+	device inputDevice
 }
 
 // audioQueue is an audio queue that records into buffers, made but not
@@ -75,7 +87,11 @@ func (q *audioQueue) close() {
 // NSMicrophoneUsageDescription. Until they allow it, the queue records
 // nothing but zeros, see heardNothing in listen.go.
 func (m *systemMicrophone) start(heard func([]float32)) error {
-	handle := cgo.NewHandle(heard)
+	sounds := newChimes(systemSpeakers{})
+	handle := cgo.NewHandle(func(samples []float32) {
+		heard(samples)
+		sounds.took(samples)
+	})
 	queue, err := makeQueue(handle, speech.SampleRate, micFrames, micBuffers)
 	if err != nil {
 		handle.Delete()
@@ -86,15 +102,77 @@ func (m *systemMicrophone) start(heard func([]float32)) error {
 		handle.Delete()
 		return err
 	}
-	m.queue, m.handle = queue, handle
+	m.queue, m.handle, m.sounds = queue, handle, sounds
+	var rate C.double
+	var channels C.uint32_t
+	C.micDevice(queue.ref, &rate, &channels)
+	m.device = inputDevice{rate: float64(rate), channels: int(channels)}
 	return nil
 }
 
-// stop stops the queue and lets it go, then the handle, which no buffer
-// reaches any more.
+// input is the input device as the queue found it once it ran.
+func (m *systemMicrophone) input() inputDevice {
+	return m.device
+}
+
+// chime plays a sound once the microphone has picked up its first sound
+// that is not silence, see chimes.
+func (m *systemMicrophone) chime(sound []float32) <-chan bool {
+	return m.sounds.chime(sound)
+}
+
+// stop answers at once, and lets go of the queue once the sounds asked
+// for have played, then of the handle, which no buffer reaches any more,
+// so the stop sound goes out on the way the microphone holds open.
 func (m *systemMicrophone) stop() {
-	m.queue.close()
-	m.handle.Delete()
+	m.sounds.halt()
+	m.running.Go(func() {
+		m.sounds.wait()
+		m.queue.close()
+		m.handle.Delete()
+	})
+}
+
+// systemSpeakers are the output device the system chose, played through
+// an audio queue of their own in the speech model's format, mono floats
+// at speech.SampleRate, which the queue converts to the device's.
+type systemSpeakers struct{}
+
+// spkFrames is how much each buffer of the speakers holds, 20 ms, and
+// spkBuffers how many there are.
+const (
+	spkFrames  = speech.SampleRate / 50
+	spkBuffers = 3
+)
+
+// spkSteps are the calls that open the speakers, by the step of spkOpen
+// in microphone_darwin.c that failed, from 1.
+var spkSteps = []string{"AudioQueueNewOutput", "AudioQueueAllocateBuffer", "AudioQueueStart"}
+
+func (systemSpeakers) open(fill func([]float32)) (func(), error) {
+	handle := cgo.NewHandle(fill)
+	var ref C.AudioQueueRef
+	var step C.int
+	if status := C.spkOpen(C.uintptr_t(handle), speech.SampleRate, spkFrames, spkBuffers, &ref, &step); status != 0 {
+		handle.Delete()
+		call := "AudioQueue"
+		if s := int(step); s >= 1 && s <= len(spkSteps) {
+			call = spkSteps[s-1]
+		}
+		return nil, osStatus(call, int32(status))
+	}
+	return func() {
+		C.micClose(ref)
+		handle.Delete()
+	}, nil
+}
+
+// spkFill is called by the speakers' queue, in microphone_darwin.c, for
+// each buffer it is to play, see fillFor.
+//
+//export spkFill
+func spkFill(spk C.uintptr_t, data unsafe.Pointer, frames C.uint32_t) {
+	fillFor(cgo.Handle(spk), data, int(frames))
 }
 
 // micHeard is called by the queue's callback, in microphone_darwin.c, for

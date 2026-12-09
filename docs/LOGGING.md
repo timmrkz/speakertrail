@@ -312,7 +312,13 @@ Dictate writes what Tim says into the field, on this Mac, with the speech
 model from Settings, Speech models. The notes on a person have the same
 Dictate. macOS asks for the microphone the
 first time. A recording goes on for as long as Tim talks, and stops by
-itself after two minutes without a word, issue #58.
+itself after two minutes without a word, issue #58. The log of each
+recording says the rate the microphone runs at, 48 kHz for the Mac's own
+and 16 or 24 kHz for headphones, and its channels, never its name, when the microphone
+handed over its first sound, `first`, and its first that is not silence,
+`sounding`, and when each of the two sounds played. Bluetooth headphones
+hand over silence for about a second while they change over, and the
+start sound waits for it.
 
 ## The steps
 

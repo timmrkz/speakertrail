@@ -172,3 +172,42 @@ func TestTheBuffersFitWhatDictateAssumes(t *testing.T) {
 		t.Errorf("%d buffers leave the queue nothing to record into while Go takes one", micBuffers)
 	}
 }
+
+// The speakers' queue asks for each buffer in frames, and the sound's
+// samples are written into it, as many as it holds. A handle of anything
+// but speakers' fill gives silence, never what the buffer held before,
+// and a buffer of nothing is left alone, from several queues at once.
+func TestTheSpeakersFillEachBuffer(t *testing.T) {
+	sound := []float32{0.1, -0.2, 0.3, -0.4, 0.5}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			at := 0
+			fill := cgo.NewHandle(func(block []float32) {
+				n := copy(block, sound[min(at, len(sound)):])
+				clear(block[n:])
+				at += len(block)
+			})
+			defer fill.Delete()
+			other := cgo.NewHandle("not speakers")
+			defer other.Delete()
+			buffer := []float32{9, 9, 9}
+			fillFor(fill, unsafe.Pointer(&buffer[0]), 3)
+			if !slices.Equal(buffer, sound[:3]) {
+				t.Errorf("the first buffer holds %v, want %v", buffer, sound[:3])
+			}
+			fillFor(fill, unsafe.Pointer(&buffer[0]), 3)
+			if !slices.Equal(buffer, []float32{-0.4, 0.5, 0}) {
+				t.Errorf("the last buffer holds %v, want the rest of the sound and silence", buffer)
+			}
+			buffer = []float32{9, 9, 9}
+			fillFor(other, unsafe.Pointer(&buffer[0]), 3)
+			if !slices.Equal(buffer, []float32{0, 0, 0}) {
+				t.Errorf("a handle of something else left %v, want silence", buffer)
+			}
+			fillFor(fill, nil, 3)
+			fillFor(fill, unsafe.Pointer(&buffer[0]), 0)
+		})
+	}
+	wg.Wait()
+}

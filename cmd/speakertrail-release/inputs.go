@@ -81,13 +81,15 @@ const setID = fs.ModeSetuid | fs.ModeSetgid
 // the same way. The app is two programs: speakertrail-app, Wails' window,
 // WebKit and the keychain through Security, and llama-server, which runs
 // the language model that drafts a first message. The app also records
-// the microphone through AudioToolbox, for Dictate.
+// the microphone and plays the sounds of dictation through AudioToolbox,
+// for Dictate.
 var linked = map[string][]string{
 	"speakertrail-app": {
 		"/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
-		// Dictate's microphone, an audio queue, see microphone_darwin.go
-		// in cmd/speakertrail-app. It records the input device, issue
-		// #177, and plays nothing.
+		// Dictate's microphone and its two sounds, audio queues, see
+		// microphone_darwin.go in cmd/speakertrail-app. It records the
+		// input device, issue #177, and plays the start and the stop sound
+		// on the output device, as FrameFairy does through miniaudio.
 		"/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox",
 		"/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon",
 		"/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa",

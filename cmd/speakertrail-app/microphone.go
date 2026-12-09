@@ -80,3 +80,30 @@ func (e *audioError) Error() string {
 	}
 	return e.call + " failed with status '" + string(letters) + "'"
 }
+
+// fillFor has the speakers the handle names fill a buffer of the queue
+// that plays them, frames long at data, with what they play next. A
+// handle that holds anything but speakers' fill gives silence.
+func fillFor(spk cgo.Handle, data unsafe.Pointer, frames int) {
+	if data == nil || frames <= 0 {
+		return
+	}
+	block := unsafe.Slice((*float32)(data), frames)
+	fill, ok := spk.Value().(func([]float32))
+	if !ok || fill == nil {
+		clear(block)
+		return
+	}
+	fill(block)
+}
+
+// inputDevice is what the log says of the microphone the system chose
+// for a recording, never its name, which often carries the name of the
+// person it belongs to, see docs/LOGGING.md: the rate it runs at and its
+// channels. The Mac's own microphone runs at 48 kHz, headphones that
+// record at 16 or 24 kHz, so the rate tells them apart. FrameFairy logs
+// the rates for the same reason, its issue #1086.
+type inputDevice struct {
+	rate     float64
+	channels int
+}

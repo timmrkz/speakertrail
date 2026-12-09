@@ -455,6 +455,13 @@ func middleAge(each []Checks) (age int, why string, asked bool) {
 // Person.Born.
 const ModelSays = "The language model: "
 
+// AgeFromModel says the age that counts, see Born, is the language
+// model's, so People can say so.
+func (p *Person) AgeFromModel() bool {
+	_, why := p.Born()
+	return strings.HasPrefix(why, ModelSays)
+}
+
 // Born is the year the person was likely born, zero when nobody knows,
 // and why. The language model's age wins once it judged them, since it
 // reads the whole profile, the About, the posts and what the years leave

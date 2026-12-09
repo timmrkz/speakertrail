@@ -799,8 +799,8 @@ func TestCutLongTail(t *testing.T) {
 	low.LinkedIn.BornAbout, low.LinkedIn.AgeReason = 2000, "Bachelor from 2019"
 	low.LinkedIn.LastActive, low.LinkedIn.LastWrote, low.LinkedIn.Wrote = t0.Add(-48*time.Hour), t0.Add(-48*time.Hour), true
 	d.CutLongTail(t0)
-	if fit, _ := d.Fit(low, t0); fit <= FitCut || low.Rejected() || low.AutoRejected != nil {
-		t.Errorf("fit %d: still rejected %+v", fit, low.AutoRejected)
+	if fit, _ := d.Fit(low, t0); fit <= FitCut || low.Rejected() || low.AutoRejected != nil || !low.BackFromRejected(t0) {
+		t.Errorf("fit %d: still rejected %+v, or not marked back: %v", fit, low.AutoRejected, low.BackAt)
 	}
 	// A page Tim pastes on whom the fit cut, with no text, has them judged,
 	// and a verdict that lifts the fit opens them again.
@@ -1104,6 +1104,15 @@ func TestBackFromRejectedIsNewAgain(t *testing.T) {
 	}
 	if !old.Seen(later).After(fresh.Seen(later)) {
 		t.Errorf("back at %v, after whom a search found at %v", old.Seen(later), fresh.Seen(later))
+	}
+	// Rejected again, they are no longer back, so a take-back by hand
+	// brings them to the day a search found them, unmarked.
+	old.LinkedIn.Review = "rejected"
+	d.stampRejected(later)
+	old.LinkedIn.Review = ""
+	d.stampRejected(later)
+	if old.BackFromRejected(later) || Day(old, later) == 0 {
+		t.Errorf("taken back by hand: marked %v, day %d", old.BackFromRejected(later), Day(old, later))
 	}
 }
 

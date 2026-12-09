@@ -78,7 +78,7 @@ func TestJudgePeople(t *testing.T) {
 		t.Errorf("the maker's judgement %+v", row.Judgement)
 	}
 	// The age People shows is the model's once it judged.
-	if l := row.LinkedIn; l == nil || l.Age == nil || *l.Age != 34 || l.AgeReason != store.ModelSays+"Werkstatt seit 2016" {
+	if l := row.LinkedIn; l == nil || l.Age == nil || *l.Age != 34 || l.AgeReason != store.ModelSays+"Werkstatt seit 2016" || !l.AgeFromModel {
 		t.Errorf("the maker's age %+v", row.LinkedIn)
 	}
 	// Under the verdict, the answers it comes from, one line each.

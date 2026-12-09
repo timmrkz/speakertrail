@@ -190,9 +190,10 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
       "connected": false,
       "signals": [{ "key": "founder", "label": "Founded something", "for": true, "passage": "Gründerin", "found_in": "LinkedIn" }],
       "profiles": [{ "id": 7, "platform": "linkedin", "url": "https://www.linkedin.com/in/lea-beispiel", "review": "" }],
-      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age": 25, "age_reason": "Bachelor finished 2022", "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
+      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age": 25, "age_reason": "Bachelor finished 2022", "age_from_model": false, "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
       "snoozed_until": null,
       "back": false,
+      "back_from_rejected": false,
       "day": 0
     }
   ],
@@ -208,7 +209,7 @@ People marks whom the going run, or the one that just ended, brought.
 `age` in `linkedin` is about how old they are now, from `born_about`, as
 the fit counts it, null when not known. Once the language model judged
 them, `born_about`, `age` and `age_reason` are its age, see
-[Judging](#judging).
+[Judging](#judging), and `age_from_model` is true.
 `fit_score` is their fit from 0 to 100, worked out as of now and never
 kept, see [fit-score.md](fit-score.md).
 `linkedin` is null once the profile is rejected. Its link stays in
@@ -226,7 +227,10 @@ come back on top of New, marked Back from Rejected. Tim, 9 December
 2026, of whom judging opened again: "I thought, well, yeah, they land
 right at the top. as if they were just discovered today [...] Where
 are those people now?" Until then they went back to the day a search
-first found them, below everyone found since.
+first found them, below everyone found since. Rejected again, they are
+no longer back, so taking that back by hand, an undo, brings them to the
+day a search found them. A build without `back_at` drops it when it
+saves, which costs only the mark and the place.
 
 `read` says where the profile of someone added from a link, or whose
 text Exa cut, stands:

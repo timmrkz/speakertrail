@@ -692,6 +692,12 @@ export class LinkedInFacts {
      */
     "age": number | null;
     "age_reason": string;
+
+    /**
+     * AgeFromModel says the age is the language model's estimate, see
+     * store.Person.AgeFromModel.
+     */
+    "age_from_model": boolean;
     "roles": string;
     "last_active": string | null;
 
@@ -708,6 +714,9 @@ export class LinkedInFacts {
         }
         if (!("age_reason" in $$source)) {
             this["age_reason"] = "";
+        }
+        if (!("age_from_model" in $$source)) {
+            this["age_from_model"] = false;
         }
         if (!("roles" in $$source)) {
             this["roles"] = "";

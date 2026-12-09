@@ -38,10 +38,13 @@ type LinkedInFacts struct {
 	BornAbout *int   `json:"born_about"`
 	// Age is about how old they are now, from BornAbout, as the fit
 	// counts it, null when not known (#109).
-	Age        *int       `json:"age"`
-	AgeReason  string     `json:"age_reason"`
-	Roles      string     `json:"roles"`
-	LastActive *time.Time `json:"last_active"`
+	Age       *int   `json:"age"`
+	AgeReason string `json:"age_reason"`
+	// AgeFromModel says the age is the language model's estimate, see
+	// store.Person.AgeFromModel.
+	AgeFromModel bool       `json:"age_from_model"`
+	Roles        string     `json:"roles"`
+	LastActive   *time.Time `json:"last_active"`
 }
 
 // Person is a person in the list.
@@ -296,7 +299,7 @@ func listPerson(p *store.Person, fit int, verdict string, now time.Time) Person 
 		out.Profiles = append(out.Profiles, Profile{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: r})
 		if !p.Rejected() {
 			born, why := p.Born()
-			lj := &LinkedInFacts{URL: l.URL, AgeReason: why, Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
+			lj := &LinkedInFacts{URL: l.URL, AgeReason: why, AgeFromModel: p.AgeFromModel(), Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
 			if born != 0 {
 				age := rubric.Age(born, now)
 				lj.BornAbout, lj.Age = &born, &age

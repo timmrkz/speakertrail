@@ -286,7 +286,9 @@ func (d *Data) stampRejected(now time.Time) {
 		case !p.Rejected():
 			p.RejectedAt = time.Time{}
 		case p.RejectedAt.IsZero():
-			p.RejectedAt = now
+			// Rejected again, they are no longer back, so a take-back by
+			// hand later finds no old mark, see BackAt.
+			p.RejectedAt, p.BackAt = now, time.Time{}
 		}
 	}
 }

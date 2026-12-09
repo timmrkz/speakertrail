@@ -320,7 +320,8 @@ changed, all older. Two more of whom Tim rejected as too old came to
 over 40, and one he connected with.
 
 Tim, 9 December 2026: "the app is not very good at determining how old
-somebody is", so people are rejected for an age they are not. Read
+somebody is", so people are rejected for an age they are not. "We just
+need to get better at getting the age right", not reject fewer or more. Read
 against their profiles in his report of that day, most of the 197
 rejected for age show it, a degree or a first job of the 1990s. The
 guesses near 40 rest on how old most people are at a step, so they can
@@ -341,18 +342,12 @@ be some years too old:
   December 2026 a reading again only made people older. Now, where the
   text shows the step the age came from, `rubric.Shown`, the text
   decides, so a better reading makes them younger too.
-- The app rejects for age only whom even the youngest the profile
-  allows is over 40, `rubric.Slack`: a first job or a business of their
-  own may have begun 5 years younger, years of work 3. Of the people Tim
-  connected with or rejected himself in that report, he connected with 6
-  of the 12 over 40 by the guess but not by its youngest, 11 of the 47
-  over 40 by both, and 173 of the 293 of 40 or younger. Counted with the
-  people round 2 rejected, 6 of 24, 11 of 105 and 173 of 445.
 
-On that report, 36 of the 197 rejected for age are open again, 3 of
-them for a better reading alone, aged 41 to 47 by the guess. The guesses that are far too young stay: a profile
-that lists only its latest years, like a yoga teacher's 9 years, looks
-31 for someone of about 50, and nothing on it says more.
+On that report, 17 of the 197 rejected for age get a new guess, and 3
+of them are 40 or younger now, 38 to 40, so they are open again. The
+guesses that are far too young stay, #208: a profile that lists only
+its latest years, like a yoga teacher's 9 years, looks 31 for someone
+of about 50, and nothing on it says more.
 
 The guess takes the oldest age any step on the profile points to: a
 degree, a school, a student job, or a first job when there are two or

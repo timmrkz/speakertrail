@@ -212,27 +212,6 @@ func Shown(reason string, steps []Step) bool {
 	return false
 }
 
-// Slack is how many years younger than its guess a person may be by the
-// reason the guess gives, since the guess takes the age most people are
-// at that step: a first job at 22, though an apprenticeship begins at
-// about 17, a business of their own at 25, though some begin one at 20,
-// and years of work from 20, though an apprenticeship counts in them
-// from 17. A degree, a school or a job of a student or an apprentice
-// says the age itself and has none. Tim, 9 December 2026: the guess and
-// the real age lie apart widely, so an age near the line crosses it
-// "all of the time". So the app rejects for age only whom even the
-// youngest the profile allows is over the line, see store.OverAge.
-func Slack(reason string) int {
-	switch {
-	case strings.HasPrefix(reason, "First job from"), strings.HasPrefix(reason, "Own business from"),
-		strings.HasSuffix(reason, "from a business of their own"):
-		return 5
-	case FromWork(reason):
-		return 3
-	}
-	return 0
-}
-
 // OwnStart is the age a person is taken to have started a business of
 // their own at, when it is the first step their profile shows, with no
 // years of a school or a degree before it. Few start one at 20, and

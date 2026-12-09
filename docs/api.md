@@ -1012,8 +1012,7 @@ untrusted, and shown as text. The app's log names the person by id and
 the verdict, never the why.
 
 The app rejects too, whatever the verdict, someone likely older than
-40, `store.OverAge`, when even the youngest their profile allows is
-over 40, see [fit-score.md](fit-score.md#4-younger), and someone whose fit is 15 or less,
+40, `store.OverAge`, and someone whose fit is 15 or less,
 `store.FitCut`, see `store.Data.CutLongTail`. Tim, 5 December 2026:
 "chances are I don't need to talk to anyone who's over 40", and that
 evening: "Let's be strict about the age, and then the points in

@@ -101,14 +101,9 @@ func (d *Data) RejectedBecause(p *Person, now time.Time) string {
 }
 
 // overAge is the age the person likely has when it is over OverAge, and
-// 0 when it is not or nobody knows. Not when the youngest their profile
-// allows is OverAge or less, see rubric.Slack. In Tim's report of 9
-// December 2026, of the people he connected with or rejected himself,
-// he connected with 6 of the 12 over 40 by the guess but not by its
-// youngest, 11 of the 47 over 40 by both, and 173 of the 293 of 40 or
-// younger.
+// 0 when it is not or nobody knows.
 func overAge(p *Person, now time.Time) int {
-	if b := p.LinkedIn.BornAbout; b > 0 && now.Year()-b-rubric.Slack(p.LinkedIn.AgeReason) > OverAge {
+	if b := p.LinkedIn.BornAbout; b > 0 && now.Year()-b > OverAge {
 		return now.Year() - b
 	}
 	return 0
@@ -144,8 +139,8 @@ func (d *Data) CutLongTail(now time.Time) int {
 		}
 		if p.LinkedIn.Text != "" && p.Judgement == nil && !cutForAge(p, now) {
 			// Whom an age rejected that no longer holds, since a newer
-			// rubric reads it younger or less sure, is open again, for
-			// the language model to judge like anyone new.
+			// rubric reads it younger, is open again, for the language
+			// model to judge like anyone new.
 			if a := p.AutoRejected; a != nil && !a.TakenBack && strings.HasPrefix(a.Because, "Likely ") {
 				p.AutoRejected, p.UpdatedAt = nil, now
 			}

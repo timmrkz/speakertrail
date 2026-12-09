@@ -375,22 +375,3 @@ func TestShown(t *testing.T) {
 		}
 	}
 }
-
-// Slack is how much younger the reason lets a person be.
-func TestSlack(t *testing.T) {
-	for reason, want := range map[string]int{
-		"First job from 2004":    5,
-		"Own business from 2010": 5,
-		"16 years of jobs on the profile, from a business of their own": 5,
-		"19 years of jobs on the profile":                               3,
-		"About says 20 years of work":                                   3,
-		"Diplom from 2003":                                              0,
-		"Apprenticeship from 2007":                                      0,
-		"Job before studying from 2007":                                 0,
-		"Headline says 41 in 2026":                                      0,
-	} {
-		if got := rubric.Slack(reason); got != want {
-			t.Errorf("%q: %d, want %d", reason, got, want)
-		}
-	}
-}

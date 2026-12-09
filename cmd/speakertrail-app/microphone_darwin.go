@@ -3,7 +3,7 @@
 package main
 
 /*
-#cgo LDFLAGS: -framework AudioToolbox -framework CoreAudio
+#cgo LDFLAGS: -framework AudioToolbox
 
 #include <stdint.h>
 #include <AudioToolbox/AudioToolbox.h>
@@ -13,7 +13,7 @@ int32_t micMake(uintptr_t mic, double rate, uint32_t frames, int buffers, AudioQ
 int32_t micStart(AudioQueueRef queue);
 void micClose(AudioQueueRef queue);
 int32_t spkOpen(uintptr_t spk, double rate, uint32_t frames, int buffers, AudioQueueRef *queue, int *step);
-void micDevices(uint32_t *in, uint32_t *out, double *inRate, double *outRate, int *same);
+void micDevice(AudioQueueRef queue, double *rate, uint32_t *channels);
 */
 import "C"
 
@@ -44,6 +44,8 @@ type systemMicrophone struct {
 	queue   *audioQueue
 	handle  cgo.Handle
 	sounds  *chimes
+	// device is the input device as the queue found it once it ran.
+	device inputDevice
 }
 
 // audioQueue is an audio queue that records into buffers, made but not
@@ -101,7 +103,16 @@ func (m *systemMicrophone) start(heard func([]float32)) error {
 		return err
 	}
 	m.queue, m.handle, m.sounds = queue, handle, sounds
+	var rate C.double
+	var channels C.uint32_t
+	C.micDevice(queue.ref, &rate, &channels)
+	m.device = inputDevice{rate: float64(rate), channels: int(channels)}
 	return nil
+}
+
+// input is the input device as the queue found it once it ran.
+func (m *systemMicrophone) input() inputDevice {
+	return m.device
 }
 
 // chime plays a sound once the microphone has picked up its first sound
@@ -162,22 +173,4 @@ func (systemSpeakers) open(fill func([]float32)) (func(), error) {
 //export spkFill
 func spkFill(spk C.uintptr_t, data unsafe.Pointer, frames C.uint32_t) {
 	fillFor(cgo.Handle(spk), data, int(frames))
-}
-
-// devices describes the microphone and the speakers the system chose,
-// see audioDevices.
-func devices() audioDevices {
-	var in, out C.uint32_t
-	var inRate, outRate C.double
-	var same C.int
-	C.micDevices(&in, &out, &inRate, &outRate, &same)
-	return audioDevices{input: uint32(in), output: uint32(out), inRate: float64(inRate), outRate: float64(outRate), same: same != 0}
-}
-
-// micHeard is called by the queue's callback, in microphone_darwin.c, for
-// each buffer it filled, see handOver.
-//
-//export micHeard
-func micHeard(mic C.uintptr_t, data unsafe.Pointer, bytes, capacity C.uint32_t) {
-	handOver(cgo.Handle(mic), data, int(bytes), int(capacity))
 }

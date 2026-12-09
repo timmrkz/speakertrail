@@ -8,7 +8,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <AudioToolbox/AudioToolbox.h>
-#include <CoreAudio/CoreAudio.h>
 
 #include "_cgo_export.h"
 
@@ -130,34 +129,19 @@ int32_t spkOpen(uintptr_t spk, double rate, uint32_t frames, int buffers, AudioQ
 	return status;
 }
 
-// micDevices describes the default input and output devices for the log,
-// never by their names: how each is connected, as Core Audio's four
-// letters, like 'bltn' for built in and 'blue' for Bluetooth, the rate
-// each runs at now, and whether the two are one device, as headphones
-// that record are. A value it cannot read stays 0.
-void micDevices(uint32_t *in, uint32_t *out, double *inRate, double *outRate, int *same) {
-	AudioObjectPropertyAddress where = {kAudioHardwarePropertyDefaultInputDevice, kAudioObjectPropertyScopeGlobal, 0};
-	AudioDeviceID input = 0, output = 0;
-	UInt32 size = sizeof(input);
-	AudioObjectGetPropertyData(kAudioObjectSystemObject, &where, 0, NULL, &size, &input);
-	where.mSelector = kAudioHardwarePropertyDefaultOutputDevice;
-	size = sizeof(output);
-	AudioObjectGetPropertyData(kAudioObjectSystemObject, &where, 0, NULL, &size, &output);
-	*same = input != 0 && input == output;
-	AudioDeviceID devices[2] = {input, output};
-	uint32_t *kinds[2] = {in, out};
-	double *rates[2] = {inRate, outRate};
-	for (int i = 0; i < 2; i++) {
-		*kinds[i] = 0;
-		*rates[i] = 0;
-		if (devices[i] == 0) {
-			continue;
-		}
-		where.mSelector = kAudioDevicePropertyTransportType;
-		size = sizeof(UInt32);
-		AudioObjectGetPropertyData(devices[i], &where, 0, NULL, &size, kinds[i]);
-		where.mSelector = kAudioDevicePropertyNominalSampleRate;
-		size = sizeof(Float64);
-		AudioObjectGetPropertyData(devices[i], &where, 0, NULL, &size, rates[i]);
+// micDevice reads the rate and the channels of the input device a
+// running queue records from, as AudioToolbox sees them. A value it
+// cannot read stays 0.
+void micDevice(AudioQueueRef queue, double *rate, uint32_t *channels) {
+	Float64 r = 0;
+	UInt32 c = 0, size = sizeof(r);
+	if (AudioQueueGetProperty(queue, kAudioQueueDeviceProperty_SampleRate, &r, &size) != noErr) {
+		r = 0;
 	}
+	size = sizeof(c);
+	if (AudioQueueGetProperty(queue, kAudioQueueDeviceProperty_NumberChannels, &c, &size) != noErr) {
+		c = 0;
+	}
+	*rate = r;
+	*channels = c;
 }

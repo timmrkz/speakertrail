@@ -97,35 +97,13 @@ func fillFor(spk cgo.Handle, data unsafe.Pointer, frames int) {
 	fill(block)
 }
 
-// audioDevices is what the log says of the microphone and the speakers
-// the system chose for a recording, never their names, which often carry
-// the name of the person they belong to, see docs/LOGGING.md: how each
-// is connected, by Core Audio's four letters, the rate each runs at, and
-// whether they are one device. Headphones that record and play are one
-// device, and while they record they run at a low rate, 16 or 24 kHz.
-// FrameFairy logs the same for the same reason, its issue #1086.
-type audioDevices struct {
-	input, output   uint32
-	inRate, outRate float64
-	same            bool
-}
-
-// connected says how a device is connected, from Core Audio's
-// kAudioDeviceTransportType in AudioHardwareBase.h, in a word, or its four
-// letters for one it does not know. 0 is Core Audio's unknown, and what
-// is left when there is no device or it did not say.
-func connected(transport uint32) string {
-	known := map[string]string{
-		"bltn": "built in", "blue": "Bluetooth", "blea": "Bluetooth LE", "usb ": "USB",
-		"virt": "virtual", "grup": "aggregate", "ccwd": "Continuity, wired", "ccwl": "Continuity, wireless",
-		"airp": "AirPlay", "hdmi": "HDMI", "dprt": "DisplayPort", "thun": "Thunderbolt", "pci ": "PCI", "1394": "FireWire",
-	}
-	if transport == 0 {
-		return "unknown"
-	}
-	code := string([]byte{byte(transport >> 24), byte(transport >> 16), byte(transport >> 8), byte(transport)})
-	if word, ok := known[code]; ok {
-		return word
-	}
-	return code
+// inputDevice is what the log says of the microphone the system chose
+// for a recording, never its name, which often carries the name of the
+// person it belongs to, see docs/LOGGING.md: the rate it runs at and its
+// channels. The Mac's own microphone runs at 48 kHz, headphones that
+// record at 16 or 24 kHz, so the rate tells them apart. FrameFairy logs
+// the rates for the same reason, its issue #1086.
+type inputDevice struct {
+	rate     float64
+	channels int
 }

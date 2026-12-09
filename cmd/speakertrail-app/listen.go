@@ -497,25 +497,23 @@ func (l *listening) Listen() (int, error) {
 	}
 	r.line(zerolog.InfoLevel).Dur("starting", time.Since(r.started).Round(time.Millisecond)).Msg("recording")
 	r.sound("start", r.mic.chime(startSound))
-	if _, system := r.mic.(*systemMicrophone); system {
-		l.running.Go(func() { describeDevices(r) })
+	if m, system := r.mic.(*systemMicrophone); system {
+		l.running.Go(func() { describeDevice(r, m.input()) })
 	}
 	return r.id, nil
 }
 
-// describeDevices logs what kind of microphone and speakers the system
-// chose for a recording, see audioDevices, after Listen has answered.
-// FrameFairy's, through miniaudio, logs the rates each device can run at
-// and whether the two have one name. This logs how each is connected,
-// the rate it runs at now and whether the two are one device, which says
-// more about headphones and names nobody. With Bluetooth headphones the
+// describeDevice logs the microphone the system chose for a recording,
+// see inputDevice, after Listen has answered. FrameFairy's, through
+// miniaudio, logs the rates the microphone and the speakers can run at
+// and whether the two are one device. This logs the rate the microphone
+// runs at as it starts and its channels, all an audio queue says without
+// CoreAudio, which the app does not link. With Bluetooth headphones the
 // start sound came before they carried the voice (9 December 2026), and
 // the log now says when they were in use.
-func describeDevices(r *recording) {
-	d := devices()
-	r.line(zerolog.InfoLevel).Str("input", connected(d.input)).Str("output", connected(d.output)).
-		Bool("one device", d.same).Float64("input rate", d.inRate).Float64("output rate", d.outRate).
-		Msg("the microphone and the speakers the system chose")
+func describeDevice(r *recording, d inputDevice) {
+	r.line(zerolog.InfoLevel).Float64("input rate", d.rate).Int("input channels", d.channels).
+		Msg("the microphone the system chose")
 }
 
 // begin puts a new recording in hand and gives it with the folder of the

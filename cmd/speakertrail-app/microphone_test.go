@@ -211,20 +211,3 @@ func TestTheSpeakersFillEachBuffer(t *testing.T) {
 	}
 	wg.Wait()
 }
-
-// The log says how the microphone and the speakers are connected in a
-// word, for the kinds a Mac has, and by Core Audio's four letters for any
-// other, so headphones are told from the Mac's own microphone.
-func TestADeviceSaysHowItIsConnected(t *testing.T) {
-	four := func(s string) uint32 {
-		return uint32(s[0])<<24 | uint32(s[1])<<16 | uint32(s[2])<<8 | uint32(s[3])
-	}
-	for code, want := range map[uint32]string{
-		four("bltn"): "built in", four("blue"): "Bluetooth", four("usb "): "USB",
-		four("virt"): "virtual", four("ccwl"): "Continuity, wireless", four("abcd"): "abcd", 0: "unknown",
-	} {
-		if got := connected(code); got != want {
-			t.Errorf("%08x is said as %q, want %q", code, got, want)
-		}
-	}
-}

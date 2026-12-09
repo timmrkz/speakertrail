@@ -34,5 +34,5 @@ func (systemSpeakers) open(func([]float32)) (func(), error) {
 	return nil, errors.New("only the Mac's speakers play")
 }
 
-// devices knows of no device away from macOS.
-func devices() audioDevices { return audioDevices{} }
+// input knows of no device away from macOS.
+func (systemMicrophone) input() inputDevice { return inputDevice{} }

@@ -82,7 +82,7 @@ const setID = fs.ModeSetuid | fs.ModeSetgid
 // WebKit and the keychain through Security, and llama-server, which runs
 // the language model that drafts a first message. The app also records
 // the microphone and plays the sounds of dictation through AudioToolbox,
-// and reads how the devices are connected through CoreAudio, for Dictate.
+// for Dictate.
 var linked = map[string][]string{
 	"speakertrail-app": {
 		"/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
@@ -91,10 +91,6 @@ var linked = map[string][]string{
 		// input device, issue #177, and plays the start and the stop sound
 		// on the output device, as FrameFairy does through miniaudio.
 		"/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox",
-		// How the input and the output device are connected, built in or
-		// Bluetooth, and their rates, for the log, see micDevices there.
-		// It reads no sound, AudioToolbox records.
-		"/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio",
 		"/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon",
 		"/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa",
 		"/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",

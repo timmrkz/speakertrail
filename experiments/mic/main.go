@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,11 +40,6 @@ func main() {
 	if err := writeWav(wav); err != nil {
 		panic(err)
 	}
-	type path struct {
-		name  string
-		rate  float64
-		start func(heard heardFn) (func(), error)
-	}
 	paths := []path{
 		{"audioqueue at 16 kHz (Speaker Trail now)", 16000, func(h heardFn) (func(), error) {
 			q, err := startQueue(16000, 800, 3, h)
@@ -60,6 +56,10 @@ func main() {
 			}
 			return q.stop, nil
 		}},
+	}
+	if dir := os.Getenv("SPEECH"); dir != "" {
+		speech(dir, os.Getenv("OUT"), paths)
+		return
 	}
 	for round := 0; round < 2; round++ {
 		for _, p := range paths {
@@ -91,6 +91,68 @@ func main() {
 			mu.Unlock()
 		}
 	}
+}
+
+// speech plays every recording of speech in dir through each path, and
+// keeps what each path heard in out, as 16-bit WAV at the path's rate,
+// for the speech model to hear in the cloud.
+func speech(dir, out string, paths []path) {
+	files, _ := filepath.Glob(filepath.Join(dir, "*.wav"))
+	for _, f := range files {
+		for i, p := range paths {
+			var mu sync.Mutex
+			var got []float32
+			stop, err := p.start(func(s []float32, _ float64) {
+				mu.Lock()
+				got = append(got, s...)
+				mu.Unlock()
+			})
+			if err != nil {
+				fmt.Printf("%s: %s could not start: %v\n", f, p.name, err)
+				continue
+			}
+			time.Sleep(700 * time.Millisecond)
+			if out, err := exec.Command("afplay", f).CombinedOutput(); err != nil {
+				fmt.Printf("afplay %s: %v %s\n", f, err, out)
+			}
+			time.Sleep(700 * time.Millisecond)
+			stop()
+			mu.Lock()
+			name := filepath.Join(out, fmt.Sprintf("%s-%d.wav", strings.TrimSuffix(filepath.Base(f), ".wav"), i+1))
+			if err := writeMono(name, got, int(p.rate)); err != nil {
+				panic(err)
+			}
+			fmt.Printf("%s: %s, %d samples\n", name, p.name, len(got))
+			mu.Unlock()
+		}
+	}
+}
+
+func writeMono(path string, x []float32, rate int) error {
+	data := make([]byte, 0, len(x)*2)
+	for _, v := range x {
+		data = binary.LittleEndian.AppendUint16(data, uint16(int16(math.Round(math.Max(-1, math.Min(1, float64(v)))*32767))))
+	}
+	h := make([]byte, 0, 44)
+	h = append(h, "RIFF"...)
+	h = binary.LittleEndian.AppendUint32(h, uint32(36+len(data)))
+	h = append(h, "WAVEfmt "...)
+	h = binary.LittleEndian.AppendUint32(h, 16)
+	h = binary.LittleEndian.AppendUint16(h, 1)
+	h = binary.LittleEndian.AppendUint16(h, 1)
+	h = binary.LittleEndian.AppendUint32(h, uint32(rate))
+	h = binary.LittleEndian.AppendUint32(h, uint32(rate*2))
+	h = binary.LittleEndian.AppendUint16(h, 2)
+	h = binary.LittleEndian.AppendUint16(h, 16)
+	h = append(h, "data"...)
+	h = binary.LittleEndian.AppendUint32(h, uint32(len(data)))
+	return os.WriteFile(path, append(h, data...), 0o644)
+}
+
+type path struct {
+	name  string
+	rate  float64
+	start func(heard heardFn) (func(), error)
 }
 
 func gaps(stamps []float64, sizes []int) {

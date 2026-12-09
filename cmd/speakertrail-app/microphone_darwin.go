@@ -174,3 +174,11 @@ func (systemSpeakers) open(fill func([]float32)) (func(), error) {
 func spkFill(spk C.uintptr_t, data unsafe.Pointer, frames C.uint32_t) {
 	fillFor(cgo.Handle(spk), data, int(frames))
 }
+
+// micHeard is called by the queue's callback, in microphone_darwin.c, for
+// each buffer it filled, see handOver.
+//
+//export micHeard
+func micHeard(mic C.uintptr_t, data unsafe.Pointer, bytes, capacity C.uint32_t) {
+	handOver(cgo.Handle(mic), data, int(bytes), int(capacity))
+}

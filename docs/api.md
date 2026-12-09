@@ -867,16 +867,19 @@ of 4 December 2026, 19:11, where the model excluded for them). The verdict and t
 `store.Checks`, see [fit-score.md](fit-score.md#1-who-they-are).
 It also says how old the person most likely is today, `age`, and in a
 few German words what shows it, `age_why`, or 0 and nothing when the
-profile hints at no age, see `judge.AgeAsk`. The guess the app made
-from the dated steps goes with the profile as a hint, `judge.Steps`,
-like "about 1990, from Bachelor from 2010", since it is often too
-young where a profile lists only its latest years. Tim, 9 December
+profile hints at no age, see `judge.AgeAsk`. The dated step the app's
+own guess comes from goes with the profile, like "Bachelor from 2010",
+`judge.Steps`, but only when the profile text no longer shows it, since
+the search answered it, and never the age it makes, so the model is not
+drawn to the app's age. An age with no why is asked for once more. Tim, 9 December
 2026: "Let's try to get better age estimations from the language model
 during judgment [...] The estimation just has to be as good as possible
 in an automated fashion." The model's age then wins over the guess,
 for the fit, the age cut and what People shows, `store.Person.Born`,
 with a reason that begins "The language model: ". An age the headline
-states still wins over both.
+states still wins over both. A build without the age, main or another
+pull request, saves the judgement without it, and back on a build with
+it the person is judged again.
 Tim, 2 December 2026: matching words "is not good enough. There needs
 to be an element of intelligence, and this is exactly why we have the
 local language model for". It is the model that drafts, loaded once for
@@ -948,8 +951,9 @@ Since 6 December 2026 New is the only list of the open. Whom the model
 or the app rejected waits under Rejected, judged again only on a new
 brief or profile text, and only by Judge under Rejected,
 `store.Data.JudgeUnderRejected`, so a looser brief opens whom it no
-longer turns down. Whom Tim rejected himself it never judges there, nor
-whom the age cut on the model's own age. His own rejection always wins over the model's: a
+longer turns down. Whom the age cut it judges until five judgements
+say the age, see below. Whom Tim rejected himself it never judges
+there. His own rejection always wins over the model's: a
 person he rejects loses the model's no, and a copy of someone he
 rejected brings its judgement but never undoes his review, and opening
 the file or bringing a judgement back from `judgements.json` keeps his
@@ -1036,10 +1040,11 @@ general, and the empty profile piece, and no link [...] if the number
 checks out to be a fit score 15 or below, then it's automatically
 rejected." It cuts everyone open when the app opens, at the end of each
 run and with each judgement, so a verdict from an earlier brief, a newer
-age guess or a fit that fell since counts too. The age cuts anyone. Whom it cuts on the
-guess from the dated steps the model judges once, on Judge under
-Rejected, so its age decides and can open them again. Whom it cuts on
-the model's own age it does not judge again. Whom the model
+age guess or a fit that fell since counts too. The age cuts anyone. Whom it cuts the
+model judges on Judge under Rejected, until five judgements on the
+brief and text say the age together, `store.KeptJudgements`, as Judge
+under New asks everyone there again, so its age decides and can open
+them again. Whom the model
 cannot judge, with no profile text, the fit cuts as the rubric gives it,
 from the words of their headline and roles. Tim, 5 December 2026, of
 three such people still open at 13, 5 and 2: "I'm not sure if the

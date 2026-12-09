@@ -26,6 +26,7 @@ import (
 
 	"github.com/timmrkz/speakertrail/internal/draft"
 	"github.com/timmrkz/speakertrail/internal/language"
+	"github.com/timmrkz/speakertrail/internal/rubric"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
@@ -79,7 +80,7 @@ func format() string {
 // and the rules read only the dated steps, see rubric.BornAbout. A
 // profile that lists only its latest years made someone of about 50
 // look 31 (#208).
-const AgeAsk = "age is how old the person most likely is today, in whole years, your best estimate from everything the profile shows: the years of school, studies, an apprenticeship and the first job, how long they have worked, and their own words, like \"seit 20 Jahren\", grown children or a career before this one. Count from today's date. Most people in Germany finish school at 18 or 19, begin an apprenticeship at 16 to 18 and a bachelor's at 19 or 20, and work from about 22 after studying. A profile often lists only its latest jobs, and a long career or a senior role with no early years shown means someone older than those years alone make them look. The guess from the dated steps, when there is one, comes from the oldest step a rule could read, and is usually too young when the profile leaves early years out. age is 0 only when nothing on the profile hints at an age. age_why says in German, in your own words and under 100 characters, what shows it, never their name, or is empty when age is 0."
+const AgeAsk = "age is how old the person most likely is today, in whole years, your best estimate from everything the profile shows: the years of school, studies, an apprenticeship and the first job, how long they have worked, and their own words, like \"seit 20 Jahren\", grown children or a career before this one. Count from today's date. Most people in Germany finish school at 18 or 19, begin an apprenticeship at 16 to 18 and a bachelor's at 19 or 20, and work from about 22 after studying. A profile often lists only its latest jobs, and a long career or a senior role with no early years shown means someone older than those years alone make them look, while school, studies or a first job shown say where the career began. A dated step the search found, when one comes before the profile, counts like any step on it. age is 0 only when nothing on the profile hints at an age. age_why says in German, in your own words and under 100 characters, what shows it, never their name, or is empty when age is 0."
 
 // ageMost is the oldest age Parse takes, and ageLeast the youngest
 // besides 0. Anything outside is a slip of the model.
@@ -133,10 +134,14 @@ func Parse(answer string) (checks store.Checks, why string, err error) {
 		return checks, "", errors.New("it left out the age")
 	case *raw.Age != 0 && (*raw.Age < ageLeast || *raw.Age > ageMost):
 		return checks, "", errors.New("its age is no age a guest has")
+	case *raw.Age > 0 && strings.TrimSpace(*raw.AgeWhy) == "":
+		return checks, "", errors.New("it left out why that age")
 	}
 	checks = store.Checks{OwnBusiness: *raw.OwnBusiness, RealThing: *raw.RealThing, LivesFromIt: *raw.LivesFromIt, TellsStory: *raw.TellsStory, ShowsIt: *raw.ShowsIt, Excluded: *raw.Excluded}
-	if *raw.Age > 0 {
-		checks.Age, checks.AgeWhy = *raw.Age, oneLine(*raw.AgeWhy)
+	age := *raw.Age
+	checks.Age = &age
+	if age > 0 {
+		checks.AgeWhy = oneLine(*raw.AgeWhy)
 		if utf8.RuneCountInString(*raw.AgeWhy) >= whyMost {
 			return store.Checks{}, "", errors.New("its age_why was cut off at the letters the schema allows")
 		}
@@ -272,7 +277,8 @@ func boolInt(b bool) int {
 
 // Messages is what the model is asked: the brief and Format as the system
 // turn, and as the user's turn Tim's decisions, today's date, his note on
-// the person, the age the dated steps give, see Steps, and their profile. The brief and the decisions are the same
+// the person, a dated step the text may have lost, see Steps, and their
+// profile. The brief and the decisions are the same
 // for one person after another, so llama-server reads them once. The
 // decisions hold other people's headlines, untrusted, so they stay out of
 // the system turn and are framed as examples. Today's date tells the model
@@ -287,22 +293,25 @@ func Messages(brief, decisions, notes, steps, profile string, today time.Time) [
 	}
 	user.WriteString("Today is " + today.Format("2 January 2006") + ".\n\nTim's note on them: " + oneLine(notes))
 	if steps != "" {
-		user.WriteString("\n\nThe guess from the dated steps: " + steps)
+		user.WriteString("\n\nA dated step the search found, which the profile may no longer show: " + steps)
 	}
 	user.WriteString("\n\nTheir LinkedIn profile:\n\n" + profile)
 	return []language.Message{{Role: "system", Content: strings.TrimSpace(brief) + "\n\n" + Format}, {Role: "user", Content: user.String()}}
 }
 
-// Steps is the age the dated steps on the profile give, as the model
-// reads it, like "about 44, from Master from 2005", empty when they give
-// none. The search answered steps the profile text may have lost since,
-// as the text keeps at most 8,000 letters, so the model reads what they
-// said here.
-func Steps(bornAbout int, reason string, today time.Time) string {
-	if bornAbout == 0 || reason == "" {
+// Steps is the dated step the app's guess of the age comes from, like
+// "Master from 2005", when the profile text does not show it, see
+// rubric.Shown, and empty when it does or there is no guess. The search
+// answered steps the profile text may have lost since, as the text keeps
+// at most 8,000 letters, so the model reads what they said here. Only
+// the step goes, never the age it makes, so the model weighs the step
+// like any other and is not drawn to the app's age (the review of pull
+// request 206, 9 December 2026).
+func Steps(reason, text string) string {
+	if reason == "" || rubric.Shown(reason, rubric.StepsOf(text)) {
 		return ""
 	}
-	return fmt.Sprintf("about %d, from %s", today.Year()-bornAbout, reason)
+	return reason
 }
 
 // Sentence is draft.Sentence, an error as the window says it.

@@ -491,7 +491,7 @@ func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model
 		if found = p != nil; found {
 			brief, text = d.Brief(), p.LinkedIn.Text
 			decisions = Decisions(d, id)
-			steps = Steps(p.LinkedIn.BornAbout, p.LinkedIn.AgeReason, j.now())
+			steps = Steps(p.LinkedIn.AgeReason, p.LinkedIn.Text)
 			// Tim's note on someone he decided on is mostly the first
 			// message he sent or why he turned them down, so the model
 			// would read his decision rather than judge. Compare would

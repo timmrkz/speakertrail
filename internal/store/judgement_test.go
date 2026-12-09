@@ -663,12 +663,13 @@ func TestJudgingRejectsTheLongTail(t *testing.T) {
 
 // Judge on People goes once down New, whom it judged already among the
 // rest, and leaves whom judging rejected under Rejected until a new brief
-// or text. Whom the age cuts it does not judge at all.
+// or text. Whom the age cuts it judges for the age, see
+// TestTheModelsAgeDecides.
 func TestJudgeOnPeopleGoesOnceDownNew(t *testing.T) {
 	d := &Data{}
 	d.fill()
 	s, _ := d.AddSearch("Keramik Köln", 0, t0)
-	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes}
+	all := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes, Age: new(int)}
 	stray := all
 	stray.Excluded = true
 	add := func(n, born int) *Person {
@@ -1017,7 +1018,7 @@ func TestTheModelsAgeDecides(t *testing.T) {
 		t.Fatalf("before judging: %q, %v", AutoRejectedBecause(steps), model.Rejected())
 	}
 	judge := func(p *Person, age int, why string) bool {
-		c := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes, Age: age, AgeWhy: why}
+		c := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes, Age: &age, AgeWhy: why}
 		return d.Judge(p, Judgement{Verdict: c.Verdict(), Why: "Töpfert.", At: t0, Of: JudgedOf(d.Brief(), p.LinkedIn.Text), Checks: &c}, t0)
 	}
 	if judge(steps, 36, "Abitur 2008, Studium bis 2014") || steps.Rejected() {
@@ -1032,8 +1033,19 @@ func TestTheModelsAgeDecides(t *testing.T) {
 	if fit, parts := d.Fit(steps, t0); fit == 0 || !slices.ContainsFunc(parts, func(p rubric.Part) bool { return p.Key == "younger" && strings.HasPrefix(p.Why, ModelSays) }) {
 		t.Errorf("the fit does not read the model's age: %d, %+v", fit, parts)
 	}
+	// Whom the model's own age cut is asked again, as anyone under New
+	// is, until KeptJudgements answers say the age together.
+	if !slices.Equal(d.JudgeUnderRejected(t0), []int64{model.ID}) {
+		t.Errorf("under Rejected Judge judges %v, want only %d", d.JudgeUnderRejected(t0), model.ID)
+	}
+	for range KeptJudgements - 2 {
+		judge(model, 52, "30 Jahre Berufserfahrung")
+	}
+	if judge(model, 38, "Studium bis 2012"); !model.Rejected() {
+		t.Errorf("the middle of 52, 52, 52, 52 and 38 is 52, yet a 38 opened them: %q", AutoRejectedBecause(model))
+	}
 	if slices.Contains(d.ToJudge(t0), model.ID) {
-		t.Errorf("whom the model gave an age is judged again on the same brief: %v", d.ToJudge(t0))
+		t.Errorf("after %d answers the age is judged again: %v", KeptJudgements, d.ToJudge(t0))
 	}
 	// A report says both ages, the model's and the steps'.
 	shared, _ := d.share(t0)
@@ -1041,6 +1053,12 @@ func TestTheModelsAgeDecides(t *testing.T) {
 		if sh.ID == model.ID && (sh.BornAbout != t0.Year()-52 || sh.StepsBornAbout != t0.Year()-30 || sh.StepsAgeReason != "First job from 2002") {
 			t.Errorf("the report says %d, %d, %q", sh.BornAbout, sh.StepsBornAbout, sh.StepsAgeReason)
 		}
+	}
+	// A build without the age saves the judgement and loses it. Back
+	// here, they are judged again rather than cut on the steps for good.
+	steps.Judgement.Checks.Age, steps.Judgement.Each = nil, nil
+	if !slices.Contains(d.ToJudge(t0), steps.ID) {
+		t.Errorf("a judgement that lost its age is not judged again: %v", d.ToJudge(t0))
 	}
 	// An age the headline states beats the model's.
 	model.LinkedIn.BornAbout, model.LinkedIn.AgeReason = t0.Year()-29, "Headline says 29 in 2026"
@@ -1053,7 +1071,7 @@ func TestTheModelsAgeDecides(t *testing.T) {
 // stray age does not decide.
 func TestTogetherTakesTheMiddleAge(t *testing.T) {
 	c := func(age int, why string) Checks {
-		return Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes, Age: age, AgeWhy: why}
+		return Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes, Age: &age, AgeWhy: why}
 	}
 	for _, tc := range []struct {
 		each []Checks
@@ -1065,8 +1083,8 @@ func TestTogetherTakesTheMiddleAge(t *testing.T) {
 		{[]Checks{c(0, ""), c(0, "")}, 0, ""},
 		{[]Checks{c(41, "a"), c(41, "b")}, 41, "b"},
 	} {
-		if got := Together(tc.each); got.Age != tc.age || got.AgeWhy != tc.why {
-			t.Errorf("%+v: %d, %q, want %d, %q", tc.each, got.Age, got.AgeWhy, tc.age, tc.why)
+		if got := Together(tc.each); got.Age == nil || *got.Age != tc.age || got.AgeWhy != tc.why {
+			t.Errorf("%+v: %d, %q, want %d, %q", tc.each, got.AgeOf(), got.AgeWhy, tc.age, tc.why)
 		}
 	}
 }

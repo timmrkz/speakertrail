@@ -53,7 +53,7 @@ func TestJudgePeople(t *testing.T) {
 			// Only the profile, not Tim's decisions before it.
 			_, profile, _ := strings.Cut(msgs[1].Content, "Their LinkedIn profile:")
 			if strings.Contains(profile, "Keramik") || strings.Contains(profile, "Café") {
-				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Makes ceramics in Köln.","age_why":"","age":0}`}, nil
+				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Makes ceramics in Köln.","age_why":"Werkstatt seit 2016","age":34}`}, nil
 			}
 			return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","shows_it":"yes","excluded":true,"why":"Coaching, no product.","age_why":"","age":0}`}, nil
 		},
@@ -76,6 +76,10 @@ func TestJudgePeople(t *testing.T) {
 	into(&row)(a.Person(maker))
 	if j := row.Judgement; j == nil || j.Verdict != "ask" || j.Label != "Worth asking" || j.Why != "Makes ceramics in Köln." {
 		t.Errorf("the maker's judgement %+v", row.Judgement)
+	}
+	// The age People shows is the model's once it judged.
+	if l := row.LinkedIn; l == nil || l.Age == nil || *l.Age != 34 || l.AgeReason != store.ModelSays+"Werkstatt seit 2016" {
+		t.Errorf("the maker's age %+v", row.LinkedIn)
 	}
 	// Under the verdict, the answers it comes from, one line each.
 	lines := func(who FitPart) (out []string) {

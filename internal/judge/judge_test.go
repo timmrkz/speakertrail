@@ -36,6 +36,10 @@ func TestParse(t *testing.T) {
 	}
 	c, why, err := Parse(" " + answer("yes", "yes", "unclear", "no", false, "Runs a ceramics studio\nand  posts about it.") + "\n")
 	want := store.Checks{OwnBusiness: store.Yes, RealThing: store.Yes, LivesFromIt: store.Unclear, TellsStory: store.No, ShowsIt: store.No}
+	if c.Age == nil || *c.Age != 0 {
+		t.Errorf("Parse lost the age of 0: %v", c.Age)
+	}
+	c.Age = nil
 	if err != nil || c != want || why != "Runs a ceramics studio and posts about it." {
 		t.Errorf("Parse = %+v, %q, %v", c, why, err)
 	}
@@ -767,16 +771,17 @@ func TestParseReadsTheAge(t *testing.T) {
 		return fmt.Sprintf(`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Töpfert.","age_why":%q,"age":%d}`, why, age)
 	}
 	c, _, err := Parse(answer(36, "Abitur 2008,\n Studium bis 2014"))
-	if err != nil || c.Age != 36 || c.AgeWhy != "Abitur 2008, Studium bis 2014" {
+	if err != nil || c.AgeOf() != 36 || c.AgeWhy != "Abitur 2008, Studium bis 2014" {
 		t.Errorf("Parse = %+v, %v", c, err)
 	}
-	if c, _, err := Parse(answer(0, "")); err != nil || c.Age != 0 || c.AgeWhy != "" {
+	if c, _, err := Parse(answer(0, "")); err != nil || c.Age == nil || *c.Age != 0 || c.AgeWhy != "" {
 		t.Errorf("no age: %+v, %v", c, err)
 	}
 	for _, bad := range []string{
 		answer(7, "Kind."),
 		answer(120, "Alt."),
 		answer(40, strings.Repeat("a", whyMost)),
+		answer(36, " "),
 		`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Töpfert.","age":36}`,
 	} {
 		if _, _, err := Parse(bad); err == nil {
@@ -785,28 +790,33 @@ func TestParseReadsTheAge(t *testing.T) {
 	}
 }
 
-// The model reads how the age is asked, and the age the dated steps give,
-// since the profile text may have lost steps the search answered.
+// The model reads how the age is asked, and the dated step the app's
+// guess comes from when the profile text lost it, never the age it makes,
+// so the model is not drawn to the app's age.
 func TestTheModelIsAskedTheAge(t *testing.T) {
 	today := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	if !strings.Contains(Format, AgeAsk) {
 		t.Error("Format does not ask the age")
 	}
-	steps := Steps(1982, "Master from 2005", today)
-	if steps != "about 44, from Master from 2005" || Steps(0, "", today) != "" {
-		t.Errorf("steps %q", steps)
+	if strings.Contains(AgeAsk, "too young") {
+		t.Error("the age is asked as if the app's guess were too young")
+	}
+	shown := "# Probe\n\nKeramik.\n\n## Education\n\n### Master of Arts at Hochschule Beispiel\n\n2003 - 2005\n\n"
+	steps := Steps("Master from 2005", "# Probe\n\nKeramik.")
+	if steps != "Master from 2005" || Steps("", "# Probe") != "" || Steps("Master from 2003", shown) != "" {
+		t.Errorf("steps %q, %q", steps, Steps("Master from 2003", shown))
 	}
 	m := Messages("Brief.", "", "", steps, "# Probe\n\nKeramik.", today)
-	if !strings.Contains(m[1].Content, "The guess from the dated steps: about 44, from Master from 2005\n\nTheir LinkedIn profile:") {
+	if !strings.Contains(m[1].Content, "A dated step the search found, which the profile may no longer show: Master from 2005\n\nTheir LinkedIn profile:") {
 		t.Errorf("the user's turn: %q", m[1].Content)
 	}
-	if m := Messages("Brief.", "", "", "", "# Probe", today); strings.Contains(m[1].Content, "dated steps") {
-		t.Errorf("a guess where the steps give none: %q", m[1].Content)
+	if m := Messages("Brief.", "", "", "", "# Probe", today); strings.Contains(m[1].Content, "dated step") {
+		t.Errorf("a step where there is none: %q", m[1].Content)
 	}
 }
 
-// Judging tells the model the age the dated steps give, so it reads what
-// the search answered beside the profile text.
+// Judging tells the model the dated step the search answered, so it
+// reads it beside a profile text that lost it.
 func TestJudgingTellsTheModelTheStepsAge(t *testing.T) {
 	r := newRig(t)
 	_ = r.st.Update(func(d *store.Data) error {
@@ -821,7 +831,7 @@ func TestJudgingTellsTheModelTheStepsAge(t *testing.T) {
 	r.j.Wait()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if len(r.prompts) != 1 || !strings.Contains(r.prompts[0], "The guess from the dated steps: about 36, from Diplom from 2010") {
+	if len(r.prompts) != 1 || !strings.Contains(r.prompts[0], "may no longer show: Diplom from 2010\n") {
 		t.Errorf("the model was asked %q", r.prompts)
 	}
 }

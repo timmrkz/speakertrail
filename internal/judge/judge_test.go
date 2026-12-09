@@ -32,7 +32,7 @@ func (c *clock) Add(d time.Duration) {
 
 func TestParse(t *testing.T) {
 	answer := func(own, real, lives, tells string, excluded bool, why string) string {
-		return fmt.Sprintf(`{"own_business":%q,"real_thing":%q,"lives_from_it":%q,"tells_story":%q,"shows_it":"no","excluded":%t,"why":%q}`, own, real, lives, tells, excluded, why)
+		return fmt.Sprintf(`{"own_business":%q,"real_thing":%q,"lives_from_it":%q,"tells_story":%q,"shows_it":"no","excluded":%t,"why":%q,"age_why":"","age":0}`, own, real, lives, tells, excluded, why)
 	}
 	c, why, err := Parse(" " + answer("yes", "yes", "unclear", "no", false, "Runs a ceramics studio\nand  posts about it.") + "\n")
 	want := store.Checks{OwnBusiness: store.Yes, RealThing: store.Yes, LivesFromIt: store.Unclear, TellsStory: store.No, ShowsIt: store.No}
@@ -40,15 +40,15 @@ func TestParse(t *testing.T) {
 		t.Errorf("Parse = %+v, %q, %v", c, why, err)
 	}
 	// Control and bidi characters never reach the window.
-	if _, why, err := Parse(`{"own_business":"no","real_thing":"no","lives_from_it":"no","tells_story":"no","shows_it":"yes","excluded":true,"why":"Coach\u0007ing,\u202e no\u200b product."}`); err != nil || why != "Coaching, no product." {
+	if _, why, err := Parse(`{"own_business":"no","real_thing":"no","lives_from_it":"no","tells_story":"no","shows_it":"yes","excluded":true,"why":"Coach\u0007ing,\u202e no\u200b product.","age_why":"","age":0}`); err != nil || why != "Coaching, no product." {
 		t.Errorf("Parse kept what cannot be written: %q, %v", why, err)
 	}
 	for _, bad := range []string{
 		answer("maybe", "yes", "yes", "yes", false, "Runs a ceramics studio."),
 		answer("yes", "yes", "yes", "", false, "Runs a ceramics studio."),
 		`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","why":"Runs a studio."}`,
-		`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","excluded":false,"why":"Runs a studio."}`,
-		`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","excluded":false,"why":"Runs a studio."}`,
+		`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","excluded":false,"why":"Runs a studio.","age_why":"","age":0}`,
+		`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","excluded":false,"why":"Runs a studio.","age_why":"","age":0}`,
 		`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false}`,
 		`{"verdict":"ask","why":"Runs a ceramics studio."}`,
 		strings.TrimSuffix(answer("no", "no", "no", "no", true, "Coach."), "}") + `,"score":3}`,
@@ -76,7 +76,7 @@ func TestTheSchemaAsksTheQuestionsInOrder(t *testing.T) {
 	for _, q := range store.Questions {
 		want = append(want, q.Key)
 	}
-	want = append(want, "excluded", "why")
+	want = append(want, "excluded", "why", "age_why", "age")
 	if !slices.Equal(schema.Required, want) {
 		t.Errorf("the schema asks for %v, want %v", schema.Required, want)
 	}
@@ -235,13 +235,13 @@ func newRig(t *testing.T) *rig {
 			_, profile, _ := strings.Cut(msgs[1].Content, "Their LinkedIn profile:")
 			switch {
 			case strings.Contains(profile, "Keramik"):
-				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Makes ceramics by hand in Köln."}`}, nil
+				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Makes ceramics by hand in Köln.","age_why":"","age":0}`}, nil
 			case strings.Contains(profile, "Personal Trainer") && strings.Contains(msgs[0].Content, "Trainers welcome"):
-				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Trains people in a studio of their own."}`}, nil
+				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Trains people in a studio of their own.","age_why":"","age":0}`}, nil
 			case strings.Contains(profile, "Personal Trainer"):
-				return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","shows_it":"yes","excluded":true,"why":"A personal trainer, no product."}`}, nil
+				return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","shows_it":"yes","excluded":true,"why":"A personal trainer, no product.","age_why":"","age":0}`}, nil
 			}
-			return language.Answer{Text: `{"own_business":"unclear","real_thing":"unclear","lives_from_it":"unclear","tells_story":"no","shows_it":"unclear","excluded":false,"why":"The profile shows too little."}`}, nil
+			return language.Answer{Text: `{"own_business":"unclear","real_thing":"unclear","lives_from_it":"unclear","tells_story":"no","shows_it":"unclear","excluded":false,"why":"The profile shows too little.","age_why":"","age":0}`}, nil
 		},
 		Told: func(j Job) {
 			r.mu.Lock()
@@ -757,5 +757,71 @@ func TestJudgeWorksDownTheListFromTheTop(t *testing.T) {
 		if !slices.Equal(got[:min(len(got), len(want))], want) {
 			t.Errorf("%s judged %q, People shows %q", brief, got, want)
 		}
+	}
+}
+
+// The model gives an age with what shows it, or 0 when nothing hints at
+// one, and an age no guest has is a slip it is asked again for.
+func TestParseReadsTheAge(t *testing.T) {
+	answer := func(age int, why string) string {
+		return fmt.Sprintf(`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Töpfert.","age_why":%q,"age":%d}`, why, age)
+	}
+	c, _, err := Parse(answer(36, "Abitur 2008,\n Studium bis 2014"))
+	if err != nil || c.Age != 36 || c.AgeWhy != "Abitur 2008, Studium bis 2014" {
+		t.Errorf("Parse = %+v, %v", c, err)
+	}
+	if c, _, err := Parse(answer(0, "")); err != nil || c.Age != 0 || c.AgeWhy != "" {
+		t.Errorf("no age: %+v, %v", c, err)
+	}
+	for _, bad := range []string{
+		answer(7, "Kind."),
+		answer(120, "Alt."),
+		answer(40, strings.Repeat("a", whyMost)),
+		`{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Töpfert.","age":36}`,
+	} {
+		if _, _, err := Parse(bad); err == nil {
+			t.Errorf("Parse took %s", bad)
+		}
+	}
+}
+
+// The model reads how the age is asked, and the age the dated steps give,
+// since the profile text may have lost steps the search answered.
+func TestTheModelIsAskedTheAge(t *testing.T) {
+	today := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	if !strings.Contains(Format, AgeAsk) {
+		t.Error("Format does not ask the age")
+	}
+	steps := Steps(1982, "Master from 2005", today)
+	if steps != "about 44, from Master from 2005" || Steps(0, "", today) != "" {
+		t.Errorf("steps %q", steps)
+	}
+	m := Messages("Brief.", "", "", steps, "# Probe\n\nKeramik.", today)
+	if !strings.Contains(m[1].Content, "The guess from the dated steps: about 44, from Master from 2005\n\nTheir LinkedIn profile:") {
+		t.Errorf("the user's turn: %q", m[1].Content)
+	}
+	if m := Messages("Brief.", "", "", "", "# Probe", today); strings.Contains(m[1].Content, "dated steps") {
+		t.Errorf("a guess where the steps give none: %q", m[1].Content)
+	}
+}
+
+// Judging tells the model the age the dated steps give, so it reads what
+// the search answered beside the profile text.
+func TestJudgingTellsTheModelTheStepsAge(t *testing.T) {
+	r := newRig(t)
+	_ = r.st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		p := person(d, s, 1, "Inhaberin, Probe Keramik")
+		p.LinkedIn.BornAbout, p.LinkedIn.AgeReason = 1990, "Diplom from 2010"
+		return nil
+	})
+	if _, err := r.j.Open("new"); err != nil {
+		t.Fatal(err)
+	}
+	r.j.Wait()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.prompts) != 1 || !strings.Contains(r.prompts[0], "The guess from the dated steps: about 36, from Diplom from 2010") {
+		t.Errorf("the model was asked %q", r.prompts)
 	}
 }

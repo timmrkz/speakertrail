@@ -292,9 +292,10 @@ func listPerson(p *store.Person, fit int, verdict string, now time.Time) Person 
 		}
 		out.Profiles = append(out.Profiles, Profile{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: r})
 		if !p.Rejected() {
-			lj := &LinkedInFacts{URL: l.URL, AgeReason: l.AgeReason, Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
-			if l.BornAbout != 0 {
-				born, age := l.BornAbout, rubric.Age(l.BornAbout, now)
+			born, why := p.Born()
+			lj := &LinkedInFacts{URL: l.URL, AgeReason: why, Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
+			if born != 0 {
+				age := rubric.Age(born, now)
 				lj.BornAbout, lj.Age = &born, &age
 			}
 			out.LinkedIn = lj

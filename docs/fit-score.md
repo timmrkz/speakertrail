@@ -349,6 +349,18 @@ guesses that are far too young stay, #208: a profile that lists only
 its latest years, like a yoga teacher's 9 years, looks 31 for someone
 of about 50, and nothing on it says more.
 
+So since 9 December 2026 the language model says the age too, when it
+judges, from everything on the profile: the About, the posts, a long
+career or a senior role with no early years shown, grown children, and
+the guess from the dated steps as a hint, see
+[api.md](api.md#judging). Tim: "I myself also don't know the age of a
+profile either [...] The estimation just has to be as good as possible
+in an automated fashion." Once it judged, its age counts here and for
+the age cut, and Younger says why as "The language model: " and its
+words. Until it judged, the guess from the dated steps counts. An age
+the headline states beats both. Whom the guess cut is judged once
+under Rejected, so the model's age can open them again.
+
 The guess takes the oldest age any step on the profile points to: a
 degree, a school, a student job, or a first job when there are two or
 more. A profile often lists only its latest jobs, so the years of work

@@ -53,9 +53,9 @@ func TestJudgePeople(t *testing.T) {
 			// Only the profile, not Tim's decisions before it.
 			_, profile, _ := strings.Cut(msgs[1].Content, "Their LinkedIn profile:")
 			if strings.Contains(profile, "Keramik") || strings.Contains(profile, "Café") {
-				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Makes ceramics in Köln."}`}, nil
+				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Makes ceramics in Köln.","age_why":"","age":0}`}, nil
 			}
-			return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","shows_it":"yes","excluded":true,"why":"Coaching, no product."}`}, nil
+			return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","shows_it":"yes","excluded":true,"why":"Coaching, no product.","age_why":"","age":0}`}, nil
 		},
 	}
 	var refused struct{ Error string }

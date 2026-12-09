@@ -206,7 +206,9 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
 `run_id` is the run that brought them in, by a search or a link, or 0.
 People marks whom the going run, or the one that just ended, brought.
 `age` in `linkedin` is about how old they are now, from `born_about`, as
-the fit counts it, null when not known.
+the fit counts it, null when not known. Once the language model judged
+them, `born_about`, `age` and `age_reason` are its age, see
+[Judging](#judging).
 `fit_score` is their fit from 0 to 100, worked out as of now and never
 kept, see [fit-score.md](fit-score.md).
 `linkedin` is null once the profile is rejected. Its link stays in
@@ -863,6 +865,18 @@ podcast whatever else is true, `excluded`, only that, since it rejects
 at once. Software, no posts or age the questions answer (Tim's report
 of 4 December 2026, 19:11, where the model excluded for them). The verdict and the points come from those answers,
 `store.Checks`, see [fit-score.md](fit-score.md#1-who-they-are).
+It also says how old the person most likely is today, `age`, and in a
+few German words what shows it, `age_why`, or 0 and nothing when the
+profile hints at no age, see `judge.AgeAsk`. The guess the app made
+from the dated steps goes with the profile as a hint, `judge.Steps`,
+like "about 1990, from Bachelor from 2010", since it is often too
+young where a profile lists only its latest years. Tim, 9 December
+2026: "Let's try to get better age estimations from the language model
+during judgment [...] The estimation just has to be as good as possible
+in an automated fashion." The model's age then wins over the guess,
+for the fit, the age cut and what People shows, `store.Person.Born`,
+with a reason that begins "The language model: ". An age the headline
+states still wins over both.
 Tim, 2 December 2026: matching words "is not good enough. There needs
 to be an element of intelligence, and this is exactly why we have the
 local language model for". It is the model that drafts, loaded once for
@@ -889,7 +903,7 @@ that part goes when the app opens the file. It answers in JSON held to
 `judge.Schema`, and an answer that does not fit is asked for once more:
 
 ```json
-{ "own_business": "yes", "real_thing": "yes", "lives_from_it": "unclear", "tells_story": "yes", "shows_it": "yes", "excluded": false, "why": "Töpfert in Köln und erzählt, wie die Werkstatt entstand." }
+{ "own_business": "yes", "real_thing": "yes", "lives_from_it": "unclear", "tells_story": "yes", "shows_it": "yes", "excluded": false, "why": "Töpfert in Köln und erzählt, wie die Werkstatt entstand.", "age_why": "Ausbildung 2008, seit 2016 eigene Werkstatt", "age": 34 }
 ```
 See `internal/judge`.
 
@@ -935,7 +949,7 @@ or the app rejected waits under Rejected, judged again only on a new
 brief or profile text, and only by Judge under Rejected,
 `store.Data.JudgeUnderRejected`, so a looser brief opens whom it no
 longer turns down. Whom Tim rejected himself it never judges there, nor
-whom the age cut. His own rejection always wins over the model's: a
+whom the age cut on the model's own age. His own rejection always wins over the model's: a
 person he rejects loses the model's no, and a copy of someone he
 rejected brings its judgement but never undoes his review, and opening
 the file or bringing a judgement back from `judgements.json` keeps his
@@ -958,7 +972,9 @@ results." So the answers of the last five judgements on the same brief
 and text count together, `Judgement.Each` and `store.Together`: for
 each question the answer most of them gave, a tie by their mean, yes
 counting 1, unclear a half and no 0, yes from three quarters, no up to
-a quarter, unclear between. Excluded counts when more than half say so.
+a quarter, unclear between. Excluded counts when more than half say so. The age is the middle one
+of those that give an age, the younger of the two middles when their
+number is even, with the why of the newest that gave it.
 The verdict comes from what they come to, and Why stays the one before
 when only that one agrees with it. A new brief or text starts afresh.
 
@@ -1020,8 +1036,10 @@ general, and the empty profile piece, and no link [...] if the number
 checks out to be a fit score 15 or below, then it's automatically
 rejected." It cuts everyone open when the app opens, at the end of each
 run and with each judgement, so a verdict from an earlier brief, a newer
-age guess or a fit that fell since counts too. The age cuts anyone, and
-whom it cuts the model does not judge, not even again. Whom the model
+age guess or a fit that fell since counts too. The age cuts anyone. Whom it cuts on the
+guess from the dated steps the model judges once, on Judge under
+Rejected, so its age decides and can open them again. Whom it cuts on
+the model's own age it does not judge again. Whom the model
 cannot judge, with no profile text, the fit cuts as the rubric gives it,
 from the words of their headline and roles. Tim, 5 December 2026, of
 three such people still open at 13, 5 and 2: "I'm not sure if the

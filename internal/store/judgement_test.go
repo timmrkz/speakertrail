@@ -8,9 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/rubric"
 )
 
 // Judge on People judges only the open people Tim sees, with a profile
@@ -681,22 +684,24 @@ func TestJudgeOnPeopleGoesOnceDownNew(t *testing.T) {
 	if !judge(rejected, stray) {
 		t.Fatal("a no did not reject")
 	}
-	if first, again, under := d.JudgeCounts(t0); first != 1 || again != 1 || under != 0 {
+	// Whom the dated steps make older than 40 the model judges too,
+	// for the age it reads, until it gave one.
+	if first, again, under := d.JudgeCounts(t0); first != 2 || again != 1 || under != 0 {
 		t.Errorf("counts: %d, %d, %d", first, again, under)
 	}
 	got := d.JudgeOnPeople(t0)
 	want, _, _ := d.ListPeople(PeopleQuery{Filter: "new", Now: t0})
 	var order []int64
 	for _, p := range want {
-		if p.ID == judged.ID || p.ID == fresh.ID {
+		if p.ID == judged.ID || p.ID == fresh.ID || p.ID == older.ID {
 			order = append(order, p.ID)
 		}
 	}
 	if !slices.Equal(got, order) {
 		t.Errorf("judges %v, want %v, the order of New", got, order)
 	}
-	if slices.Contains(got, rejected.ID) || slices.Contains(got, older.ID) {
-		t.Errorf("judges %v, with whom the model or the age rejected", got)
+	if slices.Contains(got, rejected.ID) {
+		t.Errorf("judges %v, with whom the model rejected", got)
 	}
 	if got := d.JudgeUnderRejected(t0); len(got) != 0 {
 		t.Errorf("under Rejected on the same brief: %v", got)
@@ -708,13 +713,13 @@ func TestJudgeOnPeopleGoesOnceDownNew(t *testing.T) {
 	if err := d.SetSetting(JudgeBrief, json.RawMessage(`"Makers only."`), t0); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.JudgeOnPeople(t0); len(got) != 2 || slices.Contains(got, rejected.ID) {
+	if got := d.JudgeOnPeople(t0); len(got) != 3 || slices.Contains(got, rejected.ID) {
 		t.Errorf("under New on a new brief: %v, without %d", got, rejected.ID)
 	}
 	if got := d.JudgeUnderRejected(t0); !slices.Equal(got, []int64{rejected.ID}) {
 		t.Errorf("under Rejected on a new brief: %v, want %d", got, rejected.ID)
 	}
-	if first, again, under := d.JudgeCounts(t0); first != 2 || again != 0 || under != 1 {
+	if first, again, under := d.JudgeCounts(t0); first != 3 || again != 0 || under != 1 {
 		t.Errorf("counts on a new brief: %d, %d, %d", first, again, under)
 	}
 	// Whom Tim rejected himself it never judges under Rejected.
@@ -725,7 +730,7 @@ func TestJudgeOnPeopleGoesOnceDownNew(t *testing.T) {
 	// New has no cutoff in days, so a week on Judge still goes to them,
 	// the rejected too.
 	later := t0.Add(8 * 24 * time.Hour)
-	if got := d.JudgeOnPeople(later); !slices.Equal(got, []int64{fresh.ID}) {
+	if got := d.JudgeOnPeople(later); len(got) != 2 || !slices.Contains(got, fresh.ID) || !slices.Contains(got, older.ID) {
 		t.Errorf("a week later under New on a new brief: %v", got)
 	}
 	if got := d.JudgeUnderRejected(later); !slices.Equal(got, []int64{rejected.ID}) {
@@ -767,12 +772,13 @@ func TestCutLongTail(t *testing.T) {
 	if waiting.Rejected() || waiting.AutoRejected != nil {
 		t.Errorf("one the model is still to judge was cut: %+v", waiting.AutoRejected)
 	}
-	// The age needs no judgement, and whom it cuts the model never judges.
+	// The age needs no judgement, and whom it cuts the model judges
+	// once, for the age it reads.
 	if !older.Rejected() || AutoRejectedBecause(older) != "Likely 46, over 40" {
 		t.Errorf("over 40, not judged yet: %q", AutoRejectedBecause(older))
 	}
-	if slices.Contains(d.ToJudge(t0), older.ID) || !slices.Contains(d.ToJudge(t0), waiting.ID) {
-		t.Errorf("to judge %v, want %d and not %d", d.ToJudge(t0), waiting.ID, older.ID)
+	if !slices.Contains(d.ToJudge(t0), older.ID) || !slices.Contains(d.ToJudge(t0), waiting.ID) {
+		t.Errorf("to judge %v, want %d and %d", d.ToJudge(t0), waiting.ID, older.ID)
 	}
 	if !old.Rejected() || AutoRejectedBecause(old) != "Likely 56, over 40" {
 		t.Errorf("judged before the rule: %q", AutoRejectedBecause(old))
@@ -986,5 +992,81 @@ func TestAnAgeNoLongerSureOpensAgain(t *testing.T) {
 	d.CutLongTail(t0)
 	if p.AutoRejected != nil || JudgingRejected(p) {
 		t.Errorf("still rejected: %+v", p.AutoRejected)
+	}
+}
+
+// The language model's age wins over the dated steps once it judged the
+// person, and the age cut goes by it: someone the steps make 46 whom it
+// reads as 36 is open again, and someone the steps make 30 whom it reads
+// as 52 is rejected. Whom it gave an age it does not judge again on the
+// same brief and text. Tim, 9 December 2026: "We just need to get better
+// at getting the age right." All invented.
+func TestTheModelsAgeDecides(t *testing.T) {
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, t0)
+	add := func(n, born int) *Person {
+		p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-jahre-%d", n), Name: fmt.Sprintf("Probe Jahre%d", n), Headline: "Inhaberin, Probe Keramik", Roles: "Inhaberin, Probe Keramik",
+			City: "Köln", BornAbout: born, AgeReason: "First job from 2002", LastActive: t0.Add(-48 * time.Hour), Text: fmt.Sprintf("# Probe Jahre%d\n\nKeramik.", n)}, s, 0, t0)
+		p.LinkedIn.LastWrote, p.LinkedIn.Wrote = t0.Add(-48*time.Hour), true
+		return p
+	}
+	steps, model := add(1, t0.Year()-46), add(2, t0.Year()-30)
+	d.CutLongTail(t0)
+	if AutoRejectedBecause(steps) != "Likely 46, over 40" || model.Rejected() {
+		t.Fatalf("before judging: %q, %v", AutoRejectedBecause(steps), model.Rejected())
+	}
+	judge := func(p *Person, age int, why string) bool {
+		c := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes, Age: age, AgeWhy: why}
+		return d.Judge(p, Judgement{Verdict: c.Verdict(), Why: "Töpfert.", At: t0, Of: JudgedOf(d.Brief(), p.LinkedIn.Text), Checks: &c}, t0)
+	}
+	if judge(steps, 36, "Abitur 2008, Studium bis 2014") || steps.Rejected() {
+		t.Errorf("read as 36, still rejected: %q", AutoRejectedBecause(steps))
+	}
+	if born, why := steps.Born(); born != t0.Year()-36 || why != ModelSays+"Abitur 2008, Studium bis 2014" {
+		t.Errorf("born %d, %q", born, why)
+	}
+	if !judge(model, 52, "30 Jahre Berufserfahrung") || AutoRejectedBecause(model) != "Likely 52, over 40" {
+		t.Errorf("read as 52: %q", AutoRejectedBecause(model))
+	}
+	if fit, parts := d.Fit(steps, t0); fit == 0 || !slices.ContainsFunc(parts, func(p rubric.Part) bool { return p.Key == "younger" && strings.HasPrefix(p.Why, ModelSays) }) {
+		t.Errorf("the fit does not read the model's age: %d, %+v", fit, parts)
+	}
+	if slices.Contains(d.ToJudge(t0), model.ID) {
+		t.Errorf("whom the model gave an age is judged again on the same brief: %v", d.ToJudge(t0))
+	}
+	// A report says both ages, the model's and the steps'.
+	shared, _ := d.share(t0)
+	for _, sh := range shared {
+		if sh.ID == model.ID && (sh.BornAbout != t0.Year()-52 || sh.StepsBornAbout != t0.Year()-30 || sh.StepsAgeReason != "First job from 2002") {
+			t.Errorf("the report says %d, %d, %q", sh.BornAbout, sh.StepsBornAbout, sh.StepsAgeReason)
+		}
+	}
+	// An age the headline states beats the model's.
+	model.LinkedIn.BornAbout, model.LinkedIn.AgeReason = t0.Year()-29, "Headline says 29 in 2026"
+	if born, _ := model.Born(); born != t0.Year()-29 {
+		t.Errorf("the headline's age became %d", born)
+	}
+}
+
+// Judged several times, the age is the middle one of those given, so one
+// stray age does not decide.
+func TestTogetherTakesTheMiddleAge(t *testing.T) {
+	c := func(age int, why string) Checks {
+		return Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes, Age: age, AgeWhy: why}
+	}
+	for _, tc := range []struct {
+		each []Checks
+		age  int
+		why  string
+	}{
+		{[]Checks{c(36, "a"), c(52, "b"), c(38, "c")}, 38, "c"},
+		{[]Checks{c(36, "a"), c(0, ""), c(40, "c")}, 36, "a"},
+		{[]Checks{c(0, ""), c(0, "")}, 0, ""},
+		{[]Checks{c(41, "a"), c(41, "b")}, 41, "b"},
+	} {
+		if got := Together(tc.each); got.Age != tc.age || got.AgeWhy != tc.why {
+			t.Errorf("%+v: %d, %q, want %d, %q", tc.each, got.Age, got.AgeWhy, tc.age, tc.why)
+		}
 	}
 }

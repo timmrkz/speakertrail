@@ -46,14 +46,14 @@ jobs:
             say -v "$voice" -o "$RUNNER_TEMP/speech/say$n.wav" --data-format=LEI16@48000 "$text"
           done < experiments/mic/sentences.txt
           curl -sSL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2 \
-            | tar xjf - -C "$RUNNER_TEMP" sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/test_wavs
+            | tar xjf - -C "$RUNNER_TEMP"
           cp "$RUNNER_TEMP"/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/test_wavs/*.wav "$RUNNER_TEMP/speech/"
           ls -la "$RUNNER_TEMP/speech"
       - name: Record the speech
         working-directory: experiments/mic
         run: SPEECH="$RUNNER_TEMP/speech" OUT="$RUNNER_TEMP/heard" go run .
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: heard
-          path: ${{ runner.temp }}/heard
-          retention-days: 3
+      - name: Hear what was recorded
+        working-directory: experiments/hear
+        run: |
+          cat ../mic/sentences.txt
+          go run . "$RUNNER_TEMP/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8" "$RUNNER_TEMP"/speech/*.wav "$RUNNER_TEMP"/heard/*.wav

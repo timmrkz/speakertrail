@@ -1375,7 +1375,8 @@ func TestNoSpeechModelLoadsNothingAsTheAppOpens(t *testing.T) {
 }
 
 // Warming from several goroutines at once, while dictations ask for the
-// model, loads it once, and all of them share it.
+// model the way a recording does, loads it once, and all of them share
+// it.
 func TestWarmingAndDictatingAtOnceLoadOnce(t *testing.T) {
 	var opened atomic.Int32
 	speaking := &standInSpeech{}
@@ -1388,12 +1389,12 @@ func TestWarmingAndDictatingAtOnceLoadOnce(t *testing.T) {
 	for range 8 {
 		wg.Go(f.warm)
 		wg.Go(func() {
-			_, release, err := f.host.Speech(context.Background(), dir)
+			rec, err := f.opener()(dir)
 			if err != nil {
 				t.Error(err)
 				return
 			}
-			release()
+			rec.Close()
 		})
 	}
 	wg.Wait()

@@ -34,6 +34,29 @@
     field.focus()
     field.select()
   }
+
+  // Escape takes two steps (Tim, 9 December 2026). With words in the
+  // field it empties it and keeps the keyboard there, so the next words
+  // can be typed at once, and the list goes back to what it showed
+  // before the search, with no wait. On an empty field it gives the
+  // keyboard back to the page through stepOut, like every field, so the
+  // arrow keys go up and down People again (Tim, testing #139). The
+  // words go as a delete the field's own undo keeps, see
+  // lib/fieldundo.ts, so Cmd+Z brings them back. An Escape that ends
+  // Dictation, or one held with ⌘, Ctrl or Alt, is not for the field.
+  function escape(e: KeyboardEvent) {
+    if (!field || !bare(e)) return
+    if (!field.value) return stepOut(e)
+    e.preventDefault()
+    field.select()
+    if (!document.execCommand('delete')) {
+      field.setRangeText('', 0, field.value.length, 'end')
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }))
+    }
+    value = field.value
+    clearTimeout(timer)
+    onsearch?.(value)
+  }
 </script>
 
 <svelte:window onkeydown={slash} />
@@ -43,11 +66,7 @@
   <input class="input" type="search" {placeholder} aria-label={label} title="{title ?? label} (/)" {value} oninput={input} autocomplete="off" spellcheck="false"
     bind:this={field}
     onkeydown={(e) => {
-      // Escape gives the keyboard back to the page, so the arrow keys go
-      // up and down People again, the way Gmail does, through stepOut like
-      // every field. The words stay, and so does what they found, rather
-      // than the field emptying itself. Tim, testing #139.
-      if (e.key === 'Escape') return stepOut(e)
+      if (e.key === 'Escape') return escape(e)
       // Enter does what the search holds, see People, at once.
       if (e.key !== 'Enter' || !onenter || e.isComposing) return
       e.preventDefault()

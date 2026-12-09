@@ -55,6 +55,14 @@ type microphone interface {
 	// start hands what it records to heard, from a goroutine of its own,
 	// until stop.
 	start(heard func([]float32)) error
+	// chime plays sound, mono at speech.SampleRate, on the speakers the
+	// system chose, once the microphone has picked up sound that is not
+	// silence, so it goes out on the way the microphone holds open, see
+	// chime.go. It says true once the sound has been played whole, false
+	// when it was not played.
+	chime(sound []float32) <-chan bool
+	// stop ends the recording. A sound asked for before it is still
+	// played, and the microphone is let go of after it.
 	stop()
 }
 
@@ -176,6 +184,9 @@ type recording struct {
 	// act is what the person did that started it, which its log lines
 	// carry, not whatever they are at by the time it is written down.
 	act string
+	// running is the listening's, which the goroutines a recording
+	// starts are counted in.
+	running *sync.WaitGroup
 	// What was recorded, behind a lock of its own, since the microphone
 	// hands it over from a thread of its own. samples starts at from in
 	// the whole recording: what lies before forget, written down for
@@ -189,16 +200,23 @@ type recording struct {
 	forget  int
 	most    int
 	behind  int
+	// first is how long after the press the microphone handed over its
+	// first sound, and sounding its first that is not silence, for the
+	// log. A Bluetooth headset hands over silence while it changes over.
+	first, sounding time.Duration
 	// hushed stops the microphone once, whoever ends the recording.
 	// opened says the microphone has started and stopping that the
 	// recording asked it to stop, both behind mu, so whichever comes
 	// second stops it. A recording can end while its microphone still
 	// starts: on a Mac the first start waits for the person to answer
 	// whether the app may use it, #792.
-	// live is closed once the microphone is open and stays so.
-	hushed           sync.Once
-	opened, stopping bool
-	live             chan struct{}
+	// live is closed once the microphone is open and stays so. closed
+	// says the microphone was told to stop, after which what it hands
+	// over is not kept: it is the stop sound, or the person after they
+	// stopped.
+	hushed                   sync.Once
+	opened, stopping, closed bool
+	live                     chan struct{}
 	// What the window asked to be settled, see SettleListening, behind
 	// mu, taken by the goroutine that writes it down.
 	settles []settle
@@ -246,6 +264,15 @@ type writtenDown struct {
 func (r *recording) heard(samples []float32) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.closed {
+		return
+	}
+	if r.first == 0 && len(samples) > 0 {
+		r.first = time.Since(r.started)
+	}
+	if r.sounding == 0 && len(samples) > 0 && !silent(samples) {
+		r.sounding = time.Since(r.started)
+	}
 	if len(r.samples)+len(samples) > r.most && r.forget > r.from {
 		// What was written down for good is let go of, into a new array,
 		// since a slice of the old one may still be read.
@@ -310,17 +337,36 @@ func (r *recording) line(level zerolog.Level) *zerolog.Event {
 }
 
 // hush stops the microphone, the first time it is asked, or as soon as
-// it has started when it is still starting.
-func (r *recording) hush() {
+// it has started when it is still starting, with the stop sound before
+// it. alone says the recording stopped by itself, not by the person's
+// hand, and the stop sound is then louder, see chimeAlone.
+func (r *recording) hush(alone bool) {
 	r.hushed.Do(func() {
 		r.mu.Lock()
 		r.stopping = true
 		opened := r.opened
 		r.mu.Unlock()
 		if opened {
+			sound := stopSound
+			if alone {
+				sound = aloneSound
+			}
+			r.sound("stop", r.mic.chime(sound))
 			r.mic.stop()
+			r.mu.Lock()
+			r.closed = true
+			r.mu.Unlock()
 		}
 	})
+}
+
+// firstSound is how long after the press the microphone handed over its
+// first sound, and its first that is not silence, each 0 when it handed
+// over none.
+func (r *recording) firstSound() (first, sounding time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.first.Round(time.Millisecond), r.sounding.Round(time.Millisecond)
 }
 
 // open says the microphone has started, and stops it at once when the
@@ -450,7 +496,23 @@ func (l *listening) Listen() (int, error) {
 		return r.id, nil
 	}
 	r.line(zerolog.InfoLevel).Dur("starting", time.Since(r.started).Round(time.Millisecond)).Msg("recording")
+	r.sound("start", r.mic.chime(startSound))
+	if _, system := r.mic.(*systemMicrophone); system {
+		l.running.Go(func() { describeDevices(r) })
+	}
 	return r.id, nil
+}
+
+// describeDevices logs what kind of microphone and speakers the system
+// chose for a recording, see audioDevices, after Listen has answered.
+// Through Bluetooth headphones the first words after the start sound
+// were lost (9 December 2026), and the log now says when the headphones
+// were in use.
+func describeDevices(r *recording) {
+	d := devices()
+	r.line(zerolog.InfoLevel).Str("input", connected(d.input)).Str("output", connected(d.output)).
+		Bool("one device", d.same).Float64("input rate", d.inRate).Float64("output rate", d.outRate).
+		Msg("the microphone and the speakers the system chose")
 }
 
 // begin puts a new recording in hand and gives it with the folder of the
@@ -469,11 +531,11 @@ func (l *listening) begin() (*recording, string, error) {
 	}
 	mic := l.mic
 	if mic == nil {
-		mic = func() microphone { return &systemMicrophone{} }
+		mic = func() microphone { return &systemMicrophone{running: &l.running} }
 	}
 	l.count++
 	l.last = nil
-	r := &recording{id: l.count, mic: mic(), hear: l.opener(), started: time.Now(), act: theLog.acting(), most: cmp.Or(l.most, listenMost), behind: cmp.Or(l.behind, listenBehind),
+	r := &recording{id: l.count, mic: mic(), hear: l.opener(), started: time.Now(), act: theLog.acting(), running: &l.running, most: cmp.Or(l.most, listenMost), behind: cmp.Or(l.behind, listenBehind),
 		peak: -200, live: make(chan struct{}), over: make(chan struct{}), ended: make(chan struct{}), written: make(chan writtenDown, 1)}
 	l.now = r
 	return r, dir, nil
@@ -519,7 +581,7 @@ func (l *listening) endItself(r *recording, d Dictation) bool {
 	l.now = nil
 	l.last = &d
 	l.mu.Unlock()
-	r.hush()
+	r.hush(true)
 	l.tell(r, d)
 	return true
 }
@@ -674,7 +736,7 @@ func (l *listening) write(r *recording, dir string, every, quiet time.Duration) 
 			why = fmt.Sprintf("stopped listening, %s were not written down yet, the longest a recording can hold", minutes(time.Duration(r.most)*time.Second/speech.SampleRate))
 		}
 		if why != "" {
-			r.hush()
+			r.hush(true)
 			settle()
 			out = l.finish(r, rec, said, settled, true)
 			if l.endItself(r, Dictation{Said: append([]string{}, out.said...), Ended: why, Error: errText(out.err)}) {
@@ -851,7 +913,9 @@ func (l *listening) finish(r *recording, rec speech.Recognizer, said []string, s
 		return writtenDown{err: errors.New(heardNothing())}
 	}
 	if !r.voiced.Load() {
-		r.line(zerolog.InfoLevel).Float64("seconds", math.Round(seconds*10)/10).Msg("nobody spoke, so nothing was written down")
+		first, sounding := r.firstSound()
+		r.line(zerolog.InfoLevel).Float64("seconds", math.Round(seconds*10)/10).
+			Dur("first", first).Dur("sounding", sounding).Msg("nobody spoke, so nothing was written down")
 		return writtenDown{}
 	}
 	hearing := time.Now()
@@ -869,10 +933,12 @@ func (l *listening) finish(r *recording, rec speech.Recognizer, said []string, s
 	for _, piece := range said {
 		words += len(strings.Fields(piece))
 	}
+	first, sounding := r.firstSound()
 	r.line(zerolog.InfoLevel).Float64("seconds", math.Round(seconds*10)/10).
 		Int("words", words).Int("pieces", len(said)).Int64("ms", time.Since(hearing).Milliseconds()).
 		Dur("recorded", time.Since(r.started).Round(time.Millisecond)).Int("passes", r.passes).
-		Int64("slowest", r.slowest.Milliseconds()).Int("again", r.again).Msg("the recording was written down")
+		Int64("slowest", r.slowest.Milliseconds()).Int("again", r.again).
+		Dur("first", first).Dur("sounding", sounding).Msg("the recording was written down")
 	return writtenDown{said: said}
 }
 
@@ -895,7 +961,7 @@ func (l *listening) StopListening() (Dictation, error) {
 	if r == nil {
 		return Dictation{Said: []string{}}, nil
 	}
-	r.hush()
+	r.hush(false)
 	r.kept = true
 	close(r.ended)
 	out := <-r.written
@@ -950,7 +1016,7 @@ func (l *listening) CancelListening() {
 		return
 	}
 	r.dropped.Store(true)
-	r.hush()
+	r.hush(false)
 	close(r.ended)
 	r.line(zerolog.InfoLevel).Msg("the recording was dropped")
 }

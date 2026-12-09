@@ -295,8 +295,12 @@ are still shell scripts.
 
 Dictate records the microphone itself, with an audio queue of Apple's
 AudioToolbox, in `microphone.go`, `microphone_darwin.go` and
-`microphone_darwin.c` in `cmd/speakertrail-app`, about 280 lines with
-their comments, mono 32-bit floats at the speech model's 16 kHz. It
+`microphone_darwin.c` in `cmd/speakertrail-app`, about 450 lines with
+their comments, mono 32-bit floats at the speech model's 16 kHz. Its
+start and stop sounds play through audio queues of their own, once the
+microphone hears the room, see `chime.go`, as FrameFairy plays them
+through miniaudio. CoreAudio says for the log whether the microphone is
+the Mac's own or Bluetooth headphones, never its name. It
 replaced malgo and the 96,000 lines of miniaudio under it, which nobody
 here had read, issue #177. What it does in Go alone is tested on Linux.
 On CI's Mac the tests make real queues and never start one, so they

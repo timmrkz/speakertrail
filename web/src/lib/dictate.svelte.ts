@@ -5,8 +5,8 @@
 // in as one step Cmd+Z takes back. Escape removed it once, on claude.ai,
 // and Tim lost a long report in FrameFairy to an Escape meant for the
 // app, with no Cmd+Z to bring it back. On a Mac, Escape ends Dictation
-// and keeps what was said. The Go side records and writes down, see
-// listen.go.
+// and keeps what was said. The Go side records, plays the start and the
+// stop sound and writes down, see listen.go and chime.go.
 //
 // Report a Problem had it alone, and the notes on a person have it too
 // since Tim asked to dictate them (4 December 2026), so it is one piece
@@ -17,7 +17,6 @@
 // where it changed.
 import { api, onDictation, onLoudness, type Dictation } from './api'
 import { caretBox } from './caret'
-import { chime, wake } from './chime'
 import { changed, Dictating, edit, type Ask, type Span } from './dictating'
 import { revealed } from './reveal'
 
@@ -270,8 +269,6 @@ export class Dictate {
         if (d.error) this.on.problem(sentence(d.error))
         if (d.ended) this.note = sentence(d.ended) + '.'
         this.listening = false
-        // Stopped by itself, so the person may be talking, issue #95.
-        chime('off', { alone: true })
         this.loud = 0
         this.finish(d.said ?? this.pieces)
         return
@@ -309,14 +306,13 @@ export class Dictate {
     this.on.steps().begin()
     field.focus({ preventScroll: true })
     field.setSelectionRange(at, at)
-    wake()
     const press = ++this.presses
     try {
       const r = await api.listen()
       if (press !== this.presses) return
+      // The microphone is open. The app plays the start sound once it
+      // hears the room, see chime.go.
       this.recording = r
-      // The microphone is open: what is said from here is written down.
-      if (this.listening) chime('on')
     } catch (e) {
       if (press !== this.presses) return
       this.listening = false
@@ -330,7 +326,6 @@ export class Dictate {
   async keep() {
     if (!this.listening) return
     this.listening = false
-    chime('off')
     this.loud = 0
     this.hearing = true
     let written = () => {}

@@ -80,3 +80,51 @@ func (e *audioError) Error() string {
 	}
 	return e.call + " failed with status '" + string(letters) + "'"
 }
+
+// fillFor has the speakers the handle names fill a buffer of the queue
+// that plays them, frames long at data, with what they play next. A
+// handle that holds anything but speakers' fill gives silence.
+func fillFor(spk cgo.Handle, data unsafe.Pointer, frames int) {
+	if data == nil || frames <= 0 {
+		return
+	}
+	block := unsafe.Slice((*float32)(data), frames)
+	fill, ok := spk.Value().(func([]float32))
+	if !ok || fill == nil {
+		clear(block)
+		return
+	}
+	fill(block)
+}
+
+// audioDevices is what the log says of the microphone and the speakers
+// the system chose for a recording, never their names, which often carry
+// the name of the person they belong to, see docs/LOGGING.md: how each
+// is connected, by Core Audio's four letters, the rate each runs at, and
+// whether they are one device. Headphones that record and play are one
+// device, and while they record they run at a low rate, 16 or 24 kHz.
+// FrameFairy logs the same for the same reason, its issue #1086.
+type audioDevices struct {
+	input, output   uint32
+	inRate, outRate float64
+	same            bool
+}
+
+// connected says how a device is connected, from Core Audio's
+// kAudioDeviceTransportType, in a word, or its four letters for one it
+// does not know, or none when there is no device.
+func connected(transport uint32) string {
+	known := map[string]string{
+		"bltn": "built in", "blue": "Bluetooth", "blea": "Bluetooth LE", "usb ": "USB",
+		"virt": "virtual", "grup": "aggregate", "cont": "Continuity", "airp": "AirPlay",
+		"hdmi": "HDMI", "dprt": "DisplayPort", "thun": "Thunderbolt", "pci ": "PCI", "1394": "FireWire",
+	}
+	if transport == 0 {
+		return "none"
+	}
+	code := string([]byte{byte(transport >> 24), byte(transport >> 16), byte(transport >> 8), byte(transport)})
+	if word, ok := known[code]; ok {
+		return word
+	}
+	return code
+}

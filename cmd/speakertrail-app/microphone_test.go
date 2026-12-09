@@ -172,3 +172,59 @@ func TestTheBuffersFitWhatDictateAssumes(t *testing.T) {
 		t.Errorf("%d buffers leave the queue nothing to record into while Go takes one", micBuffers)
 	}
 }
+
+// The speakers' queue asks for each buffer in frames, and the sound's
+// samples are written into it, as many as it holds. A handle of anything
+// but speakers' fill gives silence, never what the buffer held before,
+// and a buffer of nothing is left alone, from several queues at once.
+func TestTheSpeakersFillEachBuffer(t *testing.T) {
+	sound := []float32{0.1, -0.2, 0.3, -0.4, 0.5}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			at := 0
+			fill := cgo.NewHandle(func(block []float32) {
+				n := copy(block, sound[min(at, len(sound)):])
+				clear(block[n:])
+				at += len(block)
+			})
+			defer fill.Delete()
+			other := cgo.NewHandle("not speakers")
+			defer other.Delete()
+			buffer := []float32{9, 9, 9}
+			fillFor(fill, unsafe.Pointer(&buffer[0]), 3)
+			if !slices.Equal(buffer, sound[:3]) {
+				t.Errorf("the first buffer holds %v, want %v", buffer, sound[:3])
+			}
+			fillFor(fill, unsafe.Pointer(&buffer[0]), 3)
+			if !slices.Equal(buffer, []float32{-0.4, 0.5, 0}) {
+				t.Errorf("the last buffer holds %v, want the rest of the sound and silence", buffer)
+			}
+			buffer = []float32{9, 9, 9}
+			fillFor(other, unsafe.Pointer(&buffer[0]), 3)
+			if !slices.Equal(buffer, []float32{0, 0, 0}) {
+				t.Errorf("a handle of something else left %v, want silence", buffer)
+			}
+			fillFor(fill, nil, 3)
+			fillFor(fill, unsafe.Pointer(&buffer[0]), 0)
+		})
+	}
+	wg.Wait()
+}
+
+// The log says how the microphone and the speakers are connected in a
+// word, for the kinds a Mac has, and by Core Audio's four letters for any
+// other, so headphones are told from the Mac's own microphone.
+func TestADeviceSaysHowItIsConnected(t *testing.T) {
+	four := func(s string) uint32 {
+		return uint32(s[0])<<24 | uint32(s[1])<<16 | uint32(s[2])<<8 | uint32(s[3])
+	}
+	for code, want := range map[uint32]string{
+		four("bltn"): "built in", four("blue"): "Bluetooth", four("usb "): "USB",
+		four("virt"): "virtual", four("cont"): "Continuity", four("abcd"): "abcd", 0: "none",
+	} {
+		if got := connected(code); got != want {
+			t.Errorf("%08x is said as %q, want %q", code, got, want)
+		}
+	}
+}

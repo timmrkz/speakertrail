@@ -190,9 +190,10 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
       "connected": false,
       "signals": [{ "key": "founder", "label": "Founded something", "for": true, "passage": "Gründerin", "found_in": "LinkedIn" }],
       "profiles": [{ "id": 7, "platform": "linkedin", "url": "https://www.linkedin.com/in/lea-beispiel", "review": "" }],
-      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age": 25, "age_reason": "Bachelor finished 2022", "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
+      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age": 25, "age_reason": "Bachelor finished 2022", "age_from_model": false, "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
       "snoozed_until": null,
       "back": false,
+      "back_from_rejected": false,
       "day": 0
     }
   ],
@@ -206,7 +207,9 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
 `run_id` is the run that brought them in, by a search or a link, or 0.
 People marks whom the going run, or the one that just ended, brought.
 `age` in `linkedin` is about how old they are now, from `born_about`, as
-the fit counts it, null when not known.
+the fit counts it, null when not known. Once the language model judged
+them, `born_about`, `age` and `age_reason` are its age, see
+[Judging](#judging), and `age_from_model` is true.
 `fit_score` is their fit from 0 to 100, worked out as of now and never
 kept, see [fit-score.md](fit-score.md).
 `linkedin` is null once the profile is rejected. Its link stays in
@@ -216,7 +219,18 @@ unless they are snoozed now. `back` says their snooze ended,
 by its date or by Tim's hand, during the last week, and they
 are neither connected nor rejected. Someone back is treated as if just
 found that day: their `day` counts from then, and `first_seen` stays
-when a search first found them.
+when a search first found them. `back_from_rejected` says the app or
+the language model opened them again during the last week, as a younger
+age or a looser brief does, kept on the person as `back_at`,
+`store.Person.BackFromRejected`. They too count as found then, so they
+come back on top of New, marked Back from Rejected. Tim, 9 December
+2026, of whom judging opened again: "I thought, well, yeah, they land
+right at the top. as if they were just discovered today [...] Where
+are those people now?" Until then they went back to the day a search
+first found them, below everyone found since. Rejected again, they are
+no longer back, so taking that back by hand, an undo, brings them to the
+day a search found them. A build without `back_at` drops it when it
+saves, which costs only the mark and the place.
 
 `read` says where the profile of someone added from a link, or whose
 text Exa cut, stands:
@@ -863,6 +877,21 @@ podcast whatever else is true, `excluded`, only that, since it rejects
 at once. Software, no posts or age the questions answer (Tim's report
 of 4 December 2026, 19:11, where the model excluded for them). The verdict and the points come from those answers,
 `store.Checks`, see [fit-score.md](fit-score.md#1-who-they-are).
+It also says how old the person most likely is today, `age`, and in a
+few German words what shows it, `age_why`, or 0 and nothing when the
+profile hints at no age, see `judge.AgeAsk`. The dated step the app's
+own guess comes from goes with the profile, like "Bachelor from 2010",
+`judge.Steps`, but only when the profile text no longer shows it, since
+the search answered it, and never the age it makes, so the model is not
+drawn to the app's age. An age with no why is asked for once more. Tim, 9 December
+2026: "Let's try to get better age estimations from the language model
+during judgment [...] The estimation just has to be as good as possible
+in an automated fashion." The model's age then wins over the guess,
+for the fit, the age cut and what People shows, `store.Person.Born`,
+with a reason that begins "The language model: ". An age the headline
+states still wins over both. A build without the age, main or another
+pull request, saves the judgement without it, and back on a build with
+it the person is judged again.
 Tim, 2 December 2026: matching words "is not good enough. There needs
 to be an element of intelligence, and this is exactly why we have the
 local language model for". It is the model that drafts, loaded once for
@@ -889,7 +918,7 @@ that part goes when the app opens the file. It answers in JSON held to
 `judge.Schema`, and an answer that does not fit is asked for once more:
 
 ```json
-{ "own_business": "yes", "real_thing": "yes", "lives_from_it": "unclear", "tells_story": "yes", "shows_it": "yes", "excluded": false, "why": "Töpfert in Köln und erzählt, wie die Werkstatt entstand." }
+{ "own_business": "yes", "real_thing": "yes", "lives_from_it": "unclear", "tells_story": "yes", "shows_it": "yes", "excluded": false, "why": "Töpfert in Köln und erzählt, wie die Werkstatt entstand.", "age_why": "Ausbildung 2008, seit 2016 eigene Werkstatt", "age": 34 }
 ```
 See `internal/judge`.
 
@@ -934,8 +963,9 @@ Since 6 December 2026 New is the only list of the open. Whom the model
 or the app rejected waits under Rejected, judged again only on a new
 brief or profile text, and only by Judge under Rejected,
 `store.Data.JudgeUnderRejected`, so a looser brief opens whom it no
-longer turns down. Whom Tim rejected himself it never judges there, nor
-whom the age cut. His own rejection always wins over the model's: a
+longer turns down. Whom the age cut it judges once on the brief and
+text, for the age it reads, see below. Whom Tim rejected himself it
+never judges there. His own rejection always wins over the model's: a
 person he rejects loses the model's no, and a copy of someone he
 rejected brings its judgement but never undoes his review, and opening
 the file or bringing a judgement back from `judgements.json` keeps his
@@ -958,7 +988,9 @@ results." So the answers of the last five judgements on the same brief
 and text count together, `Judgement.Each` and `store.Together`: for
 each question the answer most of them gave, a tie by their mean, yes
 counting 1, unclear a half and no 0, yes from three quarters, no up to
-a quarter, unclear between. Excluded counts when more than half say so.
+a quarter, unclear between. Excluded counts when more than half say so. The age is the middle one
+of those that give an age, the younger of the two middles when their
+number is even, with the why of the newest that gave it.
 The verdict comes from what they come to, and Why stays the one before
 when only that one agrees with it. A new brief or text starts afresh.
 
@@ -1020,15 +1052,19 @@ general, and the empty profile piece, and no link [...] if the number
 checks out to be a fit score 15 or below, then it's automatically
 rejected." It cuts everyone open when the app opens, at the end of each
 run and with each judgement, so a verdict from an earlier brief, a newer
-age guess or a fit that fell since counts too. The age cuts anyone, and
-whom it cuts the model does not judge, not even again. Whom the model
+age guess or a fit that fell since counts too. The age cuts anyone. Whom it cuts the
+model judges on Judge under Rejected, once on the brief and text, so
+its age decides and can open them again, and not again with each
+Judge. Tim, 9 December 2026, of a Judge that went over them again:
+"why is it starting at the top? Like we've been here already." Whom the model
 cannot judge, with no profile text, the fit cuts as the rubric gives it,
 from the words of their headline and roles. Tim, 5 December 2026, of
 three such people still open at 13, 5 and 2: "I'm not sure if the
 judgment didn't happen or whether the rejection didn't happen because
 I thought that's the requirement now." Whom the model is still to
 judge, with a text and no judgement yet, waits for it. Whom it cut and no longer holds for, as a fit that
-rose, is open again at the next cut. It lives on the person as
+rose or an age read younger, is open again at the next cut, on top of
+New as if just found, and the model judges them like anyone new. It lives on the person as
 `auto_rejected`, `store.AutoRejection`, never in the profile's review.
 The person says why as `rejected_because`, like "Likely 45, over 40" or
 "A fit of 12, 15 or less", in the title of the row's verdict, with how

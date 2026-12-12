@@ -230,9 +230,8 @@ messages, pull request text, code comments and chat replies.
 ## Engineering rules
 
 - **Go, latest version.** One module, `go 1.27.5` in `go.mod`, the same Go
-  in the CI image, `scripts/cloud-setup.sh` and the cloud environment's
-  `GOTOOLCHAIN`. Upgrade with Go releases, all four together (Tim, 12
-  December 2026).
+  in the CI image and `scripts/cloud-setup.sh`. Upgrade with Go releases,
+  all three together (Tim, 12 December 2026).
 - **Built like FrameFairy.** A native Mac app with Wails v3, no Docker, no
   database process, no server. What the app knows lives in one JSON file,
   written whole to a new file that then replaces the old one. Only the
@@ -302,9 +301,10 @@ messages, pull request text, code comments and chat replies.
 
 ## Cloud sessions
 
-Sessions at claude.ai/code run on Ubuntu 24.04 with the setup script from
-`scripts/cloud-setup.sh`, which provides the Go `go.mod` names, and GTK 4
-and WebKitGTK 6 for the window.
+Sessions at claude.ai/code run on Ubuntu 24.04. The environment's setup
+script only runs `scripts/cloud-setup.sh` from the checkout, see
+[docs/WORKFLOW.md](docs/WORKFLOW.md). It provides the Go `go.mod` names,
+and GTK 4 and WebKitGTK 6 for the window.
 
 - If `go version` does not show the Go `go.mod` names, or `pkg-config
   --exists gtk4 webkitgtk-6.0` fails, run `bash scripts/cloud-setup.sh`.

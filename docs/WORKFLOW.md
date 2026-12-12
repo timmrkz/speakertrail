@@ -21,12 +21,26 @@ At claude.ai/code, the environment for this repository has:
 | Field | Value |
 | --- | --- |
 | Network access | a custom allowlist, with api.exa.ai for live checks |
-| Setup script | the full content of [`scripts/cloud-setup.sh`](../scripts/cloud-setup.sh) |
-| Environment variables | `GOTOOLCHAIN` set to the Go `go.mod` names, `go1.27.5`, and `EXA_API_KEY` |
+| Setup script | the lines below, which run [`scripts/cloud-setup.sh`](../scripts/cloud-setup.sh) from the checkout |
+| Environment variables | `EXA_API_KEY`, and no `GOTOOLCHAIN`, so make builds with the Go the script installed |
 
-The setup script installs the Go `go.mod` names, and GTK 4 and WebKitGTK
-6, which the app's window compiles against on Linux. The window cannot open in a
-session, but the app builds and every test runs.
+```bash
+#!/bin/bash
+# Speaker Trail's cloud environment runs the setup script kept in the
+# repository, scripts/cloud-setup.sh, so the repository is its one source.
+# Sessions start in the folder that holds the checkouts.
+if [ -f speakertrail/scripts/cloud-setup.sh ]; then
+	bash speakertrail/scripts/cloud-setup.sh
+else
+	echo "[speakertrail setup] no speakertrail checkout here, nothing to set up"
+fi
+```
+
+So a change to the setup reaches sessions with the commit that makes it,
+and nobody pastes anything (Tim, 12 December 2026). The script installs
+the Go `go.mod` names, Playwright's Chromium, and GTK 4 and WebKitGTK 6,
+which the app's window compiles against on Linux. The window cannot open
+in a session, but the app builds and every test runs.
 
 ## Everyday loop
 

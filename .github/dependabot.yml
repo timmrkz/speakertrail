@@ -32,10 +32,9 @@
 # the image anew. Ubuntu stays on 24.04, the system the runners run: a
 # newer Ubuntu is a change to the runners too, made by hand. Go's image
 # moves only within the minor version go.mod names. go.mod, the image,
-# scripts/cloud-setup.sh and the cloud environment's GOTOOLCHAIN name the
-# same Go to the patch, so a pull request that moves only the image fails
-# internal/workflows until a session moves go.mod and the script with it,
-# and Tim the environment (Tim, 12 December 2026). The
+# and scripts/cloud-setup.sh name the same Go to the patch, so a pull
+# request that moves only the image fails internal/workflows until a
+# session moves go.mod and the script with it (Tim, 12 December 2026). The
 # image's Node is the one .node-version pins, which Dependabot cannot
 # move, so both move by hand together.
 #

@@ -1,13 +1,15 @@
 #!/bin/bash
 # Setup script for the Speaker Trail cloud environment at claude.ai/code.
-# Paste this file's content into the environment's "Setup script" field. It
-# runs as root on Ubuntu 24.04 before a session starts, and its result is
+# The environment's own setup script only runs this file from the
+# checkout, see docs/WORKFLOW.md, so the repository is its one source
+# (Tim, 12 December 2026). It runs as root on Ubuntu 24.04 once the
+# repository is cloned and before a session starts, and its result is
 # cached.
 #
 # The base image already has Node.js 22, for building the Svelte
 # interface. This script only:
 # - installs the Go go.mod names, downloaded from the Go module proxy. It
-#   moves with go.mod, the CI image and the environment's GOTOOLCHAIN
+#   moves with go.mod and the CI image
 # - installs GTK 4 and WebKitGTK 6, which the app's window compiles against
 #   on Linux. The window cannot be opened here, but its code builds and its
 #   tests run
@@ -55,9 +57,8 @@ install_webview() {
 }
 
 # The walks run in Playwright's Chromium. Many cloud images carry it
-# already, then nothing is installed. The script runs before the
-# repository is there, so the version is written here, the same as
-# playwright in web/package.json.
+# already, then nothing is installed. The version is written here, the
+# same as playwright in web/package.json.
 install_chromium() {
 	local dir=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}
 	if compgen -G "$dir/chromium-*" >/dev/null; then

@@ -1468,7 +1468,7 @@ func TestTheAppLoadsTheSpeechModelAsItOpens(t *testing.T) {
 	}
 	var opened atomic.Int32
 	w := wire(answers, e, dir, shell{
-		emit:    func(string, any) {},
+		tell:    emitterFunc(func(string, ...any) bool { return true }),
 		openURL: func(string) error { return nil },
 		speech: func(string) (speech.Recognizer, error) {
 			opened.Add(1)

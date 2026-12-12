@@ -162,9 +162,12 @@ alone still starts no job. A job
 pulls its image from the registry, in one piece, from GitHub's own
 network. The images it starts from are pinned by digest. Dependabot
 moves Ubuntu's and Go's once a week, `.github/dependabot.yml`, which
-builds the image again with that day's security fixes. Node's moves by
-hand, with `.node-version`, since Dependabot cannot change that file in
-the same pull request. `make lint` takes golangci-lint
+builds the image again with that day's security fixes. Go's image names
+the very Go of `go.mod` and `scripts/cloud-setup.sh`, so a pull request
+that moves Go to a new patch fails `internal/workflows` until a session
+moves the other two with it, and holds Ubuntu's back while it waits.
+Node's moves by hand, with `.node-version`, since Dependabot cannot
+change that file in the same pull request. `make lint` takes golangci-lint
 from the image, `SPEAKERTRAIL_CI_TOOLS`, and in CI fails rather than
 fetch a version the image lacks. `internal/workflows` fails when the
 Makefile's golangci-lint, `go.mod`'s Go or `.node-version`'s Node and

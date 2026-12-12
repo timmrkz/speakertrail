@@ -30,11 +30,12 @@
 # The images below are pinned to a digest, so the same file always means
 # the same image. Moving them is a change to this file, which builds anew.
 # Dependabot moves Ubuntu's and Go's once a week, see
-# .github/dependabot.yml. Node's it cannot, since .node-version must move
+# .github/dependabot.yml. Go's is the very Go go.mod names, and moves
+# with it and scripts/cloud-setup.sh. Node's it cannot, since .node-version must move
 # with it, so Node moves by hand.
 FROM node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS node
 
-FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS go
 
 FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac AS base
 

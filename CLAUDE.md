@@ -229,9 +229,9 @@ messages, pull request text, code comments and chat replies.
 
 ## Engineering rules
 
-- **Go, latest version.** One module, `go 1.27.5` in `go.mod`, the same Go
-  in the CI image and `scripts/cloud-setup.sh`. Upgrade with Go releases,
-  all three together (Tim, 12 December 2026).
+- **Go, latest version.** One module. `go.mod` names the Go to the patch,
+  the same Go as the CI image and `scripts/cloud-setup.sh`. Upgrade with Go
+  releases, all three together (Tim, 12 December 2026).
 - **Built like FrameFairy.** A native Mac app with Wails v3, no Docker, no
   database process, no server. What the app knows lives in one JSON file,
   written whole to a new file that then replaces the old one. Only the

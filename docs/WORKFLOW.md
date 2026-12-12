@@ -36,9 +36,10 @@ else
 fi
 ```
 
-So a change to the setup reaches sessions with the commit that makes it,
-and nobody pastes anything (Tim, 12 December 2026). The script installs
-the Go `go.mod` names, Playwright's Chromium, and GTK 4 and WebKitGTK 6,
+So a change to the setup reaches every new session cloned from a branch
+that has it, and nobody pastes anything. A resumed session skips the
+setup, so it runs the script again by hand (Tim, 12 December 2026). The
+script installs the Go `go.mod` names, Playwright's Chromium, and GTK 4 and WebKitGTK 6,
 which the app's window compiles against on Linux. The window cannot open
 in a session, but the app builds and every test runs.
 

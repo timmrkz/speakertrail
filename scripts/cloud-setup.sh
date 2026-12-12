@@ -6,7 +6,8 @@
 #
 # The base image already has Node.js 22, for building the Svelte
 # interface. This script only:
-# - installs Go 1.27, downloaded from the Go module proxy
+# - installs the Go go.mod names, downloaded from the Go module proxy. It
+#   moves with go.mod, the CI image and the environment's GOTOOLCHAIN
 # - installs GTK 4 and WebKitGTK 6, which the app's window compiles against
 #   on Linux. The window cannot be opened here, but its code builds and its
 #   tests run
@@ -15,7 +16,7 @@
 # A failed step never stops the session. Its log stays in /tmp, and running
 # this script again inside a session finishes the job.
 
-GO_VERSION=1.27.1
+GO_VERSION=1.27.5
 PLAYWRIGHT_VERSION=1.63.0
 
 log() { echo "[speakertrail setup] $*"; }

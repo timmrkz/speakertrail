@@ -1,6 +1,6 @@
 module github.com/timmrkz/speakertrail
 
-go 1.27.4
+go 1.27.5
 
 // What npm installs for the interface is not ours to build or test, and
 // one of ESLint's packages, flatted, carries Go code of its own.

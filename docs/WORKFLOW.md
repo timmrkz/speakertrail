@@ -22,9 +22,10 @@ At claude.ai/code, the environment for this repository has:
 | --- | --- |
 | Network access | a custom allowlist, with api.exa.ai for live checks |
 | Setup script | the full content of [`scripts/cloud-setup.sh`](../scripts/cloud-setup.sh) |
+| Environment variables | `GOTOOLCHAIN` set to the Go `go.mod` names, `go1.27.5`, and `EXA_API_KEY` |
 
-The setup script installs Go 1.27, and GTK 4 and WebKitGTK 6, which the
-app's window compiles against on Linux. The window cannot open in a
+The setup script installs the Go `go.mod` names, and GTK 4 and WebKitGTK
+6, which the app's window compiles against on Linux. The window cannot open in a
 session, but the app builds and every test runs.
 
 ## Everyday loop

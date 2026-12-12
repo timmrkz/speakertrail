@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/timmrkz/speakertrail/internal/rubric"
@@ -102,15 +103,15 @@ func (d *Data) RejectedBecause(p *Person, now time.Time) string {
 // overAge is the age the person likely has when it is over OverAge, and
 // 0 when it is not or nobody knows.
 func overAge(p *Person, now time.Time) int {
-	if b := p.LinkedIn.BornAbout; b > 0 && now.Year()-b > OverAge {
+	if b, _ := p.Born(); b > 0 && now.Year()-b > OverAge {
 		return now.Year() - b
 	}
 	return 0
 }
 
 // cutForAge says whether the app rejects the person for their age and
-// Tim did not take that back. No verdict opens them again, so the
-// language model does not judge them.
+// Tim did not take that back. No verdict opens them again, only the age
+// the language model reads, see judgeable.
 func cutForAge(p *Person, now time.Time) bool {
 	tookBack := p.AutoRejected != nil && p.AutoRejected.TakenBack || p.Judgement != nil && p.Judgement.TakenBack
 	return overAge(p, now) > 0 && !tookBack
@@ -133,11 +134,25 @@ func (d *Data) CutLongTail(now time.Time) int {
 	hidden := d.Hidden()
 	n := 0
 	for _, p := range d.People {
-		if !isOpen(p, now, hidden) || p.LinkedIn.Text != "" && p.Judgement == nil && !cutForAge(p, now) {
+		if !isOpen(p, now, hidden) {
 			continue
 		}
+		if p.LinkedIn.Text != "" && p.Judgement == nil && !cutForAge(p, now) {
+			// Whom an age rejected that no longer holds, since a newer
+			// rubric reads it younger, is open again, for the language
+			// model to judge like anyone new.
+			if a := p.AutoRejected; a != nil && !a.TakenBack && strings.HasPrefix(a.Because, "Likely ") {
+				p.AutoRejected, p.UpdatedAt = nil, now
+				p.BackAt = now
+			}
+			continue
+		}
+		was := JudgingRejected(p)
 		if d.cut(p, now) {
 			n++
+		}
+		if was && !JudgingRejected(p) {
+			p.BackAt = now
 		}
 	}
 	return n
@@ -245,6 +260,15 @@ type Checks struct {
 	TellsStory  string `json:"tells_story"`
 	ShowsIt     string `json:"shows_it,omitempty"`
 	Excluded    bool   `json:"excluded"`
+	// Age is how old the model takes the person to be on the day it
+	// judged, zero when the profile hints at no age, and AgeWhy what in
+	// the profile shows it, untrusted and shown as text. Tim, 9 December
+	// 2026: "The estimation just has to be as good as possible in an
+	// automated fashion." See Person.Born. Always written, so nil says a
+	// build without it saved the judgement and lost the age, and the
+	// person is judged again, see judgedOn.
+	Age    *int   `json:"age"`
+	AgeWhy string `json:"age_why,omitempty"`
 }
 
 // Verdict is what the answers come to, see rubric.Verdict: no for
@@ -269,9 +293,9 @@ func (c Checks) Share() float64 { return rubric.Share(c.Answers()) }
 // excluded only for whom the brief lists as not for the podcast, after
 // the model rejected software and people without posts that way, 7 the
 // talkers, prizes, career breaks and company profiles Tim ruled out on 5
-// December. A change to Questions, judge.Format or the verdict they make
-// raises it.
-const JudgeVersion = "7"
+// December, 8 the age it estimates since 9 December. A change to
+// Questions, judge.Format or the verdict they make raises it.
+const JudgeVersion = "8"
 
 // JudgedOf is the hash a judgement keeps of the brief and the profile
 // text it read, see Judgement.Of.
@@ -386,7 +410,73 @@ func Together(each []Checks) Checks {
 			excluded++
 		}
 	}
-	return Checks{OwnBusiness: out[0], RealThing: out[1], LivesFromIt: out[2], TellsStory: out[3], ShowsIt: out[4], Excluded: 2*excluded > len(each)}
+	c := Checks{OwnBusiness: out[0], RealThing: out[1], LivesFromIt: out[2], TellsStory: out[3], ShowsIt: out[4], Excluded: 2*excluded > len(each)}
+	if age, why, asked := middleAge(each); asked {
+		c.Age, c.AgeWhy = &age, why
+	}
+	return c
+}
+
+// AgeOf is the age the model gave, zero when it gave none.
+func (c Checks) AgeOf() int {
+	if c.Age == nil {
+		return 0
+	}
+	return *c.Age
+}
+
+// middleAge is the age the judgements give together: the middle one of
+// those that give one, the younger of the two in the middle when they
+// are even, with the why of the newest judgement that gave it. So one
+// stray age does not decide, as one stray answer does not. asked says
+// any of them was asked the age, so an age of 0 is the model's.
+func middleAge(each []Checks) (age int, why string, asked bool) {
+	var ages []int
+	for _, c := range each {
+		asked = asked || c.Age != nil
+		if c.AgeOf() > 0 {
+			ages = append(ages, c.AgeOf())
+		}
+	}
+	if len(ages) == 0 {
+		return 0, "", asked
+	}
+	slices.Sort(ages)
+	age = ages[(len(ages)-1)/2]
+	for i := len(each) - 1; i >= 0; i-- {
+		if each[i].AgeOf() == age {
+			return age, each[i].AgeWhy, true
+		}
+	}
+	return age, "", true
+}
+
+// ModelSays is how a reason of an age the language model gave begins, see
+// Person.Born.
+const ModelSays = "The language model: "
+
+// AgeFromModel says the age that counts, see Born, is the language
+// model's, so People can say so.
+func (p *Person) AgeFromModel() bool {
+	_, why := p.Born()
+	return strings.HasPrefix(why, ModelSays)
+}
+
+// Born is the year the person was likely born, zero when nobody knows,
+// and why. The language model's age wins once it judged them, since it
+// reads the whole profile, the About, the posts and what the years leave
+// out, where the rules read only the dated steps, see rubric.BornAbout.
+// An age the headline states beats both. Tim, 9 December 2026: "We just
+// need to get better at getting the age right."
+func (p *Person) Born() (int, string) {
+	l := p.LinkedIn
+	if strings.HasPrefix(l.AgeReason, "Headline says") {
+		return l.BornAbout, l.AgeReason
+	}
+	if j := p.Judgement; j != nil && j.Checks != nil && j.Checks.AgeOf() > 0 {
+		return j.At.Year() - j.Checks.AgeOf(), ModelSays + j.Checks.AgeWhy
+	}
+	return l.BornAbout, l.AgeReason
 }
 
 // Judge keeps the language model's judgement on the person. A no
@@ -401,7 +491,12 @@ func Together(each []Checks) Checks {
 // before, and the verdict is what they come to together, see Together.
 // Why stays the one before when only it agrees with that verdict.
 func (d *Data) Judge(p *Person, j Judgement, now time.Time) bool {
-	old := p.Judgement
+	old, was := p.Judgement, JudgingRejected(p)
+	defer func() {
+		if was && !JudgingRejected(p) && !p.Connected && p.LinkedIn.Review != "rejected" && !p.Snoozed(now) {
+			p.BackAt = now
+		}
+	}()
 	if old != nil && old.TakenBack || p.AutoRejected != nil && p.AutoRejected.TakenBack {
 		j.TakenBack = true
 	}
@@ -538,8 +633,10 @@ func (d *Data) RoundRejected(id int64) bool {
 // now. hidden is what Hidden gives.
 // Whom the model rejected itself is judged again on a new brief, so a
 // looser brief opens them again. Whom the app rejects for their age is
-// not judged, since no verdict opens them again, unless Tim took that
-// back.
+// judged too, once on the brief and text, so the age the model reads can
+// open them again. Not again with each Judge: Tim, 9 December 2026, when
+// a Judge under Rejected asked 240 people once more: "why is it starting
+// at the top? Like we've been here already."
 func (d *Data) Judgeable(p *Person, now time.Time, hidden map[int64]string) bool {
 	return judgeable(p, now, hidden, d.Brief())
 }
@@ -547,13 +644,15 @@ func (d *Data) Judgeable(p *Person, now time.Time, hidden map[int64]string) bool
 // judgeable is Judgeable with the brief read once for many people, since
 // reading it walks every setting.
 func judgeable(p *Person, now time.Time, hidden map[int64]string, brief string) bool {
-	return isOpen(p, now, hidden) && p.LinkedIn.Text != "" && !judgedOn(p, brief) && !cutForAge(p, now)
+	return isOpen(p, now, hidden) && p.LinkedIn.Text != "" && !judgedOn(p, brief)
 }
 
 // judgedOn says whether the person is judged on the brief and their
-// text as they are now, see Judged.
+// text as they are now, see Judged. Not when a build without the age
+// saved the judgement and lost it, see Checks.Age.
 func judgedOn(p *Person, brief string) bool {
-	return p.Judgement != nil && p.Judgement.Of == JudgedOf(brief, p.LinkedIn.Text)
+	j := p.Judgement
+	return j != nil && j.Of == JudgedOf(brief, p.LinkedIn.Text) && (j.Checks == nil || j.Checks.Age != nil)
 }
 
 // judgeAgain says whether Judge on People judges the person once more,
@@ -656,8 +755,9 @@ func (d *Data) JudgeOnPeople(now time.Time) []int64 {
 // JudgeUnderRejected is whom Judge on People judges under Rejected, down
 // the list as People shows it: whom the model or the app rejected and the
 // model has not judged on the brief and text there are now, so a looser
-// brief opens whom it no longer turns down. Whom Tim rejected himself it
-// never judges, nor whom the age cut.
+// brief opens whom it no longer turns down, and whom the age cut, for
+// the age it reads, see judgeable. Whom Tim rejected himself it never
+// judges.
 func (d *Data) JudgeUnderRejected(now time.Time) []int64 {
 	hidden, brief := d.Hidden(), d.Brief()
 	return d.judgeDown("rejected", now, func(p *Person) bool {

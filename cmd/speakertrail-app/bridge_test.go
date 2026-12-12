@@ -39,6 +39,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -173,6 +174,9 @@ type bridge struct {
 	// grounds every colour a window was given, its name and the colour,
 	// "app #12141f", see ground.go.
 	grounds []string
+	// reopened counts the times Restore asked to open the app again once
+	// it quit, see backups.go.
+	reopened int
 	// showFails is why the next file Finder is asked to show is not
 	// shown, when a walk asked for that, see /bridge/show-fails.
 	showFails string
@@ -201,6 +205,10 @@ func openBridge(t *testing.T) *bridge {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
 	t.Setenv("SPEAKERTRAIL_DIR", filepath.Join(home, "app"))
 	if err := os.MkdirAll(filepath.Join(home, "Desktop"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The folder a walk picks for backups, see shell.pickFolder below.
+	if err := os.MkdirAll(filepath.Join(home, "Picked"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	theLog.open(filepath.Join(home, "logs", "app.log"))
@@ -246,9 +254,19 @@ func openBridge(t *testing.T) *bridge {
 	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa, model: newInventedModel(t), st: e.Store}
 	answers.Browsers = openingChrome{Mac: answers.Browsers.(apipkg.Mac), b: b}
 	b.wired = wire(answers, e, dir, shell{
-		tell:      b.bus,
-		openURL:   func(string) error { return nil },
-		pick:      b.pick,
+		tell:    b.bus,
+		openURL: func(string) error { return nil },
+		pick:    b.pick,
+		// The folder picked for backups is one the walk made, Picked in
+		// home, see backups.mjs.
+		pickFolder: func() (string, error) { return filepath.Join(home, "Picked"), nil },
+		home:       home,
+		reopen: func() error {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			b.reopened++
+			return nil
+		},
 		clipboard: b.clipboard,
 		show:      b.show,
 		speech:    func(string) (speech.Recognizer, error) { return sayingSpeech{}, nil },
@@ -751,7 +769,9 @@ func (b *bridge) handler(dist string) http.Handler {
 		standIn(w, lines)
 	})
 	// What the app has made of the walk so far: the reports on the
-	// Desktop and what was shown in Finder.
+	// Desktop, what was shown in Finder, the links opened, the colours of
+	// the windows, and "app" for each time Restore asked to open the app
+	// again.
 	mux.HandleFunc("GET /bridge/made", func(w http.ResponseWriter, _ *http.Request) {
 		found, _ := filepath.Glob(filepath.Join(b.home, "Desktop", "*.zip"))
 		reports := []string{}
@@ -765,8 +785,9 @@ func (b *bridge) handler(dist string) http.Handler {
 		}
 		opened := append([]string{}, b.opened...)
 		grounds := append([]string{}, b.grounds...)
+		reopened := slices.Repeat([]string{"app"}, b.reopened)
 		b.mu.Unlock()
-		standIn(w, map[string][]string{"reports": reports, "shown": shown, "opened": opened, "grounds": grounds})
+		standIn(w, map[string][]string{"reports": reports, "shown": shown, "opened": opened, "grounds": grounds, "reopened": reopened})
 	})
 	mux.Handle("/", unloaded(handler(os.DirFS(dist), b.wired.report), os.Stdout))
 	return mux

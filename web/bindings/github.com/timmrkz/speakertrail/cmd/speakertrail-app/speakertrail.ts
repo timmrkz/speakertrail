@@ -22,6 +22,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as api$0 from "../../internal/api/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as backups$0 from "../../internal/backups/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as draft$0 from "../../internal/draft/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -122,6 +125,24 @@ export function AttachPictures(): $CancellablePromise<$models.ReportDraft> {
 }
 
 /**
+ * BackUpNow makes a backup now, whether one is due or not.
+ */
+export function BackUpNow(): $CancellablePromise<backups$0.State> {
+    return $Call.ByName("main.SpeakerTrail.BackUpNow").then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
+/**
+ * Backups is where the backups stand.
+ */
+export function Backups(): $CancellablePromise<backups$0.State> {
+    return $Call.ByName("main.SpeakerTrail.Backups").then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
+/**
  * BreakListening says the window took them in and moved on, a new line.
  */
 export function BreakListening(recording: number, pieces: number): $CancellablePromise<void> {
@@ -161,6 +182,19 @@ export function CancelSpeechDownload(id: string): $CancellablePromise<void> {
  */
 export function CheckForUpdates(): $CancellablePromise<$models.UpdateState> {
     return $Call.ByName("main.SpeakerTrail.CheckForUpdates").then(($result: any) => {
+        return $$createType8($result);
+    });
+}
+
+/**
+ * ChooseBackupFolder asks for the folder backups go in, in the open box,
+ * or with useDefault goes back to iCloud Drive. A folder that holds no
+ * backup of today gets one before the answer: made after it, the event
+ * that says so could reach the window first, and the answer then put
+ * back the empty folder.
+ */
+export function ChooseBackupFolder(useDefault: boolean): $CancellablePromise<backups$0.State> {
+    return $Call.ByName("main.SpeakerTrail.ChooseBackupFolder", useDefault).then(($result: any) => {
         return $$createType7($result);
     });
 }
@@ -171,7 +205,7 @@ export function CheckForUpdates(): $CancellablePromise<$models.UpdateState> {
  */
 export function Chrome(window: $models.WindowName): $CancellablePromise<$models.Chrome> {
     return $Call.ByName("main.SpeakerTrail.Chrome", window).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -202,7 +236,7 @@ export function Copy(text: string): $CancellablePromise<void> {
  */
 export function DeleteExclusion(id: number): $CancellablePromise<api$0.Exclusions> {
     return $Call.ByName("main.SpeakerTrail.DeleteExclusion", id).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -211,7 +245,7 @@ export function DeleteExclusion(id: number): $CancellablePromise<api$0.Exclusion
  */
 export function DeleteTemplatePart(name: string): $CancellablePromise<api$0.FirstMessageTemplate> {
     return $Call.ByName("main.SpeakerTrail.DeleteTemplatePart", name).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -220,7 +254,7 @@ export function DeleteTemplatePart(name: string): $CancellablePromise<api$0.Firs
  */
 export function DraftJobs(): $CancellablePromise<draft$0.Job[]> {
     return $Call.ByName("main.SpeakerTrail.DraftJobs").then(($result: any) => {
-        return $$createType12($result);
+        return $$createType13($result);
     });
 }
 
@@ -229,7 +263,7 @@ export function DraftJobs(): $CancellablePromise<draft$0.Job[]> {
  */
 export function Exclusions(): $CancellablePromise<api$0.Exclusions> {
     return $Call.ByName("main.SpeakerTrail.Exclusions").then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -238,7 +272,7 @@ export function Exclusions(): $CancellablePromise<api$0.Exclusions> {
  */
 export function FollowChannel(channel: string): $CancellablePromise<$models.UpdateState> {
     return $Call.ByName("main.SpeakerTrail.FollowChannel", channel).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -255,7 +289,7 @@ export function Ground(window: $models.WindowName, dark: boolean): $CancellableP
  */
 export function InstallLanguageModel(name: string): $CancellablePromise<$models.ModelJob> {
     return $Call.ByName("main.SpeakerTrail.InstallLanguageModel", name).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType14($result);
     });
 }
 
@@ -265,7 +299,7 @@ export function InstallLanguageModel(name: string): $CancellablePromise<$models.
  */
 export function InstallSpeechModel(name: string): $CancellablePromise<$models.ModelJob> {
     return $Call.ByName("main.SpeakerTrail.InstallSpeechModel", name).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType14($result);
     });
 }
 
@@ -275,7 +309,7 @@ export function InstallSpeechModel(name: string): $CancellablePromise<$models.Mo
  */
 export function Judge(filter: store$0.Filter): $CancellablePromise<judge$0.Job> {
     return $Call.ByName("main.SpeakerTrail.Judge", filter).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType15($result);
     });
 }
 
@@ -285,7 +319,7 @@ export function Judge(filter: store$0.Filter): $CancellablePromise<judge$0.Job> 
  */
 export function JudgeDecided(): $CancellablePromise<judge$0.Job> {
     return $Call.ByName("main.SpeakerTrail.JudgeDecided").then(($result: any) => {
-        return $$createType14($result);
+        return $$createType15($result);
     });
 }
 
@@ -295,7 +329,7 @@ export function JudgeDecided(): $CancellablePromise<judge$0.Job> {
  */
 export function Judging(): $CancellablePromise<api$0.Judging> {
     return $Call.ByName("main.SpeakerTrail.Judging").then(($result: any) => {
-        return $$createType15($result);
+        return $$createType16($result);
     });
 }
 
@@ -305,7 +339,7 @@ export function Judging(): $CancellablePromise<api$0.Judging> {
  */
 export function Keys(): $CancellablePromise<store$0.Use[]> {
     return $Call.ByName("main.SpeakerTrail.Keys").then(($result: any) => {
-        return $$createType17($result);
+        return $$createType18($result);
     });
 }
 
@@ -315,7 +349,7 @@ export function Keys(): $CancellablePromise<store$0.Use[]> {
  */
 export function Language(): $CancellablePromise<$models.LanguageState> {
     return $Call.ByName("main.SpeakerTrail.Language").then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
@@ -324,7 +358,7 @@ export function Language(): $CancellablePromise<$models.LanguageState> {
  */
 export function Linkedin(): $CancellablePromise<api$0.LinkedinWhere> {
     return $Call.ByName("main.SpeakerTrail.Linkedin").then(($result: any) => {
-        return $$createType19($result);
+        return $$createType20($result);
     });
 }
 
@@ -334,6 +368,16 @@ export function Linkedin(): $CancellablePromise<api$0.LinkedinWhere> {
  */
 export function Listen(): $CancellablePromise<number> {
     return $Call.ByName("main.SpeakerTrail.Listen");
+}
+
+/**
+ * LookAtBackup says what the backup called name in the folder holds, for
+ * Tim to see before he restores it.
+ */
+export function LookAtBackup(name: string): $CancellablePromise<store$0.About> {
+    return $Call.ByName("main.SpeakerTrail.LookAtBackup", name).then(($result: any) => {
+        return $$createType21($result);
+    });
 }
 
 /**
@@ -369,7 +413,7 @@ export function OpenReport(how: string): $CancellablePromise<void> {
  */
 export function PastePage(text: string, links: string[], open: number): $CancellablePromise<api$0.PastedProfile> {
     return $Call.ByName("main.SpeakerTrail.PastePage", text, links, open).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType22($result);
     });
 }
 
@@ -378,7 +422,7 @@ export function PastePage(text: string, links: string[], open: number): $Cancell
  */
 export function PatchPerson(id: number, patch: api$0.PersonPatch): $CancellablePromise<api$0.PersonDetail> {
     return $Call.ByName("main.SpeakerTrail.PatchPerson", id, patch).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType23($result);
     });
 }
 
@@ -409,7 +453,7 @@ export function PatchSearch(id: number, patch: api$0.SearchPatch): $CancellableP
  */
 export function PatchSetting(key: string, text: string): $CancellablePromise<store$0.Setting> {
     return $Call.ByName("main.SpeakerTrail.PatchSetting", key, text).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType24($result);
     });
 }
 
@@ -418,7 +462,7 @@ export function PatchSetting(key: string, text: string): $CancellablePromise<sto
  */
 export function People(q: api$0.PeopleQuery): $CancellablePromise<api$0.PeopleList> {
     return $Call.ByName("main.SpeakerTrail.People", q).then(($result: any) => {
-        return $$createType23($result);
+        return $$createType25($result);
     });
 }
 
@@ -427,7 +471,7 @@ export function People(q: api$0.PeopleQuery): $CancellablePromise<api$0.PeopleLi
  */
 export function Person(id: number): $CancellablePromise<api$0.PersonDetail> {
     return $Call.ByName("main.SpeakerTrail.Person", id).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType23($result);
     });
 }
 
@@ -457,7 +501,7 @@ export function PutBackPicture(id: string): $CancellablePromise<$models.ReportDr
  */
 export function PutTemplatePart(name: string, variations: string[], at: number | null): $CancellablePromise<api$0.FirstMessageTemplate> {
     return $Call.ByName("main.SpeakerTrail.PutTemplatePart", name, variations, at).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -466,7 +510,7 @@ export function PutTemplatePart(name: string, variations: string[], at: number |
  */
 export function Redo(): $CancellablePromise<store$0.Undone> {
     return $Call.ByName("main.SpeakerTrail.Redo").then(($result: any) => {
-        return $$createType24($result);
+        return $$createType26($result);
     });
 }
 
@@ -548,7 +592,7 @@ export function ReportWindowOpen(): $CancellablePromise<boolean> {
  */
 export function ResetTemplate(): $CancellablePromise<api$0.FirstMessageTemplate> {
     return $Call.ByName("main.SpeakerTrail.ResetTemplate").then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -557,6 +601,15 @@ export function ResetTemplate(): $CancellablePromise<api$0.FirstMessageTemplate>
  */
 export function RestartToUpdate(): $CancellablePromise<void> {
     return $Call.ByName("main.SpeakerTrail.RestartToUpdate");
+}
+
+/**
+ * RestoreBackup backs up what is here, puts the backup called name in
+ * place for the next start, quits and opens again. Refused while a run
+ * goes.
+ */
+export function RestoreBackup(name: string): $CancellablePromise<void> {
+    return $Call.ByName("main.SpeakerTrail.RestoreBackup", name);
 }
 
 /**
@@ -573,7 +626,7 @@ export function Rounds(): $CancellablePromise<api$0.Rounds> {
  */
 export function Run(id: number): $CancellablePromise<api$0.RunDetail> {
     return $Call.ByName("main.SpeakerTrail.Run", id).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType27($result);
     });
 }
 
@@ -584,7 +637,7 @@ export function Run(id: number): $CancellablePromise<api$0.RunDetail> {
  */
 export function RunNow(): $CancellablePromise<api$0.RunNow> {
     return $Call.ByName("main.SpeakerTrail.RunNow").then(($result: any) => {
-        return $$createType26($result);
+        return $$createType28($result);
     });
 }
 
@@ -609,7 +662,7 @@ export function SaveReportText(text: string): $CancellablePromise<void> {
  */
 export function Searches(q: string): $CancellablePromise<api$0.Searches> {
     return $Call.ByName("main.SpeakerTrail.Searches", q).then(($result: any) => {
-        return $$createType27($result);
+        return $$createType29($result);
     });
 }
 
@@ -627,7 +680,7 @@ export function SetKey(key: string): $CancellablePromise<void> {
  */
 export function SetLinkedin(app: string, folder: string): $CancellablePromise<api$0.LinkedinWhere> {
     return $Call.ByName("main.SpeakerTrail.SetLinkedin", app, folder).then(($result: any) => {
-        return $$createType19($result);
+        return $$createType20($result);
     });
 }
 
@@ -636,7 +689,7 @@ export function SetLinkedin(app: string, folder: string): $CancellablePromise<ap
  */
 export function Settings(): $CancellablePromise<store$0.Setting[]> {
     return $Call.ByName("main.SpeakerTrail.Settings").then(($result: any) => {
-        return $$createType28($result);
+        return $$createType30($result);
     });
 }
 
@@ -656,12 +709,20 @@ export function ShowAppLog(): $CancellablePromise<void> {
 }
 
 /**
+ * ShowBackups shows the newest backup in Finder, or the folder while it
+ * holds none.
+ */
+export function ShowBackups(): $CancellablePromise<void> {
+    return $Call.ByName("main.SpeakerTrail.ShowBackups");
+}
+
+/**
  * Speech is every speech model, whether it is here, and the latest
  * download.
  */
 export function Speech(): $CancellablePromise<$models.SpeechState> {
     return $Call.ByName("main.SpeakerTrail.Speech").then(($result: any) => {
-        return $$createType29($result);
+        return $$createType31($result);
     });
 }
 
@@ -670,7 +731,7 @@ export function Speech(): $CancellablePromise<$models.SpeechState> {
  */
 export function StartRun(): $CancellablePromise<api$0.RunStarted> {
     return $Call.ByName("main.SpeakerTrail.StartRun").then(($result: any) => {
-        return $$createType30($result);
+        return $$createType32($result);
     });
 }
 
@@ -694,7 +755,7 @@ export function StopJudging(): $CancellablePromise<void> {
  */
 export function StopListening(): $CancellablePromise<$models.Dictation> {
     return $Call.ByName("main.SpeakerTrail.StopListening").then(($result: any) => {
-        return $$createType31($result);
+        return $$createType33($result);
     });
 }
 
@@ -703,7 +764,7 @@ export function StopListening(): $CancellablePromise<$models.Dictation> {
  */
 export function StopRun(id: number): $CancellablePromise<api$0.RunStopped> {
     return $Call.ByName("main.SpeakerTrail.StopRun", id).then(($result: any) => {
-        return $$createType32($result);
+        return $$createType34($result);
     });
 }
 
@@ -714,7 +775,7 @@ export function StopRun(id: number): $CancellablePromise<api$0.RunStopped> {
  */
 export function TakeBackJudged(): $CancellablePromise<api$0.JudgedTakenBack> {
     return $Call.ByName("main.SpeakerTrail.TakeBackJudged").then(($result: any) => {
-        return $$createType33($result);
+        return $$createType35($result);
     });
 }
 
@@ -724,7 +785,7 @@ export function TakeBackJudged(): $CancellablePromise<api$0.JudgedTakenBack> {
  */
 export function TakeBackRound(n: number): $CancellablePromise<api$0.TakenBack> {
     return $Call.ByName("main.SpeakerTrail.TakeBackRound", n).then(($result: any) => {
-        return $$createType34($result);
+        return $$createType36($result);
     });
 }
 
@@ -742,7 +803,7 @@ export function TakePeople(on: boolean): $CancellablePromise<$models.ReportDraft
  */
 export function Template(): $CancellablePromise<api$0.FirstMessageTemplate> {
     return $Call.ByName("main.SpeakerTrail.Template").then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -766,7 +827,7 @@ export function TemplateExample(seed: number): $CancellablePromise<string> {
  */
 export function Undo(): $CancellablePromise<store$0.Undone> {
     return $Call.ByName("main.SpeakerTrail.Undo").then(($result: any) => {
-        return $$createType24($result);
+        return $$createType26($result);
     });
 }
 
@@ -776,7 +837,7 @@ export function Undo(): $CancellablePromise<store$0.Undone> {
  */
 export function Updates(): $CancellablePromise<$models.UpdateState> {
     return $Call.ByName("main.SpeakerTrail.Updates").then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -786,7 +847,7 @@ export function Updates(): $CancellablePromise<$models.UpdateState> {
  */
 export function UseLanguageModel(name: string): $CancellablePromise<$models.LanguageState> {
     return $Call.ByName("main.SpeakerTrail.UseLanguageModel", name).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
@@ -806,31 +867,33 @@ const $$createType3 = api$0.TemplateAdded.createFrom;
 const $$createType4 = $models.LogStatus.createFrom;
 const $$createType5 = api$0.Rounds.createFrom;
 const $$createType6 = $models.ReportDraft.createFrom;
-const $$createType7 = $models.UpdateState.createFrom;
-const $$createType8 = $models.Chrome.createFrom;
-const $$createType9 = api$0.Exclusions.createFrom;
-const $$createType10 = api$0.FirstMessageTemplate.createFrom;
-const $$createType11 = draft$0.Job.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = $models.ModelJob.createFrom;
-const $$createType14 = judge$0.Job.createFrom;
-const $$createType15 = api$0.Judging.createFrom;
-const $$createType16 = store$0.Use.createFrom;
-const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = $models.LanguageState.createFrom;
-const $$createType19 = api$0.LinkedinWhere.createFrom;
-const $$createType20 = api$0.PastedProfile.createFrom;
-const $$createType21 = api$0.PersonDetail.createFrom;
-const $$createType22 = store$0.Setting.createFrom;
-const $$createType23 = api$0.PeopleList.createFrom;
-const $$createType24 = store$0.Undone.createFrom;
-const $$createType25 = api$0.RunDetail.createFrom;
-const $$createType26 = api$0.RunNow.createFrom;
-const $$createType27 = api$0.Searches.createFrom;
-const $$createType28 = $Create.Array($$createType22);
-const $$createType29 = $models.SpeechState.createFrom;
-const $$createType30 = api$0.RunStarted.createFrom;
-const $$createType31 = $models.Dictation.createFrom;
-const $$createType32 = api$0.RunStopped.createFrom;
-const $$createType33 = api$0.JudgedTakenBack.createFrom;
-const $$createType34 = api$0.TakenBack.createFrom;
+const $$createType7 = backups$0.State.createFrom;
+const $$createType8 = $models.UpdateState.createFrom;
+const $$createType9 = $models.Chrome.createFrom;
+const $$createType10 = api$0.Exclusions.createFrom;
+const $$createType11 = api$0.FirstMessageTemplate.createFrom;
+const $$createType12 = draft$0.Job.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = $models.ModelJob.createFrom;
+const $$createType15 = judge$0.Job.createFrom;
+const $$createType16 = api$0.Judging.createFrom;
+const $$createType17 = store$0.Use.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = $models.LanguageState.createFrom;
+const $$createType20 = api$0.LinkedinWhere.createFrom;
+const $$createType21 = store$0.About.createFrom;
+const $$createType22 = api$0.PastedProfile.createFrom;
+const $$createType23 = api$0.PersonDetail.createFrom;
+const $$createType24 = store$0.Setting.createFrom;
+const $$createType25 = api$0.PeopleList.createFrom;
+const $$createType26 = store$0.Undone.createFrom;
+const $$createType27 = api$0.RunDetail.createFrom;
+const $$createType28 = api$0.RunNow.createFrom;
+const $$createType29 = api$0.Searches.createFrom;
+const $$createType30 = $Create.Array($$createType24);
+const $$createType31 = $models.SpeechState.createFrom;
+const $$createType32 = api$0.RunStarted.createFrom;
+const $$createType33 = $models.Dictation.createFrom;
+const $$createType34 = api$0.RunStopped.createFrom;
+const $$createType35 = api$0.JudgedTakenBack.createFrom;
+const $$createType36 = api$0.TakenBack.createFrom;

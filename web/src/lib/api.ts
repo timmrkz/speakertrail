@@ -65,6 +65,9 @@ const heard = {
   // or the report window, whenever it changes, see lib/chrome.svelte.ts.
   chrome: on('chrome'),
   'chrome-report': on('chrome-report'),
+  // Where backups stand, whenever a backup is made or fails, see
+  // components/BackupsRow.svelte.
+  backups: on('backups'),
   undo: onUndoHow,
 } satisfies { [E in keyof Told]: unknown }
 
@@ -81,6 +84,7 @@ export const onAppLog = heard.applog
 export const onSpeech = heard.speech
 export const onLanguage = heard.language
 export const onUndo = heard.undo
+export const onBackups = heard.backups
 
 export function onChrome(window: WindowName, fn: (c: Chrome) => void): () => void {
   return (window === WindowName.windowReport ? heard['chrome-report'] : heard.chrome)(fn)
@@ -275,6 +279,11 @@ export {
 } from '../../bindings/github.com/timmrkz/speakertrail/internal/api/models'
 
 export {
+  Entry as BackupEntry,
+  State as BackupsState,
+} from '../../bindings/github.com/timmrkz/speakertrail/internal/backups/models'
+
+export {
   Profile as BrowserProfile,
 } from '../../bindings/github.com/timmrkz/speakertrail/internal/browser/models'
 
@@ -296,6 +305,7 @@ export {
 } from '../../bindings/github.com/timmrkz/speakertrail/internal/language/models'
 
 export {
+  About as BackupAbout,
   Signal as FitSignal,
   MatchIn,
   Filter as PeopleFilter,

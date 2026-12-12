@@ -10,6 +10,58 @@ import { Create as $Create } from "@wailsio/runtime";
 import * as json$0 from "../../../../../encoding/json/models.js";
 
 /**
+ * About is what a backup says of itself.
+ */
+export class About {
+    /**
+     * App is the version of the app that made it, Made when.
+     */
+    "app": string;
+    "made": string;
+
+    /**
+     * Version is the shape of the one file in it, see Version.
+     */
+    "version": number;
+    "people": number;
+    "searches": number;
+
+    /**
+     * Sum is the SHA-256 of the files in it, see Store.Current.
+     */
+    "sum"?: string;
+
+    /** Creates a new About instance. */
+    constructor($$source: Partial<About> = {}) {
+        if (!("app" in $$source)) {
+            this["app"] = "";
+        }
+        if (!("made" in $$source)) {
+            this["made"] = "0001-01-01T00:00:00.000Z";
+        }
+        if (!("version" in $$source)) {
+            this["version"] = 0;
+        }
+        if (!("people" in $$source)) {
+            this["people"] = 0;
+        }
+        if (!("searches" in $$source)) {
+            this["searches"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new About instance from a string or object.
+     */
+    static createFrom($$source: any = {}): About {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new About($$parsedSource as Partial<About>);
+    }
+}
+
+/**
  * Field is a part of the message that is filled in rather than picked.
  */
 export class Field {

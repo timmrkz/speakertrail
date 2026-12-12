@@ -25,6 +25,7 @@ Start with [README.md](README.md). In short:
 | --- | --- | --- |
 | the app, its window | `cmd/speakertrail-app/` | |
 | the file: people, searches, runs, settings | `internal/store/` | |
+| the daily backups and Restore | `internal/backups/`, `internal/store/backup.go`, `cmd/speakertrail-app/backups.go`, `reopen.go` | [docs/backup.md](docs/backup.md) |
 | runs of profile searches | `internal/engine/` | |
 | the calls the window makes through Wails, the service and its events | `internal/api/`, `cmd/speakertrail-app/routes.go`, `service.go`, `events.go`, `web/src/lib/api.ts`, `web/bindings/`, which Wails writes from Go | [docs/api.md](docs/api.md) |
 | the Exa key, in its own file | `internal/keys/` | [docs/BUILD.md](docs/BUILD.md) |
@@ -160,6 +161,8 @@ messages, pull request text, code comments and chat replies.
   whom he connected with on LinkedIn, and the rest is simply open. One
   he **snoozes**, out of reach for now, waits under Snoozed for 3 months,
   6 or a year, then comes back under New as if just found. A
+  **backup** is one zip of the app's files, made once a day into a
+  folder, and **Restore** puts one back in place of what is there. A
   **profile** is confirmed or rejected. A **channel** is what the app
   updates from, main or one pull request, and a **build** is the app made
   from one commit of it. The API still says `sources` for
@@ -268,7 +271,9 @@ messages, pull request text, code comments and chat replies.
   Store only what the data model lists, never email addresses or phone
   numbers. The app's file stays on Tim's Mac. People leave it only in
   a report with People switched on, without their names or links, see
-  `store.Shared` (Tim, 22 November 2026, #73). Real names never go into
+  `store.Shared` (Tim, 22 November 2026, #73), and whole in Tim's own
+  daily backups, in iCloud Drive unless he picks another folder (Tim,
+  8 December 2026). A backup never holds the Exa key. Real names never go into
   test fixtures, mock data or anything committed: invent them.
   The app's log never names a person either: whatever shows a person's
   words is marked `data-personal`, see [docs/LOGGING.md](docs/LOGGING.md).

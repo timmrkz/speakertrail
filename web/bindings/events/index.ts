@@ -14,6 +14,11 @@ import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 export const Applog = "applog";
 
 /**
+ * Name of the custom event "backups".
+ */
+export const Backups = "backups";
+
+/**
  * Name of the custom event "chrome".
  */
 export const Chrome = "chrome";

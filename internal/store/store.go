@@ -432,6 +432,11 @@ type Store struct {
 	hist history
 	// joined is what Joined says.
 	joined int
+	// restoredBackup says opening put a backup in place, and
+	// restoreAside where a waiting one that could not be read was set
+	// aside, see RestoredBackup.
+	restoredBackup bool
+	restoreAside   string
 }
 
 // Open reads the file in dir, or starts a new one there. now is the clock,
@@ -443,7 +448,14 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	// A backup Tim chose to restore waits to be put in place, see
+	// backup.go.
+	taken, aside, err := takeRestore(dir)
+	if err != nil {
+		return nil, err
+	}
 	s := &Store{path: filepath.Join(dir, FileName), texts: filepath.Join(dir, TextsName), judgements: filepath.Join(dir, JudgementsName), now: now}
+	s.restoredBackup, s.restoreAside = taken, aside
 	raw, err := os.ReadFile(s.path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -471,7 +483,10 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	if err := s.readTexts(raw); err != nil {
 		return nil, err
 	}
-	if restored || len(s.rebuilt) > 0 {
+	// The calls a restored backup counts are never fewer than those made,
+	// see keepCalls.
+	kept := taken && s.data.keepCalls(filepath.Join(dir, BeforeRestoreDir, FileName))
+	if restored || kept || len(s.rebuilt) > 0 {
 		if err := s.save(); err != nil {
 			return nil, err
 		}
@@ -485,6 +500,11 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	s.data.dateOld(s.now())
 	return s, nil
 }
+
+// RestoredBackup says whether opening the file put a backup in place
+// first, and where a waiting backup that could not be read was set aside,
+// empty when none was.
+func (s *Store) RestoredBackup() (bool, string) { return s.restoredBackup, s.restoreAside }
 
 // Rebuilt are the people opening the file gave back to the round that
 // rejected them, after a build without Round.Rejected dropped it.

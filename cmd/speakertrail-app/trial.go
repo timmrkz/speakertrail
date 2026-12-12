@@ -60,7 +60,7 @@ const (
 )
 
 // keptFiles are the app's files that go back with the build before.
-var keptFiles = []string{store.FileName, store.TextsName, store.JudgementsName}
+var keptFiles = store.Files
 
 // keptName is the file in update-before that lists the app's files
 // keepBefore looked for, so undo puts back or removes only those. A build

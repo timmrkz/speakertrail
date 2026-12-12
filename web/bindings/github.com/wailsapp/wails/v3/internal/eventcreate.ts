@@ -14,6 +14,9 @@ import * as main$0 from "../../../../timmrkz/speakertrail/cmd/speakertrail-app/m
 import * as api$0 from "../../../../timmrkz/speakertrail/internal/api/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as backups$0 from "../../../../timmrkz/speakertrail/internal/backups/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as draft$0 from "../../../../timmrkz/speakertrail/internal/draft/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -22,33 +25,35 @@ import * as judge$0 from "../../../../timmrkz/speakertrail/internal/judge/models
 function configure() {
     Object.freeze(Object.assign($Create.Events, {
         "applog": $$createType0,
-        "chrome": $$createType1,
-        "chrome-report": $$createType1,
-        "dictation": $$createType2,
-        "draft": $$createType3,
-        "judge": $$createType4,
-        "language": $$createType5,
-        "loudness": $$createType6,
-        "quit": $$createType7,
-        "report-draft": $$createType8,
-        "run": $$createType9,
-        "speech": $$createType10,
-        "updates": $$createType11,
+        "backups": $$createType1,
+        "chrome": $$createType2,
+        "chrome-report": $$createType2,
+        "dictation": $$createType3,
+        "draft": $$createType4,
+        "judge": $$createType5,
+        "language": $$createType6,
+        "loudness": $$createType7,
+        "quit": $$createType8,
+        "report-draft": $$createType9,
+        "run": $$createType10,
+        "speech": $$createType11,
+        "updates": $$createType12,
     }));
 }
 
 // Private type creation functions
 const $$createType0 = main$0.LogStatus.createFrom;
-const $$createType1 = main$0.Chrome.createFrom;
-const $$createType2 = main$0.Dictation.createFrom;
-const $$createType3 = draft$0.Job.createFrom;
-const $$createType4 = judge$0.Job.createFrom;
-const $$createType5 = main$0.LanguageState.createFrom;
-const $$createType6 = main$0.Loudness.createFrom;
-const $$createType7 = main$0.Quitting.createFrom;
-const $$createType8 = main$0.ReportDraft.createFrom;
-const $$createType9 = api$0.RunNow.createFrom;
-const $$createType10 = main$0.SpeechState.createFrom;
-const $$createType11 = main$0.UpdateState.createFrom;
+const $$createType1 = backups$0.State.createFrom;
+const $$createType2 = main$0.Chrome.createFrom;
+const $$createType3 = main$0.Dictation.createFrom;
+const $$createType4 = draft$0.Job.createFrom;
+const $$createType5 = judge$0.Job.createFrom;
+const $$createType6 = main$0.LanguageState.createFrom;
+const $$createType7 = main$0.Loudness.createFrom;
+const $$createType8 = main$0.Quitting.createFrom;
+const $$createType9 = main$0.ReportDraft.createFrom;
+const $$createType10 = api$0.RunNow.createFrom;
+const $$createType11 = main$0.SpeechState.createFrom;
+const $$createType12 = main$0.UpdateState.createFrom;
 
 configure();

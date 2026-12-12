@@ -330,30 +330,33 @@ func allSteps(t *testing.T) []step {
 // aptCall is a command that runs apt or apt-get, whatever its options.
 var aptCall = regexp.MustCompile(`(^|[\s/;&|(])apt(-get)?\s`)
 
-// The CI image brings the Go that go.mod names, so a job in it tests
-// with that Go and downloads none. Ported from FrameFairy.
+// The CI image and the cloud sessions' setup script bring the very Go
+// that go.mod names, its patch release too, so a job in the image tests
+// with that Go and downloads none, and make in a cloud session, which
+// builds with GOTOOLCHAIN=local, has the Go it needs. Go moves in all
+// three together (Tim, 12 December 2026). Ported from FrameFairy, which holds the image to the minor version.
 //
-// On the real disk: what is read is the repository's own go.mod and CI image.
-func TestTheCIImageBringsTheGoOfGoMod(t *testing.T) {
+// On the real disk: what is read is the repository's own go.mod, CI image
+// and setup script.
+func TestTheCIImageAndCloudSessionsBringTheGoOfGoMod(t *testing.T) {
 	t.Parallel()
-	mod, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
-	if err != nil {
-		t.Fatal(err)
+	find := func(file, pattern string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join("..", "..", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := regexp.MustCompile(pattern).FindSubmatch(b); m != nil {
+			return string(m[1])
+		}
+		return "none"
 	}
-	want := "none"
-	if m := regexp.MustCompile(`(?m)^go (\d+\.\d+)`).FindSubmatch(mod); m != nil {
-		want = string(m[1])
-	}
-	docker, err := os.ReadFile(filepath.Join("..", "..", "docker", "ci", "Dockerfile"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image := "none"
-	if m := regexp.MustCompile(`(?m)^FROM golang:(\d+\.\d+)[.-]`).FindSubmatch(docker); m != nil {
-		image = string(m[1])
-	}
-	if image != want {
+	want := find("go.mod", `(?m)^go (\d+\.\d+(?:\.\d+)?)$`)
+	if image := find(filepath.Join("docker", "ci", "Dockerfile"), `(?m)^FROM golang:(\d+\.\d+(?:\.\d+)?)-`); image != want {
 		t.Errorf("the CI image brings Go %s, and go.mod names %s", image, want)
+	}
+	if setup := find(filepath.Join("scripts", "cloud-setup.sh"), `(?m)^GO_VERSION=(\S+)$`); setup != want {
+		t.Errorf("scripts/cloud-setup.sh installs Go %s, and go.mod names %s", setup, want)
 	}
 }
 

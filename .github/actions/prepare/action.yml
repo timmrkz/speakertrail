@@ -111,14 +111,14 @@ runs:
         path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
         key: node-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.version }}
     - if: inputs.node == 'npm' && steps.node.outputs.there != 'true'
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .node-version
         cache: npm
         cache-dependency-path: web/package-lock.json
     # make looks for Node before it builds anything.
     - if: inputs.node == 'node' && steps.node.outputs.there != 'true'
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .node-version
     # The interface's packages, which setup-node keeps when it sets Node

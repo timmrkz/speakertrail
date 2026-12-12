@@ -3,6 +3,7 @@ package rubric
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -40,14 +41,42 @@ var schooling = []stage{
 	{"Meister", words(`\w*meister(?:in)?|meisterschule|meisterprüfung`), 22, 25},
 	// Not "Ausbildung" alone, which is also a yoga teacher's training at 40.
 	{"Apprenticeship", words(`apprenticeship|berufsausbildung|duale? ausbildung|lehre|\w*kauf(?:mann|frau)|geselle|gesellin|ihk|merchant|vocational training`), 17, 20},
-	{"School", words(`abitur|fachabitur|abi|gymnasium|realschule|gesamtschule|hauptschule|mittlere reife|high school|secondary school|a-levels?|schule`), 0, 19},
+	{"School", words(`abitur|fachabitur|\w*hochschulreife|abi|gymnasium|realschule|gesamtschule|hauptschule|mittlere reife|high school|secondary school|a-levels?|schule`), 0, 19},
 }
 
-// Jobs people usually start younger than a first proper job.
+// Jobs people usually start younger than a first proper job. A job
+// titled with studies, like "Studium" or "Bachelor-Student", is a student
+// job, and one titled "Ausbildung zum Koch" an apprenticeship, unless it
+// is a training people take later in life, like a yoga teacher's or a
+// coach's. Tim's report of 9 December 2026 had a cook whose "Ausbildung
+// zum Koch" from 2007 counted as a first job at 22, so about 41 and
+// rejected, where it began at about 17.
 var (
-	studentJob    = words(`praktikant\w*|praktikum|intern|internship|werkstudent\w*|working student|studentische hilfskraft|student assistant|aushilfe|minijob|ferienjob`)
-	apprenticeJob = words(`azubi|auszubildende[rn]?|apprentice|lehrling`)
+	studentJob    = words(`praktikant\w*|praktikum|intern|internship|werkstudent\w*|working student|studentische hilfskraft|student assistant|aushilfe|minijob|ferienjob|studium|student(?:in)?|bachelor-student\w*`)
+	apprenticeJob = words(`azubi|auszubildende[rn]?|apprentice|lehrling|ausbildung`)
+	studying      = words(`werkstudent\w*|working student|studentische hilfskraft|student assistant|studium|student(?:in)?|bachelor-student\w*`)
+	laterTraining = words(`\w*yoga\w*|\w*coach\w*|heilprakt\w*|\w*trainer\w*|\w*therap\w*|pilates\w*|\w*meister\w*|\w*lehrer\w*|\w*techniker\w*|\w*fachwirt\w*|weiterbildung\w*`)
+	// doctoral is a doctorate's student, about 26, not a student of 19.
+	doctoral = words(`ph\.? ?d\.?|doktorand\w*|doctoral|promotion\w*`)
 )
+
+// mba is a master's that says nothing of age, since people take it at
+// any age, often beside a job. Tim's report of 9 December 2026 had a
+// product designer guessed at 44 from an MBA, with a bachelor's from
+// 2010 that makes her about 35.
+var mba = words(`mba|executive master\w*|master of business administration`)
+
+// vocational is a school where an apprenticeship is taught, so an
+// "Ausbildung" there is one, unlike a yoga teacher's training at 40.
+// The Fachabitur a Berufskolleg also teaches is a school, not one.
+var vocational = words(`\w*beruf\w*schule\w*|berufskolleg\w*|berufsbildende\w*|ihk|handwerkskammer`)
+
+// BeforeStudies is how many years before a first degree or a student
+// job a job can begin and still be one held before or beside studying,
+// begun at about 17 rather than at 22: an apprenticeship, or work after
+// school. A job longer before stays a first job, since people also go
+// back to study later in life.
+const BeforeStudies = 4
 
 // BornAbout guesses the year a person was born from their profile: from
 // each step that says something about age, the year they would have been
@@ -69,12 +98,19 @@ func BornAbout(steps []Step) (year int, reason string) {
 			year, reason = born, why
 		}
 	}
-	firstJob := 0
+	firstJob, studies := 0, firstStudies(steps)
 	for _, s := range steps {
 		if s.Education {
 			for _, st := range schooling {
-				if !st.pattern.MatchString(s.Title) {
+				matched := st.pattern.MatchString(s.Title)
+				if st.name == "Apprenticeship" && !matched && vocational.MatchString(s.Org) && apprenticeJob.MatchString(s.Title) && !laterTraining.MatchString(s.Title) {
+					matched = true
+				}
+				if !matched {
 					continue
+				}
+				if st.name == "Master" && mba.MatchString(s.Title) {
+					break
 				}
 				switch {
 				case s.From > 0 && st.from > 0:
@@ -90,10 +126,12 @@ func BornAbout(steps []Step) (year int, reason string) {
 			continue
 		}
 		switch {
-		case apprenticeJob.MatchString(s.Title):
+		case apprenticeJob.MatchString(s.Title) && !laterTraining.MatchString(s.Title):
 			try(s.From-17, fmt.Sprintf("Apprenticeship from %d", s.From))
-		case studentJob.MatchString(s.Title):
+		case studentJob.MatchString(s.Title) && !doctoral.MatchString(s.Title):
 			try(s.From-19, fmt.Sprintf("Student job from %d", s.From))
+		case studies > 0 && s.From <= studies && s.From >= studies-BeforeStudies:
+			try(s.From-17, fmt.Sprintf("Job before studying from %d", s.From))
 		default:
 			if firstJob == 0 || s.From < firstJob {
 				firstJob = s.From
@@ -108,6 +146,70 @@ func BornAbout(steps []Step) (year int, reason string) {
 		}
 	}
 	return year, reason
+}
+
+// firstStudies is the year the person's first studies or training began,
+// by the start of a bachelor's, a Diplom or an apprenticeship, or a job
+// held as a student, the earliest. An internship or a minijob does not
+// count, since people take those later in life too. Zero when the
+// profile shows none.
+func firstStudies(steps []Step) int {
+	first := 0
+	for _, s := range steps {
+		if s.From == 0 {
+			continue
+		}
+		ok := false
+		if s.Education {
+			for _, st := range schooling {
+				if st.pattern.MatchString(s.Title) {
+					ok = st.name == "Bachelor" || st.name == "Diplom" || st.name == "Apprenticeship"
+					break
+				}
+			}
+		} else {
+			ok = studying.MatchString(s.Title) && !doctoral.MatchString(s.Title)
+		}
+		if ok && (first == 0 || s.From < first) {
+			first = s.From
+		}
+	}
+	return first
+}
+
+// reasonStep reads the step a reason BornAbout gave names: whether it is
+// a school or a degree, and its year, like "Master from 2005".
+var reasonStep = regexp.MustCompile(`^(.+) (from|until) ((?:19|20)\d\d)$`)
+
+// Shown tells whether the steps hold the step a reason BornAbout gave
+// names, a job or an education of that year. An age is guessed when a
+// person is found, from the jobs and the education the search answered,
+// which are not kept, and read again from the profile text whenever the
+// rubric changes. Where the text shows the step the age came from, the
+// text decides, so a newer rubric can make a person younger too, not
+// only older.
+func Shown(reason string, steps []Step) bool {
+	m := reasonStep.FindStringSubmatch(reason)
+	if m == nil {
+		return false
+	}
+	year, _ := strconv.Atoi(m[3])
+	education := false
+	for _, st := range schooling {
+		if st.name == m[1] {
+			education = true
+		}
+	}
+	job := !education || m[1] == "Apprenticeship"
+	for _, s := range steps {
+		if s.Education && !education || !s.Education && !job {
+			continue
+		}
+		if m[2] == "from" && s.From == year || m[2] == "until" && s.To == year {
+			return true
+		}
+	}
+	return false
 }
 
 // OwnStart is the age a person is taken to have started a business of

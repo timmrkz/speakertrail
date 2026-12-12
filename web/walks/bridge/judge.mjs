@@ -327,6 +327,32 @@ const walks = [
       }
     },
   },
+  {
+    // Tim, 9 December 2026, of whom judging opened again: "I thought,
+    // well, yeah, they land right at the top. as if they were just
+    // discovered today [...] Where are those people now?" Whom the model
+    // no longer turns down comes back under New as if just found, marked.
+    name: 'Whom judging opens again is back on top of New, marked Back from Rejected',
+    async run(page) {
+      // The coach, found 74 hours ago, so on day 3 of New, see
+      // inventedPeople, and rejected by the model as not for the podcast.
+      const before = await call('Person', PAUL)
+      if (!before.judgement?.rejected) return `the coach is not rejected: ${JSON.stringify(before.judgement)}`
+      await api('POST', '/bridge/profile-texts', { [PAUL]: text('Paul Muster', 'Keramiker mit eigener Werkstatt in Bonn.') })
+      await people(page)
+      await page.locator('main .filters button', { hasText: 'Rejected' }).click()
+      await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('under Rejected'))
+      await button(page).click()
+      await told(page, { state: 'done', from: 'rejected' })
+      await page.locator('main .filters button', { hasText: 'New' }).click()
+      await page.locator(`#person-row-${PAUL} .back`, { hasText: 'Back from Rejected' }).waitFor()
+      const { people: shown } = await call('People', { filter: 'new' })
+      const paul = shown.find((p) => p.id === PAUL)
+      if (!paul?.back_from_rejected || paul.back) return `under New he is ${JSON.stringify(paul && { back: paul.back, back_from_rejected: paul.back_from_rejected })}`
+      if (paul.day !== 0) return `found 74 hours ago, he came back on day ${paul.day}, not as if just found`
+      return ''
+    },
+  },
 ]
 
 const browser = await chromium.launch()

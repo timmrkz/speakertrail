@@ -38,10 +38,13 @@ type LinkedInFacts struct {
 	BornAbout *int   `json:"born_about"`
 	// Age is about how old they are now, from BornAbout, as the fit
 	// counts it, null when not known (#109).
-	Age        *int       `json:"age"`
-	AgeReason  string     `json:"age_reason"`
-	Roles      string     `json:"roles"`
-	LastActive *time.Time `json:"last_active"`
+	Age       *int   `json:"age"`
+	AgeReason string `json:"age_reason"`
+	// AgeFromModel says the age is the language model's estimate, see
+	// store.Person.AgeFromModel.
+	AgeFromModel bool       `json:"age_from_model"`
+	Roles        string     `json:"roles"`
+	LastActive   *time.Time `json:"last_active"`
 }
 
 // Person is a person in the list.
@@ -78,9 +81,12 @@ type Person struct {
 	ReadError string     `json:"read_error,omitempty"`
 	// SnoozedUntil is when someone Tim snoozed comes back, null unless
 	// they wait under Snoozed now. Back says their snooze ended in the
-	// last week, see store.Person.BackFromSnooze.
-	SnoozedUntil *time.Time `json:"snoozed_until"`
-	Back         bool       `json:"back"`
+	// last week, see store.Person.BackFromSnooze, and BackFromRejected
+	// that the app or the language model opened them again in the last
+	// week, see store.Person.BackFromRejected.
+	SnoozedUntil     *time.Time `json:"snoozed_until"`
+	Back             bool       `json:"back"`
+	BackFromRejected bool       `json:"back_from_rejected"`
 	// Judgement is the language model's verdict on them and why, null
 	// until it judged them. Why is the model's, untrusted, and shown as
 	// text.
@@ -134,7 +140,7 @@ func (out *Person) snooze(p *store.Person, now time.Time) {
 	if p.Snoozed(now) {
 		out.SnoozedUntil = ptrTime(p.SnoozedUntil)
 	}
-	out.Back = p.BackFromSnooze(now)
+	out.Back, out.BackFromRejected = p.BackFromSnooze(now), p.BackFromRejected(now)
 }
 
 type Sighting struct {
@@ -292,9 +298,10 @@ func listPerson(p *store.Person, fit int, verdict string, now time.Time) Person 
 		}
 		out.Profiles = append(out.Profiles, Profile{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: r})
 		if !p.Rejected() {
-			lj := &LinkedInFacts{URL: l.URL, AgeReason: l.AgeReason, Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
-			if l.BornAbout != 0 {
-				born, age := l.BornAbout, rubric.Age(l.BornAbout, now)
+			born, why := p.Born()
+			lj := &LinkedInFacts{URL: l.URL, AgeReason: why, AgeFromModel: p.AgeFromModel(), Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
+			if born != 0 {
+				age := rubric.Age(born, now)
 				lj.BornAbout, lj.Age = &born, &age
 			}
 			out.LinkedIn = lj

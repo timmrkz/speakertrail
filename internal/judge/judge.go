@@ -26,19 +26,21 @@ import (
 
 	"github.com/timmrkz/speakertrail/internal/draft"
 	"github.com/timmrkz/speakertrail/internal/language"
+	"github.com/timmrkz/speakertrail/internal/rubric"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
 // Schema is the JSON the model answers with: the answers to the five
 // questions first, in the order of store.Questions, then whether the person is excluded, then why, so it
-// writes why once it has answered them. llama-server holds the model to
+// writes why once it has answered them. Then what shows their age, and
+// the age, so it reasons before it gives the number. llama-server holds the model to
 // it, keeping this order, and Parse checks it again.
 const Schema = `{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Judgement",
   "type": "object",
   "additionalProperties": false,
-  "required": ["own_business", "real_thing", "lives_from_it", "tells_story", "shows_it", "excluded", "why"],
+  "required": ["own_business", "real_thing", "lives_from_it", "tells_story", "shows_it", "excluded", "why", "age_why", "age"],
   "properties": {
     "own_business": { "enum": ["yes", "no", "unclear"] },
     "real_thing": { "enum": ["yes", "no", "unclear"] },
@@ -46,7 +48,9 @@ const Schema = `{
     "tells_story": { "enum": ["yes", "no", "unclear"] },
     "shows_it": { "enum": ["yes", "no", "unclear"] },
     "excluded": { "type": "boolean" },
-    "why": { "type": "string", "minLength": 5, "maxLength": 160 }
+    "why": { "type": "string", "minLength": 5, "maxLength": 160 },
+    "age_why": { "type": "string", "maxLength": 160 },
+    "age": { "type": "integer", "minimum": 0, "maximum": 99 }
   }
 }`
 
@@ -65,9 +69,25 @@ func format() string {
 	for i, q := range store.Questions {
 		fmt.Fprintf(&b, "%d. %s: %s\n", i+1, q.Key, q.Ask)
 	}
-	b.WriteString("\nexcluded is true only when the person is one of those the brief lists as not for the podcast, whatever else is true. Anything else that speaks against them, like software or apps, a service for businesses, no posts of their own, their age, a job elsewhere or an empty profile, is answered by the questions above, never by excluded. why is one short sentence in German, in the third person and in your own words, never a quote and never their name, with what decides it, under 120 characters. Answer with JSON.")
+	b.WriteString("\nexcluded is true only when the person is one of those the brief lists as not for the podcast, whatever else is true. Anything else that speaks against them, like software or apps, a service for businesses, no posts of their own, their age, a job elsewhere or an empty profile, is answered by the questions above, never by excluded. why is one short sentence in German, in the third person and in your own words, never a quote and never their name, with what decides it, under 120 characters.\n\n")
+	b.WriteString(AgeAsk)
+	b.WriteString(" Answer with JSON.")
 	return b.String()
 }
+
+// AgeAsk is how the model is asked the person's age. Tim, 9 December
+// 2026: the app "is not very good at determining how old somebody is",
+// and the rules read only the dated steps, see rubric.BornAbout. A
+// profile that lists only its latest years made someone of about 50
+// look 31 (#208).
+const AgeAsk = "age is how old the person most likely is today, in whole years, your best estimate from everything the profile shows: the years of school, studies, an apprenticeship and the first job, how long they have worked, and their own words, like \"seit 20 Jahren\", grown children or a career before this one. Count from today's date. Most people in Germany finish school at 18 or 19, begin an apprenticeship at 16 to 18 and a bachelor's at 19 or 20, and work from about 22 after studying. A profile often lists only its latest jobs, and a long career or a senior role with no early years shown means someone older than those years alone make them look, while school, studies or a first job shown say where the career began. A dated step the search found, when one comes before the profile, counts like any step on it. age is 0 only when nothing on the profile hints at an age. age_why says in German, in your own words and under 100 characters, what shows it, never their name, or is empty when age is 0."
+
+// ageMost is the oldest age Parse takes, and ageLeast the youngest
+// besides 0. Anything outside is a slip of the model.
+const (
+	ageLeast = 14
+	ageMost  = 99
+)
 
 // whyMost is the most letters a why may have. Format asks for under 120,
 // and the schema allows 160, so a why is never cut off by the grammar in
@@ -88,6 +108,8 @@ func Parse(answer string) (checks store.Checks, why string, err error) {
 		ShowsIt     *string `json:"shows_it"`
 		Excluded    *bool   `json:"excluded"`
 		Why         *string `json:"why"`
+		AgeWhy      *string `json:"age_why"`
+		Age         *int    `json:"age"`
 	}
 	if err := dec.Decode(&raw); err != nil {
 		return checks, "", errors.New("it is not the JSON the schema asks for")
@@ -108,8 +130,22 @@ func Parse(answer string) (checks store.Checks, why string, err error) {
 		return checks, "", errors.New("it left out whether they are excluded")
 	case raw.Why == nil:
 		return checks, "", errors.New("it left out why")
+	case raw.Age == nil || raw.AgeWhy == nil:
+		return checks, "", errors.New("it left out the age")
+	case *raw.Age != 0 && (*raw.Age < ageLeast || *raw.Age > ageMost):
+		return checks, "", errors.New("its age is no age a guest has")
+	case *raw.Age > 0 && strings.TrimSpace(*raw.AgeWhy) == "":
+		return checks, "", errors.New("it left out why that age")
 	}
 	checks = store.Checks{OwnBusiness: *raw.OwnBusiness, RealThing: *raw.RealThing, LivesFromIt: *raw.LivesFromIt, TellsStory: *raw.TellsStory, ShowsIt: *raw.ShowsIt, Excluded: *raw.Excluded}
+	age := *raw.Age
+	checks.Age = &age
+	if age > 0 {
+		checks.AgeWhy = oneLine(*raw.AgeWhy)
+		if utf8.RuneCountInString(*raw.AgeWhy) >= whyMost {
+			return store.Checks{}, "", errors.New("its age_why was cut off at the letters the schema allows")
+		}
+	}
 	written := utf8.RuneCountInString(*raw.Why)
 	why = oneLine(*raw.Why)
 	switch n := utf8.RuneCountInString(why); {
@@ -241,12 +277,13 @@ func boolInt(b bool) int {
 
 // Messages is what the model is asked: the brief and Format as the system
 // turn, and as the user's turn Tim's decisions, today's date, his note on
-// the person and their profile. The brief and the decisions are the same
+// the person, a dated step the text may have lost, see Steps, and their
+// profile. The brief and the decisions are the same
 // for one person after another, so llama-server reads them once. The
 // decisions hold other people's headlines, untrusted, so they stay out of
 // the system turn and are framed as examples. Today's date tells the model
 // how old the dated posts in the profile are. The profile goes last.
-func Messages(brief, decisions, notes, profile string, today time.Time) []language.Message {
+func Messages(brief, decisions, notes, steps, profile string, today time.Time) []language.Message {
 	var user strings.Builder
 	if decisions != "" {
 		user.WriteString(decisions + "\n")
@@ -254,8 +291,27 @@ func Messages(brief, decisions, notes, profile string, today time.Time) []langua
 	if strings.TrimSpace(notes) == "" {
 		notes = "none"
 	}
-	user.WriteString("Today is " + today.Format("2 January 2006") + ".\n\nTim's note on them: " + oneLine(notes) + "\n\nTheir LinkedIn profile:\n\n" + profile)
+	user.WriteString("Today is " + today.Format("2 January 2006") + ".\n\nTim's note on them: " + oneLine(notes))
+	if steps != "" {
+		user.WriteString("\n\nA dated step the search found, which the profile may no longer show: " + steps)
+	}
+	user.WriteString("\n\nTheir LinkedIn profile:\n\n" + profile)
 	return []language.Message{{Role: "system", Content: strings.TrimSpace(brief) + "\n\n" + Format}, {Role: "user", Content: user.String()}}
+}
+
+// Steps is the dated step the app's guess of the age comes from, like
+// "Master from 2005", when the profile text does not show it, see
+// rubric.Shown, and empty when it does or there is no guess. The search
+// answered steps the profile text may have lost since, as the text keeps
+// at most 8,000 letters, so the model reads what they said here. Only
+// the step goes, never the age it makes, so the model weighs the step
+// like any other and is not drawn to the app's age (the review of pull
+// request 206, 9 December 2026).
+func Steps(reason, text string) string {
+	if reason == "" || rubric.Shown(reason, rubric.StepsOf(text)) {
+		return ""
+	}
+	return reason
 }
 
 // Sentence is draft.Sentence, an error as the window says it.

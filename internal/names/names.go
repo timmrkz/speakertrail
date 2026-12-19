@@ -8,7 +8,8 @@
 // after it, and the profile's link to find the name among other words,
 // since LinkedIn makes the link from the first and the family name, like
 // linkedin.com/in/mara-beispiel-4b1a2c93. Where the name and its link
-// disagree on the order, it says nothing rather than guess. No list of
+// disagree on the order, the name as written wins, since the person page
+// shows it and a handle can be written either way. No list of
 // first names is needed, so a name never seen before is read as well as
 // a common one.
 // See docs/names.md for how well it reads the forms profiles use.

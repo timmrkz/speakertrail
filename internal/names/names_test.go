@@ -124,30 +124,46 @@ func TestALinkWithOneWordOfTheNameSaysNothing(t *testing.T) {
 	}
 }
 
-// A link that holds the name the other way round from how the person
-// writes it says nothing for sure, since a handle can be written either
-// way. A family name in a greeting reads as an insult in German, so the
-// draft leaves … for Tim rather than guess (Tim, 7 December 2026).
-func TestALinkTheOtherWayRoundGreetsNobody(t *testing.T) {
-	for _, c := range []struct{ name, handle string }{
-		{"Jonas Probe", "probe-jonas-1a2b3c4"},
-		{"Jonas Probe", "probejonas"},
-		{"Jonas Probe | Gründer", "probe-jonas"},
-		{"Dr. Jonas Probe", "probe-jonas-1a2b3c4"},
-		{"Jonas Probe, MBA", "probe-jonas-1a2b3c4"},
-		{"Jonas von Probe", "probe-jonas-1a2b3c4"},
-		{"Probe Jonas", "jonas-probe-1a2b3c4"},
-		{"PROBE Jonas", "probe-jonas-1a2b3c4"},
-		{"JONAS Probe", "jonas-probe-1a2b3c4"},
-		{"Coach Jonas Probe", "probe-jonas-1a2b3c4"},
-		{"Inhaber Jonas Probe", "probe-jonas-1a2b3c4"},
-		{"Fotograf Jonas Probe", "probe-jonas"},
-		{"Jonas Max Probe", "probe-max"},
-		{"Jonas von Probe", "von-probe-jonas"},
-		{"Jonas van der Probe", "vanderprobe-jonas"},
+// The name as the app shows it says which word is the first name,
+// also where its link has the family name first, as a handle can be
+// written either way. The link only finds the name among other words,
+// like a role before it. Tim, 15 December 2026, of a draft that greeted
+// "Hallo Probe," while the person page showed "Jonas Probe": "The app
+// already knows the first name."
+func TestTheNameAsWrittenSaysTheOrderNotItsLink(t *testing.T) {
+	for _, c := range []struct{ name, handle, want string }{
+		{"Jonas Probe", "probejonas", "Jonas"},
+		{"Jonas Probe", "probe-jonas-1a2b3c4", "Jonas"},
+		{"Jonas Probe", "probe.jonas", "Jonas"},
+		{"Jonas Probe | Gründer", "probe-jonas", "Jonas"},
+		{"Jonas Probe – Co-Founder @ Probe GmbH | Netzwerk", "probejonas", "Jonas"},
+		{"Dr. Jonas Probe", "probe-jonas-1a2b3c4", "Jonas"},
+		{"Jonas Probe, MBA", "probe-jonas-1a2b3c4", "Jonas"},
+		{"Jonas Probe 🚀", "probejonas", "Jonas"},
+		{"JONAS PROBE", "probejonas", "Jonas"},
+		{"Jonas von Probe", "probe-jonas-1a2b3c4", "Jonas"},
+		{"Jonas von Probe", "von-probe-jonas", "Jonas"},
+		{"Jonas van der Probe", "vanderprobe-jonas", "Jonas"},
+		{"Jörg Probe", "probe-joerg", "Jörg"},
+		// The name written family name first, with a comma or in
+		// capitals, says so itself.
+		{"Probe, Jonas", "jonas-probe", "Jonas"},
+		{"PROBE Jonas", "probe-jonas-1a2b3c4", "Jonas"},
+		{"Probe, Jonas", "probe-jonas", "Jonas"},
+		// A role before the name: the link says which words are the
+		// name, the name says their order.
+		{"Coach Jonas Probe", "probe-jonas-1a2b3c4", "Jonas"},
+		{"Inhaber Jonas Probe", "probe-jonas-1a2b3c4", "Jonas"},
+		{"Fotograf Jonas Probe", "probejonas", "Jonas"},
+		// The same name with its link in its own order reads the same.
+		{"Jonas Probe", "jonas-probe", "Jonas"},
+		{"Coach Jonas Probe", "jonas-probe-1a2b3c4", "Jonas"},
+		// A word written twice stands in the name's order once.
+		{"Tischlerei Probe – Jonas Probe", "jonas-probe", "Jonas"},
+		{"Tischlerei Probe – Jonas Probe", "probe-jonas", "Jonas"},
 	} {
-		if got := names.First(c.name, link(c.handle)); got != "" {
-			t.Errorf("%s at /in/%s is greeted %q, want nobody", c.name, c.handle, got)
+		if got := names.First(c.name, link(c.handle)); got != c.want {
+			t.Errorf("%s at /in/%s is greeted %q, want %q", c.name, c.handle, got, c.want)
 		}
 	}
 }

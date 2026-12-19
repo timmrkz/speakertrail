@@ -4,6 +4,7 @@
 # holds none for sure, ? where the test does not ask. Lines starting with
 # "# unsure" name the first name a careful person greets by, but the name
 # and its link do not say it for sure, so the draft greets without one.
+# Lines starting with "# miss" are read wrong today.
 # See docs/names.md.
 Mara Beispiel	mara-beispiel	Mara	Beispiel
 Mara Beispiel	marabeispiel	Mara	Beispiel
@@ -121,7 +122,15 @@ Coach Mara Beispiel	mara-beispiel	Mara	Beispiel
 Mara Beispiel Coaching		Mara	?
 Beispiel, Mara		Mara	Beispiel
 BEISPIEL, Mara		Mara	BEISPIEL
-# unsure	Beispiel Mara	mara-beispiel	Mara	Mara
+# A name written family name first, with no comma or capitals to say
+# so, is read in its written order, also where the link has it the other
+# way round, since the person page shows it so (Tim, 15 December 2026).
+# miss	Beispiel Mara	mara-beispiel	Mara	Mara
+# The name as written says the order, also where the link has the
+# family name first, joined or not.
+Jonas Probe	probejonas	Jonas	Probe
+Jonas Probe	probe-jonas-4b1a2c93	Jonas	Probe
+Coach Jonas Probe	probe-jonas	Jonas	Probe
 Mara Beispiel Dr.		Mara	Beispiel
 Mara Beispiel, Dr. med.		Mara	Beispiel
 Mara Beispiel, Dipl.-Psych.		Mara	Beispiel

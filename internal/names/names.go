@@ -27,8 +27,9 @@ import (
 // "Mimi" in "Mara (Mimi) Beispiel", is the name they go by. The link is
 // their profile's, or empty. It is empty when neither the name nor the
 // link holds a first name for sure, like "Dr. Beispiel", which is a
-// title and a family name, "Weber" alone, or "Jonas Probe" at
-// /in/probe-jonas, whose link has the name the other way round.
+// title and a family name, or "Weber" alone. "Jonas Probe" at
+// /in/probe-jonas is Jonas: the name as the person wrote it says the
+// order, since a handle can be written either way.
 func First(name, link string) string {
 	return firstOf(read(name), link)
 }
@@ -36,9 +37,11 @@ func First(name, link string) string {
 // firstOf is First of a name read.
 //
 // A greeting with a family name reads as an insult in German, "Hallo
-// Probe", so where the name and its link disagree, or one word alone
-// could be either name, it is empty and the draft greets without one
-// (Tim, 7 December 2026).
+// Probe", so where one word alone could be either name, it is empty and
+// the draft greets without one (Tim, 7 December 2026). Where the name and
+// its link put its words in opposite orders, the name wins, since the
+// person page shows it and a handle is written either way (Tim, 15
+// December 2026).
 func firstOf(n parsed, link string) string {
 	if n.business {
 		// A firm, "Kanzlei Probe & Partner", names nobody to greet.
@@ -85,18 +88,12 @@ func firstOf(n parsed, link string) string {
 			}
 		}
 	}
-	byIt, turned := byLink(order, link, own)
+	byIt := byLink(order, link, own)
 	if byIt == "" && !n.titled {
 		// After a title the name follows, so a word of a role or a
 		// business, "Praxis" in "Praxis Dr. Ulrike Probe" at
 		// praxis-probe, is none.
-		byIt, turned = byLink(n.all, link, own)
-	}
-	if turned {
-		// The link has the name the other way round, like probe-jonas
-		// for "Jonas Probe" or "Coach Jonas Probe". A handle can be
-		// written either way, so neither is sure.
-		return ""
+		byIt = byLink(n.all, link, own)
 	}
 	first := written
 	if byIt != "" && fold(byIt) != fold(written) {
@@ -569,38 +566,63 @@ func trim(w []string) []string {
 	return w
 }
 
-// byLink is the first name as the profile's link orders the name: the
-// word whose letters stand first in the link, joined to another word of
-// the name, as "marabeispiel" joins Mara and Beispiel. Two words joined
-// make sure the link is made from the name, not a business or a slogan
-// that holds one of its words. It is empty when the link says nothing.
-// Turned says the link joins the two words the other way round from the
-// words' order, as probe-jonas does for "Coach Jonas Probe". "von" and
-// "van" start no first name, so von-probe-jonas joins Probe and Jonas.
-func byLink(words []string, link string, keep func(a, b string) bool) (best string, turned bool) {
+// byLink is the first name of the two words of the name the profile's
+// link joins: the link finds the name among other words, "marabeispiel"
+// joins Mara and Beispiel in "Coach Mara Beispiel", and the name says
+// which of the two comes first, whichever way round the link has them,
+// as "beispielmara" does too. Two words joined make sure the link is made
+// from the name, not a business or a slogan that holds one of its words.
+// The pair that stands first in the link counts. It is empty when the
+// link says nothing. "von" and "van" start no first name, so
+// von-probe-jonas joins Probe and Jonas.
+func byLink(words []string, link string, keep func(a, b string) bool) string {
 	handle := strings.Join(pieces(link), "")
 	if handle == "" {
-		return "", false
+		return ""
 	}
-	at := len(handle)
-	for i, a := range words {
-		for j, b := range words {
-			if i == j || len([]rune(fold(a))) < 2 || title(a, true) || degree(a) || particles[strings.ToLower(a)] {
+	name := func(w string) bool {
+		return len([]rune(fold(w))) >= 2 && !title(w, true) && !degree(w) && !particles[strings.ToLower(w)]
+	}
+	a, b, at := "", "", len(handle)
+	for _, x := range words {
+		for _, y := range words {
+			if fold(x) == fold(y) || !name(x) || !name(y) {
 				continue
 			}
-			k := strings.Index(handle, fold(a)+fold(b))
-			switch {
-			case k < 0 || k > at || !keep(a, b):
-			case k < at:
-				best, at, turned = a, k, j < i
-			case fold(a) == fold(best) && j > i:
-				// A word written twice, "Tischlerei Holtkamp – Bernd
-				// Holtkamp", stands in the name's order once.
-				turned = false
+			if k := strings.Index(handle, fold(x)+fold(y)); k >= 0 && k < at && keep(x, y) {
+				a, b, at = x, y, k
 			}
 		}
 	}
-	return best, turned
+	if a == "" {
+		return ""
+	}
+	// A word written twice is the family name a business is named after,
+	// "Tischlerei Probe – Jonas Probe", so the other is the first name.
+	// Otherwise the one the name writes first is.
+	count := func(w string) (n, first int) {
+		first = -1
+		for i, v := range words {
+			if fold(v) == fold(w) {
+				if first < 0 {
+					first = i
+				}
+				n++
+			}
+		}
+		return n, first
+	}
+	na, ia := count(a)
+	nb, ib := count(b)
+	switch {
+	case na > 1 && nb == 1:
+		return b
+	case nb > 1 && na == 1:
+		return a
+	case ib < ia:
+		return b
+	}
+	return a
 }
 
 // fromLink is the first name the link holds where the name has none, or

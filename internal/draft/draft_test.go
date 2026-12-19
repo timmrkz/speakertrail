@@ -198,11 +198,11 @@ func TestADraftGreetsTheFirstNameNotATitle(t *testing.T) {
 	})
 }
 
-// A profile's link with the family name first, like probe-jonas for
-// "Jonas Probe", never makes a draft greet the family name, which reads
-// as an insult in German. The greeting goes without a name (Tim, 7
-// December 2026).
-func TestADraftNeverGreetsTheFamilyName(t *testing.T) {
+// A profile's link with the family name first, like beispiel-mara for
+// "Mara Beispiel", never makes a draft greet the family name, which reads
+// as an insult in German (Tim, 7 December 2026). The draft greets the
+// first name the person page shows (Tim, 15 December 2026).
+func TestADraftGreetsTheFirstNameThePageShows(t *testing.T) {
 	r := newRig(t)
 	var id int64
 	err := r.st.Update(func(d *store.Data) error {
@@ -219,7 +219,7 @@ func TestADraftNeverGreetsTheFamilyName(t *testing.T) {
 	}
 	r.d.Wait()
 	r.st.Read(func(d *store.Data) {
-		if p := d.Person(id); !strings.HasPrefix(p.Draft, "Hallo, du bist") {
+		if p := d.Person(id); !strings.HasPrefix(p.Draft, "Hallo Mara, du bist") {
 			t.Errorf("draft %q", p.Draft)
 		}
 	})
@@ -478,9 +478,9 @@ func TestFill(t *testing.T) {
 	if got := Fill("Hi {{first_name}}.", "Coach Mara Beispiel", "https://www.linkedin.com/in/mara-beispiel-1a2b", "", ""); got != "Hi Mara." {
 		t.Errorf("a role before the name: %q", got)
 	}
-	// A link the other way round from the name says nothing for sure, so
-	// the model gets the whole name, never the family name alone.
-	if got := Fill("Hi {{first_name}}.", "Mara Beispiel", "https://www.linkedin.com/in/beispiel-mara-1a2b", "", ""); got != "Hi Mara Beispiel." {
+	// A link the other way round from the name changes nothing, the
+	// name as written says the order, never the family name alone.
+	if got := Fill("Hi {{first_name}}.", "Mara Beispiel", "https://www.linkedin.com/in/beispiel-mara-1a2b", "", ""); got != "Hi Mara." {
 		t.Errorf("a link the other way round: %q", got)
 	}
 	// With no first name to be sure of, the model gets the whole name.

@@ -1111,6 +1111,12 @@ titles like "Dr. med." and leaving out degrees, pronouns and taglines,
 see [names.md](names.md). Where neither holds a first name for sure,
 like "Dr. Beispiel", the greeting goes without one, "Hallo,", and the prompt's
 `{{first_name}}` is the whole name.
+A draft keeps the greeting it was made with. The first time the app
+starts with this rule, a draft whose first line greets the person by
+their family name, like "Hallo Probe," for "Jonas Probe", which older
+builds could write, gets the first name in its place, or none, and
+nothing else in it changes. A formal "Hallo Herr Probe," stays. It
+runs once, `regreeted` in the file, and the log names whom by id.
 What they fill in is put in as it is, never read for `#name#` again.
 Tim's first template is `internal/store/first_message_template.json`.
 In Settings a new variation is added the moment it is pasted, on Enter,

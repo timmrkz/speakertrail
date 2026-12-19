@@ -89,12 +89,20 @@ func firstOf(n parsed, link string) string {
 			}
 		}
 	}
-	byIt := byLink(order, link, own)
+	byIt, turned := byLink(order, link, own)
 	if byIt == "" && !n.titled {
 		// After a title the name follows, so a word of a role or a
 		// business, "Praxis" in "Praxis Dr. Ulrike Probe" at
 		// praxis-probe, is none.
-		byIt = byLink(n.all, link, own)
+		byIt, turned = byLink(n.all, link, own)
+	}
+	if turned && fold(byIt) != fold(written) {
+		// A link the other way round is the name's only in Tim's case,
+		// the first two words the name writes, "Jonas Probe" at
+		// probejonas. Otherwise it may join the family name with a trade
+		// or a role, like coaching-probe for "Jonas Probe | Coaching" or
+		// probe-coach for "Coach Jonas Probe", and nothing is sure.
+		return ""
 	}
 	first := written
 	if byIt != "" && fold(byIt) != fold(written) {
@@ -570,16 +578,18 @@ func trim(w []string) []string {
 // byLink is the first name of the two words of the name the profile's
 // link joins: the link finds the name among other words, "marabeispiel"
 // joins Mara and Beispiel in "Coach Mara Beispiel", and the name says
-// which of the two comes first, whichever way round the link has them,
-// as "beispielmara" does too. Two words joined make sure the link is made
-// from the name, not a business or a slogan that holds one of its words.
-// The pair that stands first in the link counts. It is empty when the
-// link says nothing. "von" and "van" start no first name, so
-// von-probe-jonas joins Probe and Jonas.
-func byLink(words []string, link string, keep func(a, b string) bool) string {
+// which of the two comes first. Two words joined make sure the link is
+// made from the name, not a business or a slogan that holds one of its
+// words. The pair that stands first in the link counts. It is empty when
+// the link says nothing. "von" and "van" start no first name, so
+// von-probe-jonas joins Probe and Jonas. Turned says the link has the two
+// the other way round, "beispielmara", so it may be made from something
+// else, see firstOf. Where the two stand apart in the name as well, with
+// a word between them that is no particle, it is empty.
+func byLink(words []string, link string, keep func(a, b string) bool) (first string, turned bool) {
 	handle := strings.Join(pieces(link), "")
 	if handle == "" {
-		return ""
+		return "", false
 	}
 	name := func(w string) bool {
 		return len([]rune(fold(w))) >= 2 && !title(w, true) && !degree(w) && !particles[strings.ToLower(w)]
@@ -596,7 +606,7 @@ func byLink(words []string, link string, keep func(a, b string) bool) string {
 		}
 	}
 	if a == "" {
-		return ""
+		return "", false
 	}
 	// A word written twice is the family name a business is named after,
 	// "Tischlerei Probe – Jonas Probe", so the other is the first name.
@@ -615,15 +625,27 @@ func byLink(words []string, link string, keep func(a, b string) bool) string {
 	}
 	na, ia := count(a)
 	nb, ib := count(b)
+	apart := func(i, j int) bool {
+		for _, w := range words[min(i, j)+1 : max(i, j)] {
+			if !particles[strings.ToLower(w)] {
+				return true
+			}
+		}
+		return false
+	}
 	switch {
 	case na > 1 && nb == 1:
-		return b
+		return b, true
 	case nb > 1 && na == 1:
-		return a
+		return a, false
+	case ib < ia && apart(ib, ia):
+		// Apart and the other way round, like probe-coach for "Coach
+		// Jonas Probe", the link names no first name.
+		return "", true
 	case ib < ia:
-		return b
+		return b, true
 	}
-	return a
+	return a, false
 }
 
 // fromLink is the first name the link holds where the name has none, or

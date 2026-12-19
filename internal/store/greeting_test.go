@@ -48,6 +48,8 @@ func TestAGreetingThatIsNoFamilyNameStays(t *testing.T) {
 		{"the family name in a sentence on the first line", "Jonas Probe", "Ich kenne Probe Holz schon lange." + rest},
 		{"a name written family name first, as the page shows it", "Probe Jonas", "Hallo Probe," + rest},
 		{"one word alone", "Probe", "Hallo Probe," + rest},
+		{"the whole name", "Jonas Probe", "Hallo Jonas Probe," + rest},
+		{"the whole name after two words", "Jonas Probe", "Lieber Jonas Probe," + rest},
 		{"first and family name the same", "Thomas Thomas", "Hallo Thomas," + rest},
 		{"no draft", "Jonas Probe", ""},
 	} {
@@ -79,7 +81,24 @@ func TestRegreetMendsEveryDraftAndSaysWhom(t *testing.T) {
 	if !d.Person(1).DraftedAt.Equal(at) {
 		t.Error("the draft's time changed")
 	}
-	if again := d.Regreet(); len(again) != 0 {
-		t.Errorf("a second time changed %v", again)
+	// It mends once. A greeting written afterwards stays, whatever it
+	// is, so a start never undoes what Tim wrote.
+	d.Person(2).Draft = "Hallo Beispiel,\n\nText"
+	if again := d.Regreet(); len(again) != 0 || d.Person(2).Draft != "Hallo Beispiel,\n\nText" {
+		t.Errorf("a second time changed %v: %q", again, d.Person(2).Draft)
+	}
+	if !d.Regreeted {
+		t.Error("not marked as mended")
+	}
+}
+
+// A name written family name first, with no comma or capitals, is greeted
+// as the person page shows it, as a draft made now greets it. An old
+// draft that greeted the other word, which a build before 7 December
+// 2026 took from the link, is mended to match, once.
+func TestAnOldDraftGreetsTheNameAsThePageShowsIt(t *testing.T) {
+	got := Regreet("Hallo Jonas,\n\nText", "Probe Jonas", "https://www.linkedin.com/in/jonas-probe")
+	if got != "Hallo Probe,\n\nText" {
+		t.Errorf("%q", got)
 	}
 }

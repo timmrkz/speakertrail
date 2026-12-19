@@ -8,14 +8,18 @@ import (
 )
 
 // Regreet gives every first message that greets the person by their
-// family name the greeting the app writes now, and says whom it changed,
-// by id. A draft keeps the greeting it was made with, and older builds
-// read some family names as first names: before 7 December 2026 where a
-// link had the family name first, and a name the app held family name
-// first until a run read the profile. "Hallo Probe," reads as an insult
-// in German (Tim's report of 15 December 2026, #222). The draft's time
-// stays, since only the greeting is new.
+// family name the greeting the app writes now, once, and says whom it
+// changed, by id. A draft keeps the greeting it was made with, and builds
+// before 7 December 2026 read a family name as the first name where the
+// link had it first. "Hallo Probe," reads as an insult in German (Tim's
+// report of 15 December 2026, #222). It runs once, so a greeting Tim
+// writes afterwards stays, whatever it is. The draft's time stays, since
+// only the greeting is new.
 func (d *Data) Regreet() []int64 {
+	if d.Regreeted {
+		return nil
+	}
+	d.Regreeted = true
 	var ids []int64
 	for _, p := range d.People {
 		if g := Regreet(p.Draft, p.Name, p.LinkedIn.URL); g != p.Draft {
@@ -43,6 +47,13 @@ func Regreet(message, name, link string) string {
 	said, by := message[m[4]:m[5]], strings.Fields(message[m[2]:m[3]])
 	if family == "" || !strings.EqualFold(said, family) || strings.EqualFold(first, family) || formal[strings.ToLower(by[len(by)-1])] {
 		return message
+	}
+	for _, w := range strings.Fields(name) {
+		if strings.EqualFold(w, by[len(by)-1]) {
+			// The whole name, "Hallo Jonas Probe,", greets nobody by
+			// the family name alone.
+			return message
+		}
 	}
 	if first == "" {
 		return WithoutName(message[:m[4]] + NoName + message[m[5]:])

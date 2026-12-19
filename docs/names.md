@@ -53,13 +53,17 @@ Beispiel, MBA (sie/ihr)", "𝗠𝗮𝗿𝗮 𝗕𝗲𝗶𝘀𝗽𝗶𝗲𝗹 �
    is Probe, unless a comma or capitals say the family name comes first.
    Until 15 December 2026 a link the other way round made the name
    unsure, and Tim found that dumb, since the app already showed the
-   first name (#222). The link still says nothing for sure where it
-   starts with a word the name leaves out, like
-   `petra-hausmann-coaching` for "Hausmann Coaching". A name in Cyrillic
-   or Greek letters takes its first name in Latin letters from the link
-   only where the first letters show the link in the name's order,
-   `olena-bondar` for "Олена Бондар", and is greeted as written
-   otherwise.
+   first name (#222). A link the other way round counts only where its
+   two words are the first two the name writes, side by side, as in
+   his case. Otherwise it may join the family name with a trade or a
+   role, `coaching-probe` for "Jonas Probe | Coaching" or `probe-coach`
+   for "Coach Jonas Probe", and the greeting goes without a name. The
+   link also says nothing for sure where it starts with a word the name
+   leaves out, like `petra-hausmann-coaching` for "Hausmann Coaching". A
+   name in Cyrillic or Greek letters takes its first name in Latin
+   letters from the link only where the first letters show the link in
+   the name's order, `olena-bondar` for "Олена Бондар", and is greeted
+   as written otherwise.
 9. One word alone, like "Weber" or "Merle", may be a first or a family
    name, so it greets nobody. LinkedIn's short form, "Mara B.", is the
    first name and an initial, and greets Mara. An emoji between two
@@ -77,11 +81,12 @@ or a comma after it at the start of a line, so "Hallo #first_name#,"
 is "Hallo," and "dir, #first_name#?" is "dir?".
 
 A draft keeps the greeting it was made with, so one an older build made
-could still greet a family name. When the app starts, a draft whose
-first line is a greeting with the family name, "Hallo Probe,", gets the
-first name these rules read now, or none, and nothing else in it
-changes. A formal greeting Tim wrote, "Hallo Herr Probe,", stays. See
-`store.Regreet`.
+could still greet a family name. The first time a build with this rule
+starts, a draft whose first line is a greeting with the family name,
+"Hallo Probe,", gets the first name these rules read now, or none, and
+nothing else in it changes. A formal greeting, "Hallo Herr Probe,", and
+the whole name, "Hallo Jonas Probe,", stay. It runs once, so a greeting
+Tim writes afterwards is never changed. See `store.Regreet`.
 
 ## How well it reads
 
@@ -122,26 +127,27 @@ December, such a name was greeted without one. On the same sets a name
 is greeted right, without a name, or wrong, before and now. "Family
 name" counts greetings by a family name:
 
-| Set | right, before | now | without a name, before | now | wrong, before | now | family name, before | now |
+| Set | right, before | now | no name, before | now | wrong, before | now | family name, before | now |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `realistic.tsv`, 265 | 254 | 254 | 4 | 2 | 7 | 9 | 0 | 2 |
-| `blind.tsv`, 326 | 305 | 305 | 5 | 3 | 16 | 18 | 1 | 3 |
+| `realistic.tsv`, 265 | 254 | 254 | 4 | 3 | 7 | 8 | 0 | 1 |
+| `blind.tsv`, 326 | 305 | 305 | 5 | 4 | 16 | 17 | 1 | 2 |
 | `names.tsv`, 151 | 145 | 145 | 6 | 5 | 0 | 1 | 0 | 1 |
 
-No name read right before is read wrong now. The five names that went
-from no name to a family name are all written family name first, with
-the link the other way round: "Zhang Wei" at `wei-zhang`, "Nguyen Thi
-Mai", "Nguyễn Thị Hoa", "Kessler Jonas" and "Beispiel Mara". They are
-invented, and the person page shows them so. Both real cases Tim
-reported, on 7 and 15 December, were the other way, "Jonas Probe" at
-`probejonas`, which the sets did not hold, and which is greeted right
-now. `names.tsv` holds three such names since, 154 in all.
+No name read right before is read wrong now. The three names that went
+from no name to a family name are written family name first, with the
+link the other way round: "Zhang Wei" at `wei-zhang`, "Kessler Jonas"
+and "Beispiel Mara". They are invented, and the person page shows them
+so. Both real cases Tim reported, on 7 and 15 December, were the other
+way, "Jonas Probe" at `probejonas`, which the sets did not hold, and
+which is greeted right now. `names.tsv` holds two such names since, 153
+in all.
 
 The names still greeted without one are marked `# unsure` in the sets:
-one word alone, like "Merle", or a link that starts with a word the
-name leaves out, like "Mara Beispiel" at `coach-mara-beispiel`. The
-family names greeted are marked `# miss`, the five above and "Krüger
-Gabriele", with no link, see below.
+one word alone, like "Merle", a link that starts with a word the name
+leaves out, like "Mara Beispiel" at `coach-mara-beispiel`, or a link
+the other way round whose words stand apart in the name, like "Nguyen
+Thi Mai" at `mai-nguyen`. The family names greeted are marked `# miss`,
+the three above and "Krüger Gabriele", with no link, see below.
 
 One of the nine names of `realistic.tsv` read wrong was a mistake,
 "Dipl.-Psych. Claudia" greeted "Psych", fixed since, so it reads 257
@@ -154,8 +160,8 @@ on the Mac. So none is used.
 
 ## What it still reads wrong
 
-The names read wrong today are marked `# miss` in `realistic.tsv`, 9
-of 265, `blind.tsv`, 18 of 326, and `names.tsv`, 1 of 154.
+The names read wrong today are marked `# miss` in `realistic.tsv`, 8
+of 265, `blind.tsv`, 17 of 326, and `names.tsv`, 1 of 153.
 
 - A role or business before the name with no title between, like
   "Hebamme Lotte Brinkmann" or "Coach Imke", where the link does not

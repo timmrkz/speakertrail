@@ -150,17 +150,24 @@ func TestTheNameAsWrittenSaysTheOrderNotItsLink(t *testing.T) {
 		{"Probe, Jonas", "jonas-probe", "Jonas"},
 		{"PROBE Jonas", "probe-jonas-1a2b3c4", "Jonas"},
 		{"Probe, Jonas", "probe-jonas", "Jonas"},
-		// A role before the name: the link says which words are the
-		// name, the name says their order.
-		{"Coach Jonas Probe", "probe-jonas-1a2b3c4", "Jonas"},
-		{"Inhaber Jonas Probe", "probe-jonas-1a2b3c4", "Jonas"},
-		{"Fotograf Jonas Probe", "probejonas", "Jonas"},
 		// The same name with its link in its own order reads the same.
 		{"Jonas Probe", "jonas-probe", "Jonas"},
 		{"Coach Jonas Probe", "jonas-probe-1a2b3c4", "Jonas"},
-		// A word written twice stands in the name's order once.
 		{"Tischlerei Probe – Jonas Probe", "jonas-probe", "Jonas"},
-		{"Tischlerei Probe – Jonas Probe", "probe-jonas", "Jonas"},
+		// A link the other way round is the name's only where its two
+		// words are the first the name writes, side by side. Otherwise it
+		// may join the family name with a trade or a role, and nothing
+		// is sure, so the draft greets without a name, never "Hallo
+		// Probe," or "Hallo Coach,".
+		{"Jonas Probe | Coaching", "coaching-probe", ""},
+		{"Jonas Probe – Fotografie", "fotografie-probe", ""},
+		{"Jonas Probe | Yoga", "yoga-probe-1a2b3c4", ""},
+		{"Coach Jonas Probe", "probe-coach", ""},
+		{"Fotograf Jonas Probe", "probe-fotografie", ""},
+		{"Coach Jonas Probe", "probe-jonas-1a2b3c4", ""},
+		{"Fotograf Jonas Probe", "probejonas", ""},
+		{"Jonas Max Probe", "probe-max", ""},
+		{"Tischlerei Probe – Jonas Probe", "probe-jonas", ""},
 	} {
 		if got := names.First(c.name, link(c.handle)); got != c.want {
 			t.Errorf("%s at /in/%s is greeted %q, want %q", c.name, c.handle, got, c.want)

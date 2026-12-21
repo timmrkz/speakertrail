@@ -92,12 +92,16 @@
   // the one person a link just added and opened, shows what the read
   // found once it is in: their name, headline, city and fit, or that Exa
   // has no copy (#115). The run's every answer is a look, and only while
-  // the read is under way.
+  // the read is under way. Before their first answer is in, the read may
+  // have ended after it was asked for, so they are asked again. Their
+  // page said they were read forever when a read Exa answered at once
+  // ended while the page opened (#207).
   const tickAt = runWatch.tick
   $effect(() => {
     if (runWatch.tick === tickAt) return
     untrack(() => {
-      const read = person.data?.read
+      if (!person.data) return load()
+      const read = person.data.read
       if (read === 'reading' || read === 'waiting') void reread()
     })
   })

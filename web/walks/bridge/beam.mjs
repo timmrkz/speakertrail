@@ -6,7 +6,7 @@
 // Each walk holds the call the control waits on, so nothing waits on the
 // clock. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
-import { url, bridge, callPath } from '../lib/bridge.mjs'
+import { url, bridge, call, ask, callPath } from '../lib/bridge.mjs'
 
 // What is wrong with where the beam of work in hand lies, for every beam
 // on screen, said in words, or nothing when every beam is right. The
@@ -36,13 +36,38 @@ function beamsOff(page) {
       const rs = getComputedStyle(ring)
       // Whatever clips what is in it, the control itself and everything
       // round it, clips at the inside of its border, and the line must
-      // lie inside that.
+      // lie inside that. One that scrolls, like the list on People, hides
+      // only what is scrolled out of sight, and scrolling shows it whole
+      // (#226). So there the line is cut only when it is longer than the
+      // room the scroller shows, or lies further than it can scroll, past
+      // its top or its left edge, and further out it is measured where
+      // scrolling would bring it into sight. FrameFairy's beamsOff has no
+      // list with a beam on its rows, so it counts no scrolling.
+      const scrolls = (v) => v === 'auto' || v === 'scroll'
+      const seen = { ...line }
+      // Moves seen along one axis, from its start to its end, into the
+      // room from lo to hi, as far as the scroller can move what it holds,
+      // back by up and on by down, and says whether it fits there.
+      const into = (start, end, lo, hi, up, down) => {
+        if (seen[end] - seen[start] > hi - lo + 0.05) return false
+        const by = seen[start] < lo ? lo - seen[start] : seen[end] > hi ? hi - seen[end] : 0
+        if (by > up + 0.05 || -by > down + 0.05) return false
+        seen[start] += by
+        seen[end] += by
+        return true
+      }
       for (let el = host; el && el !== document.documentElement; el = el.parentElement) {
         const es = getComputedStyle(el)
         if (es.overflowX === 'visible' && es.overflowY === 'visible') continue
         const e = el.getBoundingClientRect()
         const clip = { left: e.left + px(es.borderLeftWidth), right: e.right - px(es.borderRightWidth), top: e.top + px(es.borderTopWidth), bottom: e.bottom - px(es.borderBottomWidth) }
-        if (line.left < clip.left - 0.05 || line.right > clip.right + 0.05 || line.top < clip.top - 0.05 || line.bottom > clip.bottom + 0.05) {
+        const fitsX = scrolls(es.overflowX)
+          ? into('left', 'right', clip.left, clip.left + el.clientWidth, el.scrollLeft, el.scrollWidth - el.clientWidth - el.scrollLeft)
+          : seen.left >= clip.left - 0.05 && seen.right <= clip.right + 0.05
+        const fitsY = scrolls(es.overflowY)
+          ? into('top', 'bottom', clip.top, clip.top + el.clientHeight, el.scrollTop, el.scrollHeight - el.clientHeight - el.scrollTop)
+          : seen.top >= clip.top - 0.05 && seen.bottom <= clip.bottom + 0.05
+        if (!fitsX || !fitsY) {
           off.push(`the beam of ${name} is cut off by ${el === host ? 'the control itself' : `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`}, which clips at the inside of its line`)
           break
         }
@@ -196,17 +221,62 @@ const walks = [
     },
   },
   {
-    name: 'A person: the beam of LinkedIn opening runs on its line',
-    viewport: { width: 1280, height: 900 },
+    // A row of the list beside carries a beam of its own while it is
+    // judged, and here it stands scrolled half out of the list, as judging
+    // after a run left one in CI (#226). A row the list scrolls out of
+    // sight is not a cut beam, since scrolling shows it whole. The model
+    // is held, so the row keeps its beam while LinkedIn is measured.
+    name: 'A person: the beam of LinkedIn opening runs on its line, beside a row judged half out of the list',
+    viewport: { width: 1280, height: 500 },
     async run(page) {
-      const letGo = await hold(page, callPath('OpenLinkedin'))
       await page.goto(`${url}/app/people/1001`)
-      // Found by its link, since its words change to Opening.
-      const open = page.locator('a.btn[href*="linkedin.com"]')
-      await open.click()
-      const wrong = await measured(page, open, 'LinkedIn')
-      letGo()
-      return wrong
+      await page.locator('.prow').first().waitFor()
+      await page.evaluate(() => window.__listening)
+      // Judging that a run of a walk before set off may still go on. It
+      // stops first, so the judging here is this walk's own.
+      const ended = () => ['done', 'failed', 'cancelled'].includes(window.__said?.judge?.state)
+      const before = (await call('Judging')).job
+      if (before && !['done', 'failed', 'cancelled'].includes(before.state)) {
+        await ask('StopJudging')
+        await page.waitForFunction(ended)
+      }
+      await bridge.language('unload')
+      await bridge.language('hold')
+      try {
+        // The model loads on the one pass, then the first person is asked
+        // and waits.
+        await call('Judge', 'new')
+        await bridge.language('pass')
+        await page.waitForFunction(() => window.__said?.judge?.state === 'judging' && window.__said.judge.person_id)
+        const judged = await page.evaluate(() => window.__said.judge.person_id)
+        const row = page.locator(`#person-row-${judged}`)
+        await row.locator(':scope > .beam > .ring').waitFor()
+        // The list scrolls until the row's middle is at its top edge.
+        const half = await row.evaluate((r) => {
+          const pane = r.closest('.list-pane')
+          const top = pane.getBoundingClientRect().top + pane.clientTop
+          const b = r.getBoundingClientRect()
+          pane.scrollTop += b.top + b.height / 2 - top
+          const a = r.getBoundingClientRect()
+          return a.top < top && a.bottom > top
+        })
+        if (!half) return 'the list could not scroll the judged row half out of sight'
+
+        const letGo = await hold(page, callPath('OpenLinkedin'))
+        // Found by its link, since its words change to Opening.
+        const open = page.locator('a.btn[href*="linkedin.com"]')
+        await open.click()
+        const wrong = await measured(page, open, 'LinkedIn')
+        letGo()
+        if (wrong) return wrong
+        if (!(await row.locator(':scope > .beam > .ring').count())) return 'the judged row lost its beam while LinkedIn opened'
+        return ''
+      } finally {
+        // The judging it started stops, for the walks after it.
+        await ask('StopJudging')
+        await bridge.language('release')
+        await page.waitForFunction(ended)
+      }
     },
   },
   {

@@ -137,7 +137,7 @@ func harden(args []string) error {
 
 // hardenWith is harden with the Mac's tools handed in, which tests
 // stand in for.
-func hardenWith(tools macOS, args []string) error {
+func hardenWith(tools macOS, args []string) (err error) {
 	fs := flag.NewFlagSet("harden", flag.ExitOnError)
 	zipPath := fs.String("zip", "", "the build's zip, signed in place")
 	teamFile := fs.String("team-file", "build/team-id.txt", "the file that names Tim's team")
@@ -148,7 +148,9 @@ func hardenWith(tools macOS, args []string) error {
 	timestamp := fs.Bool("timestamp", true, "with Apple's time stamp")
 	requirement := fs.String("requirement", "", "what codesign checks the signed code against, for -app")
 	kept := fs.String("kept", "", "the folder signed-before wrote earlier copies of the libraries to")
+	refusal := fs.String("refusal", "", "where to keep why the build was not signed, for not-published")
 	_ = fs.Parse(args)
+	defer func() { err = refused(*refusal, err, os.Stderr) }()
 	// The secrets are read once and leave the environment at once, so no
 	// program harden starts inherits them.
 	cert := os.Getenv("SPEAKERTRAIL_DEVELOPER_ID")

@@ -8,20 +8,20 @@
 //	    make an update key: the public half into the repository, the
 //	    private half to the clipboard, for GitHub's secrets and the
 //	    password manager
-//	speakertrail-release check -zip F
+//	speakertrail-release check -zip F [-refusal F]
 //	    say whether a build could read input meant for other apps, watch
 //	    the screen or the camera, or ask for administrator rights, see
 //	    inputs.go. It needs no key, so it runs before the key is near.
-//	speakertrail-release pack -zip F -out D [-list F -assets F] [-from URL]
+//	speakertrail-release pack -zip F -out D [-list F -assets F] [-from URL] [-refusal F]
 //	    write the build again as the zip it is published as, its files
 //	    stored, with its parts, a piece for every file, a patch of every
 //	    file that changed against the builds an app may run, read from the
 //	    release, and the zip packed with zstd, see pack.go, patches.go and
 //	    release.go
-//	speakertrail-release harden -zip F [-team-file F] | -app A -p12 F
+//	speakertrail-release harden -zip F [-team-file F] [-kept D] [-refusal F] | -app A -p12 F
 //	    sign the app again with Tim's Developer ID and the hardened
 //	    runtime, on a Mac, see devid.go
-//	speakertrail-release sign -zip F -channel C -name N -version V -commit X -url U -out F [-parts F]
+//	speakertrail-release sign -zip F -channel C -name N -version V -commit X -url U -out F [-parts F] [-refusal F]
 //	    sign a build with the private half, read from SPEAKERTRAIL_UPDATE_KEY,
 //	    and write its entry for the channel list, unless the build could
 //	    read input meant for other apps, watch the screen or the camera,
@@ -29,6 +29,11 @@
 //	    pack wrote, it signs the stored zip beside them too. With -team,
 //	    it refuses a build not signed by that team with the hardened
 //	    runtime, see hardened.go.
+//	speakertrail-release release-now -channel C -out D
+//	    write what the release dev holds now into D, its files, the
+//	    channel list and the channel's entry, for signed-before, pack and
+//	    sign, see release.go. Each of check, pack, harden and sign keeps
+//	    why it refused with -refusal, for not-published
 //	speakertrail-release list -out F [-newest CHANNEL=COMMIT]... [-conflict CHANNEL]... [-ended F]... ENTRY...
 //	    write the channel list from the entries of every channel, with the
 //	    newest commit of each channel that has one still to be built, the
@@ -111,6 +116,8 @@ func main() {
 		err = sign(os.Args[2:])
 	case "harden":
 		err = harden(os.Args[2:])
+	case "release-now":
+		err = releaseNowCommand(os.Args[2:])
 	case "signed-before":
 		err = signedBeforeCommand(os.Args[2:])
 	case "channels":
@@ -159,7 +166,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: speakertrail-release key | pack -zip FILE -out DIR [-list FILE -assets FILE] | check -zip FILE | signed-before -list FILE -assets FILE -channel C -out DIR | harden -zip FILE [-kept DIR] | sign ... | publish-plan -run R -event E -branch B -commit C | publish ... | not-published -commit C | channels | unstick | supersede -branch B -run R | needs-build -channel C -commit C | self -out FILE [-goos S -goarch P] | fits | keep FILE... | conflicts [-branch B -pushed X] | build-plan -event E -commit C ... | carry-libs PROGRAM LIBDIR | bundle BINDIR VERSION | toolchain [-all] | mac-packages -event E")
+	fmt.Fprintln(os.Stderr, "usage: speakertrail-release key | pack -zip FILE -out DIR [-list FILE -assets FILE] | check -zip FILE | release-now -channel C -out DIR | signed-before -list FILE -assets FILE -channel C -out DIR | harden -zip FILE [-kept DIR] | sign ... | publish-plan -run R -event E -branch B -commit C | publish ... | not-published -commit C | channels | unstick | supersede -branch B -run R | needs-build -channel C -commit C | self -out FILE [-goos S -goarch P] | fits | keep FILE... | conflicts [-branch B -pushed X] | build-plan -event E -commit C ... | carry-libs PROGRAM LIBDIR | bundle BINDIR VERSION | toolchain [-all] | mac-packages -event E")
 	os.Exit(2)
 }
 
@@ -233,14 +240,16 @@ func keys() (ed25519.PrivateKey, ed25519.PublicKey, error) {
 func check(args []string) error {
 	fs := flag.NewFlagSet("check", flag.ExitOnError)
 	zipPath := fs.String("zip", "", "the zip holding the app")
+	refusal := fs.String("refusal", "", "where to keep why the build was refused, for not-published")
 	_ = fs.Parse(args)
-	return checkInputs(*zipPath)
+	return refused(*refusal, checkInputs(*zipPath), os.Stderr)
 }
 
 // sign checks the build again before it signs it, so a sign run on its
 // own never signs what check would refuse.
-func sign(args []string) error {
+func sign(args []string) (err error) {
 	fs := flag.NewFlagSet("sign", flag.ExitOnError)
+	refusal := fs.String("refusal", "", "where to keep why the build was refused, for not-published")
 	zipPath := fs.String("zip", "", "the zip holding the app")
 	channel := fs.String("channel", "", "main, or pr- and the pull request's number")
 	name := fs.String("name", "", "what the app shows for the channel")
@@ -253,6 +262,7 @@ func sign(args []string) error {
 	made := fs.String("made", "", "when the run that built it was created, RFC 3339, signed as the build's order")
 	current := fs.String("current", "", "the channel's entry on the release now, which a build made before it does not replace")
 	_ = fs.Parse(args)
+	defer func() { err = refused(*refusal, err, os.Stderr) }()
 	if *team != "" {
 		if err := checkHardened(*zipPath, *team); err != nil {
 			return err

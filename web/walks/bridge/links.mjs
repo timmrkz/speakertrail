@@ -13,7 +13,7 @@
 // message drafted (27 November 2026, #115). Every person and link here is invented.
 // `make bridge-walks` runs it.
 import { chromium } from 'playwright'
-import { url, bridge, call, isCall } from '../lib/bridge.mjs'
+import { url, bridge, call, callPath, isCall } from '../lib/bridge.mjs'
 import { drawn } from '../lib/settled.mjs'
 
 let failed = 0
@@ -259,8 +259,24 @@ await walk('Links pasted on People, not into a field, go into the search', async
 
 await walk('A LinkedIn page pasted on someone Exa lacks becomes their profile and drafts their first message, and one Undo in the Edit menu takes back both', async (browser) => {
   const page = await people(browser)
+  // The one person the link adds opens as their profile is read, and
+  // their page's answer comes only after the read and the run ended, as
+  // a read Exa answered at once did once in CI (#207). Their page asked
+  // while the read went on, so it reads them again.
+  await bridge.holdExa()
+  let letGo
+  const held = new Promise((r) => (letGo = r))
+  let asked
+  const answered = new Promise((r) => (asked = r))
+  await page.route(`**${callPath('Person')}`, async (route) => {
+    const answer = await route.fetch()
+    asked()
+    await held
+    await route.fulfill({ response: answer })
+  })
   await search(page).fill('https://www.linkedin.com/in/neu-probe-79')
   await add(page)
+  await answered
   await done(page)
   // The toast of the run's end comes first, so it does not take the place
   // of the paste's.
@@ -268,9 +284,10 @@ await walk('A LinkedIn page pasted on someone Exa lacks becomes their profile an
   const row = page.locator('main .prow', { hasText: 'neu-probe-79' })
   await row.locator('.sub', { hasText: 'Paste their LinkedIn page' }).waitFor()
   expect('the row does not say how to give the app the profile', (await row.locator('.sub').getAttribute('title')).includes('⌘V'))
-  await row.click()
-  await page.waitForURL(/\/app\/people\/\d+$/)
+  // Every answer held goes now, and later ones go at once.
+  letGo()
   // Open, they say how the app gets their profile, until it has it.
+  await page.locator('main article.person[aria-label="neu-probe-79"]').waitFor()
   const hint = page.locator('main .paste-hint')
   expect(`open, they said "${await hint.textContent()}"`, (await hint.textContent()).includes('⌘A and ⌘C'))
   // The page kept starts their first message, which is written to its

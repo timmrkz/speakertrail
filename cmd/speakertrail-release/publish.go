@@ -40,6 +40,26 @@ type publishOf struct {
 // appVersionLine is how appfiles.go says the app's version.
 var appVersionLine = regexp.MustCompile(`(?m)^const appVersion = "([0-9]+\.[0-9]+\.[0-9]+)"`)
 
+// buildVersion is the version of a build of commit: the app's version at
+// the commit, read and not run, then the channel's tag, main or pr and
+// the pull request's number, and the commit shortened the way git and
+// GitHub shorten it, so the version says what is in it. Nothing orders
+// builds by their version: the app installs whatever build its channel
+// has when it is not the one running. build-plan names a build by it and
+// publish-plan names it again, so what the app says it is and what the
+// list says it is are one.
+func buildVersion(gh releaseHub, tag, commit string) (string, error) {
+	file, err := gh.fileAt("cmd/speakertrail-app/appfiles.go", commit)
+	if err != nil {
+		return "", fmt.Errorf("the app's version at %s cannot be read: %w", commit, err)
+	}
+	m := appVersionLine.FindSubmatch(file)
+	if m == nil {
+		return "", fmt.Errorf("the app's version at %s is not a version", commit)
+	}
+	return string(m[1]) + "-" + tag + "." + commit[:min(len(commit), 7)], nil
+}
+
 func publishPlan(gh releaseHub, run, event, branch, commit string) (publishOf, error) {
 	no := func(why string) (publishOf, error) { return publishOf{notice: why}, nil }
 	zips, err := gh.builds(run)
@@ -67,17 +87,11 @@ func publishPlan(gh releaseHub, run, event, branch, commit string) (publishOf, e
 	if err := held(gh, channel, commit, head); err != nil {
 		return publishOf{}, err
 	}
-	// The app's version at the commit built, read and not run, the way
-	// builds.yml reads it.
-	file, err := gh.fileAt("cmd/speakertrail-app/appfiles.go", commit)
+	// The version build-plan named the build by, by the same rule.
+	version, err := buildVersion(gh, tag, commit)
 	if err != nil {
-		return publishOf{}, fmt.Errorf("the app's version at %s cannot be read: %w", commit, err)
+		return publishOf{}, err
 	}
-	m := appVersionLine.FindSubmatch(file)
-	if m == nil {
-		return publishOf{}, fmt.Errorf("the app's version at %s is not a version", commit)
-	}
-	version := string(m[1]) + "-" + tag + "." + commit[:min(len(commit), 7)]
 	return publishOf{
 		run: true, channel: channel, name: name, version: version,
 		commit: commit[:min(len(commit), 12)], zip: "app-" + channel + "-" + version + ".zip",
@@ -290,6 +304,20 @@ func firstFinding(text string) string {
 		}
 	}
 	return strings.TrimPrefix(first, "speakertrail-release: ")
+}
+
+// refused keeps why a command refused a build in file, for
+// not-published, and gives err back. Nothing is kept when err is nil or
+// file is empty. It was a shell wrapper round each step of publish.yml,
+// and is FrameFairy's refused, #57.
+func refused(file string, err error, w io.Writer) error {
+	if err == nil || file == "" {
+		return err
+	}
+	if werr := os.WriteFile(file, []byte(fmt.Sprintf("%v\n", err)), 0o644); werr != nil {
+		fmt.Fprintf(w, "the refusal could not be kept in %s: %v\n", file, werr)
+	}
+	return err
 }
 
 func publishPlanCommand(args []string) error {

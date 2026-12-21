@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -151,5 +153,68 @@ func TestABuildNotPublishedSaysWhyOnItsCommit(t *testing.T) {
 	}
 	if got := gh.doneWith("ready"); !slices.Equal(got, want) {
 		t.Errorf("marked %q", got)
+	}
+}
+
+// A command that refuses a build keeps why with -refusal, and
+// not-published says the first thing it names on the commit. One that
+// does not refuse keeps nothing. It was a shell wrapper round each step
+// of publish.yml, #57. Not parallel: harden takes the Developer ID out of
+// the environment of the whole test program.
+func TestARefusalIsKeptForNotPublished(t *testing.T) {
+	dir := t.TempDir()
+	team := filepath.Join(dir, "team-id.txt")
+	if err := os.WriteFile(team, []byte("not a team\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(dir, "missing.zip")
+	for name, run := range map[string]func(file string) error{
+		"check": func(file string) error { return check([]string{"-zip", missing, "-refusal", file}) },
+		"harden": func(file string) error {
+			return harden([]string{"-zip", missing, "-team-file", team, "-refusal", file})
+		},
+		"pack": func(file string) error {
+			return packCommand([]string{"-zip", missing, "-out", filepath.Join(dir, "packed"), "-refusal", file})
+		},
+		"sign": func(file string) error {
+			return sign([]string{"-zip", missing, "-channel", "main", "-out", filepath.Join(dir, "entry.json"), "-refusal", file})
+		},
+	} {
+		file := filepath.Join(dir, name+".txt")
+		err := run(file)
+		if err == nil {
+			t.Fatalf("%s took a zip that is not there", name)
+		}
+		kept, rerr := os.ReadFile(file)
+		if rerr != nil || string(kept) != err.Error()+"\n" {
+			t.Errorf("%s refused with %q and kept %q, %v", name, err, kept, rerr)
+		}
+	}
+
+	file := filepath.Join(dir, "refused.txt")
+	var log bytes.Buffer
+	if err := refused(file, nil, &log); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a command that did not refuse kept a refusal: %v", err)
+	}
+	why := errors.New("the build is refused:\n  Contents/MacOS/extra is a program it may not hold\n  and more")
+	if err := refused(file, why, &log); err != why {
+		t.Errorf("refused gave back %v, want %v", err, why)
+	}
+	text, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gh := newFakeHub(at)
+	if err := notPublished(gh, oldSHA, text, "https://example.com/run/1"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := gh.doneWith("ready"), []string{"ready " + oldSHA + " failure Not signed: Contents/MacOS/extra is a program it may not hold"}; !slices.Equal(got, want) {
+		t.Errorf("marked %q, want %q", got, want)
+	}
+	if err := refused(filepath.Join(dir, "no", "such", "folder"), why, &log); err != why || !strings.Contains(log.String(), "could not be kept") {
+		t.Errorf("a refusal that could not be kept gave %v and said %q", err, log.String())
 	}
 }

@@ -45,6 +45,7 @@ func packCommand(args []string) error {
 	listPath := fs.String("list", "", "the channel list, to patch against the builds it names")
 	assetsPath := fs.String("assets", "", "the release's files, as gh release view dev --json assets writes them")
 	channel := fs.String("channel", "", "the channel the build is of, whose build before it is patched against first")
+	refusal := fs.String("refusal", "", "where to keep why the build was refused, for not-published")
 	_ = fs.Parse(args)
 	b := bases{from: *from, client: &http.Client{}}
 	if r, err := readRelease(*listPath, *assetsPath); err != nil {
@@ -62,7 +63,7 @@ func packCommand(args []string) error {
 			fmt.Printf("::warning::The release holds %d of the %d files it may, so this build has at most %d patches.\n", len(r.assets), maxAssets, b.most)
 		}
 	}
-	return pack(*zipPath, *out, updates.NewPacker(), b, os.Stdout)
+	return refused(*refusal, pack(*zipPath, *out, updates.NewPacker(), b, os.Stdout), os.Stderr)
 }
 
 // pack writes the build in zipPath to out as the stored zip, its parts,

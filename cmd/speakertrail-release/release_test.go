@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -288,5 +290,54 @@ func TestAReleaseThatCannotBeReadIsAnError(t *testing.T) {
 		if _, err := readRelease(c[0], c[1]); err == nil {
 			t.Errorf("readRelease(%s, %s) read a release", filepath.Base(c[0]), filepath.Base(c[1]))
 		}
+	}
+}
+
+// release-now writes what the release holds for the steps after it: its
+// files, the channel list and the channel's entry, which readRelease and
+// sign read. One the release lacks is left out and is no error, since a
+// publish goes on without it. It was gh in publish.yml, #57.
+func TestReleaseNowWritesWhatTheReleaseHolds(t *testing.T) {
+	t.Parallel()
+	gh := newFakeHub(at)
+	made := at.Add(-time.Hour)
+	gh.put("channels.json", []byte(`{"channels":[{"channel":"main","url":"https://example.com/app-main-1.zip"}]}`), made)
+	gh.put("channel-pr-93.json", []byte(`{"channel":"pr-93"}`), made)
+	gh.put("channel-main.json", []byte(`{"channel":"main"}`), made)
+	gh.put("app-main-1.zip", []byte("zip"), made)
+	out := filepath.Join(t.TempDir(), "release")
+	var log bytes.Buffer
+	if err := releaseNow(gh, "pr-93", out, &log); err != nil {
+		t.Fatal(err)
+	}
+	r, err := readRelease(filepath.Join(out, "channels.json"), filepath.Join(out, "assets.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.zips(); !slices.Equal(got, []string{"app-main-1.zip"}) {
+		t.Errorf("the list points at %v", got)
+	}
+	if len(r.assets) != 4 || !r.created("app-main-1.zip").Equal(made) {
+		t.Errorf("the release's files are %v", r.assets)
+	}
+	if entry, err := os.ReadFile(filepath.Join(out, "channel-pr-93.json")); err != nil || string(entry) != `{"channel":"pr-93"}` {
+		t.Errorf("the channel's entry is %q, %v", entry, err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "channel-main.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("another channel's entry was written: %v", err)
+	}
+
+	// A channel with no entry yet, on a release with no list.
+	empty := newFakeHub(at)
+	out = filepath.Join(t.TempDir(), "release")
+	if err := releaseNow(empty, "pr-94", out, &log); err != nil {
+		t.Fatal(err)
+	}
+	names, err := os.ReadDir(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(names) != 1 || names[0].Name() != "assets.json" {
+		t.Errorf("for an empty release it wrote %v", names)
 	}
 }

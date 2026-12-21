@@ -43,7 +43,8 @@ then on every build comes from GitHub.
    no build and was not on the Updates page, as #93 was. A push builds
    only for a pull request open before it, and one opened at or after
    the push is built by its opening, so a commit is built once,
-   `speakertrail-release build-plan`. A pull request opened in conflict with
+   `speakertrail-release build-plan`, which also names the build by its
+   version, read from GitHub at the commit built. A pull request opened in conflict with
    main, and a second commit pushed in the same second as the opening,
    wait for the next push. A
    commit that only changes the docs against the build there is gets no
@@ -65,7 +66,8 @@ then on every build comes from GitHub.
    in the history of main or of the pull request it is for,
    `publish-plan`. It checks
    what the app links and asks for with `cmd/speakertrail-release check`,
-   in a step that has no key, and signs the app again with Tim's
+   in a step that has no key, reads what the release holds now with
+   `release-now`, and signs the app again with Tim's
    Developer ID and the hardened runtime, see
    [The Developer ID](#the-developer-id). A library whose code did not
    change keeps the bytes it was signed with in an earlier build, so it
@@ -82,7 +84,8 @@ then on every build comes from GitHub.
    pull request, and only then do the patches it lacks go up. An app that
    updates before they are there takes the piece of each file whose
    patch is missing. A build that is not published, whatever failed, says
-   why in that status, `not-published`. A branch publishes one build at a
+   why in that status, `not-published`, from what `check`, `harden`,
+   `pack` or `sign` kept with `-refusal`. A branch publishes one build at a
    time, and a publish waits for a Mac on GitHub, 5 to 15 minutes on
    GitHub's Apple silicon Macs since 30 November 2026. So the publish
    runs on an Intel Mac, `macos-26-intel`, GitHub's newest. The first
@@ -132,9 +135,6 @@ that file's piece, never the build its place on Updates.
 
 A build takes a few minutes after the push. A version reads like
 `0.1.0-pr9.e808a87`: the app's version, the channel and the commit.
-
-Until the pull request that adds this is merged, `publish.yml` is not on
-main, so nothing is published yet.
 
 ## What an update downloads
 

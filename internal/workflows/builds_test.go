@@ -252,3 +252,61 @@ func TestTheReleaseToolIsBuiltForEveryRunnerThatRunsIt(t *testing.T) {
 		}
 	}
 }
+
+// The steps of publish read what release-now wrote, where it wrote it:
+// signed-before and pack the channel list and the release's files, and
+// sign the channel's entry, which keeps an older build from replacing a
+// newer one. Each step that can refuse a build keeps why in the one file
+// not-published reads. publish.yml runs from main, so a path gone wrong
+// would show only on main's first publish after the merge, as a warning
+// or a build put in a newer one's place. #57.
+//
+// On the real disk: what is read is the repository's own publish.yml.
+func TestThePublishStepsReadWhatTheStepsBeforeWrote(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var publish struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				ID   string `yaml:"id"`
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &publish); err != nil {
+		t.Fatal(err)
+	}
+	runs := map[string]string{}
+	for _, s := range publish.Jobs["publish"].Steps {
+		key := s.ID
+		if key == "" {
+			key = s.Name
+		}
+		runs[key] = strings.Join(strings.Fields(s.Run), " ")
+	}
+	const refusal = `-refusal "$RUNNER_TEMP/refused.txt"`
+	for step, wants := range map[string][]string{
+		"release": {`speakertrail-release release-now`, `-channel "$CHANNEL"`, `-out "$RUNNER_TEMP/release"`},
+		"before":  {`-list "$RUNNER_TEMP/release/channels.json"`, `-assets "$RUNNER_TEMP/release/assets.json"`},
+		"pack":    {`-list "$RUNNER_TEMP/release/channels.json"`, `-assets "$RUNNER_TEMP/release/assets.json"`, refusal},
+		"sign":    {`-current "$RUNNER_TEMP/release/channel-$CHANNEL.json"`, refusal},
+		"check":   {refusal},
+		"harden":  {refusal},
+		"Say on the commit why it is not published": {`-refusal "$RUNNER_TEMP/refused.txt"`},
+	} {
+		run, ok := runs[step]
+		if !ok {
+			t.Errorf("publish.yml's publish job has no step %s", step)
+			continue
+		}
+		for _, want := range wants {
+			if !strings.Contains(run, want) {
+				t.Errorf("publish.yml's step %s runs %q, without %s", step, run, want)
+			}
+		}
+	}
+}

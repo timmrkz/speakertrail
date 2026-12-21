@@ -279,56 +279,45 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
 
-      - id: zip
-        if: steps.which.outputs.run == 'true'
-        name: Is there a zip to sign
-        env:
-          BUILT: ${{ runner.temp }}/build/app.zip
-          ZIP: ${{ steps.which.outputs.zip }}
-        run: |
-          mkdir -p dist
-          if [ -f "$BUILT" ]; then
-            mv "$BUILT" "dist/$ZIP"
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::The build left no app.zip, so there is nothing to sign."
-          fi
-
       # What the zip holds is read here, in a step that has no key, and a
       # build that is refused never reaches the step that has one. sign
       # reads it again before it signs, so the tool never signs what it
-      # has not read, whoever runs it. What a step that refuses says is
-      # kept in refused.txt, which not-published reads.
+      # has not read, whoever runs it. Each step that can refuse keeps why
+      # in refused.txt, which not-published reads.
       - id: check
-        if: steps.zip.outputs.ready == 'true'
+        if: steps.which.outputs.run == 'true'
         name: Check what it could do
+        run: speakertrail-release check -zip "$RUNNER_TEMP/build/app.zip" -refusal "$RUNNER_TEMP/refused.txt"
+
+      # What the release holds now: its files, the channel list and the
+      # channel's entry, in a step without any secret, since what the
+      # release holds is untrusted. The steps after read them, so they
+      # all see the same release. What cannot be had costs only the
+      # keeping, the patches and the order of entries. See releaseNow in
+      # release.go.
+      - id: release
+        if: steps.check.outcome == 'success'
+        name: What the release holds now
         env:
-          ZIP: ${{ steps.which.outputs.zip }}
-        run: |
-          if ! speakertrail-release check -zip "dist/$ZIP" 2> "$RUNNER_TEMP/said.txt"; then
-            mv "$RUNNER_TEMP/said.txt" "$RUNNER_TEMP/refused.txt"
-            cat "$RUNNER_TEMP/refused.txt" >&2
-            exit 1
-          fi
+          CHANNEL: ${{ steps.which.outputs.channel }}
+        run: speakertrail-release release-now -channel "$CHANNEL" -out "$RUNNER_TEMP/release"
 
       # The libraries of the builds the release holds, main's first, as
       # they were signed then. harden keeps such a copy in place of a
       # library it signed afresh when the two are the same signed code, so
       # a library whose code did not change is the same file in every
-      # build, #128. In a step without any secret, since what the release
-      # holds is untrusted, and harden checks a kept copy like any other.
-      # What cannot be had costs only the keeping. See kept.go.
+      # build, #128. In a step without any secret, and harden checks a
+      # kept copy like any other. What cannot be had costs only the
+      # keeping. See kept.go.
       - id: before
         if: steps.check.outcome == 'success'
         name: Earlier copies of the libraries
         continue-on-error: true
         env:
           CHANNEL: ${{ steps.which.outputs.channel }}
-        run: |
-          gh release view dev --json assets > "$RUNNER_TEMP/assets.json" || true
-          gh release download dev --pattern channels.json --dir "$RUNNER_TEMP" --clobber || true
-          speakertrail-release signed-before -list "$RUNNER_TEMP/channels.json" \
-            -assets "$RUNNER_TEMP/assets.json" -channel "$CHANNEL" -out "$RUNNER_TEMP/kept"
+        run: >-
+          speakertrail-release signed-before -list "$RUNNER_TEMP/release/channels.json"
+          -assets "$RUNNER_TEMP/release/assets.json" -channel "$CHANNEL" -out "$RUNNER_TEMP/kept"
 
       # Every build Tim gets is signed again with his Developer ID and the
       # hardened runtime, so no other program can put its code into the
@@ -344,13 +333,9 @@ jobs:
         env:
           SPEAKERTRAIL_DEVELOPER_ID: ${{ secrets.SPEAKERTRAIL_DEVELOPER_ID }}
           SPEAKERTRAIL_DEVELOPER_ID_PASSWORD: ${{ secrets.SPEAKERTRAIL_DEVELOPER_ID_PASSWORD }}
-          ZIP: ${{ steps.which.outputs.zip }}
-        run: |
-          if ! speakertrail-release harden -zip "dist/$ZIP" -kept "$RUNNER_TEMP/kept" 2> "$RUNNER_TEMP/said.txt"; then
-            mv "$RUNNER_TEMP/said.txt" "$RUNNER_TEMP/refused.txt"
-            cat "$RUNNER_TEMP/refused.txt" >&2
-            exit 1
-          fi
+        run: >-
+          speakertrail-release harden -zip "$RUNNER_TEMP/build/app.zip" -kept "$RUNNER_TEMP/kept"
+          -refusal "$RUNNER_TEMP/refused.txt"
 
       # The zip the build left deflates every file. Packed again, each file
       # is stored as it is, and its parts and pieces let an app that knows
@@ -368,45 +353,20 @@ jobs:
         if: steps.check.outcome == 'success'
         name: Pack it in parts
         env:
-          ZIP: ${{ steps.which.outputs.zip }}
           CHANNEL: ${{ steps.which.outputs.channel }}
-        # The release's files and the channel list are the ones the step
-        # before read, so the builds patched against are the same.
-        run: |
-          if ! speakertrail-release pack -zip "dist/$ZIP" -out "$RUNNER_TEMP/packed" \
-            -channel "$CHANNEL" -list "$RUNNER_TEMP/channels.json" -assets "$RUNNER_TEMP/assets.json" \
-            2> "$RUNNER_TEMP/said.txt"; then
-            mv "$RUNNER_TEMP/said.txt" "$RUNNER_TEMP/refused.txt"
-            cat "$RUNNER_TEMP/refused.txt" >&2
-            exit 1
-          fi
+        run: >-
+          speakertrail-release pack -zip "$RUNNER_TEMP/build/app.zip" -out "$RUNNER_TEMP/packed"
+          -channel "$CHANNEL" -list "$RUNNER_TEMP/release/channels.json" -assets "$RUNNER_TEMP/release/assets.json"
+          -refusal "$RUNNER_TEMP/refused.txt"
 
-      - id: key
-        if: steps.pack.outcome == 'success'
-        name: Is there an update key
-        env:
-          KEY: ${{ secrets.SPEAKERTRAIL_UPDATE_KEY }}
-        run: |
-          if [ -z "$KEY" ] || [ ! -s cmd/speakertrail-app/update-key.txt ]; then
-            echo "::notice::No update key yet, so nothing is published. See docs/UPDATES.md, The keys."
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      # The channel's entry there is now, read in a step without the key,
-      # so sign does not put a build in the place of one made after it, a
+      # The channel's entry there was is the one release-now read, so
+      # sign does not put a build in the place of one made after it, a
       # run of an older commit made again. See orderEntry in
-      # cmd/speakertrail-release.
-      - if: steps.key.outputs.ready == 'true'
-        name: The entry there is now
-        env:
-          CHANNEL: ${{ steps.which.outputs.channel }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/current"
-          gh release download dev --pattern "channel-$CHANNEL.json" --dir "$RUNNER_TEMP/current" --clobber || true
-
+      # cmd/speakertrail-release. With the Developer ID, sign refuses a
+      # build that is not signed with it and the hardened runtime
+      # throughout, so it is never lost on the way without anyone seeing.
       - id: sign
-        if: steps.key.outputs.ready == 'true'
+        if: steps.pack.outcome == 'success'
         name: Sign it
         env:
           SPEAKERTRAIL_UPDATE_KEY: ${{ secrets.SPEAKERTRAIL_UPDATE_KEY }}
@@ -420,21 +380,13 @@ jobs:
           # keeps, signed into the entry so the app never takes an older
           # build of a channel in a newer one's place.
           MADE: ${{ github.event.workflow_run.created_at }}
-        # With the Developer ID, sign refuses a build that is not signed
-        # with it and the hardened runtime throughout, so it is never lost
-        # on the way without anyone seeing.
-        run: |
-          if ! speakertrail-release sign -team "$TEAM" \
-            -made "$MADE" -current "$RUNNER_TEMP/current/channel-$CHANNEL.json" \
-            -zip "dist/$ZIP" -parts "$RUNNER_TEMP/packed/parts.json" \
-            -channel "$CHANNEL" -name "$NAME" \
-            -version "$VERSION" -commit "$COMMIT" \
-            -url "https://github.com/$GH_REPO/releases/download/dev/$ZIP" \
-            -out "dist/channel-$CHANNEL.json" 2> "$RUNNER_TEMP/said.txt"; then
-            mv "$RUNNER_TEMP/said.txt" "$RUNNER_TEMP/refused.txt"
-            cat "$RUNNER_TEMP/refused.txt" >&2
-            exit 1
-          fi
+        run: >-
+          speakertrail-release sign -team "$TEAM"
+          -made "$MADE" -current "$RUNNER_TEMP/release/channel-$CHANNEL.json"
+          -zip "$RUNNER_TEMP/build/app.zip" -parts "$RUNNER_TEMP/packed/parts.json"
+          -channel "$CHANNEL" -name "$NAME" -version "$VERSION" -commit "$COMMIT"
+          -url "https://github.com/$GH_REPO/releases/download/dev/$ZIP"
+          -out "$RUNNER_TEMP/entry.json" -refusal "$RUNNER_TEMP/refused.txt"
 
       # The pieces the release lacks, the zip, the stored zip packed and
       # the parts, then the entry, then Ready to update to on a pull
@@ -448,8 +400,8 @@ jobs:
           CHANNEL: ${{ steps.which.outputs.channel }}
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: >-
-          speakertrail-release publish -zip "dist/$ZIP" -as "$ZIP"
-          -packed "$RUNNER_TEMP/packed" -entry "dist/channel-$CHANNEL.json"
+          speakertrail-release publish -zip "$RUNNER_TEMP/build/app.zip" -as "$ZIP"
+          -packed "$RUNNER_TEMP/packed" -entry "$RUNNER_TEMP/entry.json"
           -channel "$CHANNEL" -commit "$SHA"
 
       # This workflow runs from main, so a build it does not publish fails

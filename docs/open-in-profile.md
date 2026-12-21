@@ -96,7 +96,8 @@ A small package, `internal/browser`, with no knowledge of the interface:
   check every argument.
 - `Open(ctx, app, folder, link string, background bool) error` checks the
   link, checks the folder against `Profiles` again, then runs
-  `exec.CommandContext(ctx, "open", Command(...)...)`. Never through a shell.
+  `exec.CommandContext(ctx, programs.Open, Command(...)...)`, `/usr/bin/open`
+  by its full path. Never through a shell.
 
 Never plain `open <link>`, and never AppleScript window lookups. Chrome's
 AppleScript does not say which profile a window belongs to.

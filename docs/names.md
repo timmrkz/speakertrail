@@ -137,7 +137,9 @@ No name read right before is read wrong now. The three names that went
 from no name to a family name are written family name first, with the
 link the other way round: "Zhang Wei" at `wei-zhang`, "Kessler Jonas"
 and "Beispiel Mara". They are invented, and the person page shows them
-so. Both real cases Tim reported, on 7 and 15 December, were the other
+so. Tim chose this on 21 December 2026: greet the first name
+as the person page shows it, and accept that such a name is greeted by
+its family name. Both real cases Tim reported, on 7 and 15 December, were the other
 way, "Jonas Probe" at `probejonas`, which the sets did not hold, and
 which is greeted right now. `names.tsv` holds two such names since, 153
 in all.

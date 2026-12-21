@@ -16,6 +16,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/spf13/afero"
 
+	"github.com/timmrkz/speakertrail/internal/programs"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
@@ -284,7 +285,7 @@ func loads(program string) error {
 
 // launchApp opens an app the way Finder does, as a new instance.
 func launchApp(app string) error {
-	return exec.Command("open", "-n", app).Run()
+	return exec.Command(programs.Open, "-n", app).Run()
 }
 
 // undoIfUnstarted is startTrial for main, in the app's folder.

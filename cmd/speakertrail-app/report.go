@@ -16,6 +16,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/timmrkz/speakertrail/internal/programs"
 	"github.com/timmrkz/speakertrail/internal/speech/asr"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
@@ -81,8 +82,8 @@ func machine() aboutMachine {
 		OS: runtime.GOOS, Arch: runtime.GOARCH, MemoryGB: asr.ThisMachine().Memory >> 30,
 	}
 	if runtime.GOOS == "darwin" {
-		a.OSVersion = asked("sw_vers", "-productVersion")
-		a.Chip = asked("sysctl", "-n", "machdep.cpu.brand_string")
+		a.OSVersion = asked(programs.SwVers, "-productVersion")
+		a.Chip = asked(programs.Sysctl, "-n", "machdep.cpu.brand_string")
 	}
 	return a
 }
@@ -267,9 +268,9 @@ func logName(path string) string {
 func showInFolder(path string) error {
 	var cmd *exec.Cmd
 	if runtime.GOOS == "darwin" {
-		cmd = exec.Command("open", "-R", path)
+		cmd = exec.Command(programs.Open, "-R", path)
 	} else {
-		cmd = exec.Command("xdg-open", filepath.Dir(path))
+		cmd = exec.Command(programs.XDGOpen, filepath.Dir(path))
 	}
 	if err := cmd.Start(); err != nil {
 		return err

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/programs"
 )
 
 // A llama-server left behind. FrameFairy's engine/leftover.go.
@@ -142,7 +144,7 @@ func alive(pid int) bool {
 // port and the same model. The command line is compared as a whole, so a
 // model path with a space in it still matches.
 func isThatServer(n serverNote) bool {
-	out, err := exec.Command("ps", "-p", strconv.Itoa(n.PID), "-o", "args=").Output()
+	out, err := exec.Command(programs.PS, "-p", strconv.Itoa(n.PID), "-o", "args=").Output()
 	if err != nil {
 		return false
 	}

@@ -169,7 +169,9 @@ moves the other two with it, and holds Ubuntu's back while it waits.
 Node's moves by hand, with `.node-version`, since Dependabot cannot
 change that file in the same pull request. `make lint` takes golangci-lint
 from the image, `SPEAKERTRAIL_CI_TOOLS`, and in CI fails rather than
-fetch a version the image lacks. `internal/workflows` fails when the
+fetch a version the image lacks. Elsewhere it fetches it and checks it
+against the SHA-256 the Makefile keeps for each machine, never against
+the checksums file of the same release. `internal/workflows` fails when the
 Makefile's golangci-lint, `go.mod`'s Go or `.node-version`'s Node and
 the image's part. Node is in the image where FrameFairy's jobs take it
 from the runner's tool cache: that holds only the newest Node 22, so

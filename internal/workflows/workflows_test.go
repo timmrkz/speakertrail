@@ -394,6 +394,47 @@ func TestTheCIImageCarriesTheGolangciLintTheMakefilePins(t *testing.T) {
 	}
 }
 
+// make lint fetches golangci-lint on a Mac or in a cloud session and
+// checks it against a SHA-256 the Makefile keeps, one for each machine,
+// never against the checksums file of the same release, which a release
+// swapped on github.com would swap too. Every one names the version the
+// Makefile pins, so raising it without them fails here and not on Tim's
+// Mac, and Linux on Intel is the one the CI image checks.
+func TestTheMakefilePinsGolangciLintBySum(t *testing.T) {
+	t.Parallel()
+	read := func(name ...string) string {
+		b, err := os.ReadFile(filepath.Join(append([]string{"..", ".."}, name...)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	makefile := read("Makefile")
+	version := regexp.MustCompile(`(?m)^GOLANGCI_LINT_VERSION := (\S+)$`).FindStringSubmatch(makefile)
+	if version == nil {
+		t.Fatal("the Makefile pins no golangci-lint")
+	}
+	if strings.Contains(makefile, "checksums.txt") {
+		t.Error("the Makefile checks golangci-lint against the checksums file of its own release")
+	}
+	sums := map[string]string{}
+	for _, m := range regexp.MustCompile(`\b([0-9a-f]{64})=golangci-lint-(\S+)-(\w+-\w+)\.tar\.gz\b`).FindAllStringSubmatch(makefile, -1) {
+		if m[2] != version[1] {
+			t.Errorf("the Makefile keeps a sum of golangci-lint %s for %s, and pins %s", m[2], m[3], version[1])
+		}
+		sums[m[3]] = m[1]
+	}
+	for _, machine := range []string{"darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"} {
+		if sums[machine] == "" {
+			t.Errorf("the Makefile keeps no sum of golangci-lint for %s", machine)
+		}
+	}
+	docker := regexp.MustCompile(`golangci-lint-\S+-linux-amd64\.tar\.gz\s*\\\s*\n\s*([0-9a-f]{64})`).FindStringSubmatch(read("docker", "ci", "Dockerfile"))
+	if docker == nil || docker[1] != sums["linux-amd64"] {
+		t.Errorf("the CI image checks golangci-lint for linux-amd64 by another sum than the Makefile keeps")
+	}
+}
+
 // Every job takes Node from .node-version, the full version, and the CI
 // image brings the same Node. A workflow that names a Node of its own
 // would test with another. Ported from FrameFairy. And every job that

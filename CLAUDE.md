@@ -36,6 +36,7 @@ Start with [README.md](README.md). In short:
 | Exa, whether a place is in NRW, whose profile a link is | `internal/search/`, `internal/place/`, `internal/linkedin/` | [docs/api.md](docs/api.md#people) |
 | the search on People: names, profiles and notes, with a slip | `internal/find/`, `internal/store/words.go` | [docs/api.md](docs/api.md#people) |
 | opening LinkedIn in Tim's Chrome profile | `internal/browser/` | [docs/open-in-profile.md](docs/open-in-profile.md) |
+| the system programs the app starts, by their full path | `internal/programs/` | |
 | interface, Svelte 5 | `web/` | [docs/INTERFACE.md](docs/INTERFACE.md) |
 | the walks on the real Go side, the bridge | `cmd/speakertrail-app/bridge_test.go`, `routes.go`, `web/bridge/`, `web/walks/bridge/` | [docs/INTERFACE.md](docs/INTERFACE.md#the-bridge) |
 | build, the .app bundle | `Makefile`, `cmd/speakertrail-release/`, `scripts/` | [docs/BUILD.md](docs/BUILD.md) |
@@ -274,7 +275,10 @@ messages, pull request text, code comments and chat replies.
   The app's log never names a person either: whatever shows a person's
   words is marked `data-personal`, see [docs/LOGGING.md](docs/LOGGING.md).
 - **Untrusted input.** What Exa answers is untrusted. The interface shows
-  it as text, never as HTML.
+  it as text, never as HTML, held by `web/src/lib/sinks.test.ts`.
+- **System programs by their full path.** The app starts `open`, `ps` and
+  the like from `internal/programs`, never by name from the search path,
+  held by `TestNoProgramByName`.
 - **What runs on its own goroutine is tested from several at once.** Every
   Go test runs under the race detector, and anything asynchronous, a run
   above all, has a test that uses it from several goroutines at once.

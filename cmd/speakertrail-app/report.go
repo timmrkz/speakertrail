@@ -16,6 +16,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/timmrkz/speakertrail/internal/programs"
 	"github.com/timmrkz/speakertrail/internal/speech/asr"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
@@ -81,8 +82,8 @@ func machine() aboutMachine {
 		OS: runtime.GOOS, Arch: runtime.GOARCH, MemoryGB: asr.ThisMachine().Memory >> 30,
 	}
 	if runtime.GOOS == "darwin" {
-		a.OSVersion = asked("sw_vers", "-productVersion")
-		a.Chip = asked("sysctl", "-n", "machdep.cpu.brand_string")
+		a.OSVersion = asked(programs.SwVers, "-productVersion")
+		a.Chip = asked(programs.Sysctl, "-n", "machdep.cpu.brand_string")
 	}
 	return a
 }
@@ -267,10 +268,30 @@ func logName(path string) string {
 func showInFolder(path string) error {
 	var cmd *exec.Cmd
 	if runtime.GOOS == "darwin" {
-		cmd = exec.Command("open", "-R", path)
+		cmd = exec.Command(programs.Open, "-R", path)
 	} else {
-		cmd = exec.Command("xdg-open", filepath.Dir(path))
+		cmd = exec.Command(programs.XDGOpen, filepath.Dir(path))
 	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
+
+// openLink opens a link in the browser macOS opens links in, or on Linux
+// the desktop's. It stands in for Wails' Browser.OpenURL, which starts
+// open by name from the search path, see internal/programs. It waits for
+// nothing, and nothing is left behind once the program it starts ends.
+func openLink(link string) error {
+	if !strings.HasPrefix(link, "https://") {
+		return fmt.Errorf("%q is not a link the app opens", link)
+	}
+	opener := programs.XDGOpen
+	if runtime.GOOS == "darwin" {
+		opener = programs.Open
+	}
+	cmd := exec.Command(opener, link)
 	if err := cmd.Start(); err != nil {
 		return err
 	}

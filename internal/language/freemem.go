@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/timmrkz/speakertrail/internal/programs"
 )
 
 // Whether a model fits in the memory that is free now. FrameFairy's
@@ -33,7 +35,7 @@ import (
 func FreeMemory() int64 {
 	switch runtime.GOOS {
 	case "darwin":
-		out, err := exec.Command("vm_stat").Output()
+		out, err := exec.Command(programs.VMStat).Output()
 		if err != nil {
 			return 0
 		}
@@ -127,7 +129,7 @@ func inGB(n int64) string {
 // runningServers is the process numbers of the llama-servers the system
 // runs now.
 func runningServers() []string {
-	out, err := exec.Command("ps", "-axo", "pid=,comm=").Output()
+	out, err := exec.Command(programs.PS, "-axo", "pid=,comm=").Output()
 	if err != nil {
 		return nil
 	}

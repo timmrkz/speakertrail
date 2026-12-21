@@ -17,6 +17,8 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+
+	"github.com/timmrkz/speakertrail/internal/programs"
 )
 
 // Apps are the browsers whose profiles the app can name, and the folder
@@ -137,7 +139,7 @@ func Open(ctx context.Context, support, app, folder, link string) error {
 		return fmt.Errorf("%s has no profile %q any more. Choose another in Settings", app, folder)
 	}
 	// Never through a shell: every argument goes to open as it is.
-	if out, err := exec.CommandContext(ctx, "open", Command(app, folder, link, false)...).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, programs.Open, Command(app, folder, link, false)...).CombinedOutput(); err != nil {
 		return fmt.Errorf("%s did not open: %s", app, strings.TrimSpace(string(out)))
 	}
 	return nil

@@ -57,8 +57,7 @@
 #    build of the first, whose result nobody wants any more. It leaves the
 #    zip as an artifact called build, and nothing else.
 #
-# Only branches of this repository are built. Until the key is made,
-# nothing is built and the build says why.
+# Only branches of this repository are built.
 name: Builds to update to
 
 on:
@@ -85,6 +84,10 @@ jobs:
       channel: ${{ steps.which.outputs.channel }}
       number: ${{ steps.which.outputs.number }}
       sha: ${{ steps.which.outputs.sha }}
+      # The build's version and commit, as the app shows them, read from
+      # GitHub at the commit built. See named in plan.go.
+      version: ${{ steps.which.outputs.version }}
+      commit: ${{ steps.which.outputs.commit }}
       # needs says false for a commit that needs no build of its own, and
       # nothing when it did not run.
       build: ${{ steps.needs.outputs.build || steps.which.outputs.build }}
@@ -160,53 +163,12 @@ jobs:
           # the pull request's own.
           ref: ${{ needs.which.outputs.sha }}
 
-      # Only the public half is looked at here. The private half is
-      # publish.yml's, and a build made without it would never be signed.
-      - id: key
-        name: Is there an update key
-        run: |
-          if [ ! -s cmd/speakertrail-app/update-key.txt ]; then
-            echo "::notice::No update key yet, so nothing is built to update to. See docs/UPDATES.md, The keys."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - id: what
-        if: steps.key.outputs.ready == 'true'
-        name: What this build is
-        env:
-          NUMBER: ${{ needs.which.outputs.number }}
-          SHA: ${{ needs.which.outputs.sha }}
-        # A build is named by the commit it was made from, the way git and
-        # GitHub shorten it, so its version says what is in it. Nothing
-        # orders builds by their version: the app installs whatever build
-        # its channel has when it is not the one running. publish.yml works
-        # the version out again by the same rule, so what the app says it
-        # is and what the list says it is are one.
-        run: |
-          app=$(awk -F'"' '/^const appVersion = /{ print $2; exit }' cmd/speakertrail-app/appfiles.go)
-          short=$(echo "$SHA" | cut -c1-7)
-          if [ -n "$NUMBER" ]; then
-            channel="pr-$NUMBER"
-            version="$app-pr$NUMBER.$short"
-          else
-            channel=main
-            version="$app-main.$short"
-          fi
-          {
-            echo "channel=$channel"
-            echo "version=$version"
-            echo "commit=$(echo "$SHA" | cut -c1-12)"
-          } >> "$GITHUB_OUTPUT"
-
       # Go, Node and Go's build cache, as CI's jobs set them up, so the
       # build Tim installs is made with the Go and Node CI tested with,
       # the ones docker/ci/Dockerfile and .node-version pin. The build
       # cache is the one this job saves on main after every push, below.
       # Ported from FrameFairy's builds.yml.
       - id: prepare
-        if: steps.key.outputs.ready == 'true'
         uses: ./.github/actions/prepare
         with:
           key: go-v1-app-${{ runner.os }}-${{ needs.which.outputs.sha }}
@@ -219,8 +181,7 @@ jobs:
       # Both caches are named by the processor the app is for, ARM64, not
       # by the runner's, so the ones made on the Apple silicon Mac are
       # still found from the Intel Mac.
-      - if: steps.key.outputs.ready == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/llama
           key: llama-${{ runner.os }}-ARM64-${{ hashFiles('scripts/build-llama.sh') }}
@@ -229,19 +190,23 @@ jobs:
       # not answer: main's build of 8cb6345 on 1 December 2026, which got
       # 618 three times. It is kept until its pin in carry.go or the
       # module's version in go.sum changes. See docs/BUILD.md.
-      - if: steps.key.outputs.ready == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/speech
           key: speech-${{ runner.os }}-ARM64-${{ hashFiles('cmd/speakertrail-release/carry.go', 'go.sum') }}
 
+      # Through the environment, never pasted into the shell, like every
+      # value a step did not write itself.
       - name: The app
-        if: steps.key.outputs.ready == 'true'
+        env:
+          VERSION: ${{ needs.which.outputs.version }}
+          CHANNEL: ${{ needs.which.outputs.channel }}
+          COMMIT: ${{ needs.which.outputs.commit }}
         run: >-
           make app
-          BUILD_VERSION='${{ steps.what.outputs.version }}'
-          BUILD_CHANNEL='${{ steps.what.outputs.channel }}'
-          BUILD_COMMIT='${{ steps.what.outputs.commit }}'
+          BUILD_VERSION="$VERSION"
+          BUILD_CHANNEL="$CHANNEL"
+          BUILD_COMMIT="$COMMIT"
 
       # One entry at the top, Speaker Trail.app, which is what Wails'
       # updater asks of a zip. --norsrc, because ditto otherwise adds a ._
@@ -249,17 +214,10 @@ jobs:
       # would unpack them into the bundle. The signature is inside the
       # program, not in attributes, so nothing is lost. The zip is named and
       # signed by publish.yml.
-      - id: zip
-        if: steps.key.outputs.ready == 'true'
-        name: Pack it
-        run: |
-          mkdir -p dist
-          ditto -c -k --norsrc --keepParent "bin/Speaker Trail.app" dist/app.zip
-          ls -l dist
-          echo "built=true" >> "$GITHUB_OUTPUT"
+      - name: Pack it
+        run: mkdir -p dist && ditto -c -k --norsrc --keepParent "bin/Speaker Trail.app" dist/app.zip
 
-      - if: steps.zip.outputs.built == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build
           path: dist/app.zip
@@ -271,8 +229,7 @@ jobs:
       # Saved after the upload, so no upload sits between a push and its
       # build on the Updates page: on main, where every build starts from
       # it, and on a branch only when none was found.
-      - if: steps.zip.outputs.built == 'true'
-        uses: ./.github/actions/save
+      - uses: ./.github/actions/save
         with:
           key: go-v1-app-${{ runner.os }}-${{ needs.which.outputs.sha }}
           save: ${{ needs.which.outputs.channel == 'main' || steps.prepare.outputs.matched-key == '' }}

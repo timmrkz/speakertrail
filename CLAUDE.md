@@ -36,6 +36,7 @@ Start with [README.md](README.md). In short:
 | Exa, whether a place is in NRW, whose profile a link is | `internal/search/`, `internal/place/`, `internal/linkedin/` | [docs/api.md](docs/api.md#people) |
 | the search on People: names, profiles and notes, with a slip | `internal/find/`, `internal/store/words.go` | [docs/api.md](docs/api.md#people) |
 | opening LinkedIn in Tim's Chrome profile | `internal/browser/` | [docs/open-in-profile.md](docs/open-in-profile.md) |
+| the system programs the app starts, by their full path | `internal/programs/` | |
 | interface, Svelte 5 | `web/` | [docs/INTERFACE.md](docs/INTERFACE.md) |
 | the walks on the real Go side, the bridge | `cmd/speakertrail-app/bridge_test.go`, `routes.go`, `web/bridge/`, `web/walks/bridge/` | [docs/INTERFACE.md](docs/INTERFACE.md#the-bridge) |
 | build, the .app bundle | `Makefile`, `cmd/speakertrail-release/`, `scripts/` | [docs/BUILD.md](docs/BUILD.md) |

@@ -80,7 +80,7 @@ func main() {
 	})
 	w := wire(answers, e, dir, shell{
 		tell:    tell,
-		openURL: func(url string) error { return app.Browser.OpenURL(url) },
+		openURL: openLink,
 		pick: func() ([]string, error) {
 			return app.Dialog.OpenFile().
 				SetTitle("Attach screenshots or recordings").

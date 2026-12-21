@@ -278,3 +278,23 @@ func showInFolder(path string) error {
 	go func() { _ = cmd.Wait() }()
 	return nil
 }
+
+// openLink opens a link in the browser macOS opens links in, or on Linux
+// the desktop's. It stands in for Wails' Browser.OpenURL, which starts
+// open by name from the search path, see internal/programs. It waits for
+// nothing, and nothing is left behind once the program it starts ends.
+func openLink(link string) error {
+	if !strings.HasPrefix(link, "https://") {
+		return fmt.Errorf("%q is not a link the app opens", link)
+	}
+	opener := programs.XDGOpen
+	if runtime.GOOS == "darwin" {
+		opener = programs.Open
+	}
+	cmd := exec.Command(opener, link)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}

@@ -106,8 +106,8 @@ Where a skill and `CLAUDE.md` disagree, `CLAUDE.md` wins here.
 | who can reach what | Tim, anyone on the public repository, the dependencies, what Exa answers, the language model's answer, the update feed, a page or program on the same Mac |
 | one reader per kind of input | `updates.Parse` and `ParseParts` for the feed, `ApplyPatch` for a part, each fuzzed in `internal/updates` |
 | the keychain, never a file or a command line | except the Exa key, in a file only Tim's account can read, by Tim's choice, see Built like FrameFairy in `CLAUDE.md`. Never on a command line |
-| encode on the way out | what Exa answers is shown as text, never as HTML, see Untrusted input in `CLAUDE.md`. `web/src/lib/sinks.test.ts` fails on any way the window could write HTML from text |
-| a fixed program from a known place | the system programs the app starts are named by their full path in `internal/programs`, held by `TestNoProgramByName`. llama-server is the one beside the app |
+| encode on the way out | what Exa answers is shown as text, never as HTML, see Untrusted input in `CLAUDE.md`. `web/src/lib/sinks.test.ts` fails on the ways the browser offers to read text as HTML or run it as code, the ones it lists |
+| a fixed program from a known place | the system programs the app starts are named by their full path in `internal/programs`, held by `TestNoProgramByName`, which also refuses Wails' `Browser.OpenURL`, since it starts `open` by name. llama-server is the one beside the app |
 | personal data | names, roles and profile links stay on Tim's Mac, see Personal data in `CLAUDE.md` |
 | a linter bans the API by name | forbidigo in `.golangci.yml`, for now only Go's standard `log` |
 | signing: check before the key, judge from main, compare by commit | `publish.yml` and `cmd/speakertrail-release`, see [UPDATES.md](UPDATES.md) |

@@ -274,7 +274,10 @@ messages, pull request text, code comments and chat replies.
   The app's log never names a person either: whatever shows a person's
   words is marked `data-personal`, see [docs/LOGGING.md](docs/LOGGING.md).
 - **Untrusted input.** What Exa answers is untrusted. The interface shows
-  it as text, never as HTML.
+  it as text, never as HTML, held by `web/src/lib/sinks.test.ts`.
+- **System programs by their full path.** The app starts `open`, `ps` and
+  the like from `internal/programs`, never by name from the search path,
+  held by `TestNoProgramByName`.
 - **What runs on its own goroutine is tested from several at once.** Every
   Go test runs under the race detector, and anything asynchronous, a run
   above all, has a test that uses it from several goroutines at once.

@@ -287,7 +287,10 @@ const (
 // What cannot be had is a warning and left out, never an error, since it
 // costs only the copies kept, the patches and the order of entries, and
 // the steps that read it say so. It was gh in two steps of publish.yml,
-// each run with || true, #57. A publish runs one at a time for a
+// each run with || true, #57. FrameFairy has no such command: there
+// signed-before and pack read the release themselves, from its public
+// addresses. Here they read the files this writes, as they read gh's
+// before, so they stay as they were and every step sees one release. A publish runs one at a time for a
 // channel, so the channel's entry read here is still the one there when
 // sign reads it.
 func releaseNow(gh releaseHub, channel, out string, log io.Writer) error {

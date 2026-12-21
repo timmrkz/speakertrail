@@ -87,7 +87,7 @@ A small package, `internal/browser`, with no knowledge of the interface:
 - `Profiles(app string) ([]Profile, error)` reads
   `~/Library/Application Support/<folder>/Local State` and returns each
   profile's folder and name. The folder for each browser is the table
-  `browsers` in `internal/browser/browser.go`, Chrome first.
+  `Apps` in `internal/browser/browser.go`, Chrome first.
 - `CheckLink(link string) error` passes only a link that parses with
   `net/url`, uses `https`, and has no spaces. A crawled link is untrusted, see
   the warning above.

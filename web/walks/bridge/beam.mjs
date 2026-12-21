@@ -39,15 +39,19 @@ function beamsOff(page) {
       // lie inside that. One that scrolls, like the list on People, hides
       // only what is scrolled out of sight, and scrolling shows it whole
       // (#226). So there the line is cut only when it is longer than the
-      // room the scroller shows, and further out it is measured where
-      // scrolling would bring it into sight.
+      // room the scroller shows, or lies further than it can scroll, past
+      // its top or its left edge, and further out it is measured where
+      // scrolling would bring it into sight. FrameFairy's beamsOff has no
+      // list with a beam on its rows, so it counts no scrolling.
       const scrolls = (v) => v === 'auto' || v === 'scroll'
       const seen = { ...line }
       // Moves seen along one axis, from its start to its end, into the
-      // room from lo to hi, and says whether it fits there.
-      const into = (start, end, lo, hi) => {
+      // room from lo to hi, as far as the scroller can move what it holds,
+      // back by up and on by down, and says whether it fits there.
+      const into = (start, end, lo, hi, up, down) => {
         if (seen[end] - seen[start] > hi - lo + 0.05) return false
         const by = seen[start] < lo ? lo - seen[start] : seen[end] > hi ? hi - seen[end] : 0
+        if (by > up + 0.05 || -by > down + 0.05) return false
         seen[start] += by
         seen[end] += by
         return true
@@ -57,8 +61,12 @@ function beamsOff(page) {
         if (es.overflowX === 'visible' && es.overflowY === 'visible') continue
         const e = el.getBoundingClientRect()
         const clip = { left: e.left + px(es.borderLeftWidth), right: e.right - px(es.borderRightWidth), top: e.top + px(es.borderTopWidth), bottom: e.bottom - px(es.borderBottomWidth) }
-        const fitsX = scrolls(es.overflowX) ? into('left', 'right', clip.left, clip.left + el.clientWidth) : seen.left >= clip.left - 0.05 && seen.right <= clip.right + 0.05
-        const fitsY = scrolls(es.overflowY) ? into('top', 'bottom', clip.top, clip.top + el.clientHeight) : seen.top >= clip.top - 0.05 && seen.bottom <= clip.bottom + 0.05
+        const fitsX = scrolls(es.overflowX)
+          ? into('left', 'right', clip.left, clip.left + el.clientWidth, el.scrollLeft, el.scrollWidth - el.clientWidth - el.scrollLeft)
+          : seen.left >= clip.left - 0.05 && seen.right <= clip.right + 0.05
+        const fitsY = scrolls(es.overflowY)
+          ? into('top', 'bottom', clip.top, clip.top + el.clientHeight, el.scrollTop, el.scrollHeight - el.clientHeight - el.scrollTop)
+          : seen.top >= clip.top - 0.05 && seen.bottom <= clip.bottom + 0.05
         if (!fitsX || !fitsY) {
           off.push(`the beam of ${name} is cut off by ${el === host ? 'the control itself' : `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`}, which clips at the inside of its line`)
           break

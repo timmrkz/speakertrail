@@ -114,6 +114,11 @@ type Data struct {
 	// Started says the starting searches were added once, so a search
 	// removed later does not come back.
 	Started bool `json:"started"`
+	// Regreeted says the first messages that greeted a family name were
+	// mended once, see Regreet, so a greeting Tim writes later is never
+	// changed. A build before 19 December 2026 drops it, so after a
+	// switch to one and back they are mended once more.
+	Regreeted bool `json:"regreeted,omitempty"`
 	// DraftTimes are how long the last drafts took, newest last, so the
 	// next one says about how long is left from earlier work rather than
 	// from a guess. See internal/draft.

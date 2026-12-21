@@ -240,6 +240,25 @@ func (t Template) walk() (map[string]bool, error) {
 	return reached, nil
 }
 
+// NoName stands in a first message where a first name would go when the
+// name holds none for sure, and WithoutName takes it out with what stood
+// only for it: the spaces and a comma before it, "Hallo #first_name#," as
+// "Hallo,", "dir, #first_name#?" as "dir?", and at the start of a line
+// the mark after it, "#first_name#! Schön" as "Schön". A guess may be the
+// family name, and a … there would go out if Tim forgot it (Tim, 7
+// December 2026).
+const NoName = "\x00first\x00"
+
+var nameless = regexp.MustCompile(`(^|\n)[ \t]*` + NoName + `[,!.]?[ \t]*|,?[ \t]*` + NoName)
+
+// WithoutName takes NoName out of a message, see NoName.
+func WithoutName(m string) string {
+	if !strings.Contains(m, NoName) {
+		return m
+	}
+	return strings.TrimLeft(nameless.ReplaceAllString(m, "$1"), " \t\n")
+}
+
 // fieldLetters is the most letters each field brings into a message: the
 // schema's limits for the model's, and a long first name.
 var fieldLetters = map[string]int{FirstNameField: 40, PortraitField: 40, ReasonField: 120}

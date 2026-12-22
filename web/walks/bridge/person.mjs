@@ -370,17 +370,19 @@ const walks = [
       const was = await person(page, 1003)
       await page.locator('.detail-pane .person .actions a.btn').waitFor()
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))))
-      // The caret in the notes, after what is typed there, and the
-      // person scrolled down a little.
+      // The fit opened, so there is something to scroll. The caret in the
+      // notes, after what is typed there, and the person scrolled down a
+      // little.
+      await page.getByRole('button', { name: /^Fit/ }).click()
       await page.locator('#notes-1003').click()
       await page.keyboard.type('Kept as the window narrows')
       await page.evaluate(() => {
         document.querySelector('article.person').__kept = true
         document.querySelector('#notes-1003').setSelectionRange(2, 2)
-        document.querySelector('.detail-body').scrollTop = 60
+        document.querySelector('.person .rest').scrollTop = 60
       })
       await drawn(page)
-      if ((await page.evaluate(() => document.querySelector('.detail-body').scrollTop)) < 30) wrong.push('at 1100 by 520 px the person scrolls too little to tell')
+      if ((await page.evaluate(() => document.querySelector('.person .rest').scrollTop)) < 30) wrong.push('at 1100 by 520 px the person scrolls too little to tell')
       // Where the person's name, its cross and its edge stand, down from
       // the top of People, and how tall: the same at every width, never
       // up over the title bar (Tim, 6 December 2026, in a recording).
@@ -407,7 +409,7 @@ const walks = [
             moving,
             caret: on?.id === 'notes-1003' ? on.selectionStart : null,
             typed: document.querySelector('#notes-1003')?.value.endsWith('Kept as the window narrows'),
-            top: document.querySelector('.detail-body')?.scrollTop ?? -1,
+            top: document.querySelector('.person .rest')?.scrollTop ?? -1,
           }
         })
         const where = await placed()
@@ -1015,7 +1017,7 @@ const walks = [
       if ((await connected()) === was) return 'Undo in a window without the focus took Connect back'
       await page.evaluate(() => { document.hasFocus = window.hadFocus })
       // Typing in the notes, Undo is the field's.
-      const notes = page.locator('.detail-pane textarea').last()
+      const notes = page.locator('.detail-pane textarea.notes')
       await notes.click()
       await page.keyboard.type('abc')
       await menu(page, 'undo')
@@ -1034,7 +1036,7 @@ const walks = [
     async run(page) {
       const notesOf = () => person(page, 1003).then((p) => p.notes)
       await page.goto(`${url}/app/people/1003`)
-      const notes = page.locator('.detail-pane textarea').last()
+      const notes = page.locator('.detail-pane textarea.notes')
       await notes.waitFor()
       const was = await notesOf()
       // The browser's own undo is never asked: in WebKit it knows nothing
@@ -1056,7 +1058,7 @@ const walks = [
       await page.waitForFunction(async (typed) => (await window.__call('Person', 1003)).notes === typed, typed)
         .catch(() => { throw new Error('the notes were not saved on leaving the field') })
       await menu(page, 'undo')
-      await page.waitForFunction((was) => [...document.querySelectorAll('.detail-pane textarea')].at(-1).value === was, was)
+      await page.waitForFunction((was) => document.querySelector('.detail-pane textarea.notes').value === was, was)
         .catch(async () => { throw new Error(`Undo from the menu did not take the notes back`) })
       await notes.click()
       await quiet(page)
@@ -1079,7 +1081,7 @@ const walks = [
       await page.evaluate(() => document.activeElement.blur())
       await page.waitForFunction(async () => (await window.__call('Person', 1003)).notes.endsWith(' saved'))
       await menu(page, 'undo')
-      await page.waitForFunction(() => ![...document.querySelectorAll('.detail-pane textarea')].at(-1).value.endsWith(' saved'))
+      await page.waitForFunction(() => !document.querySelector('.detail-pane textarea.notes').value.endsWith(' saved'))
       await notes.click()
       await page.keyboard.press('End')
       await page.keyboard.type(' unsaved')
@@ -1104,7 +1106,7 @@ const walks = [
       const was = await connected()
       await connect.click()
       await page.waitForFunction(async (was) => (await window.__call('Person', 1006)).connected !== was, was)
-      const notes = page.locator('.detail-pane textarea').last()
+      const notes = page.locator('.detail-pane textarea.notes')
       await notes.click()
       const before = await notes.inputValue()
       await page.keyboard.press('End')
@@ -1162,6 +1164,11 @@ const walks = [
     async run(page) {
       await page.goto(`${url}/app/people/1009`)
       await page.locator('.fit .part').first().waitFor()
+      // Folded, each part is one line, its points, its name and its why.
+      const folded = await page.locator('.fit .part').first().innerText()
+      if (!/^−\d+/.test(folded.trim()) || !folded.includes('Employed elsewhere')) return `folded, Who they are says ${folded}`
+      if (await page.locator('.fit li li').count()) return 'the ticks and crosses show before the fit is opened'
+      await page.getByRole('button', { name: /^Fit/ }).click()
       const who = await page.locator('.fit .part').first().innerText()
       if (!/^−\d+/.test(who.trim()) || !who.includes('Employed elsewhere')) return `Who they are says ${who}`
       // Tim, 22 November 2026: one list, not Fit and Why saying the same
@@ -1232,11 +1239,11 @@ const walks = [
       const wrong = []
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.detail-body .person .actions a.btn').waitFor()
-      wrong.push(await scrollsOnlyWhenNeeded(page, 'the person beside the list', '.detail-body', '.detail-body .person'))
+      wrong.push(await scrollsOnlyWhenNeeded(page, 'the person beside the list', '.detail-body .rest', '.detail-body .rest > *'))
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto(`${url}/app/people/1003`)
       await page.locator('.sheet .person .actions a.btn').waitFor()
-      wrong.push(await scrollsOnlyWhenNeeded(page, 'the person in the sheet', '.sheet .detail-body', '.sheet .detail-body .person'))
+      wrong.push(await scrollsOnlyWhenNeeded(page, 'the person in the sheet', '.sheet .rest', '.sheet .rest > *'))
       await page.setViewportSize({ width: 1280, height: 900 })
       await page.goto(`${url}/app/people`)
       await page.locator('.list-pane .prow').first().waitFor()
@@ -1282,6 +1289,137 @@ const walks = [
         const list = await page.evaluate(() => { const l = document.querySelector('.list-pane'); return l.scrollHeight > l.clientHeight })
         if (!list) wrong.push(`at ${w} px the list of 75 people cannot be scrolled`)
       }
+      return wrong.join('\n\t')
+    },
+  },
+  {
+    // Tim, 22 December 2026: "I'm always going up and down for the notes
+    // and then for the buttons". Both stand still at the top, whatever is
+    // in them and however far the rest is scrolled, at the size the app
+    // opens in, in the lowest window and at 390 px, and there is always
+    // room left to read the rest.
+    name: 'The buttons and the notes stay in sight while the first message and the fit scroll',
+    async run(page) {
+      const wrong = []
+      const was = await call('Person', 1005)
+      const sizes = [[1100, 820], [1100, 560], [390, 844], [390, 560]]
+      try {
+        for (const [what, notes] of [['short notes', 'Met at the market.'], ['long notes', 'Another line of what to ask.\n'.repeat(40)]]) {
+          await call('PatchPerson', 1005, { notes, draft: message })
+          for (const [width, height] of sizes) {
+            const at = `at ${width} by ${height} px with ${what}`
+            await page.setViewportSize({ width, height })
+            await page.goto(`${url}/app/people/1005`)
+            await page.locator('.person .actions a.btn').waitFor()
+            await page.getByRole('button', { name: /^Fit/ }).click()
+            await drawn(page)
+            const read = () => page.evaluate(() => {
+              const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return { top: r.top, bottom: r.bottom } }
+              const rest = document.querySelector('.person .rest')
+              return { actions: box('.person .actions'), notes: box('#notes-1005'), rest: box('.person .rest'), fit: box('.person .fit'), top: rest.scrollTop, height: innerHeight }
+            })
+            const before = await read()
+            await page.evaluate(() => { const r = document.querySelector('.person .rest'); r.scrollTop = r.scrollHeight })
+            await drawn(page)
+            const after = await read()
+            if (after.top === 0) wrong.push(`${at} nothing scrolls, so nothing is shown`)
+            for (const q of ['actions', 'notes']) {
+              if (after[q].top !== before[q].top || after[q].bottom !== before[q].bottom) wrong.push(`${at} the ${q} moved by ${after[q].top - before[q].top} px`)
+              if (after[q].top < 0 || after[q].bottom > after.rest.top) wrong.push(`${at} the ${q} end at ${after[q].bottom}, under what scrolls from ${after.rest.top}`)
+            }
+            if (after.rest.bottom > after.height || after.rest.bottom - after.rest.top < 150) wrong.push(`${at} what scrolls has ${Math.round(after.rest.bottom - after.rest.top)} px, too little to read in`)
+            if (after.fit.bottom > after.rest.bottom) wrong.push(`${at} the end of the fit cannot be reached`)
+          }
+        }
+      } finally {
+        await call('PatchPerson', 1005, { notes: was.notes, draft: was.draft })
+      }
+      return wrong.join('\n\t')
+    },
+  },
+  {
+    // The other half of it: at the size the app opens in, someone new and
+    // someone connected, their message whole, are seen without scrolling.
+    name: 'In the window the app opens with, a person fits whole, new or with a first message',
+    async run(page) {
+      const wrong = []
+      await page.setViewportSize({ width: 1100, height: 820 })
+      const was = await call('Person', 1005)
+      try {
+        for (const [what, draft] of [['someone new', ''], ['someone with a first message', message]]) {
+          await call('PatchPerson', 1005, { draft })
+          await page.goto(`${url}/app/people/1005`)
+          await page.locator('.person .actions a.btn').waitFor()
+          await drawn(page)
+          const over = await page.evaluate(() => { const r = document.querySelector('.person .rest'); return r.scrollHeight - r.clientHeight })
+          if (over > 0) wrong.push(`${what} scrolls by ${over} px`)
+        }
+      } finally {
+        await call('PatchPerson', 1005, { draft: was.draft })
+      }
+      return wrong.join('\n\t')
+    },
+  },
+  {
+    // The notes had a fixed height and a handle to pull. They are as tall
+    // as what is typed, two lines at least, so they take no more room than
+    // they need.
+    name: 'The notes grow with what is typed and shrink again',
+    async run(page) {
+      const was = await call('Person', 1005)
+      await page.goto(`${url}/app/people/1005`)
+      const notes = page.locator('#notes-1005')
+      await notes.waitFor()
+      const read = () => notes.evaluate((e) => ({ h: e.offsetHeight, over: e.scrollHeight - e.clientHeight }))
+      const wrong = []
+      try {
+        await notes.fill('')
+        const empty = await read()
+        await notes.fill('one\ntwo')
+        const two = await read()
+        await notes.fill('one\ntwo\nthree\nfour\nfive')
+        const five = await read()
+        await notes.fill('one')
+        const one = await read()
+        if (two.h !== empty.h) wrong.push(`two lines take ${two.h} px and none ${empty.h}`)
+        if (five.h - two.h < 60) wrong.push(`five lines take ${five.h} px, two ${two.h}`)
+        if (five.over > 0) wrong.push(`five lines scroll by ${five.over} px`)
+        if (one.h !== empty.h) wrong.push(`back at one line they are ${one.h} px tall, not ${empty.h}`)
+        await notes.blur()
+        await page.locator('.note-state').filter({ hasText: /^Saved$/ }).waitFor()
+      } finally {
+        await call('PatchPerson', 1005, { notes: was.notes })
+      }
+      return wrong.join('\n\t')
+    },
+  },
+  {
+    // Tim, 22 December 2026: "just the most important things show at once,
+    // and then if I want to detail, I expand one thing and then it's
+    // there".
+    name: 'The fit is one line for each part, one click opens every reason and one folds it, and the next person starts folded',
+    async run(page) {
+      const wrong = []
+      await page.goto(`${url}/app/people/1009`)
+      const toggle = page.getByRole('button', { name: /^Fit/ })
+      await toggle.waitFor()
+      const read = () => page.locator('.fit > .part').evaluateAll((ps) => ps.map((p) => ({
+        h: p.offsetHeight, points: Math.round(p.querySelector('.pts').getBoundingClientRect().left), name: Math.round(p.querySelector('.part-label').getBoundingClientRect().left), reasons: p.querySelectorAll('.why li').length,
+      })))
+      const folded = await read()
+      if (folded.length !== 4 || folded.some((p) => p.h !== 20 || p.reasons)) wrong.push(`folded, the parts are ${JSON.stringify(folded)}`)
+      if ((await toggle.getAttribute('aria-expanded')) !== 'false') wrong.push('folded, the button says it is open')
+      await toggle.click()
+      const open = await read()
+      if (open.some((p) => !p.reasons)) wrong.push(`opened, a part gives no reason: ${JSON.stringify(open)}`)
+      if (open.some((p, i) => p.points !== folded[i].points || p.name !== folded[i].name)) wrong.push('the points or the names moved sideways as the fit opened')
+      if ((await toggle.getAttribute('aria-expanded')) !== 'true') wrong.push('opened, the button says it is folded')
+      await toggle.click()
+      if (JSON.stringify(await read()) !== JSON.stringify(folded)) wrong.push('folded again, the parts are not as before')
+      await toggle.click()
+      await page.locator('#person-row-1003').click()
+      await page.locator('#notes-1003').waitFor()
+      if (await page.locator('.fit .why').count()) wrong.push('the next person starts with the fit open')
       return wrong.join('\n\t')
     },
   },

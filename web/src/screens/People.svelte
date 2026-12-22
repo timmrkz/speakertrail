@@ -498,15 +498,14 @@
   // keyboard goes back where it was, or else to the person's row.
   let pane = $state<HTMLElement>()
 
-  // The next person starts at the top, as one who just opened does, and
-  // over the list with the keyboard in the sheet.
+  // The next person is drawn anew, so they start at the top, and over the
+  // list with the keyboard in the sheet.
   let first = true
-  function fresh(node: HTMLElement) {
+  function fresh(_: HTMLElement) {
     if (first) {
       first = false
       return
     }
-    node.closest('.detail-body')?.scrollTo({ top: 0 })
     if (covers && pane && !pane.contains(document.activeElement)) pane.focus({ preventScroll: true })
   }
 
@@ -792,7 +791,7 @@
   .list-pane { flex: 1 1 0; }
   /* The person comes in from the right and takes its share of the width.
      Closed, it is not there at all. */
-  /* Its body scrolls, not the pane, so the edge can reach out over the
+  /* The person scrolls, not the pane, so the edge can reach out over the
      list a little and still be caught. */
   .detail-pane { flex: 0 0 var(--detail-w); position: relative; overflow: visible; border-left: 1px solid var(--line); background: var(--surface); }
   /* Below 1000 px the same person stands over the list instead of
@@ -804,7 +803,9 @@
   .detail-pane.over { position: absolute; top: 0; right: 0; bottom: 0; z-index: 2; width: var(--over-w); outline: none; }
   /* The person stands in the body as if nothing were around it. */
   .one { display: contents; }
-  .detail-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+  /* The person scrolls in it, under the buttons and the notes, see .rest
+     in PersonDetail. */
+  .detail-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   .detail-top, .detail-body { min-width: var(--pane-w, 0); }
   .dragging, .dragging * { cursor: col-resize !important; user-select: none; }
   /* The edge to drag: wider than the line it sits on, so it is easy to
@@ -912,7 +913,5 @@
     box-sizing: content-box; height: var(--control-h); padding: var(--gap-page) var(--dx) 0;
   }
   .detail-pane { --dx: max(var(--pad), calc((100% - 640px) / 2)); }
-  /* Under the last section the same inset as round the rest, so a person
-     who fits never scrolls, issue #77. */
-  .detail-body { padding: var(--gap-control) var(--dx) var(--gap-page); }
+  .detail-body { padding-top: var(--gap-control); }
 </style>

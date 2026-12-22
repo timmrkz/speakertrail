@@ -215,7 +215,10 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 			// longer count, are not listed under it.
 			// Why is the model's own sentence, not a passage of the
 			// profile, so it is the line itself, never shown as a quote.
-			f.Lines = append(f.Lines, FitLine{Mark: marks[pt.Mark], Text: verdicts[verdict] + ": " + judgement.Why, FoundIn: "Judged by the language model on this Mac"})
+			// Folded, the part shows its why alone, so that says the
+			// verdict too.
+			f.Why = verdicts[verdict] + ": " + judgement.Why
+			f.Lines = append(f.Lines, FitLine{Mark: marks[pt.Mark], Text: f.Why, FoundIn: "Judged by the language model on this Mac"})
 			f.Lines = append(f.Lines, checkLines(judgement.Checks, active, posted)...)
 		}
 		if pt.Key == "who" && judgement == nil {

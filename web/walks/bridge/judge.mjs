@@ -163,7 +163,11 @@ const walks = [
     name: 'The person lists the verdict and each answer under Who they are',
     async run(page) {
       await page.goto(`${url}/app/people/${IDA}`)
-      await page.locator('ul.fit').first().waitFor()
+      // Folded, the part says the verdict and why in its one line.
+      const folded = await page.locator('ul.fit > li.part').first().locator('.short').innerText()
+      if (folded !== 'Worth asking: Töpfert in der eigenen Werkstatt und erzählt davon.') return `folded, Ida's Who they are says ${JSON.stringify(folded)}`
+      const open = () => page.getByRole('button', { name: /^Fit/ }).click()
+      await open()
       // Each answer with its mark: a tick for yes, a cross for no, a dash
       // for not clear.
       const said = (id) => page.locator('ul.fit > li.part').first().locator('ul.why > li').evaluateAll((ls) =>
@@ -172,7 +176,7 @@ const walks = [
       let want = ['+ Worth asking: Töpfert in der eigenen Werkstatt und erzählt davon.', '+ Runs a business of their own', '+ Makes something real or brings people together', '+ Lives from it', '+ Talks about what they built', '+ Their profile shows what they built']
       if (JSON.stringify(lines) !== JSON.stringify(want)) return `Ida's Who they are lists ${JSON.stringify(lines)}`
       await page.goto(`${url}/app/people/${LEA}`)
-      await page.locator('ul.fit').first().waitFor()
+      await open()
       lines = await said()
       want = ['x Not for the podcast: Bietet Training an, kein eigenes Produkt.', 'x Among those the brief rules out', '+ Runs a business of their own', 'x Makes something real or brings people together', '- Lives from it, not clear', 'x Talks about what they built', '+ Their profile shows what they built']
       if (JSON.stringify(lines) !== JSON.stringify(want)) return `Lea's Who they are lists ${JSON.stringify(lines)}`
@@ -256,11 +260,11 @@ const walks = [
       await page.goto(`${url}/app/people/${MIA}`)
       await page.locator('ul.fit').first().waitFor()
       await page.evaluate(() => window.__listening)
-      if (await page.locator('.fit .text', { hasText: 'Töpfert' }).count()) return 'she shows a verdict before she was judged'
+      if (await page.locator('.fit .short', { hasText: 'Töpfert' }).count()) return 'she shows a verdict before she was judged'
       await button(page).click()
       // The model would ask her, but no post of her own is known, so
       // she is a maybe.
-      await page.waitForFunction(() => [...document.querySelectorAll('.fit .text')].some((x) => x.innerText.startsWith('Maybe: Töpfert')))
+      await page.waitForFunction(() => [...document.querySelectorAll('.fit .short')].some((x) => x.innerText.startsWith('Maybe: Töpfert')))
       return ''
     },
   },

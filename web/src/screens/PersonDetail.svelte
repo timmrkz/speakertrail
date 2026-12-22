@@ -1,10 +1,13 @@
 <script lang="ts">
-  // One person, with room to read: Connect and LinkedIn in one row, the
-  // first message to them, why they fit, which search found them, and
-  // Tim's notes, which he can dictate. The pane beside the list in a
-  // wide window and the sheet in a narrow one both show this, so the two
-  // never drift apart. The name stands in the row of the cross above it, which the
-  // pane and the sheet draw, so onname tells them the name.
+  // One person: Connect and LinkedIn in one row, and Tim's notes, which
+  // he can dictate, right under them. The two stay in sight while the
+  // rest scrolls under them, the first message, why they fit and which
+  // search found them, since he went up and down between the notes and
+  // the buttons for every person (Tim, 22 December 2026). The pane beside
+  // the list in a wide window and the sheet in a narrow one both show
+  // this, so the two never drift apart. The name stands in the row of the
+  // cross above it, which the pane and the sheet draw, so onname tells
+  // them the name.
   import { tick, untrack } from 'svelte'
   import { api, ApiError, Review, type PersonDetail } from '../lib/api'
   import { Load } from '../lib/load.svelte'
@@ -18,6 +21,7 @@
   import { stepOut } from '../lib/keys'
   import { Dictate } from '../lib/dictate.svelte'
   import { dictated } from '../lib/fieldundo'
+  import { fit, fitNow } from '../lib/fit'
   import DictateButton from '../lib/components/DictateButton.svelte'
   import Busy from '../lib/components/Busy.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
@@ -207,6 +211,12 @@
   // microphone in the corner of their field (Tim, 4 December 2026). What
   // was said is saved once the dictation ends, see lib/dictate.svelte.ts.
   let notesField = $state<HTMLTextAreaElement>()
+  // The notes are as tall as what is in them, up to a share of the window,
+  // see .notes, and fitted again with every change, see lib/fit.ts.
+  $effect(() => {
+    void notes
+    if (notesField) fitNow(notesField)
+  })
   const heard = new Problem()
   $effect(() => {
     heard.text = dictate.listening ? dictate.unheard : !dictate.hearing ? dictate.note : ''
@@ -330,6 +340,11 @@
     }
   }
 
+  // The fit is one line for each part, cut where it runs out of room, and
+  // whole with its ticks and crosses once it is opened. The next person
+  // starts with it folded (Tim, 22 December 2026).
+  let fitOpen = $state(false)
+
   // What Connect asked for, connected or not, until the app answers.
   let connecting = $state<boolean | null>(null)
   async function toggleConnected() {
@@ -357,9 +372,11 @@
 <svelte:window onkeydowncapture={(e) => dictate.key(e)} />
 
 {#if person.error && !person.data}
-  <EmptyState icon="alert" tone="bad" title="Could not load this person" text={person.error}>
-    <button class="btn" type="button" onclick={load}>Try again</button>
-  </EmptyState>
+  <div class="rest">
+    <EmptyState icon="alert" tone="bad" title="Could not load this person" text={person.error}>
+      <button class="btn" type="button" onclick={load}>Try again</button>
+    </EmptyState>
+  </div>
 {:else if person.data}
   {@const p = person.data}
   <article class="person" data-personal aria-label={p.name}>
@@ -424,82 +441,129 @@
       </div>
     {/snippet}
 
-    {@render row()}
-    {#if theirs}
-      <!-- Started again after Undo or Redo in the Edit menu, which may
-           have changed the message it holds. -->
-      {#key undone}<FirstMessage person={p} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}
-    {/if}
-
-    {#if p.fit_parts?.length}
-      <!-- One list of what the fit adds up: each part with its points,
-           and under it a tick or a cross for what it read, the signals
-           with their passages under Who they are, docs/fit-score.md. -->
-      <section class="section" aria-labelledby="fit-{p.id}">
-        <h3 id="fit-{p.id}" class="label">Fit <span class="num">{p.fit_score}</span><span class="sr-only"> of 100</span></h3>
-        <ul class="fit">
-          {#each p.fit_parts as f (f.key)}
-            <li class="part">
-              <span class="pts num" aria-hidden="true">{f.points < 0 ? '−' : '+'}{Math.abs(f.points)}</span>
-              <b class="part-label">{f.label}<span class="sr-only">, {f.points} points</span></b>
-              <ul class="why">
-                {#each f.lines as l, i (i)}
-                  <li class:against={l.mark === 'against'} class:neither={l.mark === 'neither'}>
-                    <span class="mark" aria-hidden="true"><Icon name={l.mark === 'for' ? 'check' : l.mark === 'against' ? 'x' : 'neither'} size={14} /></span>
-                    <span class="what"><span class="text">{l.text}</span><span class="sr-only">{l.mark === 'for' ? ', speaks for' : l.mark === 'against' ? ', speaks against' : ''}</span>
-                      {#if l.passage}<q title={l.found_in}>{l.passage}</q>{/if}</span>
-                  </li>
-                {/each}
-              </ul>
-            </li>
-          {/each}
-        </ul>
+    <div class="pinned">
+      {@render row()}
+      <section class="section">
+        <div class="field-head">
+          <label class="label" for="notes-{p.id}">Notes</label>
+          <span class="small note-state" aria-live="polite">{noteState === 'saving' ? 'Saving' : noteState === 'saved' ? 'Saved' : noteState === 'error' ? 'Not saved' : ''}</span>
+        </div>
+        <div class="box">
+          <textarea id="notes-{p.id}" class="textarea notes" rows="2" bind:this={notesField} bind:value={notes} use:fit use:pasteAsShown
+            oninput={notesTyped} onbeforeinput={(e) => dictate.spacing(e)} onblur={saveNotes}
+            oncompositionstart={dictate.compose} oncompositionend={dictate.composed}
+            onkeydown={(e) => stepOut(e, `person-row-${p.id}`)}
+            placeholder={dictate.listening ? '' : 'Where you met, what to ask'}></textarea>
+          <span class="mic" class:on={dictate.listening || dictate.hearing}>
+            <DictateButton d={dictate} off={dictate.hearing} what="Say your notes." onpress={() => { if (!dictate.hearing) void dictate.press() }} onmousedown={stay} />
+          </span>
+          <!-- What the microphone does not hear, and why a dictation
+               stopped by itself, as in Report a Problem, said whole over
+               the top of the notes, so nothing moves as it comes and
+               goes. -->
+          <ProblemNote of={noteProblem.text ? noteProblem : heard} over />
+        </div>
       </section>
-    {/if}
+    </div>
+    <div class="rest">
+      {#if theirs}
+        <!-- Started again after Undo or Redo in the Edit menu, which may
+             have changed the message it holds. -->
+        {#key undone}<FirstMessage person={p} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}
+      {/if}
 
-    {#if p.sightings.length}
-      <p class="found">Found by {#each p.sightings as s, i (s.source_id)}{#if i}, {/if}<a href="/app/searches?q={encodeURIComponent(s.source)}">{s.source}</a>{/each}</p>
-    {/if}
-
-    <section class="section">
-      <div class="field-head">
-        <label class="label" for="notes-{p.id}">Notes</label>
-        <span class="small note-state" aria-live="polite">{noteState === 'saving' ? 'Saving' : noteState === 'saved' ? 'Saved' : noteState === 'error' ? 'Not saved' : ''}</span>
-      </div>
-      <div class="box">
-        <textarea id="notes-{p.id}" class="textarea notes" rows="4" bind:this={notesField} bind:value={notes} use:pasteAsShown
-          oninput={notesTyped} onbeforeinput={(e) => dictate.spacing(e)} onblur={saveNotes}
-          oncompositionstart={dictate.compose} oncompositionend={dictate.composed}
-          onkeydown={(e) => stepOut(e, `person-row-${p.id}`)}
-          placeholder={dictate.listening ? '' : 'Where you met, what to ask'}></textarea>
-        <span class="mic" class:on={dictate.listening || dictate.hearing}>
-          <DictateButton d={dictate} off={dictate.hearing} what="Say your notes." onpress={() => { if (!dictate.hearing) void dictate.press() }} onmousedown={stay} />
-        </span>
-        <!-- What the microphone does not hear, and why a dictation
-             stopped by itself, as in Report a Problem, said whole over
-             the top of the notes, so nothing moves as it comes and
-             goes. -->
-        <ProblemNote of={noteProblem.text ? noteProblem : heard} over />
-      </div>
-    </section>
+      {#snippet found()}
+        <p class="found" class:ellipsis={!fitOpen} title={fitOpen ? undefined : p.sightings.map((s) => s.source).join(', ')}>Found by {#each p.sightings as s, i (s.source_id)}{#if i}, {/if}<a href="/app/searches?q={encodeURIComponent(s.source)}">{s.source}</a>{/each}</p>
+      {/snippet}
+      {#if p.fit_parts?.length}
+        <!-- One list of what the fit adds up: each part with its points and
+             its why in one line. Opened, the why is whole, with a tick or a
+             cross for each thing it read, the signals with their passages
+             under Who they are, docs/fit-score.md. -->
+        <section class="section" aria-labelledby="fit-{p.id}">
+          <div class="fit-head">
+            <h3 id="fit-{p.id}">
+              <button class="disclose label" type="button" aria-expanded={fitOpen} aria-controls="fit-parts-{p.id}" onclick={() => (fitOpen = !fitOpen)}
+                title={fitOpen ? 'Show one line for each part' : 'Show the whole reason for each part'}>Fit <span class="num">{p.fit_score}</span><span class="sr-only"> of 100</span><span class="chevron" class:open={fitOpen} aria-hidden="true"><Icon name="chevron" size={14} /></span></button>
+            </h3>
+            {#if p.sightings.length}{@render found()}{/if}
+          </div>
+          <ul class="fit" id="fit-parts-{p.id}">
+            {#each p.fit_parts as f (f.key)}
+              <li class="part">
+                <span class="pts num" aria-hidden="true">{f.points < 0 ? '−' : '+'}{Math.abs(f.points)}</span>
+                <b class="part-label">{f.label}<span class="sr-only">, {f.points} points</span></b>
+                {#if fitOpen}
+                  <ul class="why">
+                    {#each f.lines as l, i (i)}
+                      <li class:against={l.mark === 'against'} class:neither={l.mark === 'neither'}>
+                        <span class="mark" aria-hidden="true"><Icon name={l.mark === 'for' ? 'check' : l.mark === 'against' ? 'x' : 'neither'} size={14} /></span>
+                        <span class="what"><span class="text">{l.text}</span><span class="sr-only">{l.mark === 'for' ? ', speaks for' : l.mark === 'against' ? ', speaks against' : ''}</span>
+                          {#if l.passage}<q title={l.found_in}>{l.passage}</q>{/if}</span>
+                      </li>
+                    {/each}
+                  </ul>
+                {:else}
+                  <span class="short ellipsis" title={f.why}>{f.why}</span>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {:else if p.sightings.length}
+        {@render found()}
+      {/if}
+    </div>
   </article>
 {:else}
   <div class="person" aria-busy="true">
-    <div class="actions"><span class="skel" style:width="110px" style:height="var(--control-h)"></span><span class="skel" style:width="96px" style:height="var(--control-h)"></span></div>
+    <div class="pinned"><div class="actions"><span class="skel" style:width="110px" style:height="var(--control-h)"></span><span class="skel" style:width="96px" style:height="var(--control-h)"></span></div></div>
   </div>
 {/if}
 
 <style>
-  .person { display: grid; gap: var(--gap-page); min-width: 0; }
+  /* The buttons and the notes stand still, and what is under them
+     scrolls, in the room the window leaves it. The two are apart rather
+     than one stuck over the other, so the keyboard never brings a line
+     into view behind the notes. */
+  .person { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
+  .pinned { flex: none; display: grid; gap: var(--gap-page); padding: 0 var(--dx) var(--gap-control); min-width: 0; }
+  /* It holds what is placed absolutely in it, like the words for a screen
+     reader, issue #77. Under the last section the same inset as round the
+     rest, and over the first the gap between two sections, of which the
+     notes keep a part as it scrolls. */
+  .rest {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative;
+    display: grid; align-content: start; gap: var(--gap-page); min-width: 0;
+    padding: calc(var(--gap-page) - var(--gap-control)) var(--dx) var(--gap-page);
+  }
+  /* The line over a field or the fit belongs to it, a --gap-control over
+     it, as a field and its button stand. */
+  .person .section { gap: var(--gap-control); }
   .top { display: grid; gap: var(--gap-group); min-width: 0; }
   .actions { display: flex; flex-wrap: wrap; gap: var(--gap-control); }
-  /* Each part: its points beside its name, and under the name its
-     ticks and crosses. */
-  .fit { display: grid; gap: 16px; }
-  .fit .part { display: grid; grid-template-columns: 3ch minmax(0, 1fr); column-gap: 8px; row-gap: 8px; align-items: baseline; font-size: 14px; }
-  .fit .pts { color: var(--ink-2); text-align: end; }
+  .fit-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gap-group); min-width: 0; line-height: 20px; }
+  .fit-head h3 { flex: none; line-height: inherit; }
+  /* The words of the line over the fit, with a chevron that turns, as the
+     row of a model in Settings has it. */
+  .disclose { display: flex; align-items: center; gap: 4px; margin: 0 -6px; padding: 0 6px; border: 0; background: none; line-height: inherit; cursor: pointer; border-radius: 6px; }
+  .disclose:hover { background: var(--hover); }
+  .disclose:active { background: var(--press); }
+  .chevron { display: flex; transition: transform .12s ease; }
+  .chevron.open { transform: rotate(90deg); }
+  @media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
+  .found { font-size: 13px; color: var(--ink-3); min-width: 0; }
+  .fit-head .found { text-align: end; }
+  /* Each part: its points, its name and its why, in three columns that
+     stand still as the fit opens. */
+  .fit { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: var(--gap-inset) 8px; }
+  .fit .part { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: start; font-size: 13px; line-height: 20px; }
+  /* The figures' own font stands a pixel higher in its line than the
+     words beside it. */
+  .fit .pts { color: var(--ink-2); text-align: end; position: relative; top: 1px; }
   .fit .part-label { font-weight: 600; }
-  .why { grid-column: 2; display: grid; gap: 8px; }
+  .short { color: var(--ink-2); }
+  .why { display: grid; gap: var(--gap-inset); padding-bottom: var(--gap-inset); }
   .why li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; align-items: start; }
   .why .mark {
     width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
@@ -507,9 +571,8 @@
   }
   .why .against .mark { background: var(--bad-soft); color: var(--bad); }
   .why .neither .mark { background: var(--surface-2); color: var(--ink-3); }
-  .why .what { display: grid; gap: 2px; min-width: 0; line-height: 20px; }
-  .why q { color: var(--ink-2); overflow-wrap: anywhere; line-height: 1.4; }
-  .found { font-size: 13px; color: var(--ink-3); }
+  .why .what { display: grid; min-width: 0; }
+  .why q { color: var(--ink-2); overflow-wrap: anywhere; }
   .box { position: relative; min-width: 0; }
   .box .textarea { display: block; width: 100%; }
   /* Dictate sits in the field's top right corner, where the message's
@@ -520,6 +583,10 @@
      their room, so nothing moves as it comes and goes. What went wrong
      lies over the top of the field beside it. */
   .box .notes { padding-right: calc(30px + 8px); }
+  /* As tall as what is in them, two lines at least, and never so tall
+     that nothing is left to scroll under them. Longer notes scroll in
+     themselves. */
+  .box .notes { min-height: 0; max-height: round(down, 30vh, 1px); resize: none; overflow-y: auto; }
   .box:has(.notes) { --problem-end: 38px; }
   .mic { position: absolute; right: 4px; top: 4px; opacity: 0; pointer-events: none; }
   .box:hover .mic, .mic:has(:global(:focus-visible)), .mic.on { opacity: 1; pointer-events: auto; }

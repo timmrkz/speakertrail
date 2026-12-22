@@ -65,7 +65,12 @@ func TestTalksAboutItSaysWhyItCountsAsNo(t *testing.T) {
 	} {
 		j.Checks = &store.Checks{OwnBusiness: store.Yes, RealThing: store.Yes, LivesFromIt: store.Yes, TellsStory: tc.tells, ShowsIt: store.Yes}
 		parts := []rubric.Part{{Key: "who", Label: "Who they are", Points: 16}, {Key: "active", Label: "Active lately", Points: tc.active}}
-		lines := fitParts(parts, nil, j, store.Maybe, tc.posted)[0].Lines
+		who := fitParts(parts, nil, j, store.Maybe, tc.posted)[0]
+		lines := who.Lines
+		// Folded, the person shows the why alone, so it says the verdict.
+		if who.Why != "Maybe: Töpfert in Köln." {
+			t.Errorf("%s with Active lately %d, the why says %q", tc.tells, tc.active, who.Why)
+		}
 		// The verdict as it counts now leads, then the answers in order.
 		if lines[0].Text != "Maybe: Töpfert in Köln." || len(lines) != 6 {
 			t.Errorf("%s with Active lately %d: %+v", tc.tells, tc.active, lines)

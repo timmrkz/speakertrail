@@ -37,6 +37,7 @@
   import Info from './Info.svelte'
   import Pick from './Pick.svelte'
   import ProblemNote from './ProblemNote.svelte'
+  import Turn from './Turn.svelte'
 
   // A model in an area of its own: the model, the one line under it that
   // says how it stands, Download beside it while it is not here, Cancel
@@ -262,7 +263,7 @@
           <span class="desc">Downloaded models</span>
           <span class="line small count">{plural(here.length, 'model')} on this Mac, {taken}.</span>
         </span>
-        <span class="chevron" class:open aria-hidden="true"><Icon name="chevron" size={14} /></span>
+        <Turn {open} />
       </button>
       {#if open}
         {#each here as m (m.name)}
@@ -331,9 +332,6 @@
   .disclose { width: 100%; border: none; border-radius: 0; background: transparent; text-align: left; color: inherit; font: inherit; cursor: pointer; }
   .disclose:hover { background: var(--hover); }
   .disclose:active { background: var(--press); }
-  .chevron { display: flex; color: var(--ink-3); transition: transform .12s ease; }
-  .chevron.open { transform: rotate(90deg); }
-  @media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
   /* A model on this Mac, read like a table without its lines: the name,
      who made it and the room it takes, each in a column of its own. */
   .model { grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 12px; padding-left: 40px; }

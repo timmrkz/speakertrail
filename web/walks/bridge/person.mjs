@@ -1394,6 +1394,61 @@ const walks = [
     },
   },
   {
+    // The first message of someone new is one line, so the fit stands high
+    // on the page. A save of it that failed lies over the box and moves
+    // nothing under it, nor does the next key (review of #230).
+    name: 'An empty first message is one line, and a save that failed moves nothing under it',
+    async run(page) {
+      const wrong = []
+      const was = await call('Person', 1005)
+      try {
+        await call('PatchPerson', 1005, { draft: '' })
+        await page.goto(`${url}/app/people/1005`)
+        const box = page.locator('.first-message textarea')
+        await box.waitFor()
+        const read = () => page.evaluate(() => ({ box: document.querySelector('.first-message textarea').offsetHeight, fit: document.querySelector('.fit').getBoundingClientRect().top }))
+        const before = await read()
+        if (before.box > 45) wrong.push(`the empty box is ${before.box} px tall, more than a line`)
+        await page.route(`**${callPath('PatchPerson')}`, (r) => failCall(r, 'The file could not be written'))
+        await box.fill('Hallo')
+        await box.blur()
+        await page.locator('.first-message .problem').waitFor()
+        const failed = await read()
+        if (JSON.stringify(failed) !== JSON.stringify(before)) wrong.push(`with the save failed ${JSON.stringify(failed)}, before ${JSON.stringify(before)}`)
+        await box.press('End')
+        await box.pressSequentially('!')
+        await page.locator('.first-message .problem').waitFor({ state: 'detached' })
+        const typed = await read()
+        if (JSON.stringify(typed) !== JSON.stringify(before)) wrong.push(`with the next key ${JSON.stringify(typed)}, before ${JSON.stringify(before)}`)
+      } finally {
+        await call('PatchPerson', 1005, { draft: was.draft })
+      }
+      return wrong.join('\n\t')
+    },
+  },
+  {
+    // Someone several searches found: every one can be read and reached
+    // beside the folded fit, at any width (review of #230).
+    name: 'Found by shows every search beside the fit, none cut off',
+    async run(page) {
+      const wrong = []
+      for (const width of [1100, 390]) {
+        await page.setViewportSize({ width, height: 820 })
+        await page.goto(`${url}/app/people/1011`)
+        await page.locator('.found a').first().waitFor()
+        await drawn(page)
+        const seen = await page.evaluate(() => {
+          const found = document.querySelector('.found')
+          const pane = document.querySelector('.person .rest').getBoundingClientRect()
+          return { over: found.scrollWidth - found.clientWidth, links: [...found.querySelectorAll('a')].map((a) => ({ what: a.textContent, inside: [...a.getClientRects()].every((r) => r.left >= pane.left && r.right <= pane.right) })), clips: getComputedStyle(found).overflowX }
+        })
+        if (seen.links.length !== 4) wrong.push(`at ${width} px it names ${seen.links.length} searches, want 4`)
+        if (seen.over > 0 || seen.clips !== 'visible' || seen.links.some((l) => !l.inside)) wrong.push(`at ${width} px searches are cut off: ${JSON.stringify(seen)}`)
+      }
+      return wrong.join('\n\t')
+    },
+  },
+  {
     // Tim, 22 December 2026: "just the most important things show at once,
     // and then if I want to detail, I expand one thing and then it's
     // there".

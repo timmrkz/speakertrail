@@ -30,6 +30,7 @@
   import Pick from '../lib/components/Pick.svelte'
   import { fmtUntil } from '../lib/format'
   import ProblemNote from '../lib/components/ProblemNote.svelte'
+  import Turn from '../lib/components/Turn.svelte'
 
   // onmoved follows once the app took a change that moves the person to
   // another list, connected or the profile rejected, or turned it down,
@@ -340,9 +341,10 @@
     }
   }
 
-  // The fit is one line for each part, cut where it runs out of room, and
-  // whole with its ticks and crosses once it is opened. The next person
-  // starts with it folded (Tim, 22 December 2026).
+  // Folded, the fit says why in one line for each part, cut where it runs
+  // out of room, and only Who they are is whole, since its verdict is what
+  // Tim decides on. Opened, every part is whole with its ticks and crosses.
+  // The next person starts with it folded (Tim, 22 December 2026).
   let fitOpen = $state(false)
 
   // What Connect asked for, connected or not, until the app answers.
@@ -473,18 +475,18 @@
       {/if}
 
       {#snippet found()}
-        <p class="found" class:ellipsis={!fitOpen} title={fitOpen ? undefined : p.sightings.map((s) => s.source).join(', ')}>Found by {#each p.sightings as s, i (s.source_id)}{#if i}, {/if}<a href="/app/searches?q={encodeURIComponent(s.source)}">{s.source}</a>{/each}</p>
+        <p class="found">Found by {#each p.sightings as s, i (s.source_id)}{#if i}, {/if}<a href="/app/searches?q={encodeURIComponent(s.source)}">{s.source}</a>{/each}</p>
       {/snippet}
       {#if p.fit_parts?.length}
         <!-- One list of what the fit adds up: each part with its points and
-             its why in one line. Opened, the why is whole, with a tick or a
-             cross for each thing it read, the signals with their passages
-             under Who they are, docs/fit-score.md. -->
+             its why. Opened, it has a tick or a cross for each thing it
+             read, the signals with their passages under Who they are,
+             docs/fit-score.md. -->
         <section class="section" aria-labelledby="fit-{p.id}">
           <div class="fit-head">
             <h3 id="fit-{p.id}">
               <button class="disclose label" type="button" aria-expanded={fitOpen} aria-controls="fit-parts-{p.id}" onclick={() => (fitOpen = !fitOpen)}
-                title={fitOpen ? 'Show one line for each part' : 'Show the whole reason for each part'}>Fit <span class="num">{p.fit_score}</span><span class="sr-only"> of 100</span><span class="chevron" class:open={fitOpen} aria-hidden="true"><Icon name="chevron" size={14} /></span></button>
+                title={fitOpen ? 'Show only why for each part' : 'Show the whole reason for each part'}>Fit <span class="num">{p.fit_score}</span><span class="sr-only"> of 100</span><Turn open={fitOpen} /></button>
             </h3>
             {#if p.sightings.length}{@render found()}{/if}
           </div>
@@ -504,7 +506,7 @@
                     {/each}
                   </ul>
                 {:else}
-                  <span class="short ellipsis" title={f.why}>{f.why}</span>
+                  <span class="short" class:ellipsis={f.key !== 'who'} title={f.key === 'who' ? undefined : f.why}>{f.why}</span>
                 {/if}
               </li>
             {/each}
@@ -549,9 +551,6 @@
   .disclose { display: flex; align-items: center; gap: 4px; margin: 0 -6px; padding: 0 6px; border: 0; background: none; line-height: inherit; cursor: pointer; border-radius: 6px; }
   .disclose:hover { background: var(--hover); }
   .disclose:active { background: var(--press); }
-  .chevron { display: flex; transition: transform .12s ease; }
-  .chevron.open { transform: rotate(90deg); }
-  @media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
   .found { font-size: 13px; color: var(--ink-3); min-width: 0; }
   .fit-head .found { text-align: end; }
   /* Each part: its points, its name and its why, in three columns that
@@ -562,7 +561,7 @@
      words beside it. */
   .fit .pts { color: var(--ink-2); text-align: end; position: relative; top: 1px; }
   .fit .part-label { font-weight: 600; }
-  .short { color: var(--ink-2); }
+  .short { color: var(--ink-2); overflow-wrap: anywhere; }
   .why { display: grid; gap: var(--gap-inset); padding-bottom: var(--gap-inset); }
   .why li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; align-items: start; }
   .why .mark {

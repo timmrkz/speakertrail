@@ -202,9 +202,10 @@
     says.report = false
   })
   // The box is one line while it is empty and nothing is to come, so what
-  // is under it stays in view. For someone connected, or with something
-  // to say over it, it has the room for that.
-  const rows = $derived(person.connected || busy || boxProblem.text || says.text ? 3 : 1)
+  // is under it stays in view. For someone connected, whose message is to
+  // come, and for a draft and what came of it, it has room for that. A
+  // save that failed lies over the box as it is, so nothing moves.
+  const rows = $derived(person.connected || busy || says.text ? 3 : 1)
   const stateText = $derived(
     saveState === 'saving' ? 'Saving' : saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Not saved'
       : draftedAt && !busy ? `Drafted ${fmtAgo(draftedAt)}` : '',

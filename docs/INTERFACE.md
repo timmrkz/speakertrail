@@ -429,10 +429,12 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   person (22 December 2026). So the notes come right under the buttons, as
   tall as what is in them, from two lines up to 30 % of the window, after
   which they scroll in themselves. The first message is one line while it
-  is empty and none is to come. The fit is one line for each part, cut
-  with an ellipsis, and Fit opens every reason with its ticks and
-  crosses. The next person starts with it folded. In the window the app
-  opens with, a person with a first message then fits whole.
+  is empty and none is to come. The fit is folded to the points and the
+  why of each part, the verdict under Who they are whole and the others
+  in one line, cut with an ellipsis. Fit opens every reason with its
+  ticks and crosses. The next person starts with it folded. In the window the app
+  opens with, someone new then fits whole, and of someone with a first
+  message at most the last lines of the fit are left to scroll.
   `walks/bridge/person.mjs` walks it.
 - **What went wrong says so at the control that failed.** Each place
   that can fail keeps a `Problem`, `lib/problem.svelte.ts`, and

@@ -110,8 +110,8 @@ So whom it turns down sinks far, to 20 points or fewer with the rest of
 the fit, and below everyone worth asking. Its
 profile is rejected at once too, so they move to Rejected until Tim
 opens them again, see [api.md](api.md#judging). The person shows the
-verdict with the model's line on why, then one line for each answer,
-marked with a tick, a dash or a cross, with the signals, which then
+verdict with the model's line on why, and once Fit is opened one line
+for each answer, marked with a tick, a dash or a cross, with the signals, which then
 count nothing, left out. A judgement from before the questions, of 2
 December 2026, gave all of the part for worth asking and half for maybe,
 and is judged again with the questions on the next Judge.
@@ -437,8 +437,11 @@ unlike anyone before still gets seen.
 ### How it reads on screen
 
 A row in People shows the fit as a small figure in tabular figures. The
-person shows it as one list under Fit, each part with its points, and
-under each part a tick, a cross or a dash for what it read, for example:
+person shows it as one list under Fit, each part with its points and its
+why. Who they are is whole there and the other parts are one line each,
+so the most important things show at once. A click on Fit opens every
+part, a second one folds them again (Tim, 22 December 2026). Opened, each
+part has a tick, a cross or a dash for what it read, for example:
 
 - +21 Who they are
   - ✓ Works with people, "BJJ-Lehrerin, Probe Kampfsportschule"

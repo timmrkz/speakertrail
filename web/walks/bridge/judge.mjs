@@ -11,6 +11,7 @@
 // order. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, bridge, call, isAnswer, isCall, argsOf } from '../lib/bridge.mjs'
+import { drawn } from '../lib/settled.mjs'
 
 // api asks the bridge's own routes, under /bridge/.
 async function api(method, path, body) {
@@ -166,6 +167,15 @@ const walks = [
       // Folded, the part says the verdict and why in its one line.
       const folded = await page.locator('ul.fit > li.part').first().locator('.short').innerText()
       if (folded !== 'Worth asking: Töpfert in der eigenen Werkstatt und erzählt davon.') return `folded, Ida's Who they are says ${JSON.stringify(folded)}`
+      // Whole at every width, however many lines it takes, since the
+      // verdict is what Tim decides on.
+      for (const width of [1440, 1100, 390]) {
+        await page.setViewportSize({ width, height: 860 })
+        await drawn(page)
+        const cut = await page.locator('ul.fit > li.part').first().locator('.short').evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, lines: Math.round(e.offsetHeight / 20) }))
+        if (cut.over > 0 || (width === 390 && cut.lines < 2)) return `at ${width} px the verdict is cut: ${JSON.stringify(cut)}`
+      }
+      await page.setViewportSize({ width: 1440, height: 860 })
       const open = () => page.getByRole('button', { name: /^Fit/ }).click()
       await open()
       // Each answer with its mark: a tick for yes, a cross for no, a dash

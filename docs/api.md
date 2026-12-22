@@ -374,7 +374,7 @@ Each part has `lines`, what the person shows under it, each
 `{"mark": "for" | "against" | "neither", "text", "passage", "found_in"}`:
 under `who` the signals with their passages, under the others the part's
 why, marked by how much of the part it gave. Folded, as the person opens,
-each part shows its `why` alone, in one line. Once the language model
+each part shows its `why` alone. Once the language model
 judged them, that of `who` is the verdict and its why.
 
 `PatchPerson(id, patch)` with `{"connected": true}`, `{"connected": false}`,

@@ -94,6 +94,15 @@ func TestEveryChannelsNewestFinishedBuildIsPublished(t *testing.T) {
 			gh.put("channel-pr-58.json", bytes.Replace(entryUp(t, key, "pr-58", at.Add(9*time.Hour)), []byte(upSHA[:12]), []byte(headSHA[:12]), 1), at)
 			gh.built("small", "7", headSHA, 1)
 		}, false, headSHA, nil},
+		{"an entry with no claim, which says any commit", func(gh *fakeHub) {
+			var b updates.Build
+			if err := json.Unmarshal(entryUp(t, key, "pr-58", at), &b); err != nil {
+				t.Fatal(err)
+			}
+			b.Commit, b.Claim, b.Order, b.Stored = headSHA[:12], "", "", nil
+			gh.put("channel-pr-58.json", mustMarshal(t, b), at)
+			gh.built("small", "7", headSHA, 1)
+		}, false, headSHA, nil},
 		{"a commit that needed no build", func(gh *fakeHub) {
 			gh.built("small", "7", headSHA, 1)
 			gh.kept["7"] = 0

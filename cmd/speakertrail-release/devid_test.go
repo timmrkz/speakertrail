@@ -277,6 +277,24 @@ func TestAPartIsSignedAgainWhenOnlyItsTimeStampFailed(t *testing.T) {
 	}
 }
 
+// A time stamp Apple did not give twice is Apple's trouble and not the
+// build's, so harden keeps no refusal, and the build is published again.
+// Any other failure is kept.
+//
+// On the real disk: harden keeps a refusal as a file.
+func TestAMissedTimeStampRefusesNoBuild(t *testing.T) {
+	for stamp, kept := range map[string]bool{stampMisses[0]: false, stampMisses[1]: false, "errSecInternalComponent": true} {
+		m := &fakeMac{flags: flagRuntime, microphone: true, missOn: "llama-server", stamp: stamp, misses: 2}
+		file := filepath.Join(t.TempDir(), "refused.txt")
+		if err := hardenWith(m.tools(), []string{"-app", bundle(t), "-refusal", file}); err == nil {
+			t.Errorf("%s: the app is said to be signed", stamp)
+		}
+		if _, err := os.Stat(file); (err == nil) != kept {
+			t.Errorf("%s: a refusal is kept %v, want %v", stamp, err == nil, kept)
+		}
+	}
+}
+
 // What codesign left is read back as the release check reads it, so an
 // app it signed without the hardened runtime, ad hoc, as another app or
 // without the microphone is refused here, before it is packed.

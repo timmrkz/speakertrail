@@ -92,7 +92,10 @@ first, saying how many people and searches the backup holds. Then:
 5. The app quits and opens again, by a step of its own that waits for it
    to be gone, `reopen.go`, the way Relaunch opens a new build. A build
    of Updates that is ready does not go in place on this quit, since it
-   would swap the app while the step opens it. It goes in on the next.
+   would swap the app while the step opens it. Once the app is open
+   again it gets the build ready anew, a downloaded one from its cache,
+   one made on this Mac by making it again, and that goes in on the
+   next quit.
    It is held from the moment Restore is pressed, so quitting while the
    backup of step 3 is made holds it too, and a Restore that fails lets
    it go again.

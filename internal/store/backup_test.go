@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -390,5 +391,32 @@ func TestAWaitingRestoreThatCannotBeReadIsSetAside(t *testing.T) {
 				t.Errorf("nothing was set aside: %v", err)
 			}
 		})
+	}
+}
+
+// timesOut is a file whose reads fail from byte after on, as one in
+// iCloud Drive may that is not on the Mac yet.
+type timesOut struct {
+	r     io.ReaderAt
+	after int64
+}
+
+func (f timesOut) ReadAt(p []byte, at int64) (int, error) {
+	if at >= f.after {
+		return 0, &fs.PathError{Op: "read", Path: "backup.zip", Err: errors.New("operation timed out")}
+	}
+	return f.r.ReadAt(p[:min(int64(len(p)), f.after-at)], at)
+}
+
+// A good backup that cannot be read just now says so, and is never called
+// no backup, or Tim takes it for broken.
+func TestABackupThatCannotBeReadNowIsNotCalledNoBackup(t *testing.T) {
+	src := open(t, t.TempDir())
+	person(t, src, "ada-erfunden", "Ada", "")
+	good, _ := backupOf(t, src)
+	_, err := ReadBackup(timesOut{r: bytes.NewReader(good)}, int64(len(good)))
+	var read *fs.PathError
+	if !errors.As(err, &read) || !strings.Contains(err.Error(), "could not be read") {
+		t.Errorf("got %v, want that it could not be read, and why", err)
 	}
 }

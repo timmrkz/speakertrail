@@ -153,7 +153,7 @@
           <span class="small muted count">{size(b.bytes)}</span>
         </div>
         <button class="btn quiet restore" type="button" disabled={!!st?.busy} aria-haspopup="dialog"
-          title="Puts this backup in place of what is here now, which is backed up first" onclick={() => ask(b.name)}>Restore</button>
+          title="Puts this backup in place of what is here now. The people here now are backed up first" onclick={() => ask(b.name)}>Restore</button>
       </div>
     {/each}
     {#if st && st.backups.length > FEW}
@@ -173,7 +173,7 @@
       {:else if !restoreProblem.text}
         Reading the backup…
       {/if}
-      What is here now is backed up first, so you can go back to it. Speaker Trail quits and opens again with the backup.
+      The people here now are backed up first, so you can go back to them. Speaker Trail quits and opens again with the backup.
     </p>
     {#if restoreProblem.text}<ProblemNote of={restoreProblem} />{/if}
     {#snippet actions()}

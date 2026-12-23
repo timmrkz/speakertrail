@@ -526,9 +526,18 @@ func (k *Keeper) open(name string) (*os.File, int64, store.About, error) {
 	about, err := store.ReadBackup(f, info.Size())
 	if err != nil {
 		_ = f.Close()
-		return nil, 0, store.About{}, refused{err}
+		return nil, 0, store.About{}, unlessUnread(err)
 	}
 	return f, info.Size(), about, nil
+}
+
+// unlessUnread refuses a file store.ReadBackup turned down, unless the Mac
+// could not read it, as one iCloud Drive has not brought to it yet.
+func unlessUnread(err error) error {
+	if unread := (*fs.PathError)(nil); errors.As(err, &unread) {
+		return err
+	}
+	return refused{err}
 }
 
 // Look says what the backup called name holds, for Tim to see before he

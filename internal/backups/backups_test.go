@@ -3,6 +3,7 @@ package backups
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -462,5 +463,17 @@ func TestAFileTooLargeToBeABackupIsNotRead(t *testing.T) {
 	}
 	if _, err := k.Restore(name); !Refused(err) || !strings.Contains(err.Error(), "too large") {
 		t.Errorf("Restore: %v, want it refused as too large", err)
+	}
+}
+
+// A backup whose file cannot be read just now, as one iCloud Drive has
+// not brought to the Mac yet, failed. It is not refused as no backup.
+func TestAFileThatCannotBeReadIsFailedNotRefused(t *testing.T) {
+	timedOut := fmt.Errorf("the backup could not be read: %w", &fs.PathError{Op: "read", Path: "x.zip", Err: errors.New("operation timed out")})
+	if err := unlessUnread(timedOut); Refused(err) || !errors.Is(err, timedOut) {
+		t.Errorf("a read that failed: %v, want it failed", err)
+	}
+	if err := unlessUnread(errors.New("this is not a backup of Speaker Trail")); !Refused(err) {
+		t.Errorf("a file that is no backup: %v, want it refused", err)
 	}
 }

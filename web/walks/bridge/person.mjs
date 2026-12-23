@@ -74,6 +74,28 @@ const walks = [
     },
   },
   {
+    // People of about 50 stood at 31 to 38, by the last jobs they list
+    // (#208).
+    name: 'An age that only later jobs show says at least, in the list and in the fit, and any other says about',
+    async run(page) {
+      await page.goto(`${url}/app/people/1001`)
+      await page.locator('.person .actions a.btn').waitFor()
+      const line = (id) => page.locator(`#person-row-${id} .sub`)
+      const facts = async (id) => (await person(page, id)).linkedin
+      await page.locator('main .filters button', { hasText: 'Connected' }).click()
+      await line(1001).waitFor()
+      const older = await facts(1001)
+      if (!(await line(1001).innerText()).endsWith(` · at least ${older.age}`)) return `the row reads ${await line(1001).innerText()}`
+      if (!/may well be older/.test(await line(1001).getAttribute('title'))) return `its title reads ${await line(1001).getAttribute('title')}`
+      const why = (await person(page, 1001)).fit_parts.find((p) => p.key === 'younger')
+      if (!why.why.endsWith(`so at least ${older.age}`) || why.points > 0) return `Younger says ${why.points}, ${why.why}`
+      await page.locator('main .filters button', { hasText: 'New' }).click()
+      await line(1003).waitFor()
+      if (!(await line(1003).innerText()).endsWith(` · about ${(await facts(1003)).age}`)) return `another row reads ${await line(1003).innerText()}`
+      return ''
+    },
+  },
+  {
     // Tim never wants to scroll inside the first message, 21 November
     // 2026. The box grows with what is typed and fits again when the
     // window narrows and the lines wrap anew.

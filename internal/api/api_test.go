@@ -430,6 +430,31 @@ func TestExclusionsAnswerTheirOrderAndCounts(t *testing.T) {
 	}
 }
 
+// People says at least 31, not about 31, of someone whose profile shows
+// only their later jobs (#208).
+func TestAnAgeThatIsOnlyTheLeastSaysSo(t *testing.T) {
+	a, st, _ := newAPI(t)
+	want := map[string]bool{"First job shown from 2017": true, "Bachelor from 2014": false}
+	_ = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		for why := range want {
+			name := strings.ReplaceAll(strings.ToLower(why), " ", "-")
+			d.AddFound(store.Found{URL: "https://www.linkedin.com/in/" + name, Name: "Probe " + why, Headline: "Inhaberin, Probe Keramik", City: "Köln", BornAbout: 1995, AgeReason: why}, s, 0, t0)
+		}
+		return nil
+	})
+	var people struct{ People []Person }
+	into(&people)(a.People(PeopleQuery{Filter: "new"}))
+	if len(people.People) != len(want) {
+		t.Fatalf("%d people", len(people.People))
+	}
+	for _, p := range people.People {
+		if l := p.LinkedIn; l == nil || l.Age == nil || *l.Age != 31 || l.AgeAtLeast != want[l.AgeReason] {
+			t.Errorf("%s: %+v", p.Name, l)
+		}
+	}
+}
+
 // The counts in Judge's title are of New as it shows without words,
 // which Judge goes down, whatever a search shows. New holds whom a search
 // found a month ago too, with their day, and words find them under New,

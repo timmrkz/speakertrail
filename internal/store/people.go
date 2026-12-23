@@ -216,9 +216,11 @@ func (p *Person) take(d *Data, f Found, at time.Time) {
 		p.Headline, p.LinkedIn.Headline = f.Headline, f.Headline
 	}
 	l := &p.LinkedIn
-	if f.BornAbout != 0 {
-		l.BornAbout, l.AgeReason = f.BornAbout, f.AgeReason
+	if pasted {
+		// The page he pasted says more of their age than Exa's copy.
+		f.BornAbout, f.AgeReason = rubric.Likely(nil, f.BornAbout, f.AgeReason, l.Headline, l.Text, l.TextAt.Year())
 	}
+	l.BornAbout, l.AgeReason = rubric.Newer(l.BornAbout, l.AgeReason, f.BornAbout, f.AgeReason)
 	if f.Roles != "" {
 		l.Roles = f.Roles
 	}

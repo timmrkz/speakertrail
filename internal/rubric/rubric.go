@@ -21,7 +21,7 @@ import (
 
 // Version changes whenever the rubric does, its words or its labels, so
 // everyone is scored again.
-const Version = 10
+const Version = 11
 
 // Where a passage comes from.
 const (
@@ -341,8 +341,9 @@ func Signals(p Person) []Signal {
 	}
 
 	// The years on their profile point to their age. It is a guess, and
-	// says so, and an older person is not counted against.
-	if p.BornAbout > 0 && p.AgeReason != "" && p.Now.Year()-p.BornAbout < YoungUntil {
+	// says so, and an older person is not counted against. One that is only
+	// how old they are at least does not make them young.
+	if p.BornAbout > 0 && p.AgeReason != "" && !OnlyYounger(p.AgeReason) && p.Now.Year()-p.BornAbout < YoungUntil {
 		add("young", agePassage(p.BornAbout, p.AgeReason, p.Now.Year()), FromProfile)
 	}
 

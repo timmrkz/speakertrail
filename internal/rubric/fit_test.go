@@ -129,6 +129,24 @@ func TestFitYounger(t *testing.T) {
 	if got := part(t, parts, "younger").Why; got != "Bachelor from 2019, so about 26" {
 		t.Errorf("why %q", got)
 	}
+	// A guess that can only be too young speaks against someone, never for
+	// them. Tim noted five people of about 50 as "too old" whom the app
+	// had at 31 to 39 from the last years they list (#208).
+	for _, tc := range []struct {
+		born, points int
+		reason, why  string
+	}{
+		{1995, 0, "First job shown from 2017", "First job shown from 2017, so at least 31"},
+		{1986, -10, "Own business shown from 2011", "Own business shown from 2011, so at least 40"},
+		{1993, 0, "13 years of jobs on the profile", "13 years of jobs on the profile, so at least 33"},
+		{1993, 0, "Profile says 33 in 2026", "Profile says 33 in 2026, so at least 33"},
+		{1993, 4, "Student job from 2012", "Student job from 2012, so about 33"},
+	} {
+		_, parts := Fit(FitPerson{BornAbout: tc.born, AgeReason: tc.reason, LastActive: now, LastWrote: now, Wrote: true, Now: now})
+		if got := part(t, parts, "younger"); got.Points != tc.points || got.Why != tc.why {
+			t.Errorf("%s: %d points, %q", tc.reason, got.Points, got.Why)
+		}
+	}
 }
 
 func TestFitWhoTheyAre(t *testing.T) {

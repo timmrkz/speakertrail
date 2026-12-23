@@ -702,6 +702,12 @@ export class LinkedInFacts {
      * store.Person.AgeFromModel.
      */
     "age_from_model": boolean;
+
+    /**
+     * AgeAtLeast says the profile shows only how old they are at least,
+     * see rubric.OnlyYounger.
+     */
+    "age_at_least": boolean;
     "roles": string;
     "last_active": string | null;
 
@@ -721,6 +727,9 @@ export class LinkedInFacts {
         }
         if (!("age_from_model" in $$source)) {
             this["age_from_model"] = false;
+        }
+        if (!("age_at_least" in $$source)) {
+            this["age_at_least"] = false;
         }
         if (!("roles" in $$source)) {
             this["roles"] = "";

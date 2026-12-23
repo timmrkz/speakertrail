@@ -221,10 +221,7 @@ func testUpdating(t *testing.T, cs *channelServer, busy bool, own, stored string
 	if cs.client != nil {
 		client = cs.client
 	}
-	// A list that answers 404 is asked again three times, as the app
-	// does, with no wait between, since the app's waits add up to seven
-	// seconds of a test's time and its tries are what is tested.
-	src := &updates.Source{URL: cs.srv.URL + "/channels.json", Client: client, Retries: make([]time.Duration, 3)}
+	src := &updates.Source{Copies: []string{cs.srv.URL + "/channels.json"}, Client: client}
 	c.setUp(updater.New(quietHost{}), cs.publicKey(), src, inApp, "darwin")
 	if c.state.Off != "" {
 		t.Fatalf("off: %s", c.state.Off)
@@ -388,7 +385,7 @@ func TestUpdatesSayWhyTheyAreOff(t *testing.T) {
 		{cs.publicKey(), "/Users/tim/framefairy/bin/speakertrail-app", "darwin", "not Speaker Trail.app"},
 	} {
 		u := &updating{load: func() string { return "" }}
-		u.setUp(updater.New(quietHost{}), c.key, &updates.Source{URL: cs.srv.URL}, c.exe, c.goos)
+		u.setUp(updater.New(quietHost{}), c.key, &updates.Source{Copies: []string{cs.srv.URL}}, c.exe, c.goos)
 		if !strings.Contains(u.state.Off, c.says) || u.u != nil {
 			t.Errorf("%s on %s with %q: off says %q", c.exe, c.goos, c.key, u.state.Off)
 		}

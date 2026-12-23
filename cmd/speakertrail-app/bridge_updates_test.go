@@ -61,7 +61,7 @@ func (b *bridge) updates(t *testing.T) {
 			return nil
 		},
 	}
-	src := &updates.Source{URL: cs.srv.URL + "/channels.json", Client: cs.srv.Client()}
+	src := &updates.Source{Copies: []string{cs.srv.URL + "/channels.json"}, Client: cs.srv.Client()}
 	b.builder = &fakeBuilder{newest: c9, pulls: []string{"pr-9", "pr-12"}, ours: []string{"pr-9", "pr-12"}}
 	c.setUp(updater.New(quietHost{}), cs.publicKey(), src, inApp, "darwin")
 	if c.state.Off != "" {

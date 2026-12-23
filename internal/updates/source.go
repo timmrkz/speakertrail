@@ -28,8 +28,9 @@ import (
 // to another is a step sideways rather than up, and a channel's version
 // only ever says which build it is, not whether it is better.
 type Source struct {
-	// URL is the channel list's address.
-	URL    string
+	// Copies are the addresses of the copies of the channel list, see
+	// ListCopies.
+	Copies []string
 	Client *http.Client
 	// Own is the channel the running build came from, empty for a build
 	// made by make.
@@ -52,12 +53,6 @@ type Source struct {
 	// a channel picked again has its build at once. Empty keeps nothing.
 	// See cache.go.
 	Cache string
-	// Retries is how long to wait before each new try when the channel
-	// list answers 404. Nil is listRetries.
-	Retries []time.Duration
-	// Copies are the addresses of the two copies of the list, read before
-	// URL, see ListCopies. Empty reads URL alone.
-	Copies []string
 	// Entries is the folder each channel's own entry is in, as
 	// channel-<channel>.json, read for the channel followed, see fresher.
 	// Empty reads the list alone.
@@ -90,13 +85,6 @@ type Source struct {
 	fetches map[string]*fetching
 }
 
-// listRetries are the waits between tries while the channel list answers
-// 404, seven seconds in all. The publish workflow puts a new list in the
-// place of the old one, and GitHub cannot replace a release file in one
-// step, so for a moment there is none. A check that lands in that moment
-// waits it out rather than showing an error.
-var listRetries = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
-
 // statusError is a channel list that answered anything but 200.
 type statusError struct {
 	code   int
@@ -108,8 +96,7 @@ func (e *statusError) Error() string { return "the channel list answered " + e.s
 // Name implements updater.Provider.
 func (s *Source) Name() string { return "channels" }
 
-// Fetch reads the channel list: the newer of its two copies, or with
-// neither to be had the list itself, tried again while it answers 404.
+// Fetch reads the channel list, the newer of its two copies.
 func (s *Source) Fetch(ctx context.Context) (List, error) {
 	// The entry of the channel followed is read beside the list, not
 	// after it, so it adds no time to a check. Its read ends with Fetch,
@@ -118,9 +105,6 @@ func (s *Source) Fetch(ctx context.Context) (List, error) {
 	defer cancel()
 	entry := s.readEntry(ctx)
 	list, err := s.fetchCopies(ctx)
-	if err != nil {
-		list, err = s.fetchRetrying(ctx)
-	}
 	if err != nil {
 		return List{}, err
 	}
@@ -237,7 +221,8 @@ func (s *Source) fresher(list List, entry ownEntry) List {
 // GitHub takes to serve the new one: a list replaced at one address was
 // missing for a moment each time, and an app that checked then said the
 // check did not get through, retries and all. An error only when neither
-// copy could be read.
+// copy could be read, and then not that one is missing when the other
+// says more: a copy is missing whenever it is being replaced.
 func (s *Source) fetchCopies(ctx context.Context) (List, error) {
 	if len(s.Copies) == 0 {
 		return List{}, errors.New("the channel list has no copies")
@@ -256,31 +241,15 @@ func (s *Source) fetchCopies(ctx context.Context) (List, error) {
 		}
 	}
 	if best < 0 {
-		return List{}, errors.Join(errs...)
+		for _, err := range errs {
+			var status *statusError
+			if !errors.As(err, &status) || status.code != http.StatusNotFound {
+				return List{}, err
+			}
+		}
+		return List{}, errs[0]
 	}
 	return lists[best], nil
-}
-
-// fetchRetrying reads the list at URL, and tries again while it answers
-// 404. It is what a release written before the copies has, and what is
-// read while neither copy can be.
-func (s *Source) fetchRetrying(ctx context.Context) (List, error) {
-	waits := s.Retries
-	if waits == nil {
-		waits = listRetries
-	}
-	for try := 0; ; try++ {
-		list, err := s.fetch(ctx, s.URL)
-		var status *statusError
-		if !errors.As(err, &status) || status.code != http.StatusNotFound || try == len(waits) {
-			return list, err
-		}
-		select {
-		case <-ctx.Done():
-			return List{}, err
-		case <-time.After(waits[try]):
-		}
-	}
 }
 
 func (s *Source) fetch(ctx context.Context, addr string) (List, error) {

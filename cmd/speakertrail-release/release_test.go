@@ -301,7 +301,8 @@ func TestReleaseNowWritesWhatTheReleaseHolds(t *testing.T) {
 	t.Parallel()
 	gh := newFakeHub(at)
 	made := at.Add(-time.Hour)
-	gh.put("channels.json", []byte(`{"channels":[{"channel":"main","url":"https://example.com/app-main-1.zip"}]}`), made)
+	gh.put("channels-a.json", []byte(`{"channels":[{"channel":"main","url":"https://example.com/app-main-1.zip"}]}`), made)
+	gh.put("channels-b.json", []byte(`{"channels":[{"channel":"main","url":"https://example.com/app-main-0.zip"}]}`), made.Add(-time.Minute))
 	gh.put("channel-pr-93.json", []byte(`{"channel":"pr-93"}`), made)
 	gh.put("channel-main.json", []byte(`{"channel":"main"}`), made)
 	gh.put("app-main-1.zip", []byte("zip"), made)
@@ -317,7 +318,7 @@ func TestReleaseNowWritesWhatTheReleaseHolds(t *testing.T) {
 	if got := r.zips(); !slices.Equal(got, []string{"app-main-1.zip"}) {
 		t.Errorf("the list points at %v", got)
 	}
-	if len(r.assets) != 4 || !r.created("app-main-1.zip").Equal(made) {
+	if len(r.assets) != 5 || !r.created("app-main-1.zip").Equal(made) {
 		t.Errorf("the release's files are %v", r.assets)
 	}
 	if entry, err := os.ReadFile(filepath.Join(out, "channel-pr-93.json")); err != nil || string(entry) != `{"channel":"pr-93"}` {

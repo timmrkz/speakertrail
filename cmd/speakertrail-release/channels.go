@@ -59,16 +59,11 @@ func goodEntry(public ed25519.PublicKey, data []byte) (updates.Build, error) {
 	if err := json.Unmarshal(data, &b); err != nil {
 		return b, err
 	}
-	if err := errors.Join(b.Check(), updates.Verify(public, b)); err != nil {
+	if err := b.Check(); err != nil {
 		return b, err
 	}
-	// An entry from before claims were made is kept, for the apps that do
-	// not check them yet, and the apps that do leave it alone. One whose
-	// claim is there and wrong is no build of ours.
-	if b.Claim != "" {
-		if err := updates.VerifyClaim(public, b); err != nil {
-			return b, err
-		}
+	if err := errors.Join(updates.Verify(public, b), updates.VerifyClaim(public, b), updates.VerifyOrder(public, b)); err != nil {
+		return b, err
 	}
 	// The stored zip is what an app that knows parts installs, so its
 	// signature and claim are held the same way.
@@ -315,28 +310,30 @@ func waitingFor(gh releaseHub, t trees, c channelOf, log io.Writer) updates.Wait
 // is replaced, so the newer one stays where it is the whole time. The
 // workflow writes the list once at a time, and every writing takes half
 // a minute, so the copy left alone is never one GitHub is still catching
-// up on. channels.json is written too, for the builds made before the
-// copies, see replace.
+// up on.
 func uploadList(gh releaseHub, data []byte, log io.Writer) error {
-	if err := replace(gh, "channels.json", data, log); err != nil {
-		return err
-	}
 	all, err := gh.assets()
 	if err != nil {
 		return err
 	}
+	_, older := listCopies(all)
+	fmt.Fprintf(log, "replacing %s, the older copy of the list\n", older)
+	return gh.upload(older, data)
+}
+
+// listCopies says which of the two copies of the channel list among the
+// release's files was put up last, and which before it or not at all.
+func listCopies(all []hubAsset) (newer, older string) {
 	copies := map[string]time.Time{}
 	for _, a := range all {
 		if a.name == "channels-a.json" || a.name == "channels-b.json" {
 			copies[a.name] = a.updated
 		}
 	}
-	older := "channels-a.json"
 	if copies["channels-b.json"].Before(copies["channels-a.json"]) {
-		older = "channels-b.json"
+		return "channels-a.json", "channels-b.json"
 	}
-	fmt.Fprintf(log, "replacing %s, the older copy of the list\n", older)
-	return gh.upload(older, data)
+	return "channels-b.json", "channels-a.json"
 }
 
 // removeUnreachable takes away what no build an app may run reaches,

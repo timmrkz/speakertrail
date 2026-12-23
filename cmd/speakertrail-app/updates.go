@@ -363,7 +363,7 @@ func newUpdating(u *updater.Updater, quit func(), folder string, idle func() (fu
 	if info, err := os.Stat(exe); err == nil {
 		c.madeAt = info.ModTime()
 	}
-	src := &updates.Source{URL: updates.ListURL, Copies: updates.ListCopies, Entries: updates.EntriesURL, Client: &http.Client{}}
+	src := &updates.Source{Copies: updates.ListCopies, Entries: updates.EntriesURL, Client: &http.Client{}}
 	// When the newest build taken of each channel was made, so an older
 	// one is never taken in its place, see updates.Order.
 	src.Order = &updates.Order{Path: filepath.Join(folder, "update-order.json")}

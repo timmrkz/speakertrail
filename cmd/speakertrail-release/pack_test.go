@@ -149,6 +149,8 @@ func TestTheListLeavesOutABadStoredZip(t *testing.T) {
 		t.Fatal(err)
 	}
 	good := readBuild(t, out)
+	good.Made = at
+	good.Order = updates.SignOrder(private, good)
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
 	entries := map[string][]byte{"channel-main.json": mustMarshal(t, good)}
 	for name, spoil := range map[string]func(b *updates.Build){
@@ -165,11 +167,12 @@ func TestTheListLeavesOutABadStoredZip(t *testing.T) {
 		},
 	} {
 		b := readBuild(t, out)
-		b.Channel, b.Name = name, name
+		b.Channel, b.Name, b.Made = name, name, at
 		b.Claim = updates.SignClaim(private, b)
 		st, _ := b.AsStored()
 		b.Stored.Claim = updates.SignClaim(private, st)
 		spoil(&b)
+		b.Order = updates.SignOrder(private, b)
 		entries["channel-"+name+".json"] = mustMarshal(t, b)
 	}
 	l, err := makeList(entries, nil, nil, nil, nil, nil, nil, private.Public().(ed25519.PublicKey), time.Date(2026, 11, 27, 21, 0, 0, 0, time.UTC), io.Discard)

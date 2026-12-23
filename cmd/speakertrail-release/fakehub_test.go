@@ -40,6 +40,10 @@ type fakeHub struct {
 	macWaits []publishWait
 	// refuse makes an upload of a name fail.
 	refuse map[string]bool
+	// empty makes an upload of a name leave the name with nothing behind
+	// it, and noRename makes every rename fail.
+	empty    map[string]bool
+	noRename bool
 
 	did []string
 }
@@ -48,7 +52,7 @@ func newFakeHub(now time.Time) *fakeHub {
 	return &fakeHub{files: map[string][]byte{}, created: map[string]time.Time{}, updated: map[string]time.Time{},
 		ids: map[string]int64{}, now: now, conflict: map[int]bool{}, histories: map[string][]string{}, bases: map[string]string{},
 		statuses: map[string]string{}, runs: map[string][2]string{}, ran: map[string]time.Time{}, zips: map[string]int{}, tree: map[string][]byte{},
-		refuse: map[string]bool{}}
+		refuse: map[string]bool{}, empty: map[string]bool{}}
 }
 
 // put is a file the release holds, uploaded at.
@@ -136,7 +140,7 @@ func (f *fakeHub) assets() ([]hubAsset, error) {
 	defer f.mu.Unlock()
 	var all []hubAsset
 	for name := range f.files {
-		all = append(all, hubAsset{id: f.ids[name], name: name, created: f.created[name], updated: f.updated[name]})
+		all = append(all, hubAsset{id: f.ids[name], name: name, size: int64(len(f.files[name])), created: f.created[name], updated: f.updated[name]})
 	}
 	return all, nil
 }
@@ -156,6 +160,9 @@ func (f *fakeHub) upload(name string, data []byte) error {
 	defer f.mu.Unlock()
 	if f.refuse[name] {
 		return errors.New("the release is full")
+	}
+	if f.empty[name] {
+		data = nil
 	}
 	f.nextID++
 	f.now = f.now.Add(time.Second)
@@ -185,6 +192,9 @@ func (f *fakeHub) remove(a hubAsset) error {
 func (f *fakeHub) rename(a hubAsset, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.noRename {
+		return errors.New("GitHub answered 502 Bad Gateway")
+	}
 	f.files[name], f.created[name], f.updated[name], f.ids[name] = f.files[a.name], f.created[a.name], f.updated[a.name], f.ids[a.name]
 	delete(f.files, a.name)
 	f.done("rename %s %s", a.name, name)

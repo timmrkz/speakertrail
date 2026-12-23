@@ -278,36 +278,20 @@ func writeChannels(gh releaseHub, t trees, public ed25519.PublicKey, parts func(
 // workflow writes the list once at a time, and every writing takes half
 // a minute, so the copy left alone is never one GitHub is still catching
 // up on. channels.json is written too, for the builds made before the
-// copies: under a name of its own and then renamed into place, so it is
-// missing only between the delete and the rename.
+// copies, see replace.
 func uploadList(gh releaseHub, data []byte, log io.Writer) error {
-	if err := gh.upload("channels.next.json", data); err != nil {
+	if err := replace(gh, "channels.json", data, log); err != nil {
 		return err
 	}
 	all, err := gh.assets()
 	if err != nil {
 		return err
 	}
-	var next hubAsset
 	copies := map[string]time.Time{}
 	for _, a := range all {
-		switch a.name {
-		case "channels.next.json":
-			next = a
-		case "channels.json":
-			if err := gh.remove(a); err != nil {
-				return err
-			}
-		case "channels-a.json", "channels-b.json":
+		if a.name == "channels-a.json" || a.name == "channels-b.json" {
 			copies[a.name] = a.updated
 		}
-	}
-	if err := gh.rename(next, "channels.json"); err != nil {
-		fmt.Fprintf(log, "renaming the list failed, uploading it in place instead: %v\n", err)
-		if err := gh.upload("channels.json", data); err != nil {
-			return err
-		}
-		_ = gh.remove(next)
 	}
 	older := "channels-a.json"
 	if copies["channels-b.json"].Before(copies["channels-a.json"]) {

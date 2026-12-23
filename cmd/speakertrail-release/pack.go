@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/timmrkz/speakertrail/internal/updates"
 )
@@ -59,6 +60,7 @@ func packCommand(args []string) error {
 			}
 		}
 		b.most = r.patchRoom()
+		b.until = time.Now().Add(patchTime)
 		if b.most < patchesPerBuild {
 			fmt.Printf("::warning::The release holds %d of the %d files it may, so this build has at most %d patches.\n", len(r.assets), maxAssets, b.most)
 		}

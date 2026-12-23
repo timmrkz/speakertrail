@@ -97,8 +97,11 @@ type endedPull struct {
 
 // hubAsset is a file of the release dev as GitHub's API gives it.
 type hubAsset struct {
-	id      int64
-	name    string
+	id   int64
+	name string
+	// size is what the file weighs, 0 for one that never came up whole:
+	// GitHub keeps the name of an upload it failed, with nothing behind it.
+	size    int64
 	created time.Time
 	updated time.Time
 }
@@ -395,6 +398,8 @@ type devRelease struct {
 	Assets    []struct {
 		ID      int64     `json:"id"`
 		Name    string    `json:"name"`
+		Size    int64     `json:"size"`
+		State   string    `json:"state"`
 		Created time.Time `json:"created_at"`
 		Updated time.Time `json:"updated_at"`
 	} `json:"assets"`
@@ -418,7 +423,13 @@ func (g *restGitHub) assets() ([]hubAsset, error) {
 	}
 	all := make([]hubAsset, 0, len(r.Assets))
 	for _, a := range r.Assets {
-		all = append(all, hubAsset{id: a.ID, name: a.Name, created: a.Created, updated: a.Updated})
+		size := a.Size
+		// uploaded is GitHub's word for a file that is whole. One it
+		// answered 502 for stays as starter.
+		if a.State != "uploaded" {
+			size = 0
+		}
+		all = append(all, hubAsset{id: a.ID, name: a.Name, size: size, created: a.Created, updated: a.Updated})
 	}
 	return all, nil
 }

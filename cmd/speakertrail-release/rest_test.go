@@ -37,7 +37,8 @@ func TestTheRESTClientAsksGitHubAsItAnswers(t *testing.T) {
 				return
 			}
 			_, _ = io.WriteString(w, `{"upload_url": "`+srv.URL+`/upload/assets{?name,label}",
-				"assets": [{"id": 9, "name": "channels.json"}, {"id": 10, "name": "other.json"}]}`)
+				"assets": [{"id": 9, "name": "channels.json"}, {"id": 10, "name": "other.json", "size": 7, "state": "uploaded"},
+				{"id": 11, "name": "piece-0b", "size": 7, "state": "starter"}]}`)
 		case "POST /repos/o/r/releases":
 			made = true
 			_, _ = io.WriteString(w, `{}`)
@@ -86,6 +87,11 @@ func TestTheRESTClientAsksGitHubAsItAnswers(t *testing.T) {
 	}
 	if got := strings.Join(asked, " "); got != "POST /upload/assets" {
 		t.Errorf("a new piece asked %s", got)
+	}
+	// An upload GitHub failed keeps its name, and holds nothing.
+	all, err := g.assets()
+	if err != nil || len(all) != 3 || all[1].size != 7 || all[2].name != "piece-0b" || all[2].size != 0 {
+		t.Errorf("the release's files are %+v, %v", all, err)
 	}
 	file, err := g.fileAt("cmd/speakertrail-app/appfiles.go", "abc")
 	if err != nil || string(file) != "const appVersion = \"0.3.0\"\n" {

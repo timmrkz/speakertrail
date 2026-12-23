@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -71,8 +72,8 @@ func packedBuild(t *testing.T) (dir string, p updates.Parts) {
 	t.Helper()
 	dir = t.TempDir()
 	p = updates.Parts{Parts: []updates.Part{
-		{Name: "Contents/MacOS/speakertrail-app", SHA256: strings.Repeat("a", 64), Patches: []updates.Patch{{From: strings.Repeat("c", 64)}}},
-		{Name: "Contents/Frameworks/libonnxruntime.dylib", SHA256: strings.Repeat("b", 64)},
+		{Name: "Contents/MacOS/speakertrail-app", SHA256: strings.Repeat("a", 64), Packed: 20, Patches: []updates.Patch{{From: strings.Repeat("c", 64), Size: 5}}},
+		{Name: "Contents/Frameworks/libonnxruntime.dylib", SHA256: strings.Repeat("b", 64), Packed: 20},
 	}}
 	data, err := json.Marshal(p)
 	if err != nil {
@@ -80,8 +81,8 @@ func packedBuild(t *testing.T) (dir string, p updates.Parts) {
 	}
 	files := map[string][]byte{
 		partsFile: data, packedWhole: []byte("whole"), "app.zip": []byte("zip"), "entry.json": []byte("{}"),
-		updates.PieceName(strings.Repeat("a", 64)):                          []byte("a"),
-		updates.PieceName(strings.Repeat("b", 64)):                          []byte("b"),
+		updates.PieceName(strings.Repeat("a", 64)):                          make([]byte, 20),
+		updates.PieceName(strings.Repeat("b", 64)):                          make([]byte, 20),
 		updates.PatchName(strings.Repeat("c", 64), strings.Repeat("a", 64)): []byte("patch"),
 	}
 	for name, data := range files {
@@ -113,7 +114,8 @@ func TestABuildGoesUpBeforeItsEntryAndItsPatchesAfter(t *testing.T) {
 		"upload " + zip,
 		"upload " + updates.PackedName(zip),
 		"upload " + updates.PartsName(zip),
-		"upload channel-pr-58.json",
+		"upload next-channel-pr-58.json",
+		"rename next-channel-pr-58.json channel-pr-58.json",
 		"ready " + oldSHA + " success On the Updates page as pr-58",
 	}
 	if got := gh.doneWith(""); !slices.Equal(got, want) {
@@ -132,6 +134,103 @@ func TestABuildGoesUpBeforeItsEntryAndItsPatchesAfter(t *testing.T) {
 	}
 	if got := gh.doneWith("upload patch-"); len(got) != 1 {
 		t.Errorf("the patch went up %v", got)
+	}
+}
+
+// A piece and a patch the release holds, packed by an older zstd package,
+// are other sizes than this build's own packing of the same files. The
+// parts that go up name the sizes in the release, or the app would refuse
+// the pieces and download the whole build. A patch that then weighs no
+// less than its piece is left out, and never goes up.
+func TestPublishedPartsNameTheSizesTheReleaseHolds(t *testing.T) {
+	t.Parallel()
+	dir, _ := packedBuild(t)
+	a, b, c := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)
+	for _, tt := range []struct {
+		name         string
+		piece, patch int
+		packed       int64
+		patches      []updates.Patch
+	}{
+		{"nothing there", 0, 0, 20, []updates.Patch{{From: c, Size: 5}}},
+		{"a piece of another size", 23, 0, 23, []updates.Patch{{From: c, Size: 5}}},
+		{"a patch of another size", 23, 7, 23, []updates.Patch{{From: c, Size: 7}}},
+		{"a piece no larger than its patch", 5, 0, 5, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			gh := newFakeHub(at)
+			if tt.piece > 0 {
+				gh.put(updates.PieceName(a), make([]byte, tt.piece), at)
+			}
+			if tt.patch > 0 {
+				gh.put(updates.PatchName(c, a), make([]byte, tt.patch), at)
+			}
+			if err := publish(gh, filepath.Join(dir, "app.zip"), "app-main-1.zip", dir, filepath.Join(dir, "entry.json"), "main", oldSHA, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			var up updates.Parts
+			if err := json.Unmarshal(gh.files[updates.PartsName("app-main-1.zip")], &up); err != nil {
+				t.Fatal(err)
+			}
+			if got := up.Parts[0]; got.Packed != tt.packed || !slices.Equal(got.Patches, tt.patches) {
+				t.Errorf("the parts say %d bytes and the patches %v, want %d and %v", got.Packed, got.Patches, tt.packed, tt.patches)
+			}
+			if up.Parts[1].Packed != 20 || up.Parts[1].SHA256 != b {
+				t.Errorf("the piece that went up is said to be %+v", up.Parts[1])
+			}
+			if _, up := gh.files[updates.PatchName(c, a)]; up != (tt.patches != nil) {
+				t.Errorf("the patch is on the release %v, want %v", up, tt.patches != nil)
+			}
+		})
+	}
+}
+
+// GitHub keeps the name of an upload it answered with 502, with nothing
+// behind it. Every later publish took it for the piece, so the app never
+// got it. It is replaced.
+func TestAPieceThatNeverCameUpWholeIsUploadedAgain(t *testing.T) {
+	t.Parallel()
+	dir, _ := packedBuild(t)
+	gh := newFakeHub(at)
+	piece := updates.PieceName(strings.Repeat("a", 64))
+	gh.put(piece, nil, at)
+	if err := publish(gh, filepath.Join(dir, "app.zip"), "app-main-1.zip", dir, filepath.Join(dir, "entry.json"), "main", oldSHA, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(gh.files[piece]); got != 20 {
+		t.Errorf("the piece on the release is %d bytes, want 20", got)
+	}
+}
+
+// An entry that does not come up leaves the one there where it is, or an
+// app of the channel finds no build at all until the next publish.
+func TestAnEntryThatDoesNotComeUpLeavesTheOneThere(t *testing.T) {
+	t.Parallel()
+	const name = "channel-pr-58.json"
+	for how, broken := range map[string]func(*fakeHub){
+		"GitHub refuses it":                  func(gh *fakeHub) { gh.refuse[nextPrefix+name] = true },
+		"GitHub keeps a name and no content": func(gh *fakeHub) { gh.empty[nextPrefix+name] = true },
+	} {
+		gh := newFakeHub(at)
+		gh.put(name, []byte("the one before"), at)
+		broken(gh)
+		if err := replace(gh, name, []byte("the new one"), io.Discard); err == nil {
+			t.Errorf("%s: nothing was said", how)
+		}
+		if got := string(gh.files[name]); got != "the one before" {
+			t.Errorf("%s: the release holds %q", how, got)
+		}
+	}
+	// A rename that fails, once the old one is gone, puts it up in place.
+	gh := newFakeHub(at)
+	gh.put(name, []byte("the one before"), at)
+	gh.noRename = true
+	if err := replace(gh, name, []byte("the new one"), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(gh.files[name]); got != "the new one" || len(gh.files) != 1 {
+		t.Errorf("after a failed rename the release holds %q among %d files", got, len(gh.files))
 	}
 }
 

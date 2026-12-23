@@ -241,6 +241,8 @@ func (r dev) unreachable(parts map[string]updates.Parts, now time.Time) []string
 		switch {
 		case strings.HasPrefix(a.Name, "app-") && (strings.HasSuffix(a.Name, ".zip") ||
 			strings.HasSuffix(a.Name, ".zip.zst") || strings.HasSuffix(a.Name, ".parts.json")):
+		// A file that never got into its place, see replace.
+		case strings.HasPrefix(a.Name, nextPrefix):
 		case known && (strings.HasPrefix(a.Name, "piece-") || strings.HasPrefix(a.Name, "patch-")):
 		default:
 			continue

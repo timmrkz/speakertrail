@@ -158,7 +158,8 @@ func (p publishOf) write(out io.Writer, outputs string) error {
 // follows and would be offered a build it cannot download yet. The stored
 // zip itself is never uploaded: the app puts it together or unpacks it.
 // A piece or a patch is named by the SHA-256 of what it makes, so one
-// that is there already is the same and stays.
+// that is there already is the same and stays, and the parts say what it
+// weighs there, see sizedAs.
 //
 // The commit is marked the moment the entry is up: this workflow runs
 // from main, so its checks show on main's commit and not on the pull
@@ -192,7 +193,7 @@ func publish(gh releaseHub, zipPath, zipName, packed, entryPath, channel, commit
 	if err != nil {
 		return err
 	}
-	there, err := assetNames(gh)
+	there, err := assetSizes(gh)
 	if err != nil {
 		return err
 	}
@@ -204,6 +205,11 @@ func publish(gh releaseHub, zipPath, zipName, packed, entryPath, channel, commit
 			return err
 		}
 	}
+	if sizedAs(&p, there) {
+		if parts, err = json.Marshal(p); err != nil {
+			return err
+		}
+	}
 	for _, f := range []struct {
 		name string
 		data []byte
@@ -211,11 +217,13 @@ func publish(gh releaseHub, zipPath, zipName, packed, entryPath, channel, commit
 		{zipName, zip},
 		{updates.PackedName(zipName), whole},
 		{updates.PartsName(zipName), parts},
-		{"channel-" + channel + ".json", entry},
 	} {
 		if err := gh.upload(f.name, f.data); err != nil {
 			return err
 		}
+	}
+	if err := replace(gh, "channel-"+channel+".json", entry, log); err != nil {
+		return err
 	}
 	if channel != "main" {
 		if err := gh.setReady(commit, "success", "On the Updates page as "+channel, ""); err != nil {
@@ -233,25 +241,100 @@ func publish(gh releaseHub, zipPath, zipName, packed, entryPath, channel, commit
 	return nil
 }
 
-// assetNames are the names of the release's files.
-func assetNames(gh releaseHub) (map[string]bool, error) {
+// nextPrefix is what a file that replace puts up is called until it
+// stands in the old one's place. Not a name anything else reads.
+const nextPrefix = "next-"
+
+// replace puts a file into the release in place of the one of its name,
+// which stays until the new one is up whole. upload takes the old one
+// away first, and GitHub answering 502 to the new one then left a channel
+// with no entry, so the app found no build of it until the next publish.
+// Here the new one goes up under a name of its own, and the old one is
+// missing only between the delete and the rename.
+func replace(gh releaseHub, name string, data []byte, log io.Writer) error {
+	if err := gh.upload(nextPrefix+name, data); err != nil {
+		return err
+	}
+	all, err := gh.assets()
+	if err != nil {
+		return err
+	}
+	var next hubAsset
+	for _, a := range all {
+		if a.name == nextPrefix+name {
+			next = a
+		}
+	}
+	if next.size == 0 {
+		return fmt.Errorf("%s did not come up whole, so the one there stays", name)
+	}
+	for _, a := range all {
+		if a.name == name {
+			if err := gh.remove(a); err != nil {
+				return err
+			}
+		}
+	}
+	if err := gh.rename(next, name); err != nil {
+		fmt.Fprintf(log, "renaming %s into place failed, uploading it in place instead: %v\n", name, err)
+		if err := gh.upload(name, data); err != nil {
+			return err
+		}
+		_ = gh.remove(next)
+	}
+	return nil
+}
+
+// assetSizes are the release's files that are there whole, and what each
+// weighs.
+func assetSizes(gh releaseHub) (map[string]int64, error) {
 	all, err := gh.assets()
 	if err != nil {
 		return nil, err
 	}
-	there := map[string]bool{}
+	there := map[string]int64{}
 	for _, a := range all {
-		there[a.name] = true
+		if a.size > 0 {
+			there[a.name] = a.size
+		}
 	}
 	return there, nil
 }
 
+// sizedAs gives every piece and patch the release holds already the size
+// it has there, and says whether one had another. The same file is not
+// always the same size packed: a newer zstd package packs it into other
+// bytes, and the app refuses a piece of another size than the parts say.
+// A patch that then weighs no less than its piece goes, since the app
+// takes no parts with one.
+func sizedAs(p *updates.Parts, there map[string]int64) bool {
+	changed := false
+	sized := func(size *int64, name string) {
+		if n := there[name]; n > 0 && n != *size {
+			*size, changed = n, true
+		}
+	}
+	for i := range p.Parts {
+		part := &p.Parts[i]
+		if part.Bytes != nil {
+			continue
+		}
+		sized(&part.Packed, updates.PieceName(part.SHA256))
+		for j := range part.Patches {
+			sized(&part.Patches[j].Size, updates.PatchName(part.Patches[j].From, part.SHA256))
+		}
+		part.Patches = slices.DeleteFunc(part.Patches, func(pt updates.Patch) bool { return pt.Size >= part.Packed })
+	}
+	return changed
+}
+
 // uploadOnce uploads a piece or a patch the release does not hold yet.
 // Another channel's publish may upload the same file at the same moment.
-// It holds the same bytes, so one that is there once the upload failed
-// is uploaded.
-func uploadOnce(gh releaseHub, packed, name string, there map[string]bool) error {
-	if there[name] {
+// It makes the same file, so one that is there once the upload failed
+// is uploaded. A name with nothing behind it, left by an upload GitHub
+// failed, is replaced.
+func uploadOnce(gh releaseHub, packed, name string, there map[string]int64) error {
+	if there[name] > 0 {
 		return nil
 	}
 	data, err := os.ReadFile(filepath.Join(packed, name))
@@ -259,12 +342,20 @@ func uploadOnce(gh releaseHub, packed, name string, there map[string]bool) error
 		return err
 	}
 	if err := gh.add(name, data); err != nil {
-		now, aerr := assetNames(gh)
-		if aerr != nil || !now[name] {
+		all, aerr := gh.assets()
+		i := slices.IndexFunc(all, func(a hubAsset) bool { return a.name == name })
+		if aerr != nil || i < 0 {
+			return err
+		}
+		if all[i].size > 0 {
+			there[name] = all[i].size
+			return nil
+		}
+		if err := gh.upload(name, data); err != nil {
 			return err
 		}
 	}
-	there[name] = true
+	there[name] = int64(len(data))
 	return nil
 }
 

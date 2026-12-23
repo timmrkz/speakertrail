@@ -81,7 +81,7 @@ func TestWritingTheListSaysWhatIsComingAndTakesAwayWhatEnded(t *testing.T) {
 	if l.Ended("pr-59") != "merged" {
 		t.Errorf("pr-59 is said to be %q", l.Ended("pr-59"))
 	}
-	if !slices.Contains(gh.doneWith("rename"), "rename channels.next.json channels.json") {
+	if !slices.Contains(gh.doneWith("rename"), "rename next-channels.json channels.json") {
 		t.Errorf("channels.json was not renamed into place: %v", gh.doneWith(""))
 	}
 	if !slices.Contains(gh.doneWith("remove"), "remove app-pr-12-0.1.0-pr12.0000000.zip") {

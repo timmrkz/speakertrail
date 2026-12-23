@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -977,27 +976,14 @@ func (d *Drafter) put(t store.Template, name, link string) message {
 	// and a guess may be the family name (Tim, 7 December 2026).
 	first := names.First(name, link)
 	if first == "" {
-		first = firstMark
+		first = store.NoName
 	}
-	m := t.Expand(map[string]string{
+	return message(store.WithoutName(t.Expand(map[string]string{
 		store.FirstNameField: first,
 		store.PortraitField:  portraitMark,
 		store.ReasonField:    reasonMark,
-	}, pick)
-	if !strings.Contains(m, firstMark) {
-		return message(m)
-	}
-	return message(strings.TrimLeft(nameless.ReplaceAllString(m, "$1"), " \t\n"))
+	}, pick)))
 }
-
-// firstMark marks where a first name would go, and nameless takes it
-// out with what stood only for it: the spaces and a comma before it,
-// "Hallo #first_name#," as "Hallo,", "dir, #first_name#?" as "dir?",
-// and at the start of a line the mark after it, "#first_name#! Schön"
-// as "Schön".
-const firstMark = "\x00first\x00"
-
-var nameless = regexp.MustCompile(`(^|\n)[ \t]*` + firstMark + `[,!.]?[ \t]*|,?[ \t]*` + firstMark)
 
 // with puts the model's part in. Where it has none, … stands for Tim to
 // write.

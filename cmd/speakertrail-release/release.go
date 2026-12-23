@@ -3,11 +3,14 @@ package main
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -57,8 +60,8 @@ const keepFree = 200
 // changed files of a usual build against its newest few bases.
 const patchesPerBuild = 60
 
-// asset is a file of the dev, as
-// `gh release view dev --json assets` writes it.
+// asset is a file of the dev, as release-now writes it, the way
+// `gh release view dev --json assets` did.
 type asset struct {
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -71,9 +74,9 @@ type dev struct {
 }
 
 // readRelease reads the channel list and the release's files from the
-// files the workflow wrote.
+// files release-now wrote.
 //
-// On the real disk: the workflow writes both with gh.
+// On the real disk: release-now writes both, see releaseNow.
 func readRelease(listPath, assetsPath string) (dev, error) {
 	var r dev
 	data, err := os.ReadFile(listPath)
@@ -238,6 +241,8 @@ func (r dev) unreachable(parts map[string]updates.Parts, now time.Time) []string
 		switch {
 		case strings.HasPrefix(a.Name, "app-") && (strings.HasSuffix(a.Name, ".zip") ||
 			strings.HasSuffix(a.Name, ".zip.zst") || strings.HasSuffix(a.Name, ".parts.json")):
+		// A file that never got into its place, see replace.
+		case strings.HasPrefix(a.Name, nextPrefix):
 		case known && (strings.HasPrefix(a.Name, "piece-") || strings.HasPrefix(a.Name, "patch-")):
 		default:
 			continue
@@ -270,4 +275,70 @@ func (b bases) readParts(names []string, log io.Writer) map[string]updates.Parts
 		out[name] = p
 	}
 	return out
+}
+
+// The files release-now writes, which signed-before, pack and sign read.
+const (
+	assetsNow   = "assets.json"
+	channelsNow = "channels.json"
+)
+
+// releaseNow writes what the release dev holds now into out, for the
+// steps of publish.yml after it: its files, as assetsNow, the channel
+// list, as channelsNow, and the channel's entry, under its own name.
+// What cannot be had is a warning and left out, never an error, since it
+// costs only the copies kept, the patches and the order of entries, and
+// the steps that read it say so. It was gh in two steps of publish.yml,
+// each run with || true, #57. FrameFairy has no such command: there
+// signed-before and pack read the release themselves, from its public
+// addresses. Here they read the files this writes, as they read gh's
+// before, so they stay as they were and every step sees one release. A publish runs one at a time for a
+// channel, so the channel's entry read here is still the one there when
+// sign reads it.
+func releaseNow(gh releaseHub, channel, out string, log io.Writer) error {
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return err
+	}
+	all, err := gh.assets()
+	if err != nil {
+		fmt.Fprintf(log, "::warning::The release's files could not be read: %v\n", err)
+		return nil
+	}
+	var files struct {
+		Assets []asset `json:"assets"`
+	}
+	files.Assets = []asset{}
+	for _, a := range all {
+		files.Assets = append(files.Assets, asset{Name: a.name, CreatedAt: a.created})
+	}
+	if err := writeJSON(filepath.Join(out, assetsNow), files); err != nil {
+		return err
+	}
+	for _, name := range []string{channelsNow, "channel-" + channel + ".json"} {
+		i := slices.IndexFunc(all, func(a hubAsset) bool { return a.name == name })
+		if i < 0 {
+			fmt.Fprintf(log, "The release holds no %s.\n", name)
+			continue
+		}
+		data, err := gh.download(all[i])
+		if err != nil {
+			fmt.Fprintf(log, "::warning::%s could not be downloaded: %v\n", name, err)
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(out, name), data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func releaseNowCommand(args []string) error {
+	fs := flag.NewFlagSet("release-now", flag.ExitOnError)
+	channel := fs.String("channel", "", "the channel the build is of, whose entry is read too")
+	out := fs.String("out", "", "the folder the files go in")
+	_ = fs.Parse(args)
+	if *out == "" || !updates.ValidChannel(*channel) {
+		return errors.New("release-now needs -channel and -out")
+	}
+	return releaseNow(gitHubFromEnv(), *channel, *out, os.Stdout)
 }

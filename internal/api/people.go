@@ -38,10 +38,13 @@ type LinkedInFacts struct {
 	BornAbout *int   `json:"born_about"`
 	// Age is about how old they are now, from BornAbout, as the fit
 	// counts it, null when not known (#109).
-	Age        *int       `json:"age"`
-	AgeReason  string     `json:"age_reason"`
-	Roles      string     `json:"roles"`
-	LastActive *time.Time `json:"last_active"`
+	Age       *int   `json:"age"`
+	AgeReason string `json:"age_reason"`
+	// AgeFromModel says the age is the language model's estimate, see
+	// store.Person.AgeFromModel.
+	AgeFromModel bool       `json:"age_from_model"`
+	Roles        string     `json:"roles"`
+	LastActive   *time.Time `json:"last_active"`
 }
 
 // Person is a person in the list.
@@ -78,9 +81,12 @@ type Person struct {
 	ReadError string     `json:"read_error,omitempty"`
 	// SnoozedUntil is when someone Tim snoozed comes back, null unless
 	// they wait under Snoozed now. Back says their snooze ended in the
-	// last week, see store.Person.BackFromSnooze.
-	SnoozedUntil *time.Time `json:"snoozed_until"`
-	Back         bool       `json:"back"`
+	// last week, see store.Person.BackFromSnooze, and BackFromRejected
+	// that the app or the language model opened them again in the last
+	// week, see store.Person.BackFromRejected.
+	SnoozedUntil     *time.Time `json:"snoozed_until"`
+	Back             bool       `json:"back"`
+	BackFromRejected bool       `json:"back_from_rejected"`
 	// Judgement is the language model's verdict on them and why, null
 	// until it judged them. Why is the model's, untrusted, and shown as
 	// text.
@@ -134,7 +140,7 @@ func (out *Person) snooze(p *store.Person, now time.Time) {
 	if p.Snoozed(now) {
 		out.SnoozedUntil = ptrTime(p.SnoozedUntil)
 	}
-	out.Back = p.BackFromSnooze(now)
+	out.Back, out.BackFromRejected = p.BackFromSnooze(now), p.BackFromRejected(now)
 }
 
 type Sighting struct {
@@ -167,16 +173,17 @@ type FitPart struct {
 	Label  string `json:"label"`
 	Points int    `json:"points"`
 	Why    string `json:"why"`
-	// Lines are what the part shows under it, each with a tick or a
-	// cross: the signals of Who they are with their passages, or for the
-	// other parts their why.
+	// Mark is "for", "against" or "neither", which colours the part's
+	// name.
+	Mark string `json:"mark"`
+	// Lines are what the part shows once Fit is opened: the signals of
+	// Who they are with their passages, or for the other parts their why.
 	Lines []FitLine `json:"lines"`
 }
 
-// FitLine is one line under a part of the fit. Mark is "for",
-// "against" or "neither".
+// FitLine is one line under a part of the fit. It says in its own words
+// what speaks against someone, since nothing marks it.
 type FitLine struct {
-	Mark    string `json:"mark"`
 	Text    string `json:"text"`
 	Passage string `json:"passage"`
 	FoundIn string `json:"found_in"`
@@ -203,28 +210,31 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 		}
 	}
 	for _, pt := range parts {
-		f := FitPart{Key: pt.Key, Label: pt.Label, Points: pt.Points, Why: pt.Why, Lines: []FitLine{}}
+		f := FitPart{Key: pt.Key, Label: pt.Label, Points: pt.Points, Why: pt.Why, Mark: marks[pt.Mark], Lines: []FitLine{}}
 		if pt.Key == "who" && judgement != nil {
 			// The verdict is the whole part, so the signals, which no
 			// longer count, are not listed under it.
 			// Why is the model's own sentence, not a passage of the
 			// profile, so it is the line itself, never shown as a quote.
-			f.Lines = append(f.Lines, FitLine{Mark: marks[pt.Mark], Text: verdicts[verdict] + ": " + judgement.Why, FoundIn: "Judged by the language model on this Mac"})
+			// Folded, the part shows its why alone, so that says the
+			// verdict too.
+			f.Why = verdicts[verdict] + ": " + judgement.Why
+			f.Lines = append(f.Lines, FitLine{Text: f.Why, FoundIn: "Judged by the language model on this Mac"})
 			f.Lines = append(f.Lines, checkLines(judgement.Checks, active, posted)...)
 		}
 		if pt.Key == "who" && judgement == nil {
 			for _, s := range signals {
 				if rubric.PartOf(s.Key) == "who" {
-					m := "against"
-					if s.For {
-						m = "for"
+					text := s.Label
+					if !s.For {
+						text += ", against"
 					}
-					f.Lines = append(f.Lines, FitLine{Mark: m, Text: s.Label, Passage: s.Passage, FoundIn: s.FoundIn})
+					f.Lines = append(f.Lines, FitLine{Text: text, Passage: s.Passage, FoundIn: s.FoundIn})
 				}
 			}
 		}
 		if len(f.Lines) == 0 {
-			f.Lines = append(f.Lines, FitLine{Mark: marks[pt.Mark], Text: pt.Why})
+			f.Lines = append(f.Lines, FitLine{Text: pt.Why})
 		}
 		out = append(out, f)
 	}
@@ -244,7 +254,7 @@ func checkLines(c *store.Checks, active int, posted bool) []FitLine {
 	const found = "Answered by the language model on this Mac"
 	var out []FitLine
 	if c.Excluded {
-		out = append(out, FitLine{Mark: "against", Text: "Among those the brief rules out", FoundIn: found})
+		out = append(out, FitLine{Text: "Among those the brief rules out", FoundIn: found})
 	}
 	for i, a := range c.Answers() {
 		if a == "" {
@@ -253,15 +263,15 @@ func checkLines(c *store.Checks, active int, posted bool) []FitLine {
 			continue
 		}
 		label := store.Questions[i].Label
-		l := FitLine{Mark: "neither", Text: label + ", not clear", FoundIn: found}
+		l := FitLine{Text: label + ", not clear", FoundIn: found}
 		switch a {
 		case store.Yes:
-			l.Mark, l.Text = "for", label
+			l.Text = label
 		case store.No:
-			l.Mark, l.Text = "against", label
+			l.Text = label + ", no"
 		}
 		if i == 3 && rubric.NoPostLately(a, active) {
-			l.Mark, l.Text, l.FoundIn = "against", label+", but no post of their own known", "Only a post of their own counts, and none is known"
+			l.Text, l.FoundIn = label+", but no post of their own known", "Only a post of their own counts, and none is known"
 			if posted {
 				l.Text, l.FoundIn = label+", but no post of their own lately", "Their last post of their own is too old to count in Active lately"
 			}
@@ -292,9 +302,10 @@ func listPerson(p *store.Person, fit int, verdict string, now time.Time) Person 
 		}
 		out.Profiles = append(out.Profiles, Profile{ID: p.ID, Platform: "linkedin", URL: l.URL, Review: r})
 		if !p.Rejected() {
-			lj := &LinkedInFacts{URL: l.URL, AgeReason: l.AgeReason, Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
-			if l.BornAbout != 0 {
-				born, age := l.BornAbout, rubric.Age(l.BornAbout, now)
+			born, why := p.Born()
+			lj := &LinkedInFacts{URL: l.URL, AgeReason: why, AgeFromModel: p.AgeFromModel(), Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
+			if born != 0 {
+				age := rubric.Age(born, now)
 				lj.BornAbout, lj.Age = &born, &age
 			}
 			out.LinkedIn = lj

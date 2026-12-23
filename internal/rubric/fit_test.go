@@ -424,7 +424,7 @@ func TestFitDoingComesBeforeYoung(t *testing.T) {
 	}
 }
 
-// A part's why carries a tick for half the part or more, a cross for
+// A part speaks for someone with half its points or more, against with
 // less than a quarter, and neither when it is not known.
 func TestFitMarks(t *testing.T) {
 	now := day("2026-11-22")
@@ -446,6 +446,13 @@ func TestFitMarks(t *testing.T) {
 		{"about 37", FitPerson{BornAbout: 1989, Now: now}, "younger", -1},
 		{"about 45", FitPerson{BornAbout: 1981, Now: now}, "younger", -1},
 		{"age not known", FitPerson{Now: now}, "younger", 0},
+		{"two signals for", FitPerson{Signals: []Signal{{Key: "makes_things", For: true}, {Key: "author", For: true}}}, "who", 1},
+		{"one signal for", FitPerson{Signals: []Signal{{Key: "author", For: true}}}, "who", 0},
+		{"a signal against", FitPerson{Signals: []Signal{{Key: "employed"}}}, "who", -1},
+		{"one for and one against", FitPerson{Signals: []Signal{{Key: "author", For: true}, {Key: "employed"}}}, "who", 0},
+		{"one signal for that a round lowered", FitPerson{Signals: []Signal{{Key: "works_with_people", For: true}},
+			Points: &Points{Who: 40, Active: 30, Near: 20, Younger: 10, Signals: map[string]int{"works_with_people": 5}}}, "who", 0},
+		{"no signal that counts", FitPerson{Signals: []Signal{{Key: "owner_operator", For: true}}}, "who", 0},
 	} {
 		_, parts := Fit(tc.p)
 		if got := part(t, parts, tc.key).Mark; got != tc.mark {
@@ -487,7 +494,7 @@ func TestFitByTheRoundsPoints(t *testing.T) {
 		t.Errorf("Who they are gave %d, want 5", p)
 	}
 	if p := part(t, parts, "younger"); p.Points != 15 || p.Mark != 1 {
-		t.Errorf("Younger gave %+v, want 15 with a tick", p)
+		t.Errorf("Younger gave %+v, want 15 and for", p)
 	}
 	if fit != FitPoints(in) {
 		t.Errorf("Fit says %d, FitPoints %d", fit, FitPoints(in))

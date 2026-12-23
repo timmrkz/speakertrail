@@ -11,6 +11,7 @@
 // order. `make bridge-walks` runs them, and so does CI.
 import { chromium } from 'playwright'
 import { url, bridge, call, isAnswer, isCall, argsOf } from '../lib/bridge.mjs'
+import { drawn } from '../lib/settled.mjs'
 
 // api asks the bridge's own routes, under /bridge/.
 async function api(method, path, body) {
@@ -163,18 +164,30 @@ const walks = [
     name: 'The person lists the verdict and each answer under Who they are',
     async run(page) {
       await page.goto(`${url}/app/people/${IDA}`)
-      await page.locator('ul.fit').first().waitFor()
-      // Each answer with its mark: a tick for yes, a cross for no, a dash
-      // for not clear.
+      // Folded, the part says the verdict and why in its one line.
+      const folded = await page.locator('ul.fit > li.part').first().locator('.short').innerText()
+      if (folded !== 'Worth asking: Töpfert in der eigenen Werkstatt und erzählt davon.') return `folded, Ida's Who they are says ${JSON.stringify(folded)}`
+      // Whole at every width, however many lines it takes, since the
+      // verdict is what Tim decides on.
+      for (const width of [1440, 1100, 390]) {
+        await page.setViewportSize({ width, height: 860 })
+        await drawn(page)
+        const cut = await page.locator('ul.fit > li.part').first().locator('.short').evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, lines: Math.round(e.offsetHeight / 20) }))
+        if (cut.over > 0 || (width === 390 && cut.lines < 2)) return `at ${width} px the verdict is cut: ${JSON.stringify(cut)}`
+      }
+      await page.setViewportSize({ width: 1440, height: 860 })
+      const open = () => page.getByRole('button', { name: /^Fit/ }).click()
+      await open()
+      // Each answer says no or not clear in words, since nothing marks it.
       const said = (id) => page.locator('ul.fit > li.part').first().locator('ul.why > li').evaluateAll((ls) =>
-        ls.map((l) => `${l.classList.contains('against') ? 'x' : l.classList.contains('neither') ? '-' : '+'} ${l.querySelector('.text').innerText}`))
+        ls.map((l) => l.innerText))
       let lines = await said()
-      let want = ['+ Worth asking: Töpfert in der eigenen Werkstatt und erzählt davon.', '+ Runs a business of their own', '+ Makes something real or brings people together', '+ Lives from it', '+ Talks about what they built', '+ Their profile shows what they built']
+      let want = ['Worth asking: Töpfert in der eigenen Werkstatt und erzählt davon.', 'Runs a business of their own', 'Makes something real or brings people together', 'Lives from it', 'Talks about what they built', 'Their profile shows what they built']
       if (JSON.stringify(lines) !== JSON.stringify(want)) return `Ida's Who they are lists ${JSON.stringify(lines)}`
       await page.goto(`${url}/app/people/${LEA}`)
-      await page.locator('ul.fit').first().waitFor()
+      await open()
       lines = await said()
-      want = ['x Not for the podcast: Bietet Training an, kein eigenes Produkt.', 'x Among those the brief rules out', '+ Runs a business of their own', 'x Makes something real or brings people together', '- Lives from it, not clear', 'x Talks about what they built', '+ Their profile shows what they built']
+      want = ['Not for the podcast: Bietet Training an, kein eigenes Produkt.', 'Among those the brief rules out', 'Runs a business of their own', 'Makes something real or brings people together, no', 'Lives from it, not clear', 'Talks about what they built, no', 'Their profile shows what they built']
       if (JSON.stringify(lines) !== JSON.stringify(want)) return `Lea's Who they are lists ${JSON.stringify(lines)}`
       return ''
     },
@@ -256,11 +269,11 @@ const walks = [
       await page.goto(`${url}/app/people/${MIA}`)
       await page.locator('ul.fit').first().waitFor()
       await page.evaluate(() => window.__listening)
-      if (await page.locator('.fit .text', { hasText: 'Töpfert' }).count()) return 'she shows a verdict before she was judged'
+      if (await page.locator('.fit .short', { hasText: 'Töpfert' }).count()) return 'she shows a verdict before she was judged'
       await button(page).click()
       // The model would ask her, but no post of her own is known, so
       // she is a maybe.
-      await page.waitForFunction(() => [...document.querySelectorAll('.fit .text')].some((x) => x.innerText.startsWith('Maybe: Töpfert')))
+      await page.waitForFunction(() => [...document.querySelectorAll('.fit .short')].some((x) => x.innerText.startsWith('Maybe: Töpfert')))
       return ''
     },
   },
@@ -325,6 +338,32 @@ const walks = [
       } finally {
         await call('PatchSetting', 'judge_brief', brief)
       }
+    },
+  },
+  {
+    // Tim, 9 December 2026, of whom judging opened again: "I thought,
+    // well, yeah, they land right at the top. as if they were just
+    // discovered today [...] Where are those people now?" Whom the model
+    // no longer turns down comes back under New as if just found, marked.
+    name: 'Whom judging opens again is back on top of New, marked Back from Rejected',
+    async run(page) {
+      // The coach, found 74 hours ago, so on day 3 of New, see
+      // inventedPeople, and rejected by the model as not for the podcast.
+      const before = await call('Person', PAUL)
+      if (!before.judgement?.rejected) return `the coach is not rejected: ${JSON.stringify(before.judgement)}`
+      await api('POST', '/bridge/profile-texts', { [PAUL]: text('Paul Muster', 'Keramiker mit eigener Werkstatt in Bonn.') })
+      await people(page)
+      await page.locator('main .filters button', { hasText: 'Rejected' }).click()
+      await page.waitForFunction(() => document.querySelector('.list-pane .controls button.judge')?.title.includes('under Rejected'))
+      await button(page).click()
+      await told(page, { state: 'done', from: 'rejected' })
+      await page.locator('main .filters button', { hasText: 'New' }).click()
+      await page.locator(`#person-row-${PAUL} .back`, { hasText: 'Back from Rejected' }).waitFor()
+      const { people: shown } = await call('People', { filter: 'new' })
+      const paul = shown.find((p) => p.id === PAUL)
+      if (!paul?.back_from_rejected || paul.back) return `under New he is ${JSON.stringify(paul && { back: paul.back, back_from_rejected: paul.back_from_rejected })}`
+      if (paul.day !== 0) return `found 74 hours ago, he came back on day ${paul.day}, not as if just found`
+      return ''
     },
   },
 ]

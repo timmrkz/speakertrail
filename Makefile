@@ -38,7 +38,10 @@ BIN := bin
 APP := $(BIN)/Speaker Trail.app
 EXE := $(BIN)/speakertrail-app
 UNAME := $(shell uname -s)
-GOTOOLCHAIN ?= local
+# go.mod names Go to the patch. A Go here that is older fetches that one
+# from Go's own server, checked against its public checksums, into the
+# module cache. In CI the image brings it, and nothing is ever fetched.
+GOTOOLCHAIN ?= $(if $(CI),local,auto)
 export GOTOOLCHAIN
 
 # What the build workflow says about a build of the app: its version, the
@@ -209,11 +212,19 @@ lint: toolchain golangci-lint
 	@out=$$($(GOLANGCI_LINT) run ./... 2>&1) || { echo "$$out"; exit 1; }
 	@printf 'ok  \tgolangci-lint: our code logs into the app log, and no test waits on the clock\n'
 
-# The release golangci-lint builds and checks against its own checksums,
-# as its install.sh does. Not install.sh itself, which asks github.com's
-# release page for the tag, a page a cloud session cannot reach. Fetched
-# into bin/, the way Go fetches a module: it installs nothing on the
-# machine. As in FrameFairy.
+# The release golangci-lint builds, checked against the SHA-256 below,
+# taken from its checksums file once and kept here, so a release swapped
+# on github.com, checksums and all, is refused. Raise them with
+# GOLANGCI_LINT_VERSION, the linux-amd64 one as in docker/ci/Dockerfile.
+# Not install.sh, which asks github.com's release page for the tag, a page
+# a cloud session cannot reach. Fetched into bin/, the way Go fetches a
+# module: it installs nothing on the machine. As in FrameFairy, but for
+# the pinned sums.
+GOLANGCI_LINT_SUMS := \
+	a5667c1c3536be1740133213e1e822bfb8f0d98ea12903174d6d5f635e4ed68d=golangci-lint-2.14.0-darwin-amd64.tar.gz \
+	5ef5f36a7147e91dc58ef9ef4d11bb7bad5ead0c76eb6c01327a73c641d1dcc3=golangci-lint-2.14.0-darwin-arm64.tar.gz \
+	ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab=golangci-lint-2.14.0-linux-amd64.tar.gz \
+	ee7ec5f3453d15ddf106fae5a4d6c71737712348a979d1fe9cd52ec7ea299bae=golangci-lint-2.14.0-linux-arm64.tar.gz
 golangci-lint: $(GOLANGCI_LINT)
 $(GOLANGCI_LINT):
 	@if [ -n '$(CITOOLS)$(CI)' ]; then echo "golangci-lint $(GOLANGCI_LINT_VERSION) is not in the CI image, raise it in docker/ci/Dockerfile"; exit 1; fi
@@ -221,8 +232,8 @@ $(GOLANGCI_LINT):
 	@name=golangci-lint-$(GOLANGCI_LINT_VERSION)-$$(uname -s | tr A-Z a-z)-$$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/'); \
 		url=https://github.com/golangci/golangci-lint/releases/download/v$(GOLANGCI_LINT_VERSION); \
 		tmp=$$(mktemp -d); \
-		(cd $$tmp && curl -sSfLO $$url/$$name.tar.gz && curl -sSfLO $$url/golangci-lint-$(GOLANGCI_LINT_VERSION)-checksums.txt && \
-			grep " $$name.tar.gz$$" golangci-lint-$(GOLANGCI_LINT_VERSION)-checksums.txt | shasum -a 256 -c - >/dev/null && \
+		(cd $$tmp && curl -sSfLO $$url/$$name.tar.gz && \
+			printf '%s\n' $(GOLANGCI_LINT_SUMS) | sed 's/=/  /' | grep "  $$name.tar.gz$$" | shasum -a 256 -c - >/dev/null && \
 			tar -xzf $$name.tar.gz) && mkdir -p $(@D) && mv $$tmp/$$name/golangci-lint $@; \
 		status=$$?; rm -rf $$tmp; exit $$status
 

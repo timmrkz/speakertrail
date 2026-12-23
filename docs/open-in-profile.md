@@ -48,7 +48,8 @@ server played LinkedIn. Each profile logged in as someone else, and every link
 sent to `Profile 1` arrived with `Profile 1`'s login cookie, as a tab in its
 window, never in the other profile's.
 
-On 12 Nov 2026 Tim ran `scripts/open-in-profile.sh` on his Mac, macOS with
+On 12 Nov 2026 Tim ran `scripts/open-in-profile.sh`, a proof of concept since
+replaced by `internal/browser` and deleted, on his Mac, macOS with
 Google Chrome and two profiles. It listed both, and a link sent to the second
 profile, the one logged in to LinkedIn, opened there, logged in. This is the
 way the app does it.
@@ -85,8 +86,8 @@ A small package, `internal/browser`, with no knowledge of the interface:
 
 - `Profiles(app string) ([]Profile, error)` reads
   `~/Library/Application Support/<folder>/Local State` and returns each
-  profile's folder and name. The folder for each browser is the table in
-  `scripts/open-in-profile.sh`, Chrome first.
+  profile's folder and name. The folder for each browser is the table
+  `Apps` in `internal/browser/browser.go`, Chrome first.
 - `CheckLink(link string) error` passes only a link that parses with
   `net/url`, uses `https`, and has no spaces. A crawled link is untrusted, see
   the warning above.
@@ -96,7 +97,8 @@ A small package, `internal/browser`, with no knowledge of the interface:
   check every argument.
 - `Open(ctx, app, folder, link string, background bool) error` checks the
   link, checks the folder against `Profiles` again, then runs
-  `exec.CommandContext(ctx, "open", Command(...)...)`. Never through a shell.
+  `exec.CommandContext(ctx, programs.Open, Command(...)...)`, `/usr/bin/open`
+  by its full path. Never through a shell.
 
 Never plain `open <link>`, and never AppleScript window lookups. Chrome's
 AppleScript does not say which profile a window belongs to.
@@ -148,11 +150,7 @@ opens the profile, pastes it and sends it himself.
 
 ## Try it on the Mac
 
-```sh
-bash scripts/open-in-profile.sh
-bash scripts/open-in-profile.sh "Google Chrome" "<profile name>" https://www.linkedin.com/feed/
-```
-
-The first lists the browsers and profiles on the Mac. The second opens the
-LinkedIn feed in the named profile. The feed shows Tim's own photo top left
-when it landed in the right place.
+Settings, **LinkedIn opens in**, lists the profiles of the browsers on the
+Mac. Pick the one logged in to LinkedIn, then open a person and press
+LinkedIn. The profile shows Tim's own photo top left when it landed in the
+right place.

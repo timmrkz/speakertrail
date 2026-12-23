@@ -112,7 +112,10 @@ walk.
 - **Updates** are the app's own, as main sets them up, over a channel
   list and builds on a server of the test's, `bridge_updates_test.go`.
   The app is the build of pull request #9, the newest, so Updates is at
-  rest until a walk picks another channel or changes the list.
+  rest until a walk picks another channel or changes the list. A build on
+  this Mac is made by a stand-in for git and make: a walk can put a pull
+  request with no build in the list, `waiting`, or a newer commit in git
+  whose build waits until it is let go, `pushed`.
 - **No network.** The bridge reaches this machine and nothing beyond
   it. A request further away waits until it is cancelled, so it shows
   as on its way. A model's download is the one exception: it trickles
@@ -161,9 +164,10 @@ walk.
   /bridge/speech` puts the speech model in place for Dictate, `POST
   /bridge/menu/undo` and `redo` are Undo and Redo in the Edit menu,
   `POST /bridge/quit` is Cmd+Q, and `POST /bridge/updates/failed`,
-  `unbuilt`, `signing`, `merged`, `closed` and `as-first` make the channel list
+  `unbuilt`, `signing`, `waiting`, `pushed`, `merged`, `closed` and `as-first` make the channel list
   answer with an error, say the newest commit of #9 did not build or
-  is built and waits to be signed, have
+  is built and waits to be signed, hold a pull request with no build, have
+  git name a newer commit of #9, have
   the app follow PR #46 once merged or closed, or put it back, and have
   the app read it at once. `POST /bridge/exa/lacks`, `{"handle": "…"}`,
   takes a profile out of Exa's index, `POST /bridge/language/hold`,
@@ -421,12 +425,37 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   the Mac draws in its own box. The People order, the LinkedIn profile,
   the Updates channel and the language model all use it, and
   `walks/bridge/pick.mjs` walks it.
+- **A button whose work is done one of two ways is a `Split.svelte`.** Its
+  words do the work, and its icon, at the right end, wears the way it is
+  done now and turns to the other with one click, no list between. It
+  stays under the pointer when the words change. Check on Updates is the
+  one there is. From The Ether Times.
+- **The sidebar names the channel, not the version.** At the end of the
+  Updates row stands Branch main or PR #44, and the version is in its title. The whole
+  version was cut off there and said nothing (Tim, 23 December 2026).
 - **The sidebar wears a dot where something needs a look.** Updates, from
   where its updates stand, and Settings, from the Exa key and the
   language model's `standing`: red when runs or drafts cannot work, amber
   when a download would do, pulsing while the model comes. The app judges
   it, the window only draws it. Tim asked for the one on Settings on 21
   November 2026. `walks/bridge/draft.mjs` and `walks/bridge/pick.mjs` walk its states.
+- **On a person the buttons and the notes stand still, and the rest
+  scrolls under them.** Tim went up and down between the two for every
+  person (22 December 2026). So the notes come right under the buttons, as
+  tall as what is in them, from two lines up to 30 % of the window, after
+  which they scroll in themselves. The first message is one line while it
+  is empty and none is to come. The fit is folded to the points and the
+  why of each part, the verdict under Who they are whole and the others
+  in one line, cut with an ellipsis. Fit opens every reason. The name of
+  a part is green where it speaks for them, red where against and plain
+  between, and no mark stands before a reason, so all of them start in
+  one column (Tim, 23 December 2026). The next person starts with it folded. The searches
+  that found the person stand beside Fit as links, with no words before
+  them. They start where the why of each part starts, in one line cut with
+  an ellipsis, and Fit shows them all (Tim, 23 December 2026). In the
+  window the app opens with, someone new then fits whole, and of someone with a first
+  message at most the last lines of the fit are left to scroll.
+  `walks/bridge/person.mjs` walks it.
 - **What went wrong says so at the control that failed.** Each place
   that can fail keeps a `Problem`, `lib/problem.svelte.ts`, and
   `ProblemNote.svelte` draws it there: a line of red words under a row of

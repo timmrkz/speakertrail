@@ -110,9 +110,9 @@ So whom it turns down sinks far, to 20 points or fewer with the rest of
 the fit, and below everyone worth asking. Its
 profile is rejected at once too, so they move to Rejected until Tim
 opens them again, see [api.md](api.md#judging). The person shows the
-verdict with the model's line on why, then one line for each answer,
-marked with a tick, a dash or a cross, with the signals, which then
-count nothing, left out. A judgement from before the questions, of 2
+verdict with the model's line on why, and once Fit is opened one line
+for each answer, which says no or not clear in words, with the signals,
+which then count nothing, left out. A judgement from before the questions, of 2
 December 2026, gave all of the part for worth asking and half for maybe,
 and is judged again with the questions on the next Judge.
 
@@ -319,6 +319,49 @@ it, and they count from 20. Of the guesses in that report, 75 of 557
 changed, all older. Two more of whom Tim rejected as too old came to
 over 40, and one he connected with.
 
+Tim, 9 December 2026: "the app is not very good at determining how old
+somebody is", so people are rejected for an age they are not. "We just
+need to get better at getting the age right", not reject fewer or more. Read
+against their profiles in his report of that day, most of the 197
+rejected for age show it, a degree or a first job of the 1990s. The
+guesses near 40 rest on how old most people are at a step, so they can
+be some years too old:
+
+- A job titled as training or studies, like "Ausbildung zum Koch" or
+  "Studium", is an apprenticeship from 17 or a student job from 19, not
+  a first job at 22. Not a training people take later in life, like a
+  yoga teacher's or a coach's.
+- A job that begins up to 4 years before a first degree, an
+  apprenticeship or a job as a student, `rubric.BeforeStudies`, is one
+  held before studying, from 17. One longer before stays a first job,
+  since people also go back to study.
+- An MBA says nothing, since people take it at any age. An "Ausbildung"
+  at a vocational school, like a Berufsschule, is an apprenticeship.
+- An age is guessed from what the search answered, which is not kept,
+  and read again from the profile text when the rubric changes. Until 9
+  December 2026 a reading again only made people older. Now, where the
+  text shows the step the age came from, `rubric.Shown`, the text
+  decides, so a better reading makes them younger too.
+
+On that report, 17 of the 197 rejected for age get a new guess, and 3
+of them are 40 or younger now, 38 to 40, so they are open again. The
+guesses that are far too young stay, #208: a profile that lists only
+its latest years, like a yoga teacher's 9 years, looks 31 for someone
+of about 50, and nothing on it says more.
+
+So since 9 December 2026 the language model says the age too, when it
+judges, from everything on the profile: the About, the posts, a long
+career or a senior role with no early years shown, grown children, and
+the step the guess from the dated steps comes from when the profile
+text lost it, see
+[api.md](api.md#judging). Tim: "I myself also don't know the age of a
+profile either [...] The estimation just has to be as good as possible
+in an automated fashion." Once it judged, its age counts here and for
+the age cut, and Younger says why as "The language model: " and its
+words. Until it judged, the guess from the dated steps counts. An age
+the headline states beats both. Whom the age cut is judged once under
+Rejected, so the model's age can open them again.
+
 The guess takes the oldest age any step on the profile points to: a
 degree, a school, a student job, or a first job when there are two or
 more. A profile often lists only its latest jobs, so the years of work
@@ -394,26 +437,35 @@ unlike anyone before still gets seen.
 ### How it reads on screen
 
 A row in People shows the fit as a small figure in tabular figures. The
-person shows it as one list under Fit, each part with its points, and
-under each part a tick, a cross or a dash for what it read, for example:
+person shows it as one list under Fit, each part with its points and its
+why. Who they are is whole there and the other parts are one line each,
+so the most important things show at once. A click on Fit opens every
+part, a second one folds them again (Tim, 22 December 2026). Opened, each
+part has a line for each thing it read, for example:
 
 - +21 Who they are
-  - ✓ Works with people, "BJJ-Lehrerin, Probe Kampfsportschule"
-  - ✓ Brings people together, "BJJ-Lehrerin, Probe Kampfsportschule"
-  - ✓ Runs their own business, "Inhaberin, Probe Kampfsportschule"
+  - Works with people, "BJJ-Lehrerin, Probe Kampfsportschule"
+  - Brings people together, "BJJ-Lehrerin, Probe Kampfsportschule"
+  - Runs their own business, "Inhaberin, Probe Kampfsportschule"
 - +22 Active lately
-  - ✓ Posted on 18 November 2026
+  - Posted on 18 November 2026
 - +10 Near you
-  - ✓ Bonn, about 24 km
+  - Bonn, about 24 km
 - +8 Younger
-  - ✓ Bachelor from 2019, so about 26
+  - Bachelor from 2019, so about 26
 - +14 Like your picks: "BJJ", 4 of 6 such people you connected with
 
 Who they are lists the rubric's signals with the passages that show
 them, for and against, `rubric.PartOf`, Runs their own business too,
-though it counts nothing. The other parts show their why. It has a tick
-for half the part or more, a cross for less than a quarter, and a dash
-between them or when it is not known, like an age not known. Until 22
+though it counts nothing. A signal against ends in ", against". The other
+parts show their why. The name of a part is green with half its points or
+more, red with less than a quarter, and plain between them or when an age
+or a city is not known. Active lately is red without a post of their own
+known, since it gives no points then. Who they are is red only below 0
+until it is judged, and then green for worth asking, plain for maybe and
+red for not for the podcast. Until 23 December 2026 a tick, a cross or a dash
+stood before every line instead, which said the points again and shifted
+the text (Tim, that day). Until 22
 November 2026 the person showed Fit and Why as two lists, which said the
 same twice (Tim, that day: "let's take the best pieces of everything
 and put it together").

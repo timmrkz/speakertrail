@@ -24,29 +24,34 @@
 #
 # Every step is one command of cmd/speakertrail-release, which makes
 # every decision in Go, with tests, the way FrameFairy's publish does it,
-# #57. Six jobs:
+# #57.
+#
+# Each run looks at every channel, main and each open pull request, and
+# publishes the newest finished build of each that is not up yet, whatever
+# started the run, as The Ether Times does it. It once published only the
+# build whose end started it, so one GitHub dropped the event of, or
+# failed half way, was never published. See
+# docs/decisions/2026-12-23-updates-that-get-round-github.md. Five jobs:
 #
 # 1. announce, the moment a build starts, writes the channel list again,
 #    so the Updates page says for the whole of the build that the build it
 #    offers is not the newest.
-# 2. built, on Linux, asks whether the build left a zip, so a run that
-#    built nothing starts no Mac.
-# 3. publish, per channel, one after another and never stopped half way,
+# 2. plan, on Linux, names each channel whose newest finished build is not
+#    up. It holds no key and no token that writes, and most runs end with
+#    it, so a run that built nothing starts no Mac.
+# 3. signing, on Linux beside publish, writes the list again, so the
+#    Updates page says the commit is built and waits for a Mac to sign it,
+#    and since when, not that it is being built (#162).
+# 4. publish, a job for each channel plan named, one after another for a
+#    channel and never stopped half way, asks once more what to publish,
 #    checks the zip, packs it in parts, signs the zip and the stored zip,
 #    and uploads to the release dev the pieces the release lacks, the
 #    zip, the stored zip packed with zstd, its parts and its entry. When
 #    it is a pull request's build, it marks the commit ready to update
 #    to. The patches go up last. A build it does not publish says why on
-#    its commit.
-# 4. supersede, on Linux beside publish, once a build left a zip,
-#    cancels the publish of an older build of the same branch that still
-#    waits for a Mac, so the newer one waits for a Mac once and not
-#    twice. See supersede.go.
-# 5. signing, on Linux beside publish, once a build left a zip, writes
-#    the list again, so the Updates page says the commit is built and
-#    waits for a Mac to sign it, and since when, not that it is being
-#    built (#162).
-# 6. list, when a build ends, writes the list again from every entry.
+#    its commit: refused, which stands until the next push, or failed by
+#    GitHub or Apple, which a later run tries again, three times in all.
+# 5. list, when a build ends, writes the list again from every entry.
 #    It also takes away the entry of any pull request that is not open any
 #    more, which is how a closed pull request leaves the list, and what no
 #    build reaches. A list job still waiting is replaced by the next one,
@@ -60,14 +65,26 @@
 # channels.go, so one that takes the place of another waiting in the
 # queue does that too.
 name: Publish builds
-# Which build a run publishes, so supersede can tell, and the list of runs
-# on GitHub says it. publishTitle in cmd/speakertrail-release reads it.
-run-name: Publish ${{ github.event.workflow_run.head_branch }} from run ${{ github.event.workflow_run.id }}
+run-name: ${{ github.event_name == 'workflow_run' && format('Publish after a build of {0}', github.event.workflow_run.head_branch) || 'Publish what waits' }}
 
 on:
   workflow_run:
     workflows: ["Builds to update to"]
     types: [requested, completed]
+  # An outage of GitHub sends no event for what it swallowed, and nothing
+  # else tries a publish again that it failed, so a run looks twice an
+  # hour too. Off the full hour, when GitHub starts the most and drops
+  # some. A run with nothing to publish takes about a minute on Linux.
+  schedule:
+    - cron: "13,43 * * * *"
+  # Started by hand with retry, a run also publishes a build that was left
+  # alone because its publish failed.
+  workflow_dispatch:
+    inputs:
+      retry:
+        description: Try again a build whose publish failed for good
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -109,70 +126,41 @@ jobs:
         if: ${{ !cancelled() }}
         run: speakertrail-release unstick
 
-  # Whether the build left a zip, asked on Linux, so a run that built
-  # nothing starts no Mac: the close of a pull request, a push to a branch
-  # with no pull request, a commit built already. Macs are scarce, and a
-  # publish waits for one before it finds out there is nothing to do.
-  # Only a run of builds.yml itself, started by a push or by a pull
-  # request. A workflow is matched above by its name, and any file can
-  # take that name. A run of a pull request is the branch's code as a
-  # push's is, and its commit goes through the same check of history in
-  # publish, so it is published the same way.
-  built:
+  # Which channels have a finished build that is not up yet, from GitHub's
+  # record of the runs and nothing a build wrote. A workflow is matched
+  # above by its name, and any file can take that name, a fork's too, so
+  # what started the run says nothing here: publish-waiting takes only runs
+  # of builds.yml itself, by a push or a pull request of this repository,
+  # and only a commit its channel's history holds. See next.go. Macs are
+  # scarce, so this runs on Linux.
+  plan:
     if: >-
-      github.event.action == 'completed' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request') &&
-      github.event.workflow_run.path == '.github/workflows/builds.yml' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    outputs:
-      zip: ${{ steps.zip.outputs.zip }}
-    steps:
-      - id: zip
-        name: Did the build leave a zip
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN: ${{ github.event.workflow_run.id }}
-        run: >-
-          gh api "repos/$GH_REPO/actions/runs/$RUN/artifacts"
-          --jq '"zip=\([.artifacts[] | select(.name == "build" and (.expired | not))] | length > 0)"'
-          >> "$GITHUB_OUTPUT"
-
-  # A Mac has been scarce since 30 November 2026, and a publish waits 5 to
-  # 15 minutes for one. A branch publishes one build at a time, so the
-  # build after one still waiting for a Mac waited for that one to find a
-  # Mac and publish, and then for a Mac of its own, 20 minutes for PR
-  # #151 on 2 December. Once this build left a zip, an older build's
-  # publish that has not found a runner is cancelled, which stops nothing
-  # half way, and this one takes the queue at once. Beside publish, so it
-  # adds nothing to its wait. See supersede.go.
-  supersede:
-    needs: built
-    if: needs.built.outputs.zip == 'true'
+      github.event_name != 'workflow_run' ||
+      (github.event.action == 'completed' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
-      # The runs of this workflow, and cancelling one.
-      actions: write
+      pull-requests: read
+      actions: read
+      statuses: read
       # To check main's signature on the release tool.
       attestations: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+    outputs:
+      channels: ${{ steps.waiting.outputs.channels }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/release-tool
-      - name: Cancel an older build's publish still waiting for a Mac
+      - id: waiting
+        name: Which channels wait
         env:
-          BRANCH: ${{ github.event.workflow_run.head_branch }}
-          RUN: ${{ github.event.workflow_run.id }}
-        run: speakertrail-release supersede -branch "$BRANCH" -run "$RUN"
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RETRY: ${{ github.event.inputs.retry == 'true' }}
+        run: speakertrail-release publish-waiting -retry="$RETRY"
 
   # The list was written as the build started and again once it was
   # published, so for the 5 to 15 minutes a publish waits for a Mac the
@@ -181,8 +169,8 @@ jobs:
   # the list says when the build ended, see ended in channels.go. Beside
   # publish, so it adds nothing to its wait.
   signing:
-    needs: built
-    if: needs.built.outputs.zip == 'true'
+    needs: plan
+    if: needs.plan.outputs.channels != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     concurrency:
@@ -207,14 +195,17 @@ jobs:
         run: speakertrail-release unstick
 
   publish:
-    needs: built
-    if: >-
-      needs.built.outputs.zip == 'true' &&
-      github.event.action == 'completed' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request') &&
-      github.event.workflow_run.path == '.github/workflows/builds.yml' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+    needs: plan
+    if: needs.plan.outputs.channels != '[]'
+    # Every channel that waits at the same time, each in a job of its own.
+    # One that fails takes no other with it.
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(needs.plan.outputs.channels) }}
+    # The name publish-waiting knows a publish under way by, see
+    # publishJobName in rest.go.
+    name: Publish ${{ matrix.channel }}
     # On a Mac, for codesign and the keychain, see "Sign it with the
     # Developer ID" below. An Intel Mac, since nothing here runs the app,
     # whose programs are for Apple silicon: Apple's tools in /usr/bin sign
@@ -227,22 +218,31 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 20
     environment: updates
+    # One queue a channel, never stopped half way, so two builds of one
+    # channel never go up at once and an older one never after a newer.
+    # GitHub keeps one job of a channel waiting and cancels the one before,
+    # which loses nothing: a job asks what to publish only once it holds
+    # the queue.
     concurrency:
-      group: builds-publish-${{ github.event.workflow_run.head_branch }}
+      group: builds-publish-${{ matrix.channel }}
       cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: read
+      # The runs of builds.yml and their builds, and the publishes.
       actions: read
       statuses: write
       # To check main's signature on the release tool.
       attestations: read
     env:
-      GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+    # The token is handed only to the steps that ask GitHub, so a step
+    # that reads the build holds nothing that writes.
     steps:
       # main, the default for a workflow_run, never the branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The release tool is put on the path once, here, in a step without
       # any secret, and every step after runs that program. So the
@@ -256,79 +256,69 @@ jobs:
       # Developer ID. See .github/actions/release-tool.
       - uses: ./.github/actions/release-tool
 
-      # What the build is a build of, from GitHub's record of the run and
-      # not from anything the build wrote, and only a commit its
-      # channel's history holds: main's for main, the pull request's for a
-      # pull request. See publishPlan in publish.go.
+      # Whether the channel's newest finished build is still not up, asked
+      # again now this job holds the channel's queue and a Mac, from
+      # GitHub's record of the runs and not from anything the build wrote,
+      # and only a commit its channel's history holds. See publishNext in
+      # next.go.
       - id: which
-        name: What this is a build of
+        name: What to publish
         env:
-          EVENT: ${{ github.event.workflow_run.event }}
-          BRANCH: ${{ github.event.workflow_run.head_branch }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN: ${{ github.event.workflow_run.id }}
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ matrix.channel }}
+          RETRY: ${{ github.event.inputs.retry == 'true' }}
         run: >-
-          speakertrail-release publish-plan
-          -run "$RUN" -event "$EVENT" -branch "$BRANCH" -commit "$SHA"
+          speakertrail-release publish-next -channel "$CHANNEL" -retry="$RETRY"
+          -run "$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
 
       - if: steps.which.outputs.run == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build
           path: ${{ runner.temp }}/build
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ steps.which.outputs.from }}
           github-token: ${{ github.token }}
-
-      - id: zip
-        if: steps.which.outputs.run == 'true'
-        name: Is there a zip to sign
-        env:
-          BUILT: ${{ runner.temp }}/build/app.zip
-          ZIP: ${{ steps.which.outputs.zip }}
-        run: |
-          mkdir -p dist
-          if [ -f "$BUILT" ]; then
-            mv "$BUILT" "dist/$ZIP"
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::The build left no app.zip, so there is nothing to sign."
-          fi
 
       # What the zip holds is read here, in a step that has no key, and a
       # build that is refused never reaches the step that has one. sign
       # reads it again before it signs, so the tool never signs what it
-      # has not read, whoever runs it. What a step that refuses says is
-      # kept in refused.txt, which not-published reads.
+      # has not read, whoever runs it. Each step that can refuse keeps why
+      # in refused.txt, which not-published reads.
       - id: check
-        if: steps.zip.outputs.ready == 'true'
+        if: steps.which.outputs.run == 'true'
         name: Check what it could do
+        run: speakertrail-release check -zip "$RUNNER_TEMP/build/app.zip" -refusal "$RUNNER_TEMP/refused.txt"
+
+      # What the release holds now: its files, the channel list and the
+      # channel's entry, in a step without any secret, since what the
+      # release holds is untrusted. The steps after read them, so they
+      # all see the same release. What cannot be had costs only the
+      # keeping, the patches and the order of entries. See releaseNow in
+      # release.go.
+      - id: release
+        if: steps.check.outcome == 'success'
+        name: What the release holds now
         env:
-          ZIP: ${{ steps.which.outputs.zip }}
-        run: |
-          if ! speakertrail-release check -zip "dist/$ZIP" 2> "$RUNNER_TEMP/said.txt"; then
-            mv "$RUNNER_TEMP/said.txt" "$RUNNER_TEMP/refused.txt"
-            cat "$RUNNER_TEMP/refused.txt" >&2
-            exit 1
-          fi
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ steps.which.outputs.channel }}
+        run: speakertrail-release release-now -channel "$CHANNEL" -out "$RUNNER_TEMP/release"
 
       # The libraries of the builds the release holds, main's first, as
       # they were signed then. harden keeps such a copy in place of a
       # library it signed afresh when the two are the same signed code, so
       # a library whose code did not change is the same file in every
-      # build, #128. In a step without any secret, since what the release
-      # holds is untrusted, and harden checks a kept copy like any other.
-      # What cannot be had costs only the keeping. See kept.go.
+      # build, #128. In a step without any secret, and harden checks a
+      # kept copy like any other. What cannot be had costs only the
+      # keeping. See kept.go.
       - id: before
         if: steps.check.outcome == 'success'
         name: Earlier copies of the libraries
         continue-on-error: true
         env:
           CHANNEL: ${{ steps.which.outputs.channel }}
-        run: |
-          gh release view dev --json assets > "$RUNNER_TEMP/assets.json" || true
-          gh release download dev --pattern channels.json --dir "$RUNNER_TEMP" --clobber || true
-          speakertrail-release signed-before -list "$RUNNER_TEMP/channels.json" \
-            -assets "$RUNNER_TEMP/assets.json" -channel "$CHANNEL" -out "$RUNNER_TEMP/kept"
+        run: >-
+          speakertrail-release signed-before -list "$RUNNER_TEMP/release/channels.json"
+          -assets "$RUNNER_TEMP/release/assets.json" -channel "$CHANNEL" -out "$RUNNER_TEMP/kept"
 
       # Every build Tim gets is signed again with his Developer ID and the
       # hardened runtime, so no other program can put its code into the
@@ -344,13 +334,9 @@ jobs:
         env:
           SPEAKERTRAIL_DEVELOPER_ID: ${{ secrets.SPEAKERTRAIL_DEVELOPER_ID }}
           SPEAKERTRAIL_DEVELOPER_ID_PASSWORD: ${{ secrets.SPEAKERTRAIL_DEVELOPER_ID_PASSWORD }}
-          ZIP: ${{ steps.which.outputs.zip }}
-        run: |
-          if ! speakertrail-release harden -zip "dist/$ZIP" -kept "$RUNNER_TEMP/kept" 2> "$RUNNER_TEMP/said.txt"; then
-            mv "$RUNNER_TEMP/said.txt" "$RUNNER_TEMP/refused.txt"
-            cat "$RUNNER_TEMP/refused.txt" >&2
-            exit 1
-          fi
+        run: >-
+          speakertrail-release harden -zip "$RUNNER_TEMP/build/app.zip" -kept "$RUNNER_TEMP/kept"
+          -refusal "$RUNNER_TEMP/refused.txt"
 
       # The zip the build left deflates every file. Packed again, each file
       # is stored as it is, and its parts and pieces let an app that knows
@@ -368,45 +354,20 @@ jobs:
         if: steps.check.outcome == 'success'
         name: Pack it in parts
         env:
-          ZIP: ${{ steps.which.outputs.zip }}
           CHANNEL: ${{ steps.which.outputs.channel }}
-        # The release's files and the channel list are the ones the step
-        # before read, so the builds patched against are the same.
-        run: |
-          if ! speakertrail-release pack -zip "dist/$ZIP" -out "$RUNNER_TEMP/packed" \
-            -channel "$CHANNEL" -list "$RUNNER_TEMP/channels.json" -assets "$RUNNER_TEMP/assets.json" \
-            2> "$RUNNER_TEMP/said.txt"; then
-            mv "$RUNNER_TEMP/said.txt" "$RUNNER_TEMP/refused.txt"
-            cat "$RUNNER_TEMP/refused.txt" >&2
-            exit 1
-          fi
+        run: >-
+          speakertrail-release pack -zip "$RUNNER_TEMP/build/app.zip" -out "$RUNNER_TEMP/packed"
+          -channel "$CHANNEL" -list "$RUNNER_TEMP/release/channels.json" -assets "$RUNNER_TEMP/release/assets.json"
+          -refusal "$RUNNER_TEMP/refused.txt"
 
-      - id: key
-        if: steps.pack.outcome == 'success'
-        name: Is there an update key
-        env:
-          KEY: ${{ secrets.SPEAKERTRAIL_UPDATE_KEY }}
-        run: |
-          if [ -z "$KEY" ] || [ ! -s cmd/speakertrail-app/update-key.txt ]; then
-            echo "::notice::No update key yet, so nothing is published. See docs/UPDATES.md, The keys."
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      # The channel's entry there is now, read in a step without the key,
-      # so sign does not put a build in the place of one made after it, a
+      # The channel's entry there was is the one release-now read, so
+      # sign does not put a build in the place of one made after it, a
       # run of an older commit made again. See orderEntry in
-      # cmd/speakertrail-release.
-      - if: steps.key.outputs.ready == 'true'
-        name: The entry there is now
-        env:
-          CHANNEL: ${{ steps.which.outputs.channel }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/current"
-          gh release download dev --pattern "channel-$CHANNEL.json" --dir "$RUNNER_TEMP/current" --clobber || true
-
+      # cmd/speakertrail-release. With the Developer ID, sign refuses a
+      # build that is not signed with it and the hardened runtime
+      # throughout, so it is never lost on the way without anyone seeing.
       - id: sign
-        if: steps.key.outputs.ready == 'true'
+        if: steps.pack.outcome == 'success'
         name: Sign it
         env:
           SPEAKERTRAIL_UPDATE_KEY: ${{ secrets.SPEAKERTRAIL_UPDATE_KEY }}
@@ -419,22 +380,14 @@ jobs:
           # When the run that built it was created, which a run made again
           # keeps, signed into the entry so the app never takes an older
           # build of a channel in a newer one's place.
-          MADE: ${{ github.event.workflow_run.created_at }}
-        # With the Developer ID, sign refuses a build that is not signed
-        # with it and the hardened runtime throughout, so it is never lost
-        # on the way without anyone seeing.
-        run: |
-          if ! speakertrail-release sign -team "$TEAM" \
-            -made "$MADE" -current "$RUNNER_TEMP/current/channel-$CHANNEL.json" \
-            -zip "dist/$ZIP" -parts "$RUNNER_TEMP/packed/parts.json" \
-            -channel "$CHANNEL" -name "$NAME" \
-            -version "$VERSION" -commit "$COMMIT" \
-            -url "https://github.com/$GH_REPO/releases/download/dev/$ZIP" \
-            -out "dist/channel-$CHANNEL.json" 2> "$RUNNER_TEMP/said.txt"; then
-            mv "$RUNNER_TEMP/said.txt" "$RUNNER_TEMP/refused.txt"
-            cat "$RUNNER_TEMP/refused.txt" >&2
-            exit 1
-          fi
+          MADE: ${{ steps.which.outputs.made }}
+        run: >-
+          speakertrail-release sign -team "$TEAM"
+          -made "$MADE" -current "$RUNNER_TEMP/release/channel-$CHANNEL.json"
+          -zip "$RUNNER_TEMP/build/app.zip" -parts "$RUNNER_TEMP/packed/parts.json"
+          -channel "$CHANNEL" -name "$NAME" -version "$VERSION" -commit "$COMMIT"
+          -url "https://github.com/$GH_REPO/releases/download/dev/$ZIP"
+          -out "$RUNNER_TEMP/entry.json" -refusal "$RUNNER_TEMP/refused.txt"
 
       # The pieces the release lacks, the zip, the stored zip packed and
       # the parts, then the entry, then Ready to update to on a pull
@@ -444,38 +397,48 @@ jobs:
         if: steps.sign.outcome == 'success' && steps.sign.outputs.newer != 'true'
         name: Upload the build
         env:
+          GH_TOKEN: ${{ github.token }}
           ZIP: ${{ steps.which.outputs.zip }}
           CHANNEL: ${{ steps.which.outputs.channel }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
+          SHA: ${{ steps.which.outputs.sha }}
         run: >-
-          speakertrail-release publish -zip "dist/$ZIP" -as "$ZIP"
-          -packed "$RUNNER_TEMP/packed" -entry "dist/channel-$CHANNEL.json"
+          speakertrail-release publish -zip "$RUNNER_TEMP/build/app.zip" -as "$ZIP"
+          -packed "$RUNNER_TEMP/packed" -entry "$RUNNER_TEMP/entry.json"
           -channel "$CHANNEL" -commit "$SHA"
 
       # This workflow runs from main, so a build it does not publish fails
       # here, on main's runs, and the pull request would only miss its
       # Ready to update to with no reason given. Whatever failed, the
       # reason goes on the commit that was built, where the pull request
-      # shows it, and the channel list stops saying a build is coming.
+      # shows it, and the channel list reads it. What a step kept in
+      # refused.txt is said as a failure, which stands. Anything else is
+      # said as an error, and a later run tries again, three times in all.
+      # Cancelled too, since a job that runs out of time is, and would
+      # otherwise be tried for good. A build whose entry went up before the
+      # failure says that it is up.
       - name: Say on the commit why it is not published
-        if: failure() && steps.which.outputs.run == 'true'
+        if: (failure() || cancelled()) && steps.which.outputs.run == 'true'
         env:
-          SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ steps.which.outputs.channel }}
+          SHA: ${{ steps.which.outputs.sha }}
         run: >-
-          speakertrail-release not-published -commit "$SHA"
+          speakertrail-release not-published -channel "$CHANNEL" -commit "$SHA"
           -run "$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
           -refusal "$RUNNER_TEMP/refused.txt"
 
-  # Also when publish was skipped, for a run that left no zip: the close
-  # of a pull request is how it leaves the list. And when it failed or was
+  # Also when publish was skipped, for a run with nothing to publish: the
+  # close of a pull request is how it leaves the list, and the runs by the
+  # clock make up the list GitHub dropped the event of. And when it failed or was
   # cancelled: the list is written from the entries there are, and only
   # this job makes room on the release. It once ran only after a publish
   # that worked, so a full release stayed full.
   list:
     needs: publish
     if: >-
-      always() && github.event.action == 'completed' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      always() && (github.event_name != 'workflow_run' ||
+      (github.event.action == 'completed' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     concurrency:

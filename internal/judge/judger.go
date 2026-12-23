@@ -484,13 +484,14 @@ func (j *Judger) judgeAll(ctx context.Context) error {
 // when they are gone, have no profile text, or the model's answer did
 // not fit twice. An error stops the job.
 func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model, id int64) (ok bool, err error) {
-	var brief, decisions, notes, text string
+	var brief, decisions, notes, steps, text string
 	found := false
 	j.Store.Read(func(d *store.Data) {
 		p := d.Person(id)
 		if found = p != nil; found {
 			brief, text = d.Brief(), p.LinkedIn.Text
 			decisions = Decisions(d, id)
+			steps = Steps(p.LinkedIn.AgeReason, p.LinkedIn.Text)
 			// Tim's note on someone he decided on is mostly the first
 			// message he sent or why he turned them down, so the model
 			// would read his decision rather than judge. Compare would
@@ -514,7 +515,7 @@ func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model
 	var why string
 	read, wrote := 0, 0
 	for try := 1; try <= tries; try++ {
-		a, err := ask(ctx, s, Messages(brief, decisions, notes, text, j.now()), json.RawMessage(Schema), func(string) {})
+		a, err := ask(ctx, s, Messages(brief, decisions, notes, steps, text, j.now()), json.RawMessage(Schema), func(string) {})
 		if err != nil {
 			return false, err
 		}

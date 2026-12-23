@@ -103,6 +103,8 @@ for (const [size, viewport] of [['wide', WIDE], ['390 px', NARROW]]) {
         const { ids, id } = await open(page, -3)
         const next = ids.at(-2)
         await page.locator('article.person .first-message').waitFor()
+        // The fit opened, so the person is longer than the sheet.
+        await page.getByRole('button', { name: /^Fit/ }).click()
         let asked
         const askedFor = new Promise((done) => (asked = done))
         let release
@@ -117,7 +119,7 @@ for (const [size, viewport] of [['wide', WIDE], ['390 px', NARROW]]) {
         // The sheet is scrolled down, as when Tim read further, and the
         // keys are on the button. Its body scrolls, under the bar.
         const scrolled = await page.evaluate(() => {
-          const body = document.querySelector('.sheet .detail-body')
+          const body = document.querySelector('.sheet .rest')
           if (!body) return null
           body.scrollTop = body.scrollHeight
           return body.scrollTop
@@ -153,7 +155,7 @@ for (const [size, viewport] of [['wide', WIDE], ['390 px', NARROW]]) {
             out.push(f)
             if (after < 0 && f.path.endsWith(`/${next}`) && f.look) after = out.length
             if (after >= 0 && out.length > after + 2) {
-              done({ out, top: sheet?.querySelector('.detail-body').scrollTop ?? 0, keys: !sheet || sheet.contains(document.activeElement) })
+              done({ out, top: sheet?.querySelector('.rest').scrollTop ?? 0, keys: !sheet || sheet.contains(document.activeElement) })
             } else requestAnimationFrame(tick)
           }
           tick()

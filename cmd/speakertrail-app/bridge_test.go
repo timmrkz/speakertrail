@@ -187,6 +187,8 @@ type bridge struct {
 	// app's updating, see bridge_updates_test.go.
 	channels *channelServer
 	ups      *updating
+	// builder makes the builds on this Mac, and runs nothing.
+	builder *fakeBuilder
 }
 
 // openBridge makes the app's folder, its log and its home in a folder of

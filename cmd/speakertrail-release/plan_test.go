@@ -118,7 +118,7 @@ func TestTheBuildPlanWritesWhatTheWorkflowReads(t *testing.T) {
 	t.Parallel()
 	outputs := filepath.Join(t.TempDir(), "outputs")
 	var log bytes.Buffer
-	b := buildOf{build: true, channel: "pr-93", number: "93", sha: "b2bbfe1"}
+	b := buildOf{build: true, channel: "pr-93", number: "93", sha: "b2bbfe1", version: "0.4.0-pr93.b2bbfe1", commit: "b2bbfe1"}
 	if err := b.write(&log, outputs); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,8 @@ func TestTheBuildPlanWritesWhatTheWorkflowReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "channel=pr-93\nnumber=93\nsha=b2bbfe1\nbuild=true\nchannel=\nnumber=\nsha=\nbuild=false\n"
+	want := "channel=pr-93\nnumber=93\nsha=b2bbfe1\nbuild=true\nversion=0.4.0-pr93.b2bbfe1\ncommit=b2bbfe1\n" +
+		"channel=\nnumber=\nsha=\nbuild=false\nversion=\ncommit=\n"
 	if string(got) != want {
 		t.Errorf("the outputs are\n%s\nwant\n%s", got, want)
 	}
@@ -138,5 +139,40 @@ func TestTheBuildPlanWritesWhatTheWorkflowReads(t *testing.T) {
 	}
 	if err := b.write(&log, ""); err == nil {
 		t.Error("a run with no GITHUB_OUTPUT was told nothing went wrong")
+	}
+}
+
+// A build is named by the app's version at the commit built, its channel
+// and the commit, as the app shows it on Updates and as publish-next
+// names it again. The version is read at the commit, so a pull request
+// that raises it builds with its own. It was shell in builds.yml, #57.
+func TestABuildIsNamedByTheVersionAtItsCommit(t *testing.T) {
+	t.Parallel()
+	gh := newFakeHub(at)
+	const main, pull = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "f0e1d2c3b4a5968778695a4b3c2d1e0f12345678"
+	gh.tree[main+":cmd/speakertrail-app/appfiles.go"] = []byte("package main\n\nconst appVersion = \"0.4.0\"\n")
+	gh.tree[pull+":cmd/speakertrail-app/appfiles.go"] = []byte("package main\n\nconst appVersion = \"0.5.0\"\n")
+	cases := []struct {
+		name string
+		b    buildOf
+		want buildOf
+	}{
+		{"main", buildOf{build: true, channel: "main", sha: main},
+			buildOf{build: true, channel: "main", sha: main, version: "0.4.0-main.a1b2c3d", commit: "a1b2c3d4e5f6"}},
+		{"a pull request, with a version of its own", buildOf{build: true, channel: "pr-93", number: "93", sha: pull},
+			buildOf{build: true, channel: "pr-93", number: "93", sha: pull, version: "0.5.0-pr93.f0e1d2c", commit: "f0e1d2c3b4a5"}},
+		{"nothing", buildOf{notice: "nothing to build"}, buildOf{notice: "nothing to build"}},
+	}
+	for _, c := range cases {
+		got, err := c.b.named(gh)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got != c.want {
+			t.Errorf("%s: named %+v, want %+v", c.name, got, c.want)
+		}
+	}
+	if _, err := (buildOf{build: true, channel: "main", sha: "0000000000"}).named(gh); err == nil {
+		t.Error("a commit whose version cannot be read was named all the same")
 	}
 }

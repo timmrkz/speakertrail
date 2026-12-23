@@ -69,6 +69,13 @@ type Source struct {
 	// read or was not taken, and why. An entry of the build the list has
 	// already, the usual case, is not refused.
 	Refused func(channel string, why error)
+	// Behind is told when what GitHub serves of the running build's own
+	// channel is a build made before the newest this app took of it.
+	// GitHub may serve an older copy of a file of the release for a while
+	// after it is replaced, so a build just taken was followed by a check
+	// that failed. Check offers nothing then, the way it does when the
+	// list names the build running.
+	Behind func(listed Build, newest time.Time)
 	// App is the folder of the running app, Speaker Trail.app, whose files
 	// a build put together from its parts takes when they are the same,
 	// see assemble.go. Nil downloads every piece.
@@ -170,7 +177,8 @@ func (s *Source) fresher(list List, entry ownEntry) List {
 	}
 	wanted := entry.channel
 	at := slices.IndexFunc(list.Channels, func(b Build) bool { return b.Channel == wanted })
-	if at < 0 {
+	waiting, waits := list.WaitingFor(wanted)
+	if at < 0 && !waits {
 		return list
 	}
 	refuse := func(why error) List {
@@ -180,6 +188,11 @@ func (s *Source) fresher(list List, entry ownEntry) List {
 		return list
 	}
 	if entry.err != nil {
+		// A pull request with no build yet has no entry either.
+		var status *statusError
+		if waits && errors.As(entry.err, &status) && status.code == http.StatusNotFound {
+			return list
+		}
 		return refuse(entry.err)
 	}
 	var b Build
@@ -192,8 +205,16 @@ func (s *Source) fresher(list List, entry ownEntry) List {
 	if b.Channel != wanted {
 		return refuse(fmt.Errorf("the entry is of the channel %q", b.Channel))
 	}
+	if waits {
+		// Its first build is up, and the list has yet to say so.
+		at, list.Channels = len(list.Channels), append(slices.Clone(list.Channels), Build{
+			Channel: wanted, Name: waiting.Name, Newest: waiting.Newest, NewestBuilt: waiting.NewestBuilt,
+			Unbuilt: waiting.Unbuilt, Conflict: waiting.Conflict,
+		})
+		list.Waiting = slices.DeleteFunc(slices.Clone(list.Waiting), func(w Waiting) bool { return w.Channel == wanted })
+	}
 	listed := list.Channels[at]
-	if !b.Published.After(listed.Published) {
+	if !waits && !b.Published.After(listed.Published) {
 		return list
 	}
 	// What only the list knows stays: the pull request's title now, the
@@ -206,6 +227,7 @@ func (s *Source) fresher(list List, entry ownEntry) List {
 	}
 	list.Channels = slices.Clone(list.Channels)
 	list.Channels[at] = b
+	list.Sort()
 	return list
 }
 
@@ -318,9 +340,24 @@ func (s *Source) Check(ctx context.Context, req updater.CheckRequest) (*updater.
 		// Never a build of a channel made before one already taken.
 		if s.Order != nil {
 			if err := s.Order.Take(s.Key, b); err != nil {
+				// What GitHub serves of the running build's own channel
+				// has not caught up with a build this app took: nothing
+				// newer is there, and the check did get through. The
+				// older build is still not installed.
+				var older *OlderError
+				if errors.As(err, &older) && b.Channel == s.Own {
+					if s.Behind != nil {
+						s.Behind(b, older.Newest)
+					}
+					return nil, nil
+				}
 				return nil, err
 			}
 		}
+	}
+	// When it was made says nothing unless it is signed.
+	if s.Key == nil || VerifyOrder(s.Key, b) != nil {
+		b.Made = time.Time{}
 	}
 	return Release(b)
 }
@@ -332,7 +369,7 @@ func Release(b Build) (*updater.Release, error) {
 	if err := b.Check(); err != nil {
 		return nil, err
 	}
-	meta := map[string]any{"url": b.URL, "commit": b.Commit}
+	meta := map[string]any{"url": b.URL, "commit": b.Commit, "made": b.Made}
 	if st, ok := b.AsStored(); ok {
 		meta["parts"], meta["packed"], meta["packedSize"] = PartsURL(b.URL), PackedURL(b.URL), b.Stored.PackedSize
 		b = st

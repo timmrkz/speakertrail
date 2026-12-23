@@ -2117,3 +2117,33 @@ func TestMovedFromSeveralGoroutines(t *testing.T) {
 		t.Errorf("run %d still goes", going)
 	}
 }
+
+// An age whose step the profile text shows is read again from the text,
+// so a newer rubric makes the person younger too, and whom it rejected
+// for that age is open again. Tim's report of 9 December 2026 had a cook
+// guessed at 41 from his "Ausbildung zum Koch" of 2007, read as a first
+// job at 22, and rejected before Tim saw him.
+func TestRecoverMakesAnAgeYoungerWhereTheTextShowsItsStep(t *testing.T) {
+	e, st := newEngine(t, &finder{})
+	text := "# Rike Probe\n\n## About\n\nKöchin.\n\n## Experience\n\n### Küchenchefin - Probe Bistro (Current)\n\nJan 2014 - Present\n\n### Ausbildung zur Köchin - Muster Hotel\n\nAug 2007 - Jul 2010 (3 years)"
+	_ = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Restaurant Gründerin Köln", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/rike-probe", Name: "Rike Probe", Headline: "Küchenchefin",
+			BornAbout: 1985, AgeReason: "First job from 2007", Text: text}, s, 0, t0)
+		p.Rubric = rubric.Version - 1
+		p.AutoRejected = &store.AutoRejection{Because: "Likely 41, over 40", At: t0}
+		return nil
+	})
+	if err := e.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		p := d.People[0]
+		if l := p.LinkedIn; l.BornAbout != 1990 || l.AgeReason != "Apprenticeship from 2007" {
+			t.Errorf("born %d, %q", l.BornAbout, l.AgeReason)
+		}
+		if p.Rejected() {
+			t.Errorf("still rejected: %+v", p.AutoRejected)
+		}
+	})
+}

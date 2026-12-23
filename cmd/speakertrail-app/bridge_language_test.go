@@ -210,7 +210,7 @@ func (m *inventedModel) serve(w http.ResponseWriter, r *http.Request) {
 func judged(ask string) map[string]any {
 	_, profile, _ := strings.Cut(ask, "Their LinkedIn profile:")
 	answer := func(own, real, lives, tells, shows string, excluded bool, why string) map[string]any {
-		return map[string]any{"own_business": own, "real_thing": real, "lives_from_it": lives, "tells_story": tells, "shows_it": shows, "excluded": excluded, "why": why}
+		return map[string]any{"own_business": own, "real_thing": real, "lives_from_it": lives, "tells_story": tells, "shows_it": shows, "excluded": excluded, "why": why, "age_why": "", "age": 0}
 	}
 	switch {
 	case strings.Contains(profile, "Keramik"):

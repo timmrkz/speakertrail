@@ -3,6 +3,8 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/updates/build"
 )
 
 // Ported from FrameFairy's updates.test.ts, where the window worked it
@@ -27,6 +29,8 @@ func standingAt(change func(*UpdateState)) UpdateState {
 }
 
 var inConflict = []UpdateChannel{{ID: "main"}, {ID: "pr-400", Conflict: true}}
+
+var noBuildYet = []UpdateChannel{{ID: "main"}, {ID: "pr-400", NoBuild: true}}
 
 // In FrameFairy Tim followed a pull request that closed, and the Updates
 // page wore the warning while the sidebar showed nothing. Every mark the
@@ -55,6 +59,9 @@ func TestEveryMarkGivesTheSidebarItsDot(t *testing.T) {
 		}, "look", "busy"},
 		{"a newer commit that did not build", func(s *UpdateState) { s.Unbuilt = "abcdef0123" }, "warn", "warn"},
 		{"downloading on a pull request in conflict", func(s *UpdateState) { s.Phase, s.Channels = "downloading", inConflict }, "look", "busy warn"},
+		{"a build being made on this Mac", func(s *UpdateState) { s.Phase, s.Mode = "building", modeBuild }, "look", "busy"},
+		{"a pull request whose first build is being built", func(s *UpdateState) { s.Building, s.Channels = "abcdef0123", noBuildYet }, "look", "busy"},
+		{"a pull request with no build yet", func(s *UpdateState) { s.Channels = noBuildYet }, "idle", ""},
 		{"up to date", nil, "ok", ""},
 		{"built on this Mac", func(s *UpdateState) { s.Channel, s.Phase = "", "" }, "idle", ""},
 		{"not checked yet", func(s *UpdateState) { s.Phase = "" }, "idle", ""},
@@ -93,7 +100,7 @@ func TestTheLineUnderTheBuild(t *testing.T) {
 			"0.1.0-pr400.abcdef0. Relaunch once the run is done, or it goes in when you quit. 0123456 is being built.", false, false},
 		{"failed", func(s *UpdateState) { s.Phase, s.Problem, s.Checked = "failed", "No network.", checked }, "The check did not get through", "No network.", "", false, true},
 		{"did not start", func(s *UpdateState) { s.Phase, s.Next, s.Checked = "unstarted", "0.1.0-pr400.abcdef0", checked }, "The newest build did not start",
-			"0.1.0-pr400.abcdef0. This build was put back, and the next one goes in as usual.", "", false, true},
+			"0.1.0-pr400.abcdef0. This build was put back. Check tries it again, and the next one goes in as usual.", "", false, true},
 		{"a newer commit building", func(s *UpdateState) { s.Building, s.Checked = "0123456789", checked }, "A newer commit is being built",
 			"0123456. This is the build before it, the newest of PR #400 so far.", "", false, true},
 		{"a newer commit building, with Go's zero time for built", func(s *UpdateState) { s.Building, s.Built, s.Checked = "0123456789", time.Time{}, checked }, "A newer commit is being built",
@@ -116,11 +123,41 @@ func TestTheLineUnderTheBuild(t *testing.T) {
 			"0.1.0-pr400.abcdef0. Relaunch once the run is done, or it goes in when you quit. 0123456 did not build.", false, false},
 		{"up to date in conflict", func(s *UpdateState) { s.Channels = inConflict }, "Up to date", "This is the newest build of PR #400. It conflicts with main, so CI has not tested it.", "", false, false},
 		{"up to date", func(s *UpdateState) { s.Follows, s.Channel, s.Checked = "main", "main", checked }, "Up to date", "This is the newest build of Branch main.", "", false, true},
+		// The build of another channel may be older than the one running, so
+		// it is not called newer.
+		{"another channel's build ready", func(s *UpdateState) { s.Phase, s.Next, s.Picked = "ready", "0.1.0-main.abcdef0", "main" }, "The build of Branch main is ready",
+			"0.1.0-main.abcdef0. Relaunch to finish updating, or it goes in when you quit.",
+			"0.1.0-main.abcdef0. Relaunch once the run is done, or it goes in when you quit.", false, false},
+		{"GitHub's build of the commit made here ready", func(s *UpdateState) {
+			s.Phase, s.Here, s.Next, s.NextCommit = "ready", true, "0.1.0-pr400.102dc91", "102dc91ee3a7"
+		}, "GitHub's build of this commit is ready",
+			"0.1.0-pr400.102dc91. Relaunch to finish updating, or it goes in when you quit.",
+			"0.1.0-pr400.102dc91. Relaunch once the run is done, or it goes in when you quit.", false, false},
+		{"looking, built here", func(s *UpdateState) { s.Phase, s.Mode = "checking", modeBuild }, "Looking for a newer commit", "Of PR #400.", "", false, false},
+		{"building here", func(s *UpdateState) {
+			s.Phase, s.Mode, s.NextCommit, s.Step = "building", modeBuild, "0123456789", build.StepMake
+		}, "Building the newest commit here", "0123456. Running make.", "", false, false},
+		{"ready, built here", func(s *UpdateState) { s.Phase, s.Mode, s.Next = "ready", modeBuild, "0.1.0-pr400.abcdef0-here" }, "A newer build is ready",
+			"0.1.0-pr400.abcdef0-here, built on this Mac. Relaunch to finish updating, or it goes in when you quit.",
+			"0.1.0-pr400.abcdef0-here, built on this Mac. Relaunch once the run is done, or it goes in when you quit.", false, false},
+		{"failed, built here", func(s *UpdateState) {
+			s.Phase, s.Mode, s.Problem, s.Checked = "failed", modeBuild, "0123456 did not build. Try again builds it again.", checked
+		}, "Nothing was built", "0123456 did not build. Try again builds it again.", "", false, true},
+		{"up to date, built here", func(s *UpdateState) { s.Mode, s.Checked = modeBuild, checked }, "Up to date", "This is the newest commit of PR #400.", "", false, true},
+		{"no build yet, being built", func(s *UpdateState) { s.Channels, s.Building, s.Checked = noBuildYet, "0123456789", checked }, "Its first build is being built",
+			"0123456. PR #400 has no build yet.", "", false, true},
+		{"no build yet, being signed", func(s *UpdateState) {
+			s.Channels, s.Building, s.Built, s.Checked = noBuildYet, "0123456789", built, checked
+		}, "Its first build is being signed", "0123456 waits for a Mac on GitHub to sign and publish it. PR #400 has no build yet.", "", true, true},
+		{"no build yet, did not build", func(s *UpdateState) { s.Channels, s.Unbuilt, s.Checked = noBuildYet, "0123456789", checked }, "The newest commit did not build",
+			"0123456. GitHub did not finish its build, and PR #400 has no build yet. The next push is built again.", "", false, true},
+		{"no build yet", func(s *UpdateState) { s.Channels, s.Checked = noBuildYet, checked }, "No build yet",
+			"PR #400 has no build yet. Its first comes in once GitHub has made it.", "", false, true},
 		{"closed", func(s *UpdateState) { s.Phase, s.Gone, s.Ended = "gone", "pr-400", "closed" }, "PR #400 is closed", "Nothing downloads until you choose what to follow next.", "", false, false},
 		{"merged", func(s *UpdateState) { s.Phase, s.Gone, s.Ended = "gone", "pr-400", "merged" }, "PR #400 is merged", "Nothing downloads until you choose what to follow next.", "", false, false},
 		{"not open", func(s *UpdateState) { s.Phase, s.Gone = "gone", "pr-400" }, "PR #400 is not open", "Nothing downloads until you choose what to follow next.", "", false, false},
 		{"built on this Mac", func(s *UpdateState) { s.Channel, s.Phase = "", "" }, "Built on this Mac", "It stays as it is until you choose a channel to follow.", "", false, false},
-		{"not checked yet", func(s *UpdateState) { s.Phase = "" }, "Not checked yet", "It looks when the app starts and every ten minutes.", "", false, false},
+		{"not checked yet", func(s *UpdateState) { s.Phase = "" }, "Not checked yet", "It looks when the app starts and every minute.", "", false, false},
 		{"off", func(s *UpdateState) { s.Off = "Made by make." }, "This build does not update itself", "Made by make.", "", false, false},
 	} {
 		st := standingAt(c.change).Standing
@@ -147,5 +184,22 @@ func TestTheChannelListSaysWhatTheChannelsAre(t *testing.T) {
 	s = standingAt(func(s *UpdateState) { s.Picked = "main" })
 	if s.Following != "main" || s.FollowingLabel != "Branch main" || s.Tone != "" {
 		t.Errorf("picked main: following %q %q, tone %q", s.Following, s.FollowingLabel, s.Tone)
+	}
+}
+
+// Updates in the sidebar names the build running by its channel, and by
+// its version only when it came from none. The whole version took the
+// row's room and named nothing Tim picks by (23 December 2026).
+func TestTheSidebarNamesTheChannelRunning(t *testing.T) {
+	for _, c := range []struct {
+		channel, picked, want string
+	}{
+		{"pr-400", "", "PR #400"},
+		{"main", "pr-400", "Branch main"},
+		{"", "", "0.1.0-pr400.102dc91"},
+	} {
+		if s := standingAt(func(s *UpdateState) { s.Channel, s.Picked = c.channel, c.picked }); s.RunningLabel != c.want {
+			t.Errorf("a build of %q with %q picked is named %q, want %q", c.channel, c.picked, s.RunningLabel, c.want)
+		}
 	}
 }

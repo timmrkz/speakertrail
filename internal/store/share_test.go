@@ -34,15 +34,16 @@ func carry(d *Data, out **Person) error {
 	p, _ := d.AddFound(Found{
 		URL: "https://www.linkedin.com/in/wiebke-quandtmann-7a1", Handle: "wiebke-quandtmann-7a1", Name: "Wiebke Quandtmann",
 		Headline: "Inhaberin Yoga Quandtmann | Yogalehrerin", City: "Köln", BornAbout: 1997,
-		AgeReason: "Abitur 2016 at Gymnasium Sülz", Roles: "Inhaberin, Yoga QUANDTMANN",
+		AgeReason: "Abitur 2016 at Gymnasium Quandtmann", Roles: "Inhaberin, Yoga QUANDTMANN",
 		LastActive: t0.Add(-48 * time.Hour), Text: "Ich bin Wiebke und unterrichte Yoga in Köln.\n- [2026-11-09 · Beitrag: Neue Kurse](https://www.linkedin.com/posts/wq_kurse-123)",
 	}, s, 1, t0)
 	p.Notes, p.Draft = "Wiebke is older than the app says, see https://www.linkedin.com/in/wiebke-quandtmann-7a1", "Hallo Wiebke"
 	p.Signals = []Signal{{Key: "owner", Label: "Runs Yoga Quandtmann", For: true, Passage: "wiebke-quandtmann-7a1 owns the studio", FoundIn: "roles"}}
 	p.Score = 72
-	// The model's why may name them, whatever the brief says.
+	// The model's why and age_why may name them, whatever the brief says.
+	age := 29
 	p.Judgement = &Judgement{Verdict: Ask, Why: "Wiebke runs her own studio, see wiebke-quandtmann-7a1.", At: t0,
-		Checks: &Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Unclear, TellsStory: Yes}}
+		Checks: &Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Unclear, TellsStory: Yes, Age: &age, AgeWhy: "Wiebke machte 2015 Abitur"}}
 	p.Connect(true, t0)
 	*out = p
 	return nil
@@ -63,6 +64,11 @@ func check(t *testing.T, p *Person, shared []Shared) {
 	}
 	if got.Verdict != Ask || got.VerdictWhy != "[name] runs her own studio, see [name]." || got.Checks == nil || got.Checks.LivesFromIt != Unclear || got.NoPostLately {
 		t.Errorf("verdict %q, why %q", got.Verdict, got.VerdictWhy)
+	}
+	// The age the app uses is the model's, beside the dated steps'.
+	if got.AgeReason != ModelSays+"[name] machte 2015 Abitur" || got.Checks.AgeWhy != "[name] machte 2015 Abitur" ||
+		got.StepsBornAbout != 1997 || got.StepsAgeReason != "Abitur 2016 at Gymnasium [name]" {
+		t.Errorf("age %q, %q, steps %d %q", got.AgeReason, got.Checks.AgeWhy, got.StepsBornAbout, got.StepsAgeReason)
 	}
 	if got.Notes != "[name] is older than the app says, see [link]" || got.Draft != "Hallo [name]" {
 		t.Errorf("notes %q, draft %q", got.Notes, got.Draft)

@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gabstv/go-bsdiff/pkg/bsdiff"
@@ -43,10 +44,25 @@ type bases struct {
 	from   string
 	client *http.Client
 	most   int
+	// until is when no more patches are begun, none when it is zero.
+	until time.Time
 }
 
 // patchTakes is the longest reading one file of the release may take.
 const patchTakes = 5 * time.Minute
+
+// maxPatched is the largest file a patch is made of. bsdiff sorts every
+// suffix of the file it starts from, in about 9 bytes for each of its
+// bytes, and pack makes a patch on every core at once. The app's program
+// is about 14 MB and llama-server 20, and the libraries keep their bytes
+// from build to build anyway, see kept.go.
+const maxPatched = 64 << 20
+
+// patchTime is how long a build spends on its patches at most. Each is a
+// bsdiff of a whole file, seconds for the app's program on one core, and
+// the build is not on Updates before they are made. A patch not begun by
+// then is not made, and the app downloads that piece whole.
+const patchTime = 90 * time.Second
 
 // addPatches writes the patches of the files of p, which lie in stored,
 // against the same files of the bases, to out, where they weigh less than
@@ -87,7 +103,7 @@ func addPatches(p *updates.Parts, stored io.ReaderAt, b bases, out string, log i
 		}
 		inside, _ := updates.InApp(part.Name)
 		for sum, old := range olds[inside] {
-			if sum != part.SHA256 {
+			if sum != part.SHA256 && part.Size <= maxPatched && old.Size <= maxPatched {
 				jobs = append(jobs, &job{part: i, at: at, old: old})
 			}
 		}
@@ -106,9 +122,14 @@ func addPatches(p *updates.Parts, stored io.ReaderAt, b bases, out string, log i
 	}
 	work := make(chan *job)
 	var wg sync.WaitGroup
+	var late atomic.Int64
 	for range runtime.NumCPU() {
 		wg.Go(func() {
 			for j := range work {
+				if !b.until.IsZero() && !time.Now().Before(b.until) {
+					late.Add(1)
+					continue
+				}
 				part := p.Parts[j.part]
 				patch, err := b.patch(stored, j.at, part, j.old)
 				if err == nil && int64(len(patch)) >= part.Packed {
@@ -133,6 +154,9 @@ func addPatches(p *updates.Parts, stored io.ReaderAt, b bases, out string, log i
 	}
 	close(work)
 	wg.Wait()
+	if n := late.Load(); n > 0 {
+		fmt.Fprintf(log, "::warning::%d of %d patches were not begun, because the time for patches had passed\n", n, len(jobs))
+	}
 	for _, j := range jobs {
 		if j.ok {
 			p.Parts[j.part].Patches = append(p.Parts[j.part].Patches, j.patch)

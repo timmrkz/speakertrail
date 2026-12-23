@@ -30,10 +30,15 @@ type Shared struct {
 	City     string `json:"city"`
 	Roles    string `json:"roles,omitempty"`
 	// BornAbout is the likely year of birth, zero when unknown, and
-	// AgeReason the step on the profile it was read from.
-	BornAbout  int        `json:"born_about,omitempty"`
-	AgeReason  string     `json:"age_reason,omitempty"`
-	LastActive *time.Time `json:"last_active,omitempty"`
+	// AgeReason why, as the app uses it, see Person.Born. StepsBornAbout
+	// and StepsAgeReason are what the dated steps on the profile give,
+	// see rubric.BornAbout, when the language model's age differs, so a
+	// round can set the two side by side.
+	BornAbout      int        `json:"born_about,omitempty"`
+	AgeReason      string     `json:"age_reason,omitempty"`
+	StepsBornAbout int        `json:"steps_born_about,omitempty"`
+	StepsAgeReason string     `json:"steps_age_reason,omitempty"`
+	LastActive     *time.Time `json:"last_active,omitempty"`
 	// Score and Signals are the fit rubric's, as the person screen shows
 	// them, and Rubric the version that scored them.
 	Score   int      `json:"score"`
@@ -123,6 +128,12 @@ func (s *Store) Share() []Shared {
 		clean := unnamed(names[i][0], names[i][1])
 		sh := &out[i]
 		sh.Headline, sh.Roles, sh.AgeReason, sh.Text, sh.Notes = clean(sh.Headline), clean(sh.Roles), clean(sh.AgeReason), clean(sh.Text), clean(sh.Notes)
+		sh.StepsAgeReason = clean(sh.StepsAgeReason)
+		if sh.Checks != nil {
+			c := *sh.Checks
+			c.AgeWhy = clean(c.AgeWhy)
+			sh.Checks = &c
+		}
 		sh.Draft, sh.VerdictWhy = clean(sh.Draft), clean(sh.VerdictWhy)
 		for j := range sh.Signals {
 			sh.Signals[j].Label, sh.Signals[j].Passage = clean(sh.Signals[j].Label), clean(sh.Signals[j].Passage)
@@ -144,8 +155,8 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 		l := p.LinkedIn
 		s := Shared{
 			ID: p.ID, Headline: p.Headline, City: p.City, Roles: l.Roles,
-			BornAbout: l.BornAbout, AgeReason: l.AgeReason, LastActive: when(l.LastActive),
-			Score: p.Score, Rubric: p.Rubric, Signals: append(make([]Signal, 0, len(p.Signals)), p.Signals...),
+			LastActive: when(l.LastActive),
+			Score:      p.Score, Rubric: p.Rubric, Signals: append(make([]Signal, 0, len(p.Signals)), p.Signals...),
 			Connected: p.Connected, ConnectedAt: when(p.ConnectedAt), Review: l.Review, HiddenBy: hidden[p.ID],
 			SnoozedUntil: when(p.SnoozedUntil),
 			ConnectedFit: p.ConnectedFit, ConnectedPlace: p.ConnectedPlace,
@@ -155,6 +166,10 @@ func (d *Data) share(now time.Time) ([]Shared, [][2]string) {
 		if j := p.Judgement; j != nil {
 			s.Verdict, s.VerdictWhy, s.Checks = j.Verdict, j.Why, j.Checks
 			s.Judged = max(len(j.Each), 1)
+		}
+		s.BornAbout, s.AgeReason = p.Born()
+		if s.AgeReason != l.AgeReason {
+			s.StepsBornAbout, s.StepsAgeReason = l.BornAbout, l.AgeReason
 		}
 		s.JudgingRejected, s.RejectedBecause = JudgingRejected(p), AutoRejectedBecause(p)
 		fit, parts := d.Fit(p, now)

@@ -203,12 +203,13 @@
           <span class="mark"><Icon name="report" /></span>
           <span class="word">Bugs</span>
         </button>
-        <!-- The build that is running, which is also the way to its
-             updates, so a report from testing always names what was tested. -->
+        <!-- The build that is running, by the channel it came from, which is
+             also the way to its updates. Its whole version is in the title
+             and at the head of the page. -->
         <a class="nav" href="/app/updates" aria-current={current('/app/updates') ? 'page' : undefined} title={updateTitle}>
           <span class="mark"><Icon name="update" />{#if updateDot}<span class="dot {updateDot}"></span>{/if}</span>
           <span class="word">Updates</span>
-          <span class="word build">{update?.version ?? ''}</span>
+          <span class="word build">{update?.runningLabel ?? ''}</span>
         </a>
       </div>
     </aside>
@@ -294,8 +295,7 @@
   .nav[aria-current="page"]:hover, .nav[aria-pressed="true"]:hover { background: var(--chosen-hover); color: var(--chosen-ink); }
   .nav[aria-current="page"]:active, .nav[aria-pressed="true"]:active { background: var(--chosen-press); }
   .nav .word { flex: 1; }
-  /* The build stands at the far end of its row, whole, since it names
-     what is being tested. */
+  /* What is being tested stands at the far end of its row, whole. */
   .nav .build { flex: none; margin-left: auto; font-size: 12px; color: var(--ink-3); font-weight: 500; font-variant-numeric: tabular-nums; }
   .mark { position: relative; display: flex; flex: none; }
   /* A dot in the corner of an icon, whatever its colour. */

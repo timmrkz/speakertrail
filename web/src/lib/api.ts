@@ -220,6 +220,7 @@ export {
   UndoHow,
   UpdateChannel,
   UpdateStanding,
+  UpdateMode,
   UpdateState,
   WindowName,
 } from '../../bindings/github.com/timmrkz/speakertrail/cmd/speakertrail-app/models'

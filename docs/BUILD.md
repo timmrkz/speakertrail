@@ -57,11 +57,12 @@ all.
 | The text of each person's profile, as Exa's index had it | `~/Library/Application Support/Speaker Trail/profile-texts.json` |
 | A copy of the language model's judgements and how long the last took, by profile link, from which the app brings back what another build dropped | `~/Library/Application Support/Speaker Trail/judgements.json` |
 | The Exa key | `~/Library/Application Support/Speaker Trail/exa-key`, readable only by your account |
-| The channel the app follows | `~/Library/Application Support/Speaker Trail/updates.json` |
+| The channel the app follows, and where its builds come from | `~/Library/Application Support/Speaker Trail/updates.json` |
 | The folder backups go in, and the last backup made | `~/Library/Application Support/Speaker Trail/backups.json` |
 | The backups, once a day | `iCloud Drive/Speaker Trail Backups`, or the folder picked in Settings, see [backup.md](backup.md) |
 | A backup waiting to be restored, and the files before the last restore | `~/Library/Application Support/Speaker Trail/restore` and `before-restore` |
 | Builds downloaded to update to | `~/Library/Caches/Speaker Trail/builds` |
+| The copy of the code the app builds from, see [Built on this Mac](UPDATES.md#built-on-this-mac) | `~/Library/Caches/Speaker Trail/source` |
 | The speech models Dictate hears with, and the language model that drafts first messages | `~/Library/Application Support/Speaker Trail/models` |
 | llama-server, built once by make | `.build/llama` in the repository, never committed |
 | The draft of a report | `~/Library/Application Support/Speaker Trail/report` |
@@ -165,11 +166,16 @@ alone still starts no job. A job
 pulls its image from the registry, in one piece, from GitHub's own
 network. The images it starts from are pinned by digest. Dependabot
 moves Ubuntu's and Go's once a week, `.github/dependabot.yml`, which
-builds the image again with that day's security fixes. Node's moves by
-hand, with `.node-version`, since Dependabot cannot change that file in
-the same pull request. `make lint` takes golangci-lint
+builds the image again with that day's security fixes. Go's image names
+the very Go of `go.mod` and `scripts/cloud-setup.sh`, so a pull request
+that moves Go to a new patch fails `internal/workflows` until a session
+moves the other two with it, and holds Ubuntu's back while it waits.
+Node's moves by hand, with `.node-version`, since Dependabot cannot
+change that file in the same pull request. `make lint` takes golangci-lint
 from the image, `SPEAKERTRAIL_CI_TOOLS`, and in CI fails rather than
-fetch a version the image lacks. `internal/workflows` fails when the
+fetch a version the image lacks. Elsewhere it fetches it and checks it
+against the SHA-256 the Makefile keeps for each machine, never against
+the checksums file of the same release. `internal/workflows` fails when the
 Makefile's golangci-lint, `go.mod`'s Go or `.node-version`'s Node and
 the image's part. Node is in the image where FrameFairy's jobs take it
 from the runner's tool cache: that holds only the newest Node 22, so

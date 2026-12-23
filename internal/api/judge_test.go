@@ -53,9 +53,9 @@ func TestJudgePeople(t *testing.T) {
 			// Only the profile, not Tim's decisions before it.
 			_, profile, _ := strings.Cut(msgs[1].Content, "Their LinkedIn profile:")
 			if strings.Contains(profile, "Keramik") || strings.Contains(profile, "Café") {
-				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Makes ceramics in Köln."}`}, nil
+				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Makes ceramics in Köln.","age_why":"Werkstatt seit 2016","age":34}`}, nil
 			}
-			return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","shows_it":"yes","excluded":true,"why":"Coaching, no product."}`}, nil
+			return language.Answer{Text: `{"own_business":"yes","real_thing":"no","lives_from_it":"unclear","tells_story":"no","shows_it":"yes","excluded":true,"why":"Coaching, no product.","age_why":"","age":0}`}, nil
 		},
 	}
 	var refused struct{ Error string }
@@ -77,22 +77,26 @@ func TestJudgePeople(t *testing.T) {
 	if j := row.Judgement; j == nil || j.Verdict != "ask" || j.Label != "Worth asking" || j.Why != "Makes ceramics in Köln." {
 		t.Errorf("the maker's judgement %+v", row.Judgement)
 	}
+	// The age People shows is the model's once it judged.
+	if l := row.LinkedIn; l == nil || l.Age == nil || *l.Age != 34 || l.AgeReason != store.ModelSays+"Werkstatt seit 2016" || !l.AgeFromModel {
+		t.Errorf("the maker's age %+v", row.LinkedIn)
+	}
 	// Under the verdict, the answers it comes from, one line each.
 	lines := func(who FitPart) (out []string) {
 		for _, l := range who.Lines {
-			out = append(out, l.Mark+" "+l.Text)
+			out = append(out, l.Text)
 			if l.Passage != "" {
 				t.Errorf("a line of the model shows as a quote: %+v", l)
 			}
 		}
 		return out
 	}
-	wantLines := []string{"for Worth asking: Makes ceramics in Köln.", "for Runs a business of their own", "for Makes something real or brings people together", "for Lives from it", "for Talks about what they built", "for Their profile shows what they built"}
+	wantLines := []string{"Worth asking: Makes ceramics in Köln.", "Runs a business of their own", "Makes something real or brings people together", "Lives from it", "Talks about what they built", "Their profile shows what they built"}
 	if who := row.FitParts[0]; who.Key != "who" || who.Points != 40 || !slices.Equal(lines(who), wantLines) {
 		t.Errorf("Who they are %+v", who)
 	}
 	into(&row)(a.Person(trainer))
-	wantLines = []string{"against Not for the podcast: Coaching, no product.", "against Among those the brief rules out", "for Runs a business of their own", "against Makes something real or brings people together", "neither Lives from it, not clear", "against Talks about what they built", "for Their profile shows what they built"}
+	wantLines = []string{"Not for the podcast: Coaching, no product.", "Among those the brief rules out", "Runs a business of their own", "Makes something real or brings people together, no", "Lives from it, not clear", "Talks about what they built, no", "Their profile shows what they built"}
 	if row.Judgement == nil || row.Judgement.Label != "Not for the podcast" || !row.Judgement.Rejected || !slices.Equal(lines(row.FitParts[0]), wantLines) {
 		t.Errorf("the trainer %+v %v", row.Judgement, lines(row.FitParts[0]))
 	}

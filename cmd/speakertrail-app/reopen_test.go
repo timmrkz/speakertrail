@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-	"time"
 )
 
 // After Restore the app opens again once it has quit, and the step opens
@@ -28,7 +27,7 @@ func TestTheReopenStepOpensOnlyThisAppOnceItQuit(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var launched, ran []string
 			s := c.step
-			s.gone = func(pid int, _ time.Duration) bool { return c.gone && pid == 7 }
+			s.gone = func(pid int) bool { return c.gone && pid == 7 }
 			s.launch = func(a string) error { launched = append(launched, a); return nil }
 			s.run = func(p string) error { ran = append(ran, p); return nil }
 			err := s.do()

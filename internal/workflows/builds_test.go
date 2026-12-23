@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"cmp"
 	"maps"
 	"os"
 	"path/filepath"
@@ -90,86 +91,155 @@ func TestAPullRequestIsBuiltWhenItOpens(t *testing.T) {
 	if !found {
 		t.Error("builds.yml has no step which in its job which, so nothing says what a run is a build of")
 	}
-
-	b, err = os.ReadFile(filepath.Join(dir, "publish.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var publish struct {
-		Jobs map[string]struct {
-			If     string `yaml:"if"`
-			Needs  any    `yaml:"needs"`
-			RunsOn string `yaml:"runs-on"`
-		} `yaml:"jobs"`
-	}
-	if err := yaml.Unmarshal(b, &publish); err != nil {
-		t.Fatal(err)
-	}
-	// A run that left no zip, as every close now is, starts no Mac: a
-	// job on Linux asks first.
-	if publish.Jobs["publish"].Needs != "built" || !strings.Contains(publish.Jobs["publish"].If, "needs.built.outputs.zip == 'true'") ||
-		!strings.HasPrefix(publish.Jobs["built"].RunsOn, "ubuntu") {
-		t.Errorf("publish.yml's publish does not wait for a job on Linux to find a zip, so a run that built nothing starts a Mac")
-	}
-	cond := publish.Jobs["publish"].If
-	if !strings.Contains(cond, "github.event.workflow_run.event == 'pull_request'") {
-		t.Errorf("publish.yml publishes no build of a pull request that was opened, its if is %q", cond)
-	}
-	// What keeps a branch's build from passing as another's stays.
-	for _, want := range []string{
-		"github.event.workflow_run.path == '.github/workflows/builds.yml'",
-		"github.event.workflow_run.head_repository.full_name == github.repository",
-	} {
-		if !strings.Contains(cond, want) {
-			t.Errorf("publish.yml's publish job no longer checks %s", want)
-		}
-	}
 }
 
-// supersede in cmd/speakertrail-release tells which build a run of
-// publish.yml publishes by the run's title, so the title is the one it
-// reads, publishTitle, and it runs once a build left a zip, on Linux, so
-// it starts no Mac and never cancels a publish for a run that built
-// nothing.
-func TestAPublishRunSaysWhichBuildItPublishes(t *testing.T) {
-	t.Parallel()
+// publishing is what the tests below read of publish.yml.
+//
+// On the real disk: what is read is the repository's own publish.yml.
+type publishing struct {
+	On struct {
+		WorkflowRun struct {
+			Types []string `yaml:"types"`
+		} `yaml:"workflow_run"`
+		Schedule []struct {
+			Cron string `yaml:"cron"`
+		} `yaml:"schedule"`
+	} `yaml:"on"`
+	Permissions map[string]string `yaml:"permissions"`
+	Jobs        map[string]struct {
+		Name        string            `yaml:"name"`
+		If          string            `yaml:"if"`
+		Needs       any               `yaml:"needs"`
+		RunsOn      string            `yaml:"runs-on"`
+		Environment string            `yaml:"environment"`
+		Permissions map[string]string `yaml:"permissions"`
+		Env         map[string]string `yaml:"env"`
+		Outputs     map[string]string `yaml:"outputs"`
+		Strategy    struct {
+			FailFast *bool             `yaml:"fail-fast"`
+			Matrix   map[string]string `yaml:"matrix"`
+		} `yaml:"strategy"`
+		Concurrency struct {
+			Group  string `yaml:"group"`
+			Cancel bool   `yaml:"cancel-in-progress"`
+		} `yaml:"concurrency"`
+		Steps []publishStep `yaml:"steps"`
+	} `yaml:"jobs"`
+}
+
+// publishStep is one step of a job of publish.yml.
+type publishStep struct {
+	ID   string            `yaml:"id"`
+	Name string            `yaml:"name"`
+	If   string            `yaml:"if"`
+	Uses string            `yaml:"uses"`
+	Run  string            `yaml:"run"`
+	Env  map[string]string `yaml:"env"`
+	With map[string]string `yaml:"with"`
+}
+
+// readPublish reads it.
+//
+// On the real disk: what is read is the repository's own publish.yml.
+func readPublish(t *testing.T) publishing {
+	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var publish struct {
-		RunName string `yaml:"run-name"`
-		Jobs    map[string]struct {
-			If     string `yaml:"if"`
-			Needs  any    `yaml:"needs"`
-			RunsOn string `yaml:"runs-on"`
-			Steps  []struct {
-				Run string            `yaml:"run"`
-				Env map[string]string `yaml:"env"`
-			} `yaml:"steps"`
-		} `yaml:"jobs"`
-	}
-	if err := yaml.Unmarshal(b, &publish); err != nil {
+	var p publishing
+	if err := yaml.Unmarshal(b, &p); err != nil {
 		t.Fatal(err)
 	}
-	if want := "Publish ${{ github.event.workflow_run.head_branch }} from run ${{ github.event.workflow_run.id }}"; publish.RunName != want {
-		t.Errorf("publish.yml's run-name is %q, want %q, the title supersede reads", publish.RunName, want)
+	return p
+}
+
+// Every run of publish.yml looks at every channel, on Linux, with nothing
+// that can write, and starts a Mac only for a channel with a build to
+// publish. It runs by the clock too, since an outage of GitHub sends no
+// event for the builds it swallowed. What started it decides nothing of
+// what is published: a fork's run, or one of another workflow that took
+// the name, is only a reason to look.
+func TestEveryPublishRunLooksAtEveryChannel(t *testing.T) {
+	t.Parallel()
+	p := readPublish(t)
+	if !slices.Contains(p.On.WorkflowRun.Types, "completed") || len(p.On.Schedule) != 1 {
+		t.Errorf("publish.yml runs on %v and by the clock %v", p.On.WorkflowRun.Types, p.On.Schedule)
 	}
-	job, ok := publish.Jobs["supersede"]
-	if !ok {
-		t.Fatal("publish.yml has no job supersede")
+	plan := p.Jobs["plan"]
+	if !strings.HasPrefix(plan.RunsOn, "ubuntu") || plan.Environment != "" || !strings.HasPrefix(plan.If, "github.event_name != 'workflow_run' ||") {
+		t.Errorf("plan runs on %q in the environment %q, if %q", plan.RunsOn, plan.Environment, plan.If)
 	}
-	if job.Needs != "built" || job.If != "needs.built.outputs.zip == 'true'" || !strings.HasPrefix(job.RunsOn, "ubuntu") {
-		t.Errorf("supersede needs %v, if %q, runs on %q", job.Needs, job.If, job.RunsOn)
-	}
-	found := false
-	for _, s := range job.Steps {
-		if strings.Contains(s.Run, "speakertrail-release supersede") {
-			found = s.Env["BRANCH"] == "${{ github.event.workflow_run.head_branch }}" && s.Env["RUN"] == "${{ github.event.workflow_run.id }}"
+	for what, may := range plan.Permissions {
+		if may != "read" {
+			t.Errorf("plan may %s %s", may, what)
 		}
 	}
-	if !found {
-		t.Error("supersede does not run speakertrail-release supersede with the build's branch and run")
+	if plan.Outputs["channels"] != "${{ steps.waiting.outputs.channels }}" {
+		t.Errorf("plan hands on %v", plan.Outputs)
+	}
+	publish := p.Jobs["publish"]
+	if publish.Needs != "plan" || publish.If != "needs.plan.outputs.channels != '[]'" ||
+		publish.Strategy.Matrix["channel"] != "${{ fromJSON(needs.plan.outputs.channels) }}" {
+		t.Errorf("publish needs %v, if %q, for %v", publish.Needs, publish.If, publish.Strategy.Matrix)
+	}
+	if publish.Strategy.FailFast == nil || *publish.Strategy.FailFast {
+		t.Error("a channel that fails stops the others half way")
+	}
+	// Two builds of one channel never go up at once, and none is stopped
+	// half way. publishJobName in cmd/speakertrail-release reads the name.
+	if publish.Concurrency.Group != "builds-publish-${{ matrix.channel }}" || publish.Concurrency.Cancel || publish.Name != "Publish ${{ matrix.channel }}" {
+		t.Errorf("publish queues in %+v as %q", publish.Concurrency, publish.Name)
+	}
+	if publish.Environment != "updates" {
+		t.Errorf("publish runs in the environment %q, not the one only main enters", publish.Environment)
+	}
+	// A run that published nothing still takes a closed pull request off
+	// the list.
+	if list := p.Jobs["list"]; list.Needs != "publish" || !strings.HasPrefix(list.If, "always() && (github.event_name != 'workflow_run' ||") {
+		t.Errorf("list needs %v, if %q", list.Needs, list.If)
+	}
+	// Which build it is comes from publish-next alone, never from the
+	// event, which may be of another channel's build.
+	for _, s := range publish.Steps {
+		for _, text := range append(slices.Collect(maps.Values(s.Env)), append(slices.Collect(maps.Values(s.With)), s.Run, s.If)...) {
+			if strings.Contains(text, "github.event.workflow_run") {
+				t.Errorf("publish's step %q reads the event that started it: %s", cmp.Or(s.ID, s.Name, s.Uses), text)
+			}
+		}
+	}
+}
+
+// Only the steps of publish that ask GitHub hold a token that writes, and
+// only the two that sign hold a key, so a step that reads the build, a
+// branch's code, holds neither.
+func TestAStepThatReadsTheBuildHoldsNoTokenAndNoKey(t *testing.T) {
+	t.Parallel()
+	publish := readPublish(t).Jobs["publish"]
+	if len(publish.Env) != 1 || publish.Env["GH_REPO"] == "" {
+		t.Errorf("every step of publish holds %v", publish.Env)
+	}
+	tokens := []string{"which", "release", "upload", "Say on the commit why it is not published"}
+	keys := []string{"harden", "sign"}
+	for _, s := range publish.Steps {
+		step := cmp.Or(s.ID, s.Name, s.Uses)
+		for name, value := range s.Env {
+			if strings.Contains(value, "github.token") && !slices.Contains(tokens, step) {
+				t.Errorf("step %q holds the token", step)
+			}
+			if strings.Contains(value, "secrets.") && !slices.Contains(keys, step) {
+				t.Errorf("step %q holds %s", step, name)
+			}
+		}
+		if strings.HasPrefix(s.Uses, "actions/checkout@") && s.With["persist-credentials"] != "false" {
+			t.Error("the checkout leaves the token on the disk for the steps after")
+		}
+	}
+	for _, want := range tokens {
+		i := slices.IndexFunc(publish.Steps, func(s publishStep) bool { return cmp.Or(s.ID, s.Name) == want })
+		if i < 0 || publish.Steps[i].Env["GH_TOKEN"] == "" {
+			t.Errorf("step %q asks GitHub and has no token", want)
+		}
 	}
 }
 
@@ -247,6 +317,68 @@ func TestTheReleaseToolIsBuiltForEveryRunnerThatRunsIt(t *testing.T) {
 				}
 				if _, ok := names[job.RunsOn]; !ok {
 					t.Errorf("%s's job %s takes the release tool on %q, for which release-tool.yml builds none", file, id, job.RunsOn)
+				}
+			}
+		}
+	}
+}
+
+// The steps of publish read what release-now wrote, where it wrote it:
+// signed-before and pack the channel list and the release's files, and
+// sign the channel's entry, which keeps an older build from replacing a
+// newer one. Each step that can refuse a build keeps why in the one file
+// not-published reads. publish.yml runs from main, so a path gone wrong
+// would show only on main's first publish after the merge, as a warning
+// or a build put in a newer one's place. #57.
+//
+// On the real disk: what is read is the repository's own publish.yml.
+func TestThePublishStepsReadWhatTheStepsBeforeWrote(t *testing.T) {
+	t.Parallel()
+	publish := readPublish(t)
+	runs := map[string]string{}
+	for _, s := range publish.Jobs["publish"].Steps {
+		key := s.ID
+		if key == "" {
+			key = s.Name
+		}
+		runs[key] = strings.Join(strings.Fields(s.Run), " ")
+	}
+	const refusal = `-refusal "$RUNNER_TEMP/refused.txt"`
+	for step, wants := range map[string][]string{
+		"which":   {`speakertrail-release publish-next -channel "$CHANNEL" -retry="$RETRY"`},
+		"release": {`speakertrail-release release-now`, `-channel "$CHANNEL"`, `-out "$RUNNER_TEMP/release"`},
+		"before":  {`-list "$RUNNER_TEMP/release/channels.json"`, `-assets "$RUNNER_TEMP/release/assets.json"`},
+		"pack":    {`-list "$RUNNER_TEMP/release/channels.json"`, `-assets "$RUNNER_TEMP/release/assets.json"`, refusal},
+		"sign":    {`-current "$RUNNER_TEMP/release/channel-$CHANNEL.json"`, refusal},
+		"check":   {refusal},
+		"harden":  {refusal},
+		"Say on the commit why it is not published": {`-refusal "$RUNNER_TEMP/refused.txt"`},
+		"upload": {`-channel "$CHANNEL" -commit "$SHA"`},
+	} {
+		run, ok := runs[step]
+		if !ok {
+			t.Errorf("publish.yml's publish job has no step %s", step)
+			continue
+		}
+		for _, want := range wants {
+			if !strings.Contains(run, want) {
+				t.Errorf("publish.yml's step %s runs %q, without %s", step, run, want)
+			}
+		}
+	}
+	// What publish-next says is what the steps after it take.
+	for step, wants := range map[string]map[string]string{
+		"sign":   {"MADE": "made", "ZIP": "zip", "CHANNEL": "channel", "NAME": "name", "VERSION": "version", "COMMIT": "commit"},
+		"upload": {"SHA": "sha", "ZIP": "zip", "CHANNEL": "channel"},
+		"Say on the commit why it is not published": {"SHA": "sha"},
+	} {
+		for _, s := range publish.Jobs["publish"].Steps {
+			if s.ID != step && s.Name != step {
+				continue
+			}
+			for name, output := range wants {
+				if want := "${{ steps.which.outputs." + output + " }}"; s.Env[name] != want {
+					t.Errorf("publish.yml's step %s has %s %q, want %s", step, name, s.Env[name], want)
 				}
 			}
 		}

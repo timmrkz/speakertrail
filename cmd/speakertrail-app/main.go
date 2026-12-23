@@ -84,7 +84,7 @@ func main() {
 	})
 	w := wire(answers, e, dir, shell{
 		tell:    tell,
-		openURL: func(url string) error { return app.Browser.OpenURL(url) },
+		openURL: openLink,
 		pick: func() ([]string, error) {
 			return app.Dialog.OpenFile().
 				SetTitle("Attach screenshots or recordings").
@@ -303,8 +303,17 @@ func open() (*apipkg.API, *engine.Engine, string, error) {
 	if ids := st.Rebuilt(); len(ids) > 0 {
 		theLog.line(zerolog.WarnLevel, "app").Ints64("people", ids).Msg("people a round rejected, which another build had dropped, are the round's again")
 	}
-	if err := st.Update(func(d *store.Data) error { return d.Start(st.Now()) }); err != nil {
+	// Drafts an older build made that greet a family name greet the
+	// first name now, see store.Data.Regreet, by id, never by name.
+	var regreeted []int64
+	if err := st.Update(func(d *store.Data) error {
+		regreeted = d.Regreet()
+		return d.Start(st.Now())
+	}); err != nil {
 		return nil, nil, "", err
+	}
+	if len(regreeted) > 0 {
+		theLog.line(zerolog.InfoLevel, "app").Ints64("people", regreeted).Msg("first messages that greeted a family name greet the first name now")
 	}
 	exa := keys.NewExa(dir, theLog.slog("keys", zerolog.TraceLevel))
 	e := &engine.Engine{Store: st, Log: theLog.slog("engine", zerolog.TraceLevel), Act: theLog.acting, Finder: func() (engine.Finder, error) {

@@ -9,7 +9,12 @@ info mark beside the list. **Relaunch** restarts the app into
 it, and if the app is quit instead, the build goes in on the way out. No
 terminal, no `git pull`, no `make run`.
 
-It is FrameFairy's update mechanism, ported. FrameFairy's
+The sidebar names the channel the app runs, Branch main or PR #44, and
+its version waits in the title and on the Updates page.
+
+It is FrameFairy's update mechanism, ported, with what The Ether Times
+made of it since, see
+[the decision record](decisions/2026-12-23-updates-that-get-round-github.md). FrameFairy's
 `docs/UPDATES.md` has the history of every decision behind it.
 
 ## Installing it the first time
@@ -30,8 +35,10 @@ Once, on the Mac, in a checkout of this repository:
    `/Applications` and opens from Spotlight.
 5. Open **Updates** in the app and pick main or a pull request.
 
-A build made on the Mac follows nothing until a channel is picked. From
-then on every build comes from GitHub.
+A build made on the Mac with `make` follows nothing until a channel is
+picked. From then on every build comes from GitHub, or from this Mac once
+the icon beside Check is turned, see [Built on this
+Mac](#built-on-this-mac).
 
 ## What happens on a push
 
@@ -43,29 +50,44 @@ then on every build comes from GitHub.
    no build and was not on the Updates page, as #93 was. A push builds
    only for a pull request open before it, and one opened at or after
    the push is built by its opening, so a commit is built once,
-   `speakertrail-release build-plan`. A pull request opened in conflict with
+   `speakertrail-release build-plan`, which also names the build by its
+   version, read from GitHub at the commit built. A pull request opened in conflict with
    main, and a second commit pushed in the same second as the opening,
    wait for the next push. A
    commit that only changes the docs against the build there is gets no
    build of its own and starts no Mac, `speakertrail-release
    needs-build`, asked on Linux. A pull request with no build yet is
    compared with main where it leaves it, whose app main's builds carry,
-   so one that only changes the docs gets no build and is not on the
-   Updates page. The build leaves a zip
+   so one that only changes the docs gets no build, and Updates says
+   there is none. The build leaves a zip
    and nothing else. It gets no secret, because a branch runs its own
    copy of this file.
 2. `.github/workflows/publish.yml` runs from main whenever a build starts
-   or ends, whatever branch was built. Every step is one command of
-   `cmd/speakertrail-release`, which makes each decision in Go, with
-   tests, and asks GitHub's REST API itself, as FrameFairy's does. It
-   takes only runs of `builds.yml`
-   started by a push or by a pull request opened or reopened, and starts
-   a Mac only once a job on Linux found the zip the build left. It works out the channel, commit and version again
-   from GitHub's own record of the run, and refuses a commit that is not
-   in the history of main or of the pull request it is for,
-   `publish-plan`. It checks
+   or ends, whatever branch was built, and twice an hour by itself. Every
+   step is one command of `cmd/speakertrail-release`, which makes each
+   decision in Go, with tests, and asks GitHub's REST API itself, as
+   FrameFairy's does.
+
+   Each run looks at every channel, main and each open pull request, and
+   publishes the newest finished build of each that is not up yet,
+   whatever started the run. So a build whose event GitHub dropped, or
+   whose publish failed half way, is published by the next one.
+   `publish-waiting` names the channels, on Linux, so a run with nothing
+   to do starts no Mac, and each channel gets a job of its own. That job
+   asks once more, `publish-next`, once it has the channel's queue and a
+   Mac, and takes the newest build there is then. A channel whose job
+   still waits for a Mac is given no second one. It works out the
+   channel, commit and version from GitHub's own record of the runs of
+   `builds.yml`, by a push or a pull request of this repository, and
+   leaves out a commit that is not in the history of main or of the pull
+   request it is for. main's builds are only those of a push: a pull
+   request opened from main into another branch runs that branch's
+   `builds.yml`, and GitHub still says the run is of main.
+
+   The job checks
    what the app links and asks for with `cmd/speakertrail-release check`,
-   in a step that has no key, and signs the app again with Tim's
+   in a step that has no key and no token, reads what the release holds now with
+   `release-now`, and signs the app again with Tim's
    Developer ID and the hardened runtime, see
    [The Developer ID](#the-developer-id). A library whose code did not
    change keeps the bytes it was signed with in an earlier build, so it
@@ -77,13 +99,25 @@ then on every build comes from GitHub.
    [No step back](#no-step-back). An entry already there that was made
    later stays, and this build is not published. `publish` uploads the
    pieces the release does not hold yet to the pre-release `dev`, then
-   the zip, the stored zip packed and its parts, then its entry. The
+   the zip, the stored zip packed and its parts, then its entry, which
+   takes the old one's place only once it is up whole. The
    commit that was built gets the status **Ready to update to** on the
    pull request, and only then do the patches it lacks go up. An app that
    updates before they are there takes the piece of each file whose
-   patch is missing. A build that is not published, whatever failed, says
-   why in that status, `not-published`. A branch publishes one build at a
-   time, and a publish waits for a Mac on GitHub, 5 to 15 minutes on
+   patch is missing.
+
+   A build that is not published says why in that status,
+   `not-published`. What `check`, `harden`, `pack` or `sign` refused is a
+   **failure**, by the reason they kept with `-refusal`, and stands until
+   the next push. Any other step that failed, a request GitHub answered
+   502 or a time stamp Apple did not give, is an **error**, and a later
+   run tries it again by itself, three times in all. A build run again on
+   GitHub counts from nothing. When what failed came after the entry, the
+   build is up and the status says so. To try a build again that was left alone,
+   on GitHub choose **Actions, Publish builds, Run workflow** and tick
+   the box.
+
+   The publish waits for a Mac on GitHub, 5 to 15 minutes on
    GitHub's Apple silicon Macs since 30 November 2026. So the publish
    runs on an Intel Mac, `macos-26-intel`, GitHub's newest. The first
    three publishes on an Intel Mac waited 16, 85 and 287 s for one, see
@@ -92,13 +126,7 @@ then on every build comes from GitHub.
    for Apple silicon on either. The build runs on an Intel Mac too,
    `macos-26-intel`, and makes the app for Apple silicon, see
    [BUILD.md](BUILD.md#the-language-model). CI's `macos` job stays on
-   Apple silicon, since it runs the tests it builds. And once a
-   build left its zip, `supersede`, on Linux,
-   cancels the publish of an older build of the same branch that has not
-   found a Mac yet, and the newer one waits for a Mac once instead of
-   after the older one. Each run of `publish.yml` is titled with the
-   branch and the run of `builds.yml` it publishes, which is how
-   `supersede` tells.
+   Apple silicon, since it runs the tests it builds.
 3. `speakertrail-release channels` writes the channel list again from every
    entry, as `channels-a.json` and `channels-b.json` in `dev`. A pull
    request that closed leaves the list. Of the newest two hundred that are
@@ -111,8 +139,11 @@ then on every build comes from GitHub.
    whose build ended well and waits for a Mac to sign and publish it
    carries when its build ended, `newestBuilt`, and Updates says **A
    newer commit is being signed**, built at 16:21, 15 min ago, rather
-   than being built (#162). The list is written for that once the build
-   left its zip, by the job `signing` beside `publish`. It then removes, half an hour after
+   than being built (#162). The list is written for that once a build
+   waits, by the job `signing` beside `publish`. An open pull request
+   with no build is in the list as `waiting`, with the same two, so
+   Updates shows it as being built or as not built. One that only changes
+   the docs has neither. It then removes, half an hour after
    they went up, the zips and
    packed zips no entry points at, the parts of every build that is
    neither listed nor one of the newest three that left the list, the
@@ -126,15 +157,12 @@ then on every build comes from GitHub.
 
 GitHub lets a release hold 1,000 files, and refuses an upload past them.
 A build has at most sixty patches, fewer once `dev` holds more than 740
-files and none from 800. The patches go up in a step of their own after
-the build, which may fail: a patch that cannot be uploaded costs the app
+files and none from 800. The patches go up after
+the entry, which may fail: a patch that cannot be uploaded costs the app
 that file's piece, never the build its place on Updates.
 
 A build takes a few minutes after the push. A version reads like
 `0.1.0-pr9.e808a87`: the app's version, the channel and the commit.
-
-Until the pull request that adds this is merged, `publish.yml` is not on
-main, so nothing is published yet.
 
 ## What an update downloads
 
@@ -159,7 +187,9 @@ Only what changed, and of a file that changed, only the difference.
   starts from. A patch is kept only where it weighs less than the piece.
   A build has at most sixty: first from the channel's build before it,
   then from main's, then from the newest of the rest, since the app
-  that updates most likely runs one of those. A build older than the one running was published before it, so
+  that updates most likely runs one of those. No patch is begun after 90
+  seconds, and none is made of a file over 64 MB, so a build that changes
+  everything is not held up by them. A build older than the one running was published before it, so
   picking it takes the piece.
 - **The app puts the build together.** It writes the stored zip from the
   files it already has with the same bytes, a file made from its own and
@@ -168,6 +198,10 @@ Only what changed, and of a file that changed, only the difference.
   its own, `patch.go`, and checks what it makes against the file's
   SHA-256. Wails' updater then checks the whole zip against its signature
   as it checks any.
+- **The parts say what the release holds.** The same file packed by a
+  newer zstd is another size, and the app refuses a piece of another size
+  than the parts say. So `publish` writes the size of the piece that is
+  there into them, not of the one it made.
 - **What can go wrong costs time, never the update.** A patch that cannot
   make its file costs that file's piece. When the parts do not work, a
   piece is gone, or what the app lacks weighs more than the stored zip
@@ -195,12 +229,77 @@ zip, and the first build published after it has no patches yet, since no
 build on `dev` had parts to patch against. See
 [the decision record](decisions/2026-11-20-an-update-downloads-only-what-changed.md).
 
+## Built on this Mac
+
+The button on Updates has two halves. The words do the work, **Check**,
+and the icon at its end turns where a newer build comes from: a download
+from GitHub, or a build made on this Mac. A click turns it, another turns
+it back, and the app keeps the choice. It is there for when GitHub's
+Actions or its API are down or slow, or when a build is wanted sooner
+than GitHub makes it.
+
+Turned to this Mac, all else stays as it is. The app looks every minute,
+gets the channel's newest commit by itself, holds the build ready and
+offers Relaunch. What differs, `cmd/speakertrail-app/building.go` and
+`internal/updates/build`:
+
+- **It asks git, never GitHub's API.** `git ls-remote` names the newest
+  commit of every branch and every pull request. The channel list is read
+  beside it, for the titles and for which pull requests ended. With the
+  list gone, a pull request is listed by its number.
+- **Only our own pull requests are built:** those whose newest commit a
+  branch of the repository is at. Only who may push there can put one
+  there, so a fork's is never built. It is asked on every look.
+- **The build is `make app`,** as GitHub's is, in a copy of the code in
+  `~/Library/Caches/Speaker Trail/source`, on low priority. The first one
+  builds llama-server too and takes minutes. Later ones build what
+  changed. The page says which step it is at, how long it has run and,
+  from the second on, about how long is left. Turning back to GitHub or
+  picking another channel stops it.
+- **The Mac has to have the tools:** Xcode's command line tools, Go,
+  Node.js and CMake, which `make` installed for the first build. Without
+  them the icon is not there.
+- **Go brings the version the commit names.** `go.mod` names Go to the
+  patch, and the Go on the Mac may be older. Go then fetches that one
+  from its own server, checks it against Go's public checksums and keeps
+  it with the modules, `GOTOOLCHAIN=auto`, some 76 MB to fetch and 250 MB
+  on the disk for each. The Go from Homebrew stays as it is. Node.js has
+  to be 22.12 or newer, and the page says so when it is not.
+- **Turn it on once while GitHub is well.** The first build gets
+  llama.cpp, the speech library and the packages from the internet, most
+  of them from GitHub. They stay in the copy and the caches, so later
+  builds need only git's own server, unless a commit raises one of them.
+- **A commit that does not arrive is tried again** on the next look, and
+  the page says so until it does. One
+  that arrives and does not build is built again only by Check.
+- **Its version ends in `-here`,** and Updates says it was built on this
+  Mac.
+
+A build made here does not pass through the update key, the check of what
+a build may reach or the Developer ID. It is trusted because this Mac
+made it, from a commit that only who may push to the repository can put
+there. It runs that commit's build scripts on the Mac, as `make run` in a
+checkout does, with none of the app's environment but what names the home
+folder and the language. It is signed ad hoc, so macOS may ask for the
+microphone again after it, and once more for the next build from GitHub.
+
+Turned back to GitHub, the app takes GitHub's build of the same commit,
+which carries the Developer ID, or of the channel's newest. When GitHub
+builds nothing of the newest, because it changes only the docs, the app
+takes its newest build all the same, when the signed time says that one
+was made after the build here. It never takes an older one: what the
+channel list leaves out is no answer, since GitHub may not have said it. A build made here goes through the same
+trial as any other, see [A build that does not
+start](#a-build-that-does-not-start), and one that did not start is not
+made again by itself. See
+[the decision record](decisions/2026-12-23-updates-that-get-round-github.md).
+
 ## What the app does
 
 `cmd/speakertrail-app/updates.go` and `internal/updates`:
 
 - It reads the channel list when it starts, when a channel is picked and
-  every ten minutes, every twenty seconds while a newer commit is being
+  every minute, every twenty seconds while a newer commit is being
   built or signed.
 - When the channel followed has a build that is not the one running, it
   puts it together from its own files, patches and pieces into
@@ -261,8 +360,8 @@ fields it does not know when it writes, and refuses a file of a newer
 none of is removed. A build before without the list looked for the
 first two alone, so `judgements.json` stays as the build on trial left
 it, rather than lose every judgement. A build that did not start is written down in
-`update-failed.json`, and the app never takes it again, not even when
-Tim picks its channel on Updates.
+`update-failed.json`, and the app never takes it again by itself. Check
+and a pick of its channel do, since they ask for it.
 Updates says **The newest build did not start**, with the build before
 running, and the next build of the channel goes in as usual.
 
@@ -302,6 +401,7 @@ answer and an event:
 | `Updates()` | where things stand, see `UpdateState` |
 | `CheckForUpdates()` | looks for a newer build now, and answers where things stand |
 | `FollowChannel('pr-9')` | follows a channel |
+| `SetUpdateMode('build')` | gets newer builds by building them on this Mac, `''` by downloading them, and looks at once |
 | `RestartToUpdate()` | quits into the build that is ready, refused while a run goes |
 | `OpenCommit()` | opens the running build's commit on GitHub |
 
@@ -422,6 +522,8 @@ nothing in it:
 - It refuses a build with a program anywhere but `Contents/MacOS` and
   the libraries of `Contents/Frameworks`, which it signs itself. Such a
   program would keep the signature the branch gave it.
+- A part for which Apple's time-stamp server gave no time stamp is signed
+  once more. Missed twice, the build is published again by a later run.
 - Once signed, codesign checks every program and the app against
   Apple's certificate of Tim's team, not only the team the signature
   names, which is a string.
@@ -486,7 +588,8 @@ reads it all again before it signs, see
 library not on its list, in any of the ways a program can link one, has
 a program that sets where macOS's loader looks, or that looks for the
 libraries it links as `@rpath` anywhere but inside the .app, holds a
-link, has a file that names what taps keys, records the screen, opens
+link, has a file that names what taps keys, in any of the ways AppKit
+and Carbon offer too, records the screen, opens
 the camera or asks for administrator rights, has a file that looks like
 a program and cannot be read as one, unpacks to more than 1 GB, has a
 file outside `Speaker Trail.app`, has an `Info.plist` that names

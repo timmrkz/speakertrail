@@ -16,6 +16,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/spf13/afero"
 
+	"github.com/timmrkz/speakertrail/internal/programs"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
@@ -41,9 +42,8 @@ import (
 // The app's files go back with the build because an older build drops
 // what it does not know when it writes, and refuses a file of a newer
 // store.Version. A build that did not start is written down in
-// update-failed.json, and the app never takes it again, not even when
-// its channel is picked. See
-// docs/UPDATES.md.
+// update-failed.json, and the app never takes it again by itself, only by
+// Check or when its channel is picked. See docs/UPDATES.md.
 const (
 	// envLoadCheck asks the program only to be loaded, and to end.
 	envLoadCheck = "SPEAKERTRAIL_LOAD_CHECK"
@@ -284,7 +284,7 @@ func loads(program string) error {
 
 // launchApp opens an app the way Finder does, as a new instance.
 func launchApp(app string) error {
-	return exec.Command("open", "-n", app).Run()
+	return exec.Command(programs.Open, "-n", app).Run()
 }
 
 // undoIfUnstarted is startTrial for main, in the app's folder.

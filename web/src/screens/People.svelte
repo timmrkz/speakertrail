@@ -185,7 +185,7 @@
     // rejected. Why are only 99 judged?").
     const n = judgeCount.total
     if (judgeCount.list === 'rejected') {
-      const whom = `It judges only whom the language model or the app turned down on an earlier brief, never whom you rejected yourself or whom the age ruled out`
+      const whom = `It judges whom the language model or the app turned down on an earlier brief, and whom the age ruled out for the age it reads, never whom you rejected yourself`
       if (!n) return `Nobody under Rejected waits to be judged. ${whom}, once the brief changes`
       return `Have the language model judge ${plural(n, 'person', 'people')} under Rejected again, on the brief as it is now, from the top down. ${whom}. Whom it no longer turns down moves to New. It reads each profile on this Mac, a few seconds each`
     }
@@ -498,15 +498,14 @@
   // keyboard goes back where it was, or else to the person's row.
   let pane = $state<HTMLElement>()
 
-  // The next person starts at the top, as one who just opened does, and
-  // over the list with the keyboard in the sheet.
+  // The next person is drawn anew, so they start at the top, and over the
+  // list with the keyboard in the sheet.
   let first = true
-  function fresh(node: HTMLElement) {
+  function fresh(_: HTMLElement) {
     if (first) {
       first = false
       return
     }
-    node.closest('.detail-body')?.scrollTo({ top: 0 })
     if (covers && pane && !pane.contains(document.activeElement)) pane.focus({ preventScroll: true })
   }
 
@@ -729,7 +728,7 @@
                     {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
                     {#if !p.read}<span class="fit num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
                   </span>
-                  <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? 'The age is a guess from the LinkedIn profile' : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title={verdictTitle(p.judgement, p.rejected_because)}>{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={p.rejected_because ? `${NO_TEXT}. Rejected automatically: ${p.rejected_because}` : NO_TEXT}>Not judged</span>{' · '}{:else if p.rejected_because && !p.read}<span class="verdict none" title="Rejected automatically: {p.rejected_because}. The language model does not judge whom the app rejects for their age">Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
+                  <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? (p.linkedin?.age_from_model ? 'The language model estimated the age from the LinkedIn profile' : 'The age is a guess from the LinkedIn profile') : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{:else if p.back_from_rejected && !p.read}<span class="back">Back from Rejected</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title={verdictTitle(p.judgement, p.rejected_because)}>{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={p.rejected_because ? `${NO_TEXT}. Rejected automatically: ${p.rejected_because}` : NO_TEXT}>Not judged</span>{' · '}{:else if p.rejected_because && !p.read}<span class="verdict none" title="Rejected automatically: {p.rejected_because}. Judge under Rejected has the language model estimate their age">Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
                 </a>
               </li>
             {/each}
@@ -792,7 +791,7 @@
   .list-pane { flex: 1 1 0; }
   /* The person comes in from the right and takes its share of the width.
      Closed, it is not there at all. */
-  /* Its body scrolls, not the pane, so the edge can reach out over the
+  /* The person scrolls, not the pane, so the edge can reach out over the
      list a little and still be caught. */
   .detail-pane { flex: 0 0 var(--detail-w); position: relative; overflow: visible; border-left: 1px solid var(--line); background: var(--surface); }
   /* Below 1000 px the same person stands over the list instead of
@@ -804,7 +803,9 @@
   .detail-pane.over { position: absolute; top: 0; right: 0; bottom: 0; z-index: 2; width: var(--over-w); outline: none; }
   /* The person stands in the body as if nothing were around it. */
   .one { display: contents; }
-  .detail-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+  /* The person scrolls in it, under the buttons and the notes, see .rest
+     in PersonDetail. */
+  .detail-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   .detail-top, .detail-body { min-width: var(--pane-w, 0); }
   .dragging, .dragging * { cursor: col-resize !important; user-select: none; }
   /* The edge to drag: wider than the line it sits on, so it is easy to
@@ -912,7 +913,5 @@
     box-sizing: content-box; height: var(--control-h); padding: var(--gap-page) var(--dx) 0;
   }
   .detail-pane { --dx: max(var(--pad), calc((100% - 640px) / 2)); }
-  /* Under the last section the same inset as round the rest, so a person
-     who fits never scrolls, issue #77. */
-  .detail-body { padding: var(--gap-control) var(--dx) var(--gap-page); }
+  .detail-body { padding-top: var(--gap-control); }
 </style>

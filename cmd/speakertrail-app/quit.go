@@ -159,8 +159,8 @@ func (l *leaving) closing() {
 // what it did not get to waits for the next run, a judging is stopped
 // once the run's end may have started one, a download of a model is
 // stopped, and what arrived stays for the next, a backup being made is
-// finished and the hourly look for one ends, and a build that is
-// ready goes in place once the app is gone, see installOnQuit. None of
+// finished and the hourly look for one ends, and a build that is ready
+// goes in place once the app is gone, see updating.quitting. None of
 // them starts again after it, so nothing writes the app's folder once it
 // returns (#169). main runs it once, as the shutdown hook and as what
 // Cmd+Q stops. A part that is to stop on the way out stops here.
@@ -188,7 +188,9 @@ func closeDown(e *engine.Engine, c *updating, l *listening, h *speech.Host, w *l
 	for _, f := range fetches {
 		f.close()
 	}
-	// A backup being made is finished, and none is made after it.
+	// A backup being made is finished, and none is made after it. It
+	// comes before the updates, since a Restore in hand keeps a build that
+	// is ready from going in place, see backing.restore.
 	b.stop()
-	c.installOnQuit()
+	c.quitting()
 }

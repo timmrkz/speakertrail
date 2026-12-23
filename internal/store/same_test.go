@@ -116,7 +116,7 @@ func TestARunKeepsAPastedProfile(t *testing.T) {
 // when a person is snoozed until, is not lost when copies are joined.
 // A new field is added to join first, then here.
 func TestJoinNamesEveryField(t *testing.T) {
-	joined := []string{"ID", "Name", "Headline", "City", "Connected", "ConnectedAt", "ConnectedFit", "ConnectedPlace", "SnoozedUntil", "SnoozedAt", "RejectedAt",
+	joined := []string{"ID", "Name", "Headline", "City", "Connected", "ConnectedAt", "ConnectedFit", "ConnectedPlace", "SnoozedUntil", "SnoozedAt", "RejectedAt", "BackAt",
 		// Read and dropped when the file opens, before the join.
 		"Decision", "DecidedAt",
 		"Notes", "Evidence", "FirstSeen", "UpdatedAt", "FirstRunID", "LinkedIn", "Draft", "DraftedAt", "Judgement", "AutoRejected",

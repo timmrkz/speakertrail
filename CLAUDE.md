@@ -32,11 +32,12 @@ Start with [README.md](README.md). In short:
 | the app's log, rotated, in `~/Library/Logs/Speaker Trail` | `cmd/speakertrail-app/applog.go` | [docs/LOGGING.md](docs/LOGGING.md) |
 | Report a Problem, its screen recordings, Dictate, the speech models in Settings | `cmd/speakertrail-app/bugs.go`, `report.go`, `recording.go`, `listen.go`, `speechmodels.go`, `internal/speech/` | [docs/LOGGING.md](docs/LOGGING.md), [docs/api.md](docs/api.md) |
 | Draft, the first message to a person, its template, a person's first name, the language model and llama-server | `internal/draft/`, `internal/names/`, `internal/store/template.go`, `internal/language/`, `cmd/speakertrail-app/languagemodels.go`, `scripts/build-llama.sh` | [docs/api.md](docs/api.md), [docs/names.md](docs/names.md), [docs/BUILD.md](docs/BUILD.md) |
-| updates: builds per pull request, signing, the Updates page | `internal/updates/`, `cmd/speakertrail-release/`, `.github/workflows/builds.yml`, `publish.yml` | [docs/UPDATES.md](docs/UPDATES.md) |
+| updates: builds per pull request, signing, the Updates page, Build on this Mac | `internal/updates/`, `internal/updates/build/`, `cmd/speakertrail-app/building.go`, `cmd/speakertrail-release/`, `.github/workflows/builds.yml`, `publish.yml` | [docs/UPDATES.md](docs/UPDATES.md) |
 | Judge, the language model's verdict on a person, the brief, how often it agrees with Tim | `internal/judge/`, `internal/store/judgement.go`, `internal/api/judge.go` | [docs/api.md](docs/api.md#judging), [docs/fit-score.md](docs/fit-score.md) |
 | Exa, whether a place is in NRW, whose profile a link is | `internal/search/`, `internal/place/`, `internal/linkedin/` | [docs/api.md](docs/api.md#people) |
 | the search on People: names, profiles and notes, with a slip | `internal/find/`, `internal/store/words.go` | [docs/api.md](docs/api.md#people) |
 | opening LinkedIn in Tim's Chrome profile | `internal/browser/` | [docs/open-in-profile.md](docs/open-in-profile.md) |
+| the system programs the app starts, by their full path | `internal/programs/` | |
 | interface, Svelte 5 | `web/` | [docs/INTERFACE.md](docs/INTERFACE.md) |
 | the walks on the real Go side, the bridge | `cmd/speakertrail-app/bridge_test.go`, `routes.go`, `web/bridge/`, `web/walks/bridge/` | [docs/INTERFACE.md](docs/INTERFACE.md#the-bridge) |
 | build, the .app bundle | `Makefile`, `cmd/speakertrail-release/`, `scripts/` | [docs/BUILD.md](docs/BUILD.md) |
@@ -232,8 +233,9 @@ messages, pull request text, code comments and chat replies.
 
 ## Engineering rules
 
-- **Go, latest version.** One module, `go 1.27` in `go.mod`. Upgrade with Go
-  releases.
+- **Go, latest version.** One module. `go.mod` names the Go to the patch,
+  the same Go as the CI image and `scripts/cloud-setup.sh`. Upgrade with Go
+  releases, all three together (Tim, 12 December 2026).
 - **Built like FrameFairy.** A native Mac app with Wails v3, no Docker, no
   database process, no server. What the app knows lives in one JSON file,
   written whole to a new file that then replaces the old one. Only the
@@ -248,7 +250,8 @@ messages, pull request text, code comments and chat replies.
 - **One command.** `make run` goes from a fresh clone to a running app.
   Nobody should have to remember a second command. On a Mac make installs
   what is missing with Homebrew, `scripts/tools.sh`, and nothing else ever
-  installs anything. Never tell Tim to `brew install` or `npm install -g`
+  installs anything. Where Go is there but older than `go.mod` names, Go
+  itself fetches that one into its module cache. Never tell Tim to `brew install` or `npm install -g`
   anything himself. With `CI` set make installs nothing.
 - **No shell scripts.** Tim does not want any: logic in shell nobody can
   read becomes a mess. What a build or a workflow has to work out is Go,
@@ -278,7 +281,10 @@ messages, pull request text, code comments and chat replies.
   The app's log never names a person either: whatever shows a person's
   words is marked `data-personal`, see [docs/LOGGING.md](docs/LOGGING.md).
 - **Untrusted input.** What Exa answers is untrusted. The interface shows
-  it as text, never as HTML.
+  it as text, never as HTML, held by `web/src/lib/sinks.test.ts`.
+- **System programs by their full path.** The app starts `open`, `ps` and
+  the like from `internal/programs`, never by name from the search path,
+  held by `TestNoProgramByName`.
 - **What runs on its own goroutine is tested from several at once.** Every
   Go test runs under the race detector, and anything asynchronous, a run
   above all, has a test that uses it from several goroutines at once.
@@ -305,12 +311,13 @@ messages, pull request text, code comments and chat replies.
 
 ## Cloud sessions
 
-Sessions at claude.ai/code run on Ubuntu 24.04 with the setup script from
-`scripts/cloud-setup.sh`, which provides Go 1.27, and GTK 4 and WebKitGTK 6
-for the window.
+Sessions at claude.ai/code run on Ubuntu 24.04. The environment's setup
+script only runs `scripts/cloud-setup.sh` from the checkout, see
+[docs/WORKFLOW.md](docs/WORKFLOW.md). It provides the Go `go.mod` names,
+and GTK 4 and WebKitGTK 6 for the window.
 
-- If `go version` does not show 1.27, or `pkg-config --exists gtk4
-  webkitgtk-6.0` fails, run `bash scripts/cloud-setup.sh`.
+- If `go version` does not show the Go `go.mod` names, or `pkg-config
+  --exists gtk4 webkitgtk-6.0` fails, run `bash scripts/cloud-setup.sh`.
 - `make test` and `make` before pushing anything that touches Go.
 - The network is limited to an allowlist set in the environment. Exa may
   not be on it, and tests never call it anyway.

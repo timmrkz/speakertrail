@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // After Restore the app quits and opens again, so the backup is put in
@@ -34,7 +33,7 @@ func reopenIfAsked() {
 		_ = os.Unsetenv(k)
 	}
 	exe, _ := os.Executable()
-	if err := (reopenStep{target: target, pid: pid, self: exe, gone: gone, launch: launchApp, run: runProgram}).do(); err != nil {
+	if err := (reopenStep{target: target, pid: pid, self: exe, gone: goneAtLast, launch: launchApp, run: runProgram}).do(); err != nil {
 		os.Exit(1)
 	}
 	os.Exit(0)
@@ -47,9 +46,10 @@ type reopenStep struct {
 	// runs from no bundle, as from make run on Linux.
 	target, self string
 	pid          int
-	gone         func(pid int, within time.Duration) bool
-	launch       func(app string) error
-	run          func(program string) error
+	// gone waits for as long as the app lives, as on Relaunch.
+	gone   func(pid int) bool
+	launch func(app string) error
+	run    func(program string) error
 }
 
 // do waits for the app to be gone and opens it. Only the app this program
@@ -62,7 +62,10 @@ func (s reopenStep) do() error {
 	if !isApp && s.target != s.self {
 		return fmt.Errorf("%q is not this app", s.target)
 	}
-	if !s.gone(s.pid, installGrace) {
+	// The app was told to quit, and this step is what opens it again, so
+	// it waits for as long as quitting takes, as on Relaunch, see
+	// installStep.run.
+	if !s.gone(s.pid) {
 		return errors.New("the app did not quit")
 	}
 	if isApp {

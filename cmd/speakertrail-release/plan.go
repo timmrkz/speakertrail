@@ -55,6 +55,25 @@ type buildOf struct {
 	number  string
 	sha     string
 	notice  string
+	// version and commit name the build, see named.
+	version string
+	commit  string
+}
+
+// named gives a build its version and its commit as the app shows them,
+// read from GitHub at the commit built, never from the checkout. It was
+// shell in builds.yml's build job, What this build is, #57. A build of
+// nothing stays as it is.
+func (b buildOf) named(gh releaseHub) (buildOf, error) {
+	if !b.build {
+		return b, nil
+	}
+	version, err := buildVersion(gh, b.channel, b.sha)
+	if err != nil {
+		return buildOf{}, err
+	}
+	b.version, b.commit = version, b.sha[:min(len(b.sha), 12)]
+	return b, nil
 }
 
 // buildPlan says what r is a build of. pullsOf lists the open pull
@@ -120,6 +139,8 @@ func (b buildOf) write(out io.Writer, outputs string) error {
 		{"number", b.number},
 		{"sha", b.sha},
 		{"build", strconv.FormatBool(b.build)},
+		{"version", b.version},
+		{"commit", b.commit},
 	}
 	for _, kv := range lines {
 		if _, err := fmt.Fprintf(f, "%s=%s\n", kv[0], kv[1]); err != nil {
@@ -128,7 +149,7 @@ func (b buildOf) write(out io.Writer, outputs string) error {
 		}
 	}
 	if b.build {
-		fmt.Fprintf(out, "%s is a build of %s\n", b.sha, b.channel)
+		fmt.Fprintf(out, "%s is a build of %s, version %s\n", b.sha, b.channel, b.version)
 	}
 	return f.Close()
 }
@@ -155,6 +176,9 @@ func planCommand(args []string) error {
 	}
 	b, err := buildPlan(r, func(branch string) ([]branchPull, error) { return branchPulls(*repo, branch) })
 	if err != nil {
+		return err
+	}
+	if b, err = b.named(gitHubFromEnv()); err != nil {
 		return err
 	}
 	return b.write(os.Stdout, os.Getenv("GITHUB_OUTPUT"))

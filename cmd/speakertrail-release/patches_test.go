@@ -291,6 +291,56 @@ func TestABuildHasThePatchesFromTheBuildsFirstThatItHasRoomFor(t *testing.T) {
 	}
 }
 
+// Once the time for patches is over no more are begun, so a build that
+// changes every program is still up in time. The build is packed all the
+// same, and the run says what was left out.
+//
+// On the real disk: the release tool reads the zip, and writes the packed build, as files.
+func TestPatchesStopWhenTheirTimeIsOver(t *testing.T) {
+	release(t)
+	served, _ := builtBefore(t, 2)
+	srv := releaseServing(t, served)
+	files := theApp("main")
+	files["Speaker Trail.app/Contents/MacOS/speakertrail-app"] = programOf(changed)
+	dir := t.TempDir()
+	in := filepath.Join(dir, "build.zip")
+	if err := os.WriteFile(in, zipped(t, files), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "packed")
+	var log bytes.Buffer
+	b := basesFrom(srv, []string{"app-pr-1.parts.json", "app-pr-2.parts.json"}, &log)
+	b.until = time.Unix(1, 0)
+	if err := pack(in, out, packer, b, &log); err != nil {
+		t.Fatal(err)
+	}
+	if got := patchesFrom(t, out); len(got) != 0 {
+		t.Errorf("the parts name patches from %.12v, want none", got)
+	}
+	if !strings.Contains(log.String(), "::warning::2 of 2 patches were not begun") {
+		t.Errorf("the run is not warned that the patches were not begun:\n%s", log.String())
+	}
+}
+
+// No patch is made of a file larger than bsdiff has room for, whichever
+// of the two is.
+func TestNoPatchIsMadeOfAHugeFile(t *testing.T) {
+	t.Parallel()
+	const name = "Speaker Trail.app/Contents/MacOS/llama-server"
+	for _, sizes := range [][2]int64{{maxPatched + 1, 10}, {10, maxPatched + 1}} {
+		p := updates.Parts{Parts: []updates.Part{{Name: name, SHA256: strings.Repeat("a", 64), Size: sizes[0], Packed: 5}}}
+		var log bytes.Buffer
+		// Reading the old piece would say why it cannot, so a silent log
+		// is a patch never begun.
+		b := bases{from: "http://127.0.0.1:0/", most: patchesPerBuild, parts: []updates.Parts{
+			{Parts: []updates.Part{{Name: name, SHA256: strings.Repeat("b", 64), Size: sizes[1], Packed: 5}}}}}
+		addPatches(&p, bytes.NewReader(nil), b, "", &log)
+		if log.Len() > 0 {
+			t.Errorf("a patch from %d to %d bytes was begun: %s", sizes[1], sizes[0], log.String())
+		}
+	}
+}
+
 // pack, as publish.yml runs it, reads the channel list and the release's
 // files, has room for fewer patches once the release is nearly full, and
 // patches against the channel's own build before first, though it is the

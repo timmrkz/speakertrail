@@ -330,30 +330,33 @@ func allSteps(t *testing.T) []step {
 // aptCall is a command that runs apt or apt-get, whatever its options.
 var aptCall = regexp.MustCompile(`(^|[\s/;&|(])apt(-get)?\s`)
 
-// The CI image brings the Go that go.mod names, so a job in it tests
-// with that Go and downloads none. Ported from FrameFairy.
+// The CI image and the cloud sessions' setup script bring the very Go
+// that go.mod names, its patch release too, so a job in the image tests
+// with that Go and downloads none, and make in a cloud session has
+// the Go it needs and fetches none. Go moves in all
+// three together (Tim, 12 December 2026). Ported from FrameFairy, which holds the image to the minor version.
 //
-// On the real disk: what is read is the repository's own go.mod and CI image.
-func TestTheCIImageBringsTheGoOfGoMod(t *testing.T) {
+// On the real disk: what is read is the repository's own go.mod, CI image
+// and setup script.
+func TestTheCIImageAndCloudSessionsBringTheGoOfGoMod(t *testing.T) {
 	t.Parallel()
-	mod, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
-	if err != nil {
-		t.Fatal(err)
+	find := func(file, pattern string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join("..", "..", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := regexp.MustCompile(pattern).FindSubmatch(b); m != nil {
+			return string(m[1])
+		}
+		return "none"
 	}
-	want := "none"
-	if m := regexp.MustCompile(`(?m)^go (\d+\.\d+)`).FindSubmatch(mod); m != nil {
-		want = string(m[1])
-	}
-	docker, err := os.ReadFile(filepath.Join("..", "..", "docker", "ci", "Dockerfile"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image := "none"
-	if m := regexp.MustCompile(`(?m)^FROM golang:(\d+\.\d+)[.-]`).FindSubmatch(docker); m != nil {
-		image = string(m[1])
-	}
-	if image != want {
+	want := find("go.mod", `(?m)^go (\d+\.\d+(?:\.\d+)?)$`)
+	if image := find(filepath.Join("docker", "ci", "Dockerfile"), `(?m)^FROM golang:(\d+\.\d+(?:\.\d+)?)-`); image != want {
 		t.Errorf("the CI image brings Go %s, and go.mod names %s", image, want)
+	}
+	if setup := find(filepath.Join("scripts", "cloud-setup.sh"), `(?m)^GO_VERSION=(\S+)$`); setup != want {
+		t.Errorf("scripts/cloud-setup.sh installs Go %s, and go.mod names %s", setup, want)
 	}
 }
 
@@ -388,6 +391,47 @@ func TestTheCIImageCarriesTheGolangciLintTheMakefilePins(t *testing.T) {
 	}
 	if carries != pins {
 		t.Errorf("the Makefile pins golangci-lint %s, and the CI image carries %s", pins, carries)
+	}
+}
+
+// make lint fetches golangci-lint on a Mac or in a cloud session and
+// checks it against a SHA-256 the Makefile keeps, one for each machine,
+// never against the checksums file of the same release, which a release
+// swapped on github.com would swap too. Every one names the version the
+// Makefile pins, so raising it without them fails here and not on Tim's
+// Mac, and Linux on Intel is the one the CI image checks.
+func TestTheMakefilePinsGolangciLintBySum(t *testing.T) {
+	t.Parallel()
+	read := func(name ...string) string {
+		b, err := os.ReadFile(filepath.Join(append([]string{"..", ".."}, name...)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	makefile := read("Makefile")
+	version := regexp.MustCompile(`(?m)^GOLANGCI_LINT_VERSION := (\S+)$`).FindStringSubmatch(makefile)
+	if version == nil {
+		t.Fatal("the Makefile pins no golangci-lint")
+	}
+	if strings.Contains(makefile, "checksums.txt") {
+		t.Error("the Makefile checks golangci-lint against the checksums file of its own release")
+	}
+	sums := map[string]string{}
+	for _, m := range regexp.MustCompile(`\b([0-9a-f]{64})=golangci-lint-(\S+)-(\w+-\w+)\.tar\.gz\b`).FindAllStringSubmatch(makefile, -1) {
+		if m[2] != version[1] {
+			t.Errorf("the Makefile keeps a sum of golangci-lint %s for %s, and pins %s", m[2], m[3], version[1])
+		}
+		sums[m[3]] = m[1]
+	}
+	for _, machine := range []string{"darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"} {
+		if sums[machine] == "" {
+			t.Errorf("the Makefile keeps no sum of golangci-lint for %s", machine)
+		}
+	}
+	docker := regexp.MustCompile(`golangci-lint-\S+-linux-amd64\.tar\.gz\s*\\\s*\n\s*([0-9a-f]{64})`).FindStringSubmatch(read("docker", "ci", "Dockerfile"))
+	if docker == nil || docker[1] != sums["linux-amd64"] {
+		t.Errorf("the CI image checks golangci-lint for linux-amd64 by another sum than the Makefile keeps")
 	}
 }
 

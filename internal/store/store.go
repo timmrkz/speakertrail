@@ -114,6 +114,11 @@ type Data struct {
 	// Started says the starting searches were added once, so a search
 	// removed later does not come back.
 	Started bool `json:"started"`
+	// Regreeted says the first messages that greeted a family name were
+	// mended once, see Regreet, so a greeting Tim writes later is never
+	// changed. A build before 19 December 2026 drops it, so after a
+	// switch to one and back they are mended once more.
+	Regreeted bool `json:"regreeted,omitempty"`
 	// DraftTimes are how long the last drafts took, newest last, so the
 	// next one says about how long is left from earlier work rather than
 	// from a guess. See internal/draft.
@@ -210,6 +215,13 @@ type Person struct {
 	// rejected first. It is kept by every Store.Update, see
 	// Data.stampRejected, and zero while they are not rejected.
 	RejectedAt time.Time `json:"rejected_at,omitzero"`
+	// BackAt is when the app or the language model opened them again
+	// after rejecting them, as a newer age or a looser brief does, so New
+	// shows them as if just found, see Seen. Tim, 9 December 2026, of
+	// whom judging opened again: "I thought, well, yeah, they land right
+	// at the top. as if they were just discovered today [...] Where are
+	// those people now?"
+	BackAt time.Time `json:"back_at,omitzero"`
 	// Decision and DecidedAt are what a file from before connections
 	// says: kept became connected, skipped open again. They are read
 	// once, then dropped.

@@ -30,17 +30,14 @@ func fakeMachine(goos, goVersion string, has []string, answers map[string]string
 	}
 }
 
-var (
-	nodeMajor = `node -p process.versions.node.split(".")[0]`
-	nodeV     = "node -v"
-)
+const nodeV = "node -v"
 
 // A build stops before it starts, with the command that fixes it, on a
 // machine that misses any one thing a build needs, and goes ahead on one
 // that has them all.
 func TestABuildNeedsEverythingItNeeds(t *testing.T) {
 	t.Parallel()
-	mac := map[string]string{nodeMajor: "22", nodeV: "v22.12.0", "xcode-select -p": "/Library/Developer/CommandLineTools"}
+	mac := map[string]string{nodeV: "v22.12.0", "xcode-select -p": "/Library/Developer/CommandLineTools"}
 	without := func(m map[string]string, key string) map[string]string {
 		c := map[string]string{}
 		for k, v := range m {
@@ -64,8 +61,9 @@ func TestABuildNeedsEverythingItNeeds(t *testing.T) {
 	}{
 		{"a Mac with everything", fakeMachine("darwin", "go1.27.1", []string{"node", "cmake"}, mac), ""},
 		{"no Node.js", fakeMachine("darwin", "go1.27.1", []string{"cmake"}, mac), "brew install node"},
-		{"an old Node.js", fakeMachine("darwin", "go1.27.1", []string{"node", "cmake"}, with(with(mac, nodeMajor, "20"), nodeV, "v20.1.0")), "brew upgrade node"},
-		{"a Node.js that says nothing", fakeMachine("darwin", "go1.27.1", []string{"node", "cmake"}, without(mac, nodeMajor)), "brew upgrade node"},
+		{"an old Node.js", fakeMachine("darwin", "go1.27.1", []string{"node", "cmake"}, with(mac, nodeV, "v20.1.0")), "brew upgrade node"},
+		{"a Node.js 22 the packages are too new for", fakeMachine("darwin", "go1.27.1", []string{"node", "cmake"}, with(mac, nodeV, "v22.11.0")), "brew upgrade node"},
+		{"a Node.js that says nothing", fakeMachine("darwin", "go1.27.1", []string{"node", "cmake"}, without(mac, nodeV)), "brew upgrade node"},
 		{"no command line tools", fakeMachine("darwin", "go1.27.1", []string{"node", "cmake"}, without(mac, "xcode-select -p")), "xcode-select --install"},
 		{"no CMake", fakeMachine("darwin", "go1.27.1", []string{"node"}, mac), "brew install cmake"},
 		{"Linux with GTK", fakeMachine("linux", "go1.27.1", []string{"node"}, with(mac, "pkg-config --exists gtk4 webkitgtk-6.0", "")), ""},
@@ -85,6 +83,11 @@ func TestABuildNeedsEverythingItNeeds(t *testing.T) {
 		if !strings.Contains(out.String(), "missing") || !strings.Contains(out.String(), c.fix) {
 			t.Errorf("%s: want %q said for what is missing, got %q", c.name, c.fix, out.String())
 		}
+		// The error is the last line, all the Updates page has of a build
+		// made on the Mac, so it names what is missing.
+		if what, _, _ := strings.Cut(strings.TrimPrefix(out.String(), "  missing  "), "\n"); err != nil && !strings.HasSuffix(err.Error(), what) {
+			t.Errorf("%s: the error is %q, and does not name %q", c.name, err, what)
+		}
 		if strings.Contains(out.String(), "  ok ") {
 			t.Errorf("%s: before a build only what is missing is said, got %q", c.name, out.String())
 		}
@@ -96,7 +99,7 @@ func TestABuildNeedsEverythingItNeeds(t *testing.T) {
 func TestCheckSaysEverythingAndNeverFails(t *testing.T) {
 	t.Parallel()
 	all := fakeMachine("darwin", "go1.27.1", []string{"node", "cmake"},
-		map[string]string{nodeMajor: "22", nodeV: "v22.12.0", "xcode-select -p": "/x"})
+		map[string]string{nodeV: "v22.12.0", "xcode-select -p": "/x"})
 	var out strings.Builder
 	if err := report(&out, survey(all), true); err != nil {
 		t.Fatal(err)
@@ -115,7 +118,7 @@ func TestCheckSaysEverythingAndNeverFails(t *testing.T) {
 	if strings.Contains(out.String(), "Everything is here.") || strings.Count(out.String(), "missing") != 3 {
 		t.Errorf("want three things missing, got %q", out.String())
 	}
-	if !strings.Contains(out.String(), "Node.js 22 or newer, for the interface\n           brew install node") {
+	if !strings.Contains(out.String(), "Node.js 22.12 or newer, for the interface\n           brew install node") {
 		t.Errorf("want what gets Node.js said, got %q", out.String())
 	}
 }

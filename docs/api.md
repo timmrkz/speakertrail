@@ -542,8 +542,8 @@ chosen, or a browser that is gone, it is refused with what to do and
 
 ## Updates
 
-`Updates`, `CheckForUpdates`, `FollowChannel`, `RestartToUpdate` and
-`OpenCommit` are the app's own calls. See [UPDATES.md](UPDATES.md).
+`Updates`, `CheckForUpdates`, `FollowChannel`, `SetUpdateMode`,
+`RestartToUpdate` and `OpenCommit` are the app's own calls. See [UPDATES.md](UPDATES.md).
 
 ## The app's log
 

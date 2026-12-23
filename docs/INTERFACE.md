@@ -110,7 +110,10 @@ walk.
 - **Updates** are the app's own, as main sets them up, over a channel
   list and builds on a server of the test's, `bridge_updates_test.go`.
   The app is the build of pull request #9, the newest, so Updates is at
-  rest until a walk picks another channel or changes the list.
+  rest until a walk picks another channel or changes the list. A build on
+  this Mac is made by a stand-in for git and make: a walk can put a pull
+  request with no build in the list, `waiting`, or a newer commit in git
+  whose build waits until it is let go, `pushed`.
 - **No network.** The bridge reaches this machine and nothing beyond
   it. A request further away waits until it is cancelled, so it shows
   as on its way. A model's download is the one exception: it trickles
@@ -158,9 +161,10 @@ walk.
   /bridge/speech` puts the speech model in place for Dictate, `POST
   /bridge/menu/undo` and `redo` are Undo and Redo in the Edit menu,
   `POST /bridge/quit` is Cmd+Q, and `POST /bridge/updates/failed`,
-  `unbuilt`, `signing`, `merged`, `closed` and `as-first` make the channel list
+  `unbuilt`, `signing`, `waiting`, `pushed`, `merged`, `closed` and `as-first` make the channel list
   answer with an error, say the newest commit of #9 did not build or
-  is built and waits to be signed, have
+  is built and waits to be signed, hold a pull request with no build, have
+  git name a newer commit of #9, have
   the app follow PR #46 once merged or closed, or put it back, and have
   the app read it at once. `POST /bridge/exa/lacks`, `{"handle": "…"}`,
   takes a profile out of Exa's index, `POST /bridge/language/hold`,
@@ -418,6 +422,14 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   the Mac draws in its own box. The People order, the LinkedIn profile,
   the Updates channel and the language model all use it, and
   `walks/bridge/pick.mjs` walks it.
+- **A button whose work is done one of two ways is a `Split.svelte`.** Its
+  words do the work, and its icon, at the right end, wears the way it is
+  done now and turns to the other with one click, no list between. It
+  stays under the pointer when the words change. Check on Updates is the
+  one there is. From The Ether Times.
+- **The sidebar names the channel, not the version.** At the end of the
+  Updates row stands Branch main or PR #44, and the version is in its title. The whole
+  version was cut off there and said nothing (Tim, 23 December 2026).
 - **The sidebar wears a dot where something needs a look.** Updates, from
   where its updates stand, and Settings, from the Exa key and the
   language model's `standing`: red when runs or drafts cannot work, amber

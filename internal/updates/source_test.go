@@ -443,6 +443,72 @@ func TestTheFollowedChannelsOwnEntryIsNewerThanTheList(t *testing.T) {
 	}
 }
 
+// When a build was made decides whether it takes the place of one made on
+// the Mac, so it is handed on only where the update key signed it.
+func TestOnlyASignedTimeSaysWhenABuildWasMade(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	for _, signed := range []bool{true, false} {
+		r, srv := serveRelease(t)
+		b := build(t, key, "main", "0.3.0-main.1", "https://example.com/main.zip", appZip(t, "main"))
+		b.Made = publishedAt
+		if signed {
+			b.Order = SignOrder(key, b)
+		}
+		r.set("/channels-a.json", mustJSON(t, List{Channels: []Build{b}, Written: publishedAt}))
+		src := copiesOf(srv)
+		src.Key = key.Public().(ed25519.PublicKey)
+		src.Picked = func() string { return "main" }
+		rel, err := src.Check(t.Context(), updater.CheckRequest{CurrentVersion: "0.3.0-main.0"})
+		if err != nil || rel == nil {
+			t.Fatalf("offered %+v, %v", rel, err)
+		}
+		made, _ := rel.Metadata["made"].(time.Time)
+		if made.Equal(publishedAt) != signed || made.IsZero() == signed {
+			t.Errorf("signed %v: made at %v", signed, made)
+		}
+	}
+}
+
+// A pull request followed before its first build is offered that build as
+// soon as its own entry is up, though the list still says it has none.
+// Until then nothing is offered, and a missing entry is what is expected.
+func TestTheFirstBuildOfAPullRequestFollowedIsOffered(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	r, srv := serveRelease(t)
+	list := mustJSON(t, build(t, key, "main", "0.3.0-main.1", "https://example.com/main.zip", appZip(t, "main")))
+	list = []byte(`{"channels":[` + string(list) + `],"waiting":[{"channel":"pr-367","name":"#367 Search","newest":"abc4de25c523"}]}`)
+	r.set("/channels-a.json", list)
+	src := copiesOf(srv)
+	src.Entries = srv.URL + "/"
+	src.Key = key.Public().(ed25519.PublicKey)
+	src.Picked = func() string { return "pr-367" }
+	src.Refused = func(channel string, why error) { t.Errorf("refused the entry of %s: %v", channel, why) }
+	var seen List
+	src.Seen = func(l List) { seen = l }
+	rel, err := src.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.3.0-main.1"})
+	if err != nil || rel != nil {
+		t.Errorf("with no build yet: %+v, %v", rel, err)
+	}
+	if w, ok := seen.WaitingFor("pr-367"); !ok || w.Newest != "abc4de25c523" {
+		t.Errorf("the page was shown %+v", seen)
+	}
+
+	entry := build(t, key, "pr-367", "0.3.0-pr367.abc4de2", "https://example.com/new.zip", appZip(t, "new"))
+	entry.Commit = "abc4de25c523"
+	entry.Claim = SignClaim(key, entry)
+	r.set("/channel-pr-367.json", mustJSON(t, entry))
+	rel, err = src.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.3.0-main.1"})
+	if err != nil || rel == nil || rel.Version != entry.Version {
+		t.Fatalf("with its first build up: %+v, %v", rel, err)
+	}
+	got, ok := seen.Find("pr-367")
+	if _, waits := seen.WaitingFor("pr-367"); !ok || waits || got.Name != "#367 Search" || got.Newest != "" {
+		t.Errorf("the page was shown %+v", seen)
+	}
+}
+
 // The entry of the channel followed is read beside the list, not after
 // it, so a slow answer for it adds no time to a check. Here the list is
 // not answered until the entry has been asked for.

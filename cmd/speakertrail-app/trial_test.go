@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -69,6 +70,31 @@ func relaunched(t *testing.T, start func(step installStep)) (installStep, *[]str
 	s.stop = func(pid int) { stopped = append(stopped, pid) }
 	appFiles(t, s.folder, map[string]string{appFileName: "old people", textsName: ""})
 	return s, &opened, &stopped
+}
+
+// Relaunch waits for the app however long it takes to quit, and then puts
+// the new build in and opens it. The step gave up after a minute, and the
+// app, slower to quit than that, quit into no app at all.
+//
+// On the real disk: an update moves a bundle.
+func TestRelaunchOpensAnAppSlowToQuit(t *testing.T) {
+	s, opened, _ := relaunched(t, func(s installStep) {
+		if undone, err := startTrial(s.folder, s.version, 77, nil); undone || err != nil {
+			t.Fatalf("its first start undid it: %v", err)
+		}
+		if err := endTrial(s.folder, s.version); err != nil {
+			t.Fatal(err)
+		}
+	})
+	// An app that takes a minute and a half to quit.
+	s.gone = func(_ int, within time.Duration) bool { return within >= 90*time.Second }
+	s.goneAtLast = func(pid int) bool { return s.gone(pid, math.MaxInt64) }
+	if err := s.run(); err != nil {
+		t.Fatal(err)
+	}
+	if len(*opened) != 1 || (*opened)[0] != "new" {
+		t.Errorf("opened %v, want the new build", *opened)
+	}
 }
 
 // A build put in place by Relaunch that says it started stays, and the
@@ -315,21 +341,39 @@ func TestRelaunchGoesThroughTheStep(t *testing.T) {
 	}
 }
 
-// A build that went in and did not start is not downloaded again. The
-// page says so, with the build before running.
-func TestABuildThatDidNotStartIsNotTakenAgain(t *testing.T) {
+// A build that went in and did not start is not downloaded again by the
+// app's own look, and the page says so with the build before running. A
+// pick of its channel, or Check, on the Updates page takes it all the
+// same, since the person may know why it did not start is gone.
+//
+// On the real disk: an update is a program that is unpacked on the disk.
+func TestABuildThatDidNotStartIsTakenOnlyByHand(t *testing.T) {
 	t.Parallel()
-	cs := newChannelServer(t)
-	cs.publish(t, [3]string{"main", "0.3.0-main.5", "main"})
-	c, _ := newTestUpdating(t, cs, false)
-	c.failed = func() string { return "0.3.0-main.5" }
-	_ = c.Follow("main")
-	s := waitFor(t, c, "unstarted", func(s UpdateState) bool { return s.Phase == "unstarted" })
-	if s.Next != "0.3.0-main.5" {
-		t.Errorf("%+v", s)
-	}
-	if c.staged() != "" {
-		t.Errorf("downloaded %s", c.staged())
+	for name, hand := range map[string]func(c *updating){
+		"pick":  func(c *updating) { _ = c.Follow("main") },
+		"check": func(c *updating) { c.checkNow() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cs := newChannelServer(t)
+			cs.publish(t, [3]string{"main", "0.3.0-main.5", "main"})
+			c, _ := newTestUpdating(t, cs, false)
+			cleanStaged(t, c)
+			c.failed = func() string { return "0.3.0-main.5" }
+			c.mu.Lock()
+			c.state.Picked = "main"
+			c.mu.Unlock()
+			c.check()
+			s := waitFor(t, c, "unstarted", func(s UpdateState) bool { return s.Phase == "unstarted" })
+			if s.Next != "0.3.0-main.5" {
+				t.Errorf("%+v", s)
+			}
+			if c.staged() != "" {
+				t.Errorf("downloaded %s", c.staged())
+			}
+			hand(c)
+			waitFor(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" && s.Next == "0.3.0-main.5" })
+		})
 	}
 }
 

@@ -3,8 +3,8 @@ package main
 // Updates in the bridge: the app's own updating, as main makes it, over
 // a channel list and builds on a server of the test's, newChannelServer
 // in updates_test.go, rather than GitHub. The app runs the build of pull
-// request #9, which is the newest, so the page is at
-// rest until a walk picks another channel. Only what main hands an
+// request #9, which is the newest, so the page is at rest until a walk
+// picks another channel. Only what main hands an
 // updating from the window is a stand-in: nothing is put in place of the
 // app, and quitting into a build quits nothing.
 
@@ -28,6 +28,9 @@ var inventedBuilds = [][3]string{
 	{"pr-12", "0.1.0-pr12.77aa310", "pr-12"},
 }
 
+// c9 is the commit of pull request #9 the app runs, as git names it.
+const c9 = "e808a87ee3a7281706f5e4d3c2b1a09876543210"
+
 // updates sets up the app's updating as a build of pull request #9 and
 // starts it looking, the way main does once the window is made.
 func (b *bridge) updates(t *testing.T) {
@@ -42,7 +45,10 @@ func (b *bridge) updates(t *testing.T) {
 	c := &updating{
 		own:  buildChannel,
 		idle: func() (func(), bool) { return func() {}, true },
-		emit: func(s UpdateState) { updatesEvent.to(b.bus, s) },
+		// How long a build here took before, so the page has a time left
+		// to say.
+		loadMode: func() (UpdateMode, int64) { return modeGitHub, (90 * time.Second).Milliseconds() },
+		emit:     func(s UpdateState) { updatesEvent.to(b.bus, s) },
 		load: func() string {
 			mu.Lock()
 			defer mu.Unlock()
@@ -56,10 +62,12 @@ func (b *bridge) updates(t *testing.T) {
 		},
 	}
 	src := &updates.Source{URL: cs.srv.URL + "/channels.json", Client: cs.srv.Client()}
+	b.builder = &fakeBuilder{newest: c9, pulls: []string{"pr-9", "pr-12"}, ours: []string{"pr-9", "pr-12"}}
 	c.setUp(updater.New(quietHost{}), cs.publicKey(), src, inApp, "darwin")
 	if c.state.Off != "" {
 		t.Fatalf("updates are off: %s", c.state.Off)
 	}
+	c.canBuild(b.builder)
 	t.Cleanup(c.shutDown)
 	b.wired.ups.Store(c)
 	b.ups = c
@@ -73,7 +81,7 @@ func (b *bridge) listAsFirst() {
 	cs.mu.Lock()
 	cs.conflict = map[string]bool{"pr-12": true}
 	cs.unbuilt, cs.merged, cs.closed, cs.status = nil, nil, nil, 0
-	cs.newest, cs.built = nil, nil
+	cs.newest, cs.built, cs.waiting = nil, nil, nil
 	cs.mu.Unlock()
 	cs.publish(b.t, inventedBuilds...)
 }
@@ -86,6 +94,9 @@ func (b *bridge) listAsFirst() {
 //   - signing: the newest commit of pull request #9 is built and waits
 //     for a Mac to be signed,
 //   - merged, closed: the app follows PR #46, which was merged or closed,
+//   - waiting: pull request #14 is open and has no build yet,
+//   - pushed: git names a newer commit of pull request #9, and a build of
+//     it on this Mac takes until as-first,
 //   - as-first: the list as the bridge starts with it, PR #9 followed.
 func (b *bridge) changeChannels(how string) error {
 	cs, c := b.channels, b.ups
@@ -93,6 +104,13 @@ func (b *bridge) changeChannels(how string) error {
 	follow := buildChannel
 	switch how {
 	case "as-first":
+		b.builder.set(func() { b.builder.newest, b.builder.hold = c9, nil })
+		if c.State().Mode != modeGitHub {
+			// Ends the build in hand, and looks at once by itself.
+			if err := c.SetMode(modeGitHub); err != nil {
+				return err
+			}
+		}
 	case "failed":
 		cs.mu.Lock()
 		cs.status = http.StatusServiceUnavailable
@@ -106,6 +124,11 @@ func (b *bridge) changeChannels(how string) error {
 		// counts from on its own clock.
 		cs.built = map[string]time.Time{buildChannel: time.Date(2026, 12, 2, 15, 21, 0, 0, time.UTC)}
 		cs.publish(b.t, inventedBuilds...)
+	case "waiting":
+		cs.waiting = []updates.Waiting{{Channel: "pr-14", Name: "#14", Newest: "98cd3b0a1b2c"}}
+		cs.publish(b.t, inventedBuilds...)
+	case "pushed":
+		b.builder.set(func() { b.builder.newest, b.builder.hold = pushed, make(chan struct{}) })
 	case "merged", "closed":
 		if how == "merged" {
 			cs.merged = []string{"pr-46"}

@@ -632,6 +632,16 @@ export function SetLinkedin(app: string, folder: string): $CancellablePromise<ap
 }
 
 /**
+ * SetUpdateMode picks how a newer build comes: "" downloaded from GitHub,
+ * "build" made on this Mac, see building.go.
+ */
+export function SetUpdateMode(mode: $models.UpdateMode): $CancellablePromise<$models.UpdateState> {
+    return $Call.ByName("main.SpeakerTrail.SetUpdateMode", mode).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
+/**
  * Settings is every setting.
  */
 export function Settings(): $CancellablePromise<store$0.Setting[]> {

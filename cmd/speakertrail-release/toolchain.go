@@ -8,23 +8,23 @@ package main
 //
 // Go is not checked, only said: the Go that runs this is the Go make
 // builds with, since make runs it with go run, and a Go older than go.mod
-// asks for never gets this far. go run refuses it with GOTOOLCHAIN=local,
-// or switches to the Go go.mod names with auto. A Mac with no Go at all
+// asks for never gets this far. go run fetches the Go go.mod names, and in
+// CI, with GOTOOLCHAIN=local, refuses. A Mac with no Go at all
 // gets it from make tools before this runs. check.sh said "brew install
 // go" for that, which only make check without make tools can miss now.
 
 import (
 	"flag"
 	"fmt"
+	"go/version"
 	"io"
 	"os/exec"
 	"runtime"
-	"strconv"
 	"strings"
 )
 
 // The oldest Node.js a build works with, what Vite asks for.
-const minNode = 22
+const minNode = "22.12"
 
 // machine is what toolchain asks of the computer it runs on, so a test
 // can be any computer.
@@ -69,19 +69,16 @@ type tool struct {
 func survey(m machine) []tool {
 	tools := []tool{{what: "Go " + strings.TrimPrefix(m.goVersion, "go"), ok: true}}
 
-	node := tool{what: fmt.Sprintf("Node.js %d or newer, for the interface", minNode), fix: "brew install node"}
+	node := tool{what: fmt.Sprintf("Node.js %s or newer, for the interface", minNode), fix: "brew install node"}
 	if m.has("node") {
 		node.fix = "brew upgrade node"
-		major, err := m.output("node", "-p", `process.versions.node.split(".")[0]`)
-		n, convErr := strconv.Atoi(major)
+		v, err := m.output("node", "-v")
 		switch {
-		case err != nil || convErr != nil:
+		case err != nil || !version.IsValid("go"+strings.TrimPrefix(v, "v")):
 			node.found = "a node that says no version"
-		case n < minNode:
-			v, _ := m.output("node", "-v")
+		case version.Compare("go"+strings.TrimPrefix(v, "v"), "go"+minNode) < 0:
 			node.found = v
 		default:
-			v, _ := m.output("node", "-v")
 			node = tool{what: "Node.js " + v, ok: true}
 		}
 	}
@@ -103,7 +100,7 @@ func survey(m machine) []tool {
 // an error that stops the build. With all, everything, and it never
 // fails, which is make check.
 func report(out io.Writer, tools []tool, all bool) error {
-	missing := 0
+	var missing []string
 	for _, t := range tools {
 		if t.ok {
 			if all {
@@ -111,18 +108,20 @@ func report(out io.Writer, tools []tool, all bool) error {
 			}
 			continue
 		}
-		missing++
 		what := t.what
 		if t.found != "" {
 			what += ", found " + t.found
 		}
+		missing = append(missing, what)
 		fmt.Fprintf(out, "  missing  %s\n           %s\n", what, t.fix)
 	}
 	switch {
-	case all && missing == 0:
+	case all && len(missing) == 0:
 		fmt.Fprintln(out, "Everything is here.")
-	case !all && missing > 0:
-		return fmt.Errorf("this machine is missing %d of what a build needs, see above", missing)
+	case !all && len(missing) > 0:
+		// Said whole, since the app shows the last line of a build here
+		// that stopped.
+		return fmt.Errorf("a build needs what this machine is missing: %s", strings.Join(missing, ". And "))
 	}
 	return nil
 }

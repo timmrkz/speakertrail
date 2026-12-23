@@ -100,25 +100,42 @@ func TestABuildMadeBeforeOneTakenIsRefused(t *testing.T) {
 }
 
 // The source asks the order before it offers a build, so an older entry
-// put back on the release is never downloaded.
+// put back on the release is never downloaded. Of the running build's own
+// channel, it is a list behind a build taken, which offers nothing and is
+// told to Behind, not a failed check. Of a channel the running build is
+// not from, the check says why it found nothing.
 func TestTheSourceOffersNoBuildOlderThanOneTaken(t *testing.T) {
 	t.Parallel()
 	key := testKey(t)
-	at := time.Date(2026, 11, 27, 19, 0, 0, 0, time.UTC)
+	at := time.Date(2026, 11, 28, 13, 0, 0, 0, time.UTC)
 	s := &served{zip: appZip(t, "main")}
 	srv := serve(t, s)
 	newer := made(key, build(t, key, "main", "0.3.0-main.5", srv.URL+"/dev/app.zip", s.zip), at)
 	older := made(key, build(t, key, "main", "0.3.0-main.4", srv.URL+"/dev/app.zip", s.zip), at.Add(-time.Hour))
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main",
-		Key: key.Public().(ed25519.PublicKey), Order: &Order{}}
+	order := &Order{}
+	var behind []string
+	src := func(own string) *Source {
+		return &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: own,
+			Key: key.Public().(ed25519.PublicKey), Order: order, Picked: func() string { return "main" },
+			Behind: func(listed Build, newest time.Time) {
+				behind = append(behind, listed.Version+" "+newest.Format(time.RFC3339))
+			}}
+	}
 	s.list = listJSON(t, newer)
-	if rel, err := newUpdater(t, src, "0.3.0-main.3", key).Check(context.Background()); err != nil || rel == nil {
+	if rel, err := newUpdater(t, src("main"), "0.3.0-main.3", key).Check(context.Background()); err != nil || rel == nil {
 		t.Fatalf("the newer build was not offered: %v, %v", rel, err)
 	}
 	s.list = listJSON(t, older)
-	rel, err := newUpdater(t, src, "0.3.0-main.5", key).Check(context.Background())
+	rel, err := newUpdater(t, src("main"), "0.3.0-main.5", key).Check(context.Background())
+	if err != nil || rel != nil {
+		t.Fatalf("of its own channel, an older build was offered or the check failed: %v, %v", rel, err)
+	}
+	if want := "0.3.0-main.4 " + at.Format(time.RFC3339); len(behind) != 1 || behind[0] != want {
+		t.Errorf("Behind was told %q, not %q", behind, want)
+	}
+	rel, err = newUpdater(t, src("pr-7"), "0.3.0-pr7.1", key).Check(context.Background())
 	if err == nil || rel != nil {
-		t.Fatalf("an older build put back was offered: %v, %v", rel, err)
+		t.Fatalf("following main from a build of pr-7, an older build put back was offered: %v, %v", rel, err)
 	}
 	if !strings.Contains(err.Error(), "before the one this app already took") {
 		t.Errorf("refused for another reason: %v", err)

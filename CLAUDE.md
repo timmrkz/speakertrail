@@ -31,7 +31,7 @@ Start with [README.md](README.md). In short:
 | the app's log, rotated, in `~/Library/Logs/Speaker Trail` | `cmd/speakertrail-app/applog.go` | [docs/LOGGING.md](docs/LOGGING.md) |
 | Report a Problem, its screen recordings, Dictate, the speech models in Settings | `cmd/speakertrail-app/bugs.go`, `report.go`, `recording.go`, `listen.go`, `speechmodels.go`, `internal/speech/` | [docs/LOGGING.md](docs/LOGGING.md), [docs/api.md](docs/api.md) |
 | Draft, the first message to a person, its template, a person's first name, the language model and llama-server | `internal/draft/`, `internal/names/`, `internal/store/template.go`, `internal/language/`, `cmd/speakertrail-app/languagemodels.go`, `scripts/build-llama.sh` | [docs/api.md](docs/api.md), [docs/names.md](docs/names.md), [docs/BUILD.md](docs/BUILD.md) |
-| updates: builds per pull request, signing, the Updates page | `internal/updates/`, `cmd/speakertrail-release/`, `.github/workflows/builds.yml`, `publish.yml` | [docs/UPDATES.md](docs/UPDATES.md) |
+| updates: builds per pull request, signing, the Updates page, Build on this Mac | `internal/updates/`, `internal/updates/build/`, `cmd/speakertrail-app/building.go`, `cmd/speakertrail-release/`, `.github/workflows/builds.yml`, `publish.yml` | [docs/UPDATES.md](docs/UPDATES.md) |
 | Judge, the language model's verdict on a person, the brief, how often it agrees with Tim | `internal/judge/`, `internal/store/judgement.go`, `internal/api/judge.go` | [docs/api.md](docs/api.md#judging), [docs/fit-score.md](docs/fit-score.md) |
 | Exa, whether a place is in NRW, whose profile a link is | `internal/search/`, `internal/place/`, `internal/linkedin/` | [docs/api.md](docs/api.md#people) |
 | the search on People: names, profiles and notes, with a slip | `internal/find/`, `internal/store/words.go` | [docs/api.md](docs/api.md#people) |
@@ -247,7 +247,8 @@ messages, pull request text, code comments and chat replies.
 - **One command.** `make run` goes from a fresh clone to a running app.
   Nobody should have to remember a second command. On a Mac make installs
   what is missing with Homebrew, `scripts/tools.sh`, and nothing else ever
-  installs anything. Never tell Tim to `brew install` or `npm install -g`
+  installs anything. Where Go is there but older than `go.mod` names, Go
+  itself fetches that one into its module cache. Never tell Tim to `brew install` or `npm install -g`
   anything himself. With `CI` set make installs nothing.
 - **No shell scripts.** Tim does not want any: logic in shell nobody can
   read becomes a mess. What a build or a workflow has to work out is Go,

@@ -17,6 +17,14 @@ const (
 	SwVers = "/usr/bin/sw_vers"
 	// Sysctl reads what the kernel knows of the machine, like its chip.
 	Sysctl = "/usr/sbin/sysctl"
+	// Git and Make fetch and build the app from its code, for Build on
+	// this Mac, see internal/updates/build. On a Mac both are Xcode's
+	// command line tools, and XcodeSelect says whether those are there.
+	Git         = "/usr/bin/git"
+	Make        = "/usr/bin/make"
+	XcodeSelect = "/usr/bin/xcode-select"
+	// Nice starts a program below the work the person waits on.
+	Nice = "/usr/bin/nice"
 	// XDGOpen opens a folder on Linux, where make run works too.
 	XDGOpen = "/usr/bin/xdg-open"
 )

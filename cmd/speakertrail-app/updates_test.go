@@ -60,11 +60,15 @@ type channelServer struct {
 	built map[string]time.Time
 	// unbuilt is a channel's newest commit whose build failed.
 	unbuilt map[string]string
+	// made is when a build was made, by its version, signed as its order.
+	made map[string]time.Time
 	// conflict is a pull request the list says no longer merges into main.
 	conflict map[string]bool
 	// merged and closed are the pull requests the list says are not open
 	// any more.
 	merged, closed []string
+	// waiting are the open pull requests with no build yet.
+	waiting []updates.Waiting
 	// status is what the list answers with instead of itself, when set.
 	status int
 	// client is what the app reaches the server with, when it is not the
@@ -133,9 +137,13 @@ func (cs *channelServer) publish(t *testing.T, builds ...[3]string) {
 			Newest: cs.newest[channel], NewestBuilt: cs.built[channel], Unbuilt: cs.unbuilt[channel], Conflict: cs.conflict[channel],
 		}
 		entry.Claim = updates.SignClaim(cs.key, entry)
+		if at, ok := cs.made[version]; ok {
+			entry.Made = at
+			entry.Order = updates.SignOrder(cs.key, entry)
+		}
 		l.Channels = append(l.Channels, entry)
 	}
-	l.Merged, l.Closed = cs.merged, cs.closed
+	l.Merged, l.Closed, l.Waiting = cs.merged, cs.closed, cs.waiting
 	data, _ := json.Marshal(l)
 	cs.mu.Lock()
 	cs.list = data
@@ -285,6 +293,89 @@ func cleanStaged(t *testing.T, c *updating) {
 			_ = os.RemoveAll(filepath.Dir(p))
 		}
 	})
+}
+
+// GitHub may serve an older copy of the list for a while after a build
+// went up. Tim took main's newest build of The Ether Times and relaunched,
+// and what GitHub served still named the build before: the check failed,
+// and Updates said it did not get through. A list behind a build taken of
+// this build's channel is no failure. The build ready stays ready, and
+// once relaunched the running build is the newest. The older build is
+// still never taken.
+//
+// On the real disk: an update is unpacked on the disk, where it is run from.
+func TestAListBehindTheBuildTakenIsNoFailure(t *testing.T) {
+	cs := newChannelServer(t)
+	at := time.Date(2026, 12, 15, 22, 26, 50, 0, time.UTC)
+	cs.made = map[string]time.Time{"0.3.0-main.5": at, "0.3.0-main.4": at.Add(-7 * time.Minute)}
+	order := &updates.Order{}
+	cs.publish(t, [3]string{"main", "0.3.0-main.5", "five"})
+	c, _ := testUpdating(t, cs, false, "main", "main")
+	c.src.Order = order
+	cleanStaged(t, c)
+	c.check()
+	if s := c.State(); s.Phase != "ready" || s.Next != "0.3.0-main.5" {
+		t.Fatalf("main.5 is not ready: %+v", s)
+	}
+
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "four"})
+	c.check()
+	if s := c.State(); s.Phase != "ready" || s.Next != "0.3.0-main.5" || s.Problem != "" || s.Detail != "" {
+		t.Errorf("with the list behind the build ready: %+v", s)
+	}
+
+	// After Relaunch: another app reads the same order, and the list still
+	// names main.4.
+	after, _ := testUpdating(t, cs, false, "main", "main")
+	after.src.Order = order
+	after.check()
+	if s := after.State(); s.Phase != "current" || s.Problem != "" || s.Detail != "" || s.Next != "" {
+		t.Errorf("after relaunching, with the list behind: %+v", s)
+	}
+	if n := cs.fetches("/main-0.3.0-main.4.zip"); n != 0 {
+		t.Errorf("the older build was downloaded %d times", n)
+	}
+}
+
+// The app looks by itself every minute. A look that finds nothing new
+// leaves the page as it stands: shown as Checking, the dot on Updates
+// pulsed every minute all day. A look asked for by Check still shows
+// Checking, so the click is answered.
+func TestALookByItselfThatFindsNothingShowsNothing(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", runningVersion(), "main"})
+	c, sent := newTestUpdating(t, cs, false)
+	c.mu.Lock()
+	c.state.Picked = "main"
+	c.mu.Unlock()
+	c.check()
+	if s := c.State(); s.Phase != "current" {
+		t.Fatalf("the first look ended %+v", s)
+	}
+	before := len(sent(nil))
+
+	c.check()
+	for _, s := range sent(nil)[before:] {
+		if s.Phase != "current" {
+			t.Errorf("a look by itself showed %q", s.Phase)
+		}
+	}
+	if s := c.State(); s.Phase != "current" || s.Checked.IsZero() {
+		t.Errorf("after a look by itself %+v", s)
+	}
+
+	before = len(sent(nil))
+	c.checkNow()
+	shown := false
+	for _, s := range sent(nil)[before:] {
+		shown = shown || s.Phase == "checking"
+	}
+	if !shown {
+		t.Error("Check did not show Checking")
+	}
+	if s := c.State(); s.Phase != "current" {
+		t.Errorf("after Check %+v", s)
+	}
 }
 
 // What stops a build from updating itself says so, in words.
@@ -489,13 +580,13 @@ func lookNow() <-chan time.Time {
 }
 
 // While a commit is being built the app looks every twenty seconds, so the
-// build is downloaded soon after it lands, and every ten minutes when
+// build is downloaded soon after it lands, and every minute when
 // nothing is on its way.
 func TestItLooksOftenWhileACommitIsBeingBuilt(t *testing.T) {
 	if got := nextCheck(UpdateState{Building: "def5678abcde"}); got != 20*time.Second {
 		t.Errorf("while building, looks every %v", got)
 	}
-	if got := nextCheck(UpdateState{}); got != 10*time.Minute {
+	if got := nextCheck(UpdateState{}); got != time.Minute {
 		t.Errorf("otherwise, looks every %v", got)
 	}
 }
@@ -889,7 +980,7 @@ func TestADownloadLetGoOfIsThereOnComingBack(t *testing.T) {
 // A channel picked as the check before ends is looked for. A check asked
 // for while another ran only left word for that one to look again, and
 // the one running could already have read that there was nothing more,
-// so the pick waited in Checking until the next look, ten minutes later.
+// so the pick waited in Checking until the next look.
 // The test holds the first check where it has decided it is done, picks
 // another channel there, and only then lets it return.
 //
@@ -1294,23 +1385,36 @@ func TestShuttingDownEndsTheLooks(t *testing.T) {
 	}
 }
 
-// shutDown stops looking: the loop ends at its next wait, the check in
-// hand is let go of the way a pick lets go of one, and no check starts
-// after. It returns once they have all ended. The download a check waited
-// for goes on into the cache, see updates/fetch.go.
+// Quitting ends the looks before the build that is ready goes in. A newer
+// build that arrived while the app quit once removed the one the step on
+// quit had been told to put in place.
 //
-// The app's looks end with the app. This is for whatever holds an
-// updating for a while and then lets it go, the tests above all: a loop
-// left looking every twenty milliseconds after its test went on reading
-// whichever later test's server was given the same port.
-func (c *updating) shutDown() {
-	c.mu.Lock()
-	c.halted = true
-	c.mu.Unlock()
-	if c.end != nil {
-		c.end()
+// On the real disk: an update is unpacked on the disk, where it is run from.
+func TestQuittingEndsTheLooksBeforeTheBuildGoesIn(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.3.0-main.5", "main"})
+	c, _ := testUpdating(t, cs, false, "main", "main")
+	cleanStaged(t, c)
+	c.app = inApplications
+	c.check()
+	var halted bool
+	var from string
+	c.install = func(_, staged, _ string, open bool) error {
+		c.mu.Lock()
+		halted = c.halted && !c.checking
+		c.mu.Unlock()
+		from = staged
+		return nil
 	}
-	c.running.Wait()
+	c.quitting()
+	if !halted || from == "" || from != c.staged() {
+		t.Errorf("looks ended before the step: %v, told to put in %q of %q", halted, from, c.staged())
+	}
+	cs.publish(t, [3]string{"main", "0.3.0-main.6", "newer"})
+	c.check()
+	if _, err := os.Stat(from); err != nil {
+		t.Errorf("the build that goes in is gone: %v", err)
+	}
 }
 
 // staged is where the build that is ready was unpacked, or empty.

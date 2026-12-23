@@ -161,6 +161,65 @@ await walk('A newer commit that is built and waits to be signed says so, and sin
   await page.close()
 }))
 
+// Tim found the whole version beside Updates in the sidebar ugly on 23
+// December 2026. The row names the channel the build came from, and its
+// title and the head of the page the whole version.
+await walk('The sidebar names the channel of the build running, and the page the whole version from the card\'s edge', async (browser) => {
+  const page = await updates(browser, 1280)
+  const row = page.locator('a.nav[href="/app/updates"]')
+  await row.hover()
+  await page.waitForFunction(() => document.querySelector('a.nav[href="/app/updates"] .build')?.getClientRects().length)
+  const label = (await row.locator('.build').textContent()).trim()
+  expect(`the sidebar says "${label}"`, label === 'PR #9')
+  const title = await row.getAttribute('title')
+  expect(`its title says "${title}"`, title.includes('0.1.0-pr9.e808a87'))
+  const version = await page.locator('.version').boundingBox()
+  const card = await page.locator('.list').boundingBox()
+  expect(`the version starts ${version.x - card.x} px into the card`, version.x - card.x <= 17)
+})
+
+await walk('A pull request with no build yet is on the list and can be followed', async (browser) => withList('waiting', async () => {
+  const page = await updates(browser, 390)
+  await trigger(page).click()
+  await page.locator('.pick-row', { hasText: 'PR #14, no build yet' }).click()
+  await page.waitForFunction(() => /Its first build is being built/.test(document.querySelector('.status .words')?.textContent ?? ''))
+  const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(`the page scrolls sideways by ${sideways} px`, sideways <= 0)
+  await page.close()
+}))
+
+// The icon beside Check turns how a newer build comes over at once, and
+// stays under the pointer as the words beside it change.
+await walk('The icon beside Check builds the newest commit here, says how long, and turns back', async (browser) => withList('pushed', async () => {
+  for (const width of [1280, 390]) {
+    const page = await updates(browser, width)
+    const flip = page.locator('.split .flip')
+    const words = async () => (await page.locator('.status .words').textContent()).replace(/\s+/g, ' ').trim()
+    const named = () => flip.getAttribute('aria-label')
+    expect(`at first the icon says "${await named()}"`, (await named()) === 'Update from GitHub. Switch to Build on this Mac')
+    const before = await flip.boundingBox()
+    // In the frame of the click, before the app has answered.
+    const seen = await page.evaluate(() => new Promise((done) => {
+      document.querySelector('.split .flip').click()
+      requestAnimationFrame(() => requestAnimationFrame(() => done([document.querySelector('.split .flip').getAttribute('aria-label'), document.querySelector('.split .act').textContent.trim()])))
+    }))
+    expect(`right after the click it says ${JSON.stringify(seen)}`, seen[0] === 'Build on this Mac. Switch to Update from GitHub' && seen[1] !== 'Check')
+    await page.waitForFunction(() => document.querySelector('.split .act')?.textContent.trim() === 'Building')
+    const line = await words()
+    expect(`the line says "${line}"`, /^Building the newest commit here 9f8e7d6\. Fetching it from GitHub\. \d+ s so far, about .* left\.$/.test(line))
+    expect('the button has no fill', (await page.locator('.split .act .beam .fill').count()) === 1)
+    const after = await flip.boundingBox()
+    expect(`at ${width} px the icon moved from ${JSON.stringify(before)} to ${JSON.stringify(after)}`, before.x === after.x && before.y === after.y && before.width === after.width)
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(`at ${width} px the page scrolls sideways by ${sideways} px`, sideways <= 0)
+    // A build in hand is ended by turning back.
+    await flip.click()
+    await page.waitForFunction(() => /Up to date/.test(document.querySelector('.status .words')?.textContent ?? ''))
+    expect(`turned back it says "${await named()}"`, (await named()) === 'Update from GitHub. Switch to Build on this Mac')
+    await page.close()
+  }
+}))
+
 await bridge.close()
 if (failed) {
   console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)

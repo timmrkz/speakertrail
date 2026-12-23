@@ -332,8 +332,8 @@ var aptCall = regexp.MustCompile(`(^|[\s/;&|(])apt(-get)?\s`)
 
 // The CI image and the cloud sessions' setup script bring the very Go
 // that go.mod names, its patch release too, so a job in the image tests
-// with that Go and downloads none, and make in a cloud session, which
-// builds with GOTOOLCHAIN=local, has the Go it needs. Go moves in all
+// with that Go and downloads none, and make in a cloud session has
+// the Go it needs and fetches none. Go moves in all
 // three together (Tim, 12 December 2026). Ported from FrameFairy, which holds the image to the minor version.
 //
 // On the real disk: what is read is the repository's own go.mod, CI image

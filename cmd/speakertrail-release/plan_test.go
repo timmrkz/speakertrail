@@ -143,7 +143,7 @@ func TestTheBuildPlanWritesWhatTheWorkflowReads(t *testing.T) {
 }
 
 // A build is named by the app's version at the commit built, its channel
-// and the commit, as the app shows it on Updates and as publish-plan
+// and the commit, as the app shows it on Updates and as publish-next
 // names it again. The version is read at the commit, so a pull request
 // that raises it builds with its own. It was shell in builds.yml, #57.
 func TestABuildIsNamedByTheVersionAtItsCommit(t *testing.T) {

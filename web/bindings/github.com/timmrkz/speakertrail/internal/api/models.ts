@@ -372,20 +372,16 @@ export class FirstMessageTemplate {
 }
 
 /**
- * FitLine is one line under a part of the fit. Mark is "for",
- * "against" or "neither".
+ * FitLine is one line under a part of the fit. It says in its own words
+ * what speaks against someone, since nothing marks it.
  */
 export class FitLine {
-    "mark": string;
     "text": string;
     "passage": string;
     "found_in": string;
 
     /** Creates a new FitLine instance. */
     constructor($$source: Partial<FitLine> = {}) {
-        if (!("mark" in $$source)) {
-            this["mark"] = "";
-        }
         if (!("text" in $$source)) {
             this["text"] = "";
         }
@@ -415,9 +411,14 @@ export class FitPart {
     "why": string;
 
     /**
-     * Lines are what the part shows under it, each with a tick or a
-     * cross: the signals of Who they are with their passages, or for the
-     * other parts their why.
+     * Mark is "for", "against" or "neither", which colours the part's
+     * name.
+     */
+    "mark": string;
+
+    /**
+     * Lines are what the part shows once Fit is opened: the signals of
+     * Who they are with their passages, or for the other parts their why.
      */
     "lines": FitLine[];
 
@@ -435,6 +436,9 @@ export class FitPart {
         if (!("why" in $$source)) {
             this["why"] = "";
         }
+        if (!("mark" in $$source)) {
+            this["mark"] = "";
+        }
         if (!("lines" in $$source)) {
             this["lines"] = [];
         }
@@ -446,10 +450,10 @@ export class FitPart {
      * Creates a new FitPart instance from a string or object.
      */
     static createFrom($$source: any = {}): FitPart {
-        const $$createField4_0 = $$createType12;
+        const $$createField5_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("lines" in $$parsedSource) {
-            $$parsedSource["lines"] = $$createField4_0($$parsedSource["lines"]);
+            $$parsedSource["lines"] = $$createField5_0($$parsedSource["lines"]);
         }
         return new FitPart($$parsedSource as Partial<FitPart>);
     }

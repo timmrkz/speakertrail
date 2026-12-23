@@ -569,7 +569,7 @@ walks.push({
         const detail = await box('.detail-pane')
         const name = await box('.detail-top .person-name')
         const row = await box('.person .actions')
-        const next = await box('.person > :nth-child(2)')
+        const next = await box('.person .pinned > :nth-child(2)')
         near(`${at}, the person's inset on the left`, row.left - detail.left, pad)
         near(`${at}, the person's top against the list's`, detail.top, pane.top)
         const field = await box('.controls .toolbar > .search')

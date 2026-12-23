@@ -424,6 +424,23 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   when a download would do, pulsing while the model comes. The app judges
   it, the window only draws it. Tim asked for the one on Settings on 21
   November 2026. `walks/bridge/draft.mjs` and `walks/bridge/pick.mjs` walk its states.
+- **On a person the buttons and the notes stand still, and the rest
+  scrolls under them.** Tim went up and down between the two for every
+  person (22 December 2026). So the notes come right under the buttons, as
+  tall as what is in them, from two lines up to 30 % of the window, after
+  which they scroll in themselves. The first message is one line while it
+  is empty and none is to come. The fit is folded to the points and the
+  why of each part, the verdict under Who they are whole and the others
+  in one line, cut with an ellipsis. Fit opens every reason. The name of
+  a part is green where it speaks for them, red where against and plain
+  between, and no mark stands before a reason, so all of them start in
+  one column (Tim, 23 December 2026). The next person starts with it folded. The searches
+  that found the person stand beside Fit as links, with no words before
+  them. They start where the why of each part starts, in one line cut with
+  an ellipsis, and Fit shows them all (Tim, 23 December 2026). In the
+  window the app opens with, someone new then fits whole, and of someone with a first
+  message at most the last lines of the fit are left to scroll.
+  `walks/bridge/person.mjs` walks it.
 - **What went wrong says so at the control that failed.** Each place
   that can fail keeps a `Problem`, `lib/problem.svelte.ts`, and
   `ProblemNote.svelte` draws it there: a line of red words under a row of

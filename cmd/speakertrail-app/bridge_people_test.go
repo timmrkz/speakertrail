@@ -55,26 +55,28 @@ type inventedPerson struct {
 	search int64
 	// connected says Tim connected with them.
 	connected bool
+	// also are more searches that found them.
+	also []int64
 }
 
 // inventedPeople are the people of the walks. The first ten were
 // found in the last four days, the rest longer ago, so New holds
 // more with 60 days than with 7.
 var inventedPeople = []inventedPerson{
-	{"Lea Probe", "Personal Trainerin | Selbstständig", "Personal Trainerin, Selbstständig", "Köln", 2000, "Bachelor from 2019", 3, 2, 101, false},
-	{"Tom Muster", "Gründer @ Probe Gym", "Gründer, Probe Gym", "Düsseldorf", 1986, "First job from 2008", 40, 11, 102, true},
-	{"Sara Probe", "Gründerin | Online-Marketing für Coaches", "Gründerin, Online-Marketing für Coaches", "Köln", 1998, "Bachelor from 2017", 5, 20, 104, false},
-	{"Mia Beispiel", "Yogalehrerin mit eigenem Studio", "Yogalehrerin und Inhaberin, Studio Beispiel", "Bonn", 1999, "Bachelor from 2018", 9, 29, 103, false},
-	{"Jan Probst", "Gen Z Unternehmer | Gründer von Probst Media", "Gründer, Probst Media", "Essen", 2003, "School until 2022", 1, 38, 104, false},
-	{"Nora Muster", "Ernährungsberaterin, eigene Praxis", "Ernährungsberaterin, eigene Praxis", "Köln", 0, "", 21, 47, 105, false},
-	{"Emil Beispiel", "Inhaber, Beispiel Kampfsport Akademie", "Inhaber, Beispiel Kampfsport Akademie", "Köln", 1994, "Bachelor from 2013", 60, 56, 106, false},
-	{"Lina Probe", "Gründerin direkt nach dem Studium · Probe Interiors", "Gründerin, Probe Interiors", "Düsseldorf", 1998, "Master from 2021", 12, 65, 107, false},
-	{"Paul Muster", "Life Coach | Selbstständig seit 2021", "Life Coach, Selbstständig", "Bonn", 1991, "Bachelor from 2010", 100, 74, 101, false},
+	{"Lea Probe", "Personal Trainerin | Selbstständig", "Personal Trainerin, Selbstständig", "Köln", 2000, "Bachelor from 2019", 3, 2, 101, false, nil},
+	{"Tom Muster", "Gründer @ Probe Gym", "Gründer, Probe Gym", "Düsseldorf", 1986, "First job from 2008", 40, 11, 102, true, nil},
+	{"Sara Probe", "Gründerin | Online-Marketing für Coaches", "Gründerin, Online-Marketing für Coaches", "Köln", 1998, "Bachelor from 2017", 5, 20, 104, false, nil},
+	{"Mia Beispiel", "Yogalehrerin mit eigenem Studio", "Yogalehrerin und Inhaberin, Studio Beispiel", "Bonn", 1999, "Bachelor from 2018", 9, 29, 103, false, nil},
+	{"Jan Probst", "Gen Z Unternehmer | Gründer von Probst Media", "Gründer, Probst Media", "Essen", 2003, "School until 2022", 1, 38, 104, false, nil},
+	{"Nora Muster", "Ernährungsberaterin, eigene Praxis", "Ernährungsberaterin, eigene Praxis", "Köln", 0, "", 21, 47, 105, false, nil},
+	{"Emil Beispiel", "Inhaber, Beispiel Kampfsport Akademie", "Inhaber, Beispiel Kampfsport Akademie", "Köln", 1994, "Bachelor from 2013", 60, 56, 106, false, nil},
+	{"Lina Probe", "Gründerin direkt nach dem Studium · Probe Interiors", "Gründerin, Probe Interiors", "Düsseldorf", 1998, "Master from 2021", 12, 65, 107, false, nil},
+	{"Paul Muster", "Life Coach | Selbstständig seit 2021", "Life Coach, Selbstständig", "Bonn", 1991, "Bachelor from 2010", 100, 74, 101, false, nil},
 	// Founded something, but works at another organisation, so it stands
 	// below the owners (Tim, 22 November 2026).
-	{"Nele Muster", "Mitgründerin, Probe Studio und Digitale Projekte beim Beispielverein", "Mitgründerin, Probe Studio · Digitale Projekte, Beispielverein", "Köln", 2000, "First job from 2021", 14, 83, 101, false},
-	{"Ida Beispiel", "Keramikerin mit eigener Werkstatt", "Keramikerin und Inhaberin, Werkstatt Beispiel", "Köln", 1997, "Bachelor from 2016", 4, 20 * 24, 106, false},
-	{"Ben Probe", "Inhaber, Probe Laufladen", "Inhaber, Probe Laufladen", "Essen", 1998, "First job from 2017", 8, 45 * 24, 108, false},
+	{"Nele Muster", "Mitgründerin, Probe Studio und Digitale Projekte beim Beispielverein", "Mitgründerin, Probe Studio · Digitale Projekte, Beispielverein", "Köln", 2000, "First job from 2021", 14, 83, 101, false, nil},
+	{"Ida Beispiel", "Keramikerin mit eigener Werkstatt", "Keramikerin und Inhaberin, Werkstatt Beispiel", "Köln", 1997, "Bachelor from 2016", 4, 20 * 24, 106, false, nil},
+	{"Ben Probe", "Inhaber, Probe Laufladen", "Inhaber, Probe Laufladen", "Essen", 1998, "First job from 2017", 8, 45 * 24, 108, false, []int64{107, 104, 101}},
 }
 
 // inventedTexts are the profiles and Tim's notes of some of the invented
@@ -166,6 +168,9 @@ func invent(dir string) error {
 			}
 			if p.connected {
 				person.Connected, person.ConnectedAt = true, seen.Add(time.Hour)
+			}
+			for _, id := range p.also {
+				person.FoundBy = append(person.FoundBy, store.Sighting{SearchID: id, At: seen})
 			}
 			d.People = append(d.People, person)
 			if t, ok := inventedTexts[p.name]; ok {

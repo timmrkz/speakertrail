@@ -175,6 +175,7 @@
   let field = $state<HTMLTextAreaElement>()
   $effect(() => {
     void shown
+    void rows
     if (field) fitNow(field)
   })
   // A failed draft says why while the app says that still stands, see
@@ -200,6 +201,11 @@
     says.text = failed || (problem && putAway !== job?.id ? problem : '') || (noDraft ? languageWatch.state.standing.why : '')
     says.report = false
   })
+  // The box is one line while it is empty and nothing is to come, so what
+  // is under it stays in view. For someone connected, whose message is to
+  // come, and for a draft and what came of it, it has room for that. A
+  // save that failed lies over the box as it is, so nothing moves.
+  const rows = $derived(person.connected || busy || says.text ? 3 : 1)
   const stateText = $derived(
     saveState === 'saving' ? 'Saving' : saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Not saved'
       : draftedAt && !busy ? `Drafted ${fmtAgo(draftedAt)}` : '',
@@ -224,7 +230,7 @@
     {/if}
   </div>
   <div class="box">
-    <textarea id="message-text-{person.id}" class="textarea" rows="3" value={shown} readonly={busy}
+    <textarea id="message-text-{person.id}" class="textarea" {rows} value={shown} readonly={busy}
       bind:this={field} use:fit use:pasteAsShown aria-busy={busy} oninput={(e) => { text = e.currentTarget.value; saveState = 'idle'; boxProblem.clear(); if (problem && job) putAway = job.id }} onblur={save}
       onkeydown={(e) => stepOut(e, `person-row-${person.id}`)}></textarea>
     {#if text && !busy}
@@ -254,12 +260,12 @@
 </section>
 
 <style>
-  .first-message { display: grid; gap: var(--gap-group); }
+  .first-message { display: grid; gap: var(--gap-control); }
   .state { color: var(--ink-3); font-variant-numeric: tabular-nums; }
   /* The box is as tall as the message, see lib/fit.ts, so it never
      scrolls and needs no handle to pull it longer. */
   .box { position: relative; min-width: 0; }
-  .box .textarea { display: block; width: 100%; resize: none; overflow-y: hidden; }
+  .box .textarea { display: block; width: 100%; min-height: 0; resize: none; overflow-y: hidden; }
   /* The copy mark sits in the box's top right corner, there while the
      pointer is on the box or the keyboard is on the mark, the way a code
      block on GitHub shows its copy button. Its ground is the box's, so

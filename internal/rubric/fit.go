@@ -22,9 +22,8 @@ type Part struct {
 	Label  string
 	Points int
 	Why    string
-	// Mark says whether Why speaks for the person, 1, against, -1, or
-	// neither, 0, for the tick or the cross beside it. Who they are
-	// leaves it 0, its signals carry their own.
+	// Mark says whether the part speaks for the person, 1, against, -1,
+	// or neither, 0, which colours its name.
 	Mark int
 }
 
@@ -42,7 +41,7 @@ func PartOf(key string) string {
 	return "who"
 }
 
-// mark is a tick for half of a part or more, a cross for less than a
+// mark is for with half of a part or more, against with less than a
 // quarter, and neither between them, when it is not known or when the
 // part gives nothing.
 func mark(pts, most int, known bool) int {
@@ -452,11 +451,19 @@ func whoPart(p FitPerson, say bool) Part {
 	}
 	// What counts against says so by its name, like Employed elsewhere,
 	// and by the points, so it needs no "Against" (Tim, 22 November 2026).
+	// Opened, where each signal has a line, the line says it.
 	why := strings.Join(append(pro, contra...), ", ")
 	if why == "" {
 		why = "Nothing beyond running their own business"
 	}
-	return Part{Key: "who", Label: "Who they are", Points: pts, Why: why}
+	// A signal gives only a third of the part, or less once a round lowered
+	// it, so few points say little is known. Only points taken away speak
+	// against someone here.
+	m := mark(pts, pt.Who, true)
+	if pts >= 0 {
+		m = max(m, 0)
+	}
+	return Part{Key: "who", Label: "Who they are", Points: pts, Why: why, Mark: m}
 }
 
 func youngerPart(p FitPerson, say bool) Part {

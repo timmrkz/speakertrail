@@ -365,15 +365,21 @@ Exa's index first gave the profile text a draft is written from as it is
 now, or Tim pasted it, null while the
 app has none and a draft reads it first. See [Drafts](#drafts).
 `fit_parts` are what `fit_score` adds up, in the order the person's Why
-shows them, each with its points and why, like
-`{"key": "near", "label": "Near you", "points": 13, "why": "Bonn, about 24 km"}`.
+shows them, each with its points, its why and its mark, like
+`{"key": "near", "label": "Near you", "points": 13, "why": "Bonn, about 24 km", "mark": "for"}`.
 The keys are `who`, `active`, `near` and `younger`, in that order. Only
 `who` can be below 0, by signals against, never by more than the others
 add up to.
+`mark` is `for`, `against` or `neither`, by how much of the part it gave,
+and colours the part's name.
 Each part has `lines`, what the person shows under it, each
-`{"mark": "for" | "against" | "neither", "text", "passage", "found_in"}`:
-under `who` the signals with their passages, under the others the part's
-why, marked by how much of the part it gave.
+`{"text", "passage", "found_in"}`:
+under `who` the signals with their passages, one against ending in
+", against", or the verdict and the
+answers it comes from, an answer of no ending in ", no", and under the
+others the part's why. Folded, as the person opens,
+each part shows its `why` alone. Once the language model
+judged them, that of `who` is the verdict and its why.
 
 `PatchPerson(id, patch)` with `{"connected": true}`, `{"connected": false}`,
 `{"notes": "..."}`, `{"draft": "..."}` or `{"snooze_months": 6}` answers the person as `Person`

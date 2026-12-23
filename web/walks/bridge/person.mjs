@@ -1406,7 +1406,7 @@ const walks = [
         await page.goto(`${url}/app/people/1005`)
         const box = page.locator('.first-message textarea')
         await box.waitFor()
-        const read = () => page.evaluate(() => ({ box: document.querySelector('.first-message textarea').offsetHeight, fit: document.querySelector('.fit').getBoundingClientRect().top }))
+        const read = () => page.evaluate(() => ({ box: document.querySelector('.first-message textarea').offsetHeight, fit: document.querySelector('ul.fit').getBoundingClientRect().top }))
         const before = await read()
         if (before.box > 45) wrong.push(`the empty box is ${before.box} px tall, more than a line`)
         await page.route(`**${callPath('PatchPerson')}`, (r) => failCall(r, 'The file could not be written'))
@@ -1427,36 +1427,63 @@ const walks = [
     },
   },
   {
-    // Someone several searches found: every one can be read and reached
-    // beside the folded fit, at any width (review of #230). They stand
-    // there as links alone, and each line of them ends on the right edge
-    // of the fields (Tim, 23 December 2026, in a picture where "Found by"
-    // came first and no space stood after the comma).
-    name: 'The searches that found a person stand beside the fit, whole, and end on the right edge of the fields',
+    // Tim, 23 December 2026, of a person eight searches found, whose names
+    // took six lines: "make sure that this is maybe abbreviated so that
+    // there is just one line", and "left aligned with the column of the
+    // elements below". No words come before them, and a comma has its
+    // space, which his picture lacked. What the cut hides stays in reach,
+    // by the keyboard and by opening the fit (review of #230).
+    name: 'The searches that found a person take one line beside the folded fit, start where every why starts, and are whole once it opens',
     async run(page) {
       const wrong = []
+      const read = () => page.evaluate(() => {
+        const list = document.querySelector('.found')
+        const room = list.getBoundingClientRect()
+        const links = [...list.querySelectorAll('a')].map((a) => [...a.getClientRects()].map((r) => ({ left: r.left, right: r.right, top: Math.round(r.top) })))
+        const starts = new Map()
+        for (const r of links.flat()) starts.set(r.top, Math.min(starts.get(r.top) ?? Infinity, r.left))
+        return {
+          starts: [...starts.values()], links, room: { left: room.left, right: room.right }, scrolled: list.scrollLeft,
+          whys: [...document.querySelectorAll('.part > :last-child')].map((w) => w.getBoundingClientRect().left),
+          head: document.querySelector('.fit-head').offsetHeight, says: document.querySelector('.fit-head').innerText,
+        }
+      })
+      const aligned = (seen, how) => {
+        if ([...seen.starts, ...seen.whys].some((x) => Math.abs(x - seen.whys[0]) > 0.5)) wrong.push(`${how} the lines start at ${seen.starts.join(', ')}, the whys at ${seen.whys.join(', ')}`)
+        if (/found by/i.test(seen.says)) wrong.push(`${how} it still says ${JSON.stringify(seen.says)}`)
+      }
       for (const width of [1100, 390]) {
         await page.setViewportSize({ width, height: 820 })
         await page.goto(`${url}/app/people/1011`)
-        await page.locator('.found a').first().waitFor()
+        const links = page.getByRole('list', { name: 'Found by' }).getByRole('link')
+        await links.first().waitFor()
         await drawn(page)
-        const seen = await page.evaluate(() => {
-          const found = document.querySelector('.found')
-          const pane = document.querySelector('.person .rest').getBoundingClientRect()
-          return { over: found.scrollWidth - found.clientWidth, links: [...found.querySelectorAll('a')].map((a) => ({ what: a.textContent, inside: [...a.getClientRects()].every((r) => r.left >= pane.left && r.right <= pane.right) })), clips: getComputedStyle(found).overflowX }
-        })
-        const lines = await page.evaluate(() => {
-          const ends = new Map()
-          for (const a of document.querySelectorAll('.found a')) {
-            for (const r of a.getClientRects()) ends.set(Math.round(r.top), Math.max(ends.get(Math.round(r.top)) ?? 0, r.right))
-          }
-          return { ends: [...ends.values()], edge: document.querySelector('#notes-1011').getBoundingClientRect().right, says: document.querySelector('.fit-head').innerText }
-        })
-        if (lines.ends.length < 2) wrong.push(`at ${width} px the searches take one line, so none ends in a comma`)
-        if (lines.ends.some((e) => Math.abs(e - lines.edge) > 0.5)) wrong.push(`at ${width} px the lines end at ${lines.ends.join(', ')}, the fields at ${lines.edge}`)
-        if (/found by/i.test(lines.says)) wrong.push(`at ${width} px it still says ${JSON.stringify(lines.says)}`)
-        if (seen.links.length !== 4) wrong.push(`at ${width} px it names ${seen.links.length} searches, want 4`)
-        if (seen.over > 0 || seen.clips !== 'visible' || seen.links.some((l) => !l.inside)) wrong.push(`at ${width} px searches are cut off: ${JSON.stringify(seen)}`)
+        const folded = await read()
+        aligned(folded, `folded at ${width} px`)
+        if (folded.links.length !== 4) wrong.push(`at ${width} px it names ${folded.links.length} searches, want 4`)
+        if (folded.starts.length !== 1) wrong.push(`folded at ${width} px the searches take ${folded.starts.length} lines`)
+        const gap = folded.links[1][0].left - folded.links[0][0].right
+        if (gap < 5 || gap > 12) wrong.push(`at ${width} px ${gap} px stand between two searches, not a comma and a space`)
+
+        await links.last().focus()
+        const reached = await read()
+        const last = reached.links.at(-1)[0]
+        if (last.left < reached.room.left || last.left > reached.room.right - 20) wrong.push(`at ${width} px the last search has the focus out of sight: ${JSON.stringify(last)} in ${JSON.stringify(reached.room)}`)
+        // The words themselves, since an ellipsis can hide those of a link
+        // whose box is in view. Drawn, they leave a mark on the picture
+        // that goes when they are made see-through.
+        const clip = { x: last.left, y: last.top, width: 20, height: 16 }
+        const drawnWords = await page.screenshot({ clip })
+        await links.last().evaluate((a) => a.style.setProperty('-webkit-text-fill-color', 'transparent'))
+        if (drawnWords.equals(await page.screenshot({ clip }))) wrong.push(`at ${width} px the last search has the focus and its words are hidden`)
+        await links.last().blur()
+        if ((await read()).scrolled !== 0) wrong.push(`at ${width} px the first search does not come back once the focus leaves`)
+
+        await page.getByRole('button', { name: /^Fit/ }).click()
+        const open = await read()
+        aligned(open, `opened at ${width} px`)
+        if (open.starts.length < 2) wrong.push(`opened at ${width} px the searches still take one line`)
+        if (open.links.flat().some((r) => r.left < open.room.left || r.right > open.room.right)) wrong.push(`opened at ${width} px a search is cut: ${JSON.stringify(open)}`)
       }
       return wrong.join('\n\t')
     },

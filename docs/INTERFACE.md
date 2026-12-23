@@ -432,8 +432,11 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   is empty and none is to come. The fit is folded to the points and the
   why of each part, the verdict under Who they are whole and the others
   in one line, cut with an ellipsis. Fit opens every reason with its
-  ticks and crosses. The next person starts with it folded. In the window the app
-  opens with, someone new then fits whole, and of someone with a first
+  ticks and crosses. The next person starts with it folded. The searches
+  that found the person stand beside Fit as links, with no words before
+  them. They start where the why of each part starts, in one line cut with
+  an ellipsis, and Fit shows them all (Tim, 23 December 2026). In the
+  window the app opens with, someone new then fits whole, and of someone with a first
   message at most the last lines of the fit are left to scroll.
   `walks/bridge/person.mjs` walks it.
 - **What went wrong says so at the control that failed.** Each place

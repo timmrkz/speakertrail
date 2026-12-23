@@ -474,27 +474,28 @@
         {#key undone}<FirstMessage person={p} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}
       {/if}
 
-      {#snippet found()}
-        <!-- The searches that found them, as links alone, with no words
-             before them on screen (Tim, 23 December 2026). -->
-        <ul class="found" aria-label="Found by">
-          {#each p.sightings as s (s.source_id)}
-            <li><a href="/app/searches?q={encodeURIComponent(s.source)}" title="The search that found them">{s.source}</a></li>
-          {/each}
-        </ul>
-      {/snippet}
       {#if p.fit_parts?.length}
         <!-- One list of what the fit adds up: each part with its points and
              its why. Opened, it has a tick or a cross for each thing it
              read, the signals with their passages under Who they are,
              docs/fit-score.md. -->
-        <section class="section" aria-labelledby="fit-{p.id}">
+        <section class="section fit-section" aria-labelledby="fit-{p.id}">
           <div class="fit-head">
             <h3 id="fit-{p.id}">
               <button class="disclose label" type="button" aria-expanded={fitOpen} aria-controls="fit-parts-{p.id}" onclick={() => (fitOpen = !fitOpen)}
-                title={fitOpen ? 'Show only why for each part' : 'Show the whole reason for each part'}>Fit <span class="num">{p.fit_score}</span><span class="sr-only"> of 100</span><Turn open={fitOpen} /></button>
+                title={fitOpen ? 'Show only why for each part' : 'Show every reason and every search'}>Fit <span class="num">{p.fit_score}</span><span class="sr-only"> of 100</span><Turn open={fitOpen} /></button>
             </h3>
-            {#if p.sightings.length}{@render found()}{/if}
+            {#if p.sightings.length}
+              <!-- The searches that found them, as links alone, with no
+                   words before them on screen, and one line while folded
+                   (Tim, 23 December 2026). The keyboard brings a link past
+                   the cut into view, and leaving it brings the first back. -->
+              <ul class="found" class:ellipsis={!fitOpen} aria-label="Found by" onfocusout={(e) => (e.currentTarget.scrollLeft = 0)}>
+                {#each p.sightings as s (s.source_id)}
+                  <li><a href="/app/searches?q={encodeURIComponent(s.source)}" title="{s.source}, a search that found them">{s.source}</a></li>
+                {/each}
+              </ul>
+            {/if}
           </div>
           <ul class="fit" id="fit-parts-{p.id}">
             {#each p.fit_parts as f (f.key)}
@@ -518,8 +519,6 @@
             {/each}
           </ul>
         </section>
-      {:else if p.sightings.length}
-        {@render found()}
       {/if}
     </div>
   </article>
@@ -550,23 +549,28 @@
   .person .section { gap: var(--gap-control); }
   .top { display: grid; gap: var(--gap-group); min-width: 0; }
   .actions { display: flex; flex-wrap: wrap; gap: var(--gap-control); }
-  .fit-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gap-group); min-width: 0; line-height: 20px; }
-  .fit-head h3 { flex: none; line-height: inherit; }
+  /* The line over the fit and its parts share three columns, the points,
+     the names and the why, so the searches start where every why does.
+     They stand still as the fit opens. */
+  .person .fit-section { grid-template-columns: max-content max-content minmax(0, 1fr); column-gap: 8px; }
+  .fit-head, .fit, .fit .part { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+  .fit-head { align-items: baseline; line-height: 20px; }
+  .fit-head h3 { grid-column: 1 / 3; line-height: inherit; }
   /* The words of the line over the fit, with a chevron that turns, as the
      row of a model in Settings has it. */
   .disclose { display: flex; align-items: center; gap: 4px; margin: 0 -6px; padding: 0 6px; border: 0; background: none; line-height: inherit; cursor: pointer; border-radius: 6px; }
   .disclose:hover { background: var(--hover); }
   .disclose:active { background: var(--press); }
-  /* The comma after a search takes no room of its own, so where a line
-     ends in one, the link still ends on the right edge of the fields. */
-  .found { display: flex; flex-wrap: wrap; column-gap: 8px; font-size: 13px; color: var(--ink-3); min-width: 0; }
-  .found li { min-width: 0; }
-  .found li:not(:last-child)::after { content: ","; position: absolute; }
-  .fit-head .found { justify-content: flex-end; text-align: end; }
-  /* Each part: its points, its name and its why, in three columns that
-     stand still as the fit opens. */
-  .fit { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: var(--gap-inset) 8px; }
-  .fit .part { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: start; font-size: 13px; line-height: 20px; }
+  /* The room round it is for the ring of a link in focus, which the cut
+     would take. */
+  .found { grid-column: 3; font-size: 13px; color: var(--ink-3); min-width: 0; margin: -4px; padding: 4px; overflow-wrap: anywhere; }
+  /* An ellipsis takes the words of a link scrolled into view with it, so
+     there is none while the keyboard is in the line. */
+  .found:focus-within { text-overflow: clip; }
+  .found li { display: inline; }
+  .found li:not(:last-child)::after { content: ", "; }
+  .fit { row-gap: var(--gap-inset); }
+  .fit .part { align-items: start; font-size: 13px; line-height: 20px; }
   /* The figures' own font stands a pixel higher in its line than the
      words beside it. */
   .fit .pts { color: var(--ink-2); text-align: end; position: relative; top: 1px; }

@@ -449,7 +449,7 @@ func TestAnUpdateArrivesUnpacked(t *testing.T) {
 	var seen List
 	var progressed int64
 	src := &Source{
-		URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main",
+		Copies: []string{srv.URL + "/dev/channels.json"}, Client: srv.Client(), Own: "main",
 		Picked:   func() string { return "pr-20" },
 		Seen:     func(l List) { seen = l },
 		Progress: func(w, _ int64) { progressed = w },
@@ -491,7 +491,7 @@ func TestTheSameBuildIsNoUpdate(t *testing.T) {
 	s := &served{zip: appZip(t, "main")}
 	srv := serve(t, s)
 	s.list = listJSON(t, build(t, key, "main", "0.3.0-main.4", srv.URL+"/dev/app.zip", s.zip))
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main"}
+	src := &Source{Copies: []string{srv.URL + "/dev/channels.json"}, Client: srv.Client(), Own: "main"}
 	rel, err := newUpdater(t, src, "0.3.0-main.4", key).Check(context.Background())
 	if err != nil || rel != nil {
 		t.Errorf("offered %v, %v", rel, err)
@@ -506,7 +506,7 @@ func TestAnOlderNumberIsStillOffered(t *testing.T) {
 	s := &served{zip: appZip(t, "pr 5")}
 	srv := serve(t, s)
 	s.list = listJSON(t, build(t, key, "pr-5", "0.3.0-pr5.1", srv.URL+"/dev/app.zip", s.zip))
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Picked: func() string { return "pr-5" }}
+	src := &Source{Copies: []string{srv.URL + "/dev/channels.json"}, Client: srv.Client(), Picked: func() string { return "pr-5" }}
 	rel, err := newUpdater(t, src, "0.3.0-pr20.9", key).Check(context.Background())
 	if err != nil || rel == nil || rel.Version != "0.3.0-pr5.1" {
 		t.Errorf("offered %v, %v", rel, err)
@@ -520,7 +520,7 @@ func TestABuildSignedByAnybodyElseIsRefused(t *testing.T) {
 	s := &served{zip: appZip(t, "not ours")}
 	srv := serve(t, s)
 	s.list = listJSON(t, build(t, theirs, "main", "9.9.9", srv.URL+"/dev/app.zip", s.zip))
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main"}
+	src := &Source{Copies: []string{srv.URL + "/dev/channels.json"}, Client: srv.Client(), Own: "main"}
 	u := newUpdater(t, src, "0.3.0-main.4", ours)
 	if rel, err := u.Check(context.Background()); err != nil || rel == nil {
 		t.Fatalf("check: %v, %v", rel, err)
@@ -542,7 +542,7 @@ func TestASwappedZipIsRefused(t *testing.T) {
 	signed := appZip(t, "signed")
 	s.list = listJSON(t, build(t, key, "main", "9.9.9", srv.URL+"/dev/app.zip", signed))
 	s.zip = appZip(t, "swapped")
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main"}
+	src := &Source{Copies: []string{srv.URL + "/dev/channels.json"}, Client: srv.Client(), Own: "main"}
 	u := newUpdater(t, src, "0.3.0-main.4", key)
 	if _, err := u.Check(context.Background()); err != nil {
 		t.Fatal(err)
@@ -559,7 +559,7 @@ func TestADownloadLargerThanPromisedStops(t *testing.T) {
 	s := &served{zip: appZip(t, "x"), extra: 1 << 20}
 	srv := serve(t, s)
 	s.list = listJSON(t, build(t, key, "main", "9.9.9", srv.URL+"/dev/app.zip", s.zip))
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main"}
+	src := &Source{Copies: []string{srv.URL + "/dev/channels.json"}, Client: srv.Client(), Own: "main"}
 	u := newUpdater(t, src, "0.3.0-main.4", key)
 	if _, err := u.Check(context.Background()); err != nil {
 		t.Fatal(err)
@@ -575,7 +575,7 @@ func TestAMissingListIsAnError(t *testing.T) {
 	t.Parallel()
 	key := testKey(t)
 	srv := serve(t, &served{})
-	src := &Source{URL: srv.URL + "/nowhere.json", Client: srv.Client(), Retries: quick}
+	src := &Source{Copies: []string{srv.URL + "/nowhere.json"}, Client: srv.Client()}
 	if _, err := newUpdater(t, src, "1", key).Check(context.Background()); err == nil {
 		t.Error("no error")
 	}
@@ -706,12 +706,12 @@ func TestABuildOfferedAsAnotherIsRefused(t *testing.T) {
 	s.list = listJSON(t, b)
 
 	// An app from before claims takes it, which is the hole.
-	before := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main"}
+	before := &Source{Copies: []string{srv.URL + "/dev/channels.json"}, Client: srv.Client(), Own: "main"}
 	if rel, err := newUpdater(t, before, "0.3.0-main.4", key).Check(context.Background()); err != nil || rel == nil {
 		t.Fatalf("without the claim checked it was not even offered, so this proves nothing: %v, %v", rel, err)
 	}
 
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main",
+	src := &Source{Copies: []string{srv.URL + "/dev/channels.json"}, Client: srv.Client(), Own: "main",
 		Key: key.Public().(ed25519.PublicKey)}
 	u := newUpdater(t, src, "0.3.0-main.4", key)
 	rel, err := u.Check(context.Background())

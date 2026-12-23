@@ -15,7 +15,6 @@ package updates
 import (
 	"crypto/ed25519"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -36,23 +35,16 @@ type Order struct {
 
 // Take says whether the build may be taken, and when it may, notes when
 // it was made. A build signed as made before the newest taken of its
-// channel is refused. One without a signed time is taken only while
-// nothing of its channel has been taken with one, so the entries from
-// before orders were signed still work until their next build.
+// channel is refused, and so is one without a signed time.
 func (o *Order) Take(public ed25519.PublicKey, b Build) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.load()
-	newest, known := o.made[b.Channel]
-	err := VerifyOrder(public, b)
-	switch {
-	case errors.Is(err, errNoOrder) && !known:
-		return nil
-	case errors.Is(err, errNoOrder):
-		return fmt.Errorf("the build of %s %s, and this app already took one that is, so it is not installed", b.Channel, err)
-	case err != nil:
+	if err := VerifyOrder(public, b); err != nil {
 		return err
-	case b.Made.Before(newest):
+	}
+	newest := o.made[b.Channel]
+	if b.Made.Before(newest) {
 		return &OlderError{Build: b, Newest: newest}
 	}
 	if !b.Made.Equal(newest) {

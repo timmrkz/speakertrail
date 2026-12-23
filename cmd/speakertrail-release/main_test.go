@@ -139,29 +139,32 @@ func TestANewKeyIsNotMadeOverAnOldOne(t *testing.T) {
 // On the real disk: the release tool signs the entries as files.
 func TestTheListLeavesOutWhatNoAppWouldTake(t *testing.T) {
 	key := release(t)
-	good := signed(t, "main", "main")
-	pr := signed(t, "pr-58", "#58 Small things")
+	good := entryUp(t, key, "main", at)
+	pr := entryUp(t, key, "pr-58", at)
 
 	// An entry signed with another key, the way a leaked or old key
 	// would sign one.
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
-	forged := readBuild(t, pr)
-	forged.Channel = "pr-59"
-	digest, _ := hex.DecodeString(forged.SHA256)
-	forged.Signature = updates.Sign(other, digest)
-	forgedPath := filepath.Join(t.TempDir(), "forged.json")
-	data, _ := json.Marshal(forged)
-	if err := os.WriteFile(forgedPath, data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	entries := map[string][]byte{}
-	for name, path := range map[string]string{"channel-main.json": good, "channel-pr-58.json": pr, "channel-pr-59.json": forgedPath} {
-		data, err := os.ReadFile(path)
-		if err != nil {
+	changed := func(channel string, change func(*updates.Build)) []byte {
+		var b updates.Build
+		if err := json.Unmarshal(entryUp(t, key, channel, at), &b); err != nil {
 			t.Fatal(err)
 		}
-		entries[name] = data
+		change(&b)
+		return mustMarshal(t, b)
+	}
+	entries := map[string][]byte{
+		"channel-main.json":  good,
+		"channel-pr-58.json": pr,
+		"channel-pr-59.json": changed("pr-59", func(b *updates.Build) {
+			digest, _ := hex.DecodeString(b.SHA256)
+			b.Signature = updates.Sign(other, digest)
+		}),
+		// Without its claim, or the signed time of its run, an entry says
+		// nothing about which build it is.
+		"channel-pr-60.json": changed("pr-60", func(b *updates.Build) { b.Claim = "" }),
+		"channel-pr-61.json": changed("pr-61", func(b *updates.Build) { b.Order = "" }),
+		"channel-pr-62.json": changed("pr-62", func(b *updates.Build) { b.Made = b.Made.Add(time.Hour) }),
 	}
 	now := time.Date(2026, 11, 27, 21, 0, 0, 500, time.UTC)
 	l, err := makeList(entries, map[string]string{"pr-58": "0123456789abcdef"}, nil, nil, map[string]bool{"pr-58": true}, nil, nil,
@@ -174,7 +177,7 @@ func TestTheListLeavesOutWhatNoAppWouldTake(t *testing.T) {
 		channels = append(channels, b.Channel)
 	}
 	if strings.Join(channels, " ") != "main pr-58" {
-		t.Errorf("the list holds %v, want main and pr-58 and not the forged pr-59", channels)
+		t.Errorf("the list holds %v, want main and pr-58, the ones signed whole", channels)
 	}
 	if b, _ := l.Find("pr-58"); b.Newest != "0123456789ab" {
 		t.Errorf("pr-58's newest commit is %q", b.Newest)

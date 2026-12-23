@@ -38,17 +38,16 @@ import (
 // Repository is where the app's code and its builds live.
 const Repository = "https://github.com/timmrkz/speakertrail"
 
-// ListURL is where every development build looks for the channel list: a
-// file of the release called dev in this repository, which the build
-// workflow writes again whenever a channel gets a new build.
-const ListURL = Repository + "/releases/download/dev/channels.json"
-
-// ListCopies are the two copies of the channel list. GitHub cannot replace
+// ListCopies are the two copies of the channel list, where every
+// development build looks for it: files of the release called dev in this
+// repository, which the publish workflow writes again whenever a channel
+// gets a new build. GitHub cannot replace
 // a release file in one step, so a list replaced at one address is missing
 // for a moment, and for as long again as GitHub takes to serve the new
 // one. The workflow writes the list to the older copy each time and
-// leaves the newer alone, so one is always there. ListURL stays for the
-// builds made before the copies.
+// leaves the newer alone, so one is always there. FrameFairy keeps a third
+// at the first address, for its builds made before the copies. Speaker
+// Trail has none, its first build read the copies.
 var ListCopies = []string{
 	Repository + "/releases/download/dev/channels-a.json",
 	Repository + "/releases/download/dev/channels-b.json",
@@ -100,9 +99,8 @@ type Build struct {
 	// signature above says only that a zip is one of ours, so any zip ever
 	// signed could be offered under any channel and any version, an old
 	// build of main as the newest, a pull request's as main. With the claim
-	// it can only be offered as what it was signed as. Empty in an entry
-	// from before claims were made, which an app that checks claims does
-	// not install.
+	// it can only be offered as what it was signed as. An entry without
+	// one is refused.
 	Claim     string    `json:"claim,omitempty"`
 	Published time.Time `json:"published"`
 	// Made is when the run that built it was created, which a run made
@@ -110,8 +108,8 @@ type Build struct {
 	// is installed and that time together, see OrderMessage. So a build
 	// is known to be newer or older than another of its channel, and an
 	// older one, an entry put back or a run of an old commit made again,
-	// is never taken in place of a newer one, see Order. Both empty in an
-	// entry from before they were signed.
+	// is never taken in place of a newer one, see Order. An entry without
+	// them is refused.
 	Made  time.Time `json:"made,omitzero"`
 	Order string    `json:"order,omitempty"`
 	// Stored is the same build as a zip that stores its files as they
@@ -554,8 +552,7 @@ func SignClaim(key ed25519.PrivateKey, b Build) string {
 func VerifyClaim(public ed25519.PublicKey, b Build) error {
 	if b.Claim == "" {
 		return fmt.Errorf("the build of %s was published without a claim, the signature that "+
-			"says which build it is, so it is not installed. Every build published once claims "+
-			"are signed on main carries one", b.Channel)
+			"says which build it is, so it is not installed", b.Channel)
 	}
 	sig, err := base64.StdEncoding.DecodeString(b.Claim)
 	if err != nil || !ed25519.Verify(public, ClaimMessage(b), sig) {
@@ -580,13 +577,11 @@ func SignOrder(key ed25519.PrivateKey, b Build) string {
 	return base64.StdEncoding.EncodeToString(ed25519.Sign(key, OrderMessage(b)))
 }
 
-// errNoOrder is an entry from before orders were signed.
-var errNoOrder = errors.New("it was published without the signature that says when it was made")
-
 // VerifyOrder checks that an entry is signed as made when it says.
 func VerifyOrder(public ed25519.PublicKey, b Build) error {
 	if b.Order == "" || b.Made.IsZero() {
-		return errNoOrder
+		return fmt.Errorf("the build of %s was published without the signature that says when "+
+			"it was made, so it is not installed", b.Channel)
 	}
 	sig, err := base64.StdEncoding.DecodeString(b.Order)
 	if err != nil || !ed25519.Verify(public, OrderMessage(b), sig) {

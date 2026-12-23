@@ -128,7 +128,9 @@ Mac](#built-on-this-mac).
    [BUILD.md](BUILD.md#the-language-model). CI's `macos` job stays on
    Apple silicon, since it runs the tests it builds.
 3. `speakertrail-release channels` writes the channel list again from every
-   entry, as `channels-a.json` and `channels-b.json` in `dev`. A pull
+   entry, to the older of its two copies in `dev`, `channels-a.json` and
+   `channels-b.json`, so the newer one is there the whole time. An entry
+   without its claim or its signed time is left out. A pull
    request that closed leaves the list. Of the newest two hundred that are
    not open any more, the list names those merged as `merged` and those
    closed without a merge as `closed`. A newer commit whose build failed
@@ -372,8 +374,8 @@ Each entry carries `made`, when the run that built it was started, and
 A run started again keeps the time of its first start, so a rerun of an
 old commit is never newer than what came after it. The app keeps the
 newest time it took of each channel in `update-order.json` beside
-`updates.json`, and refuses a build of that channel made before it, or
-one without a signed time once it took one with. So whoever can write
+`updates.json`, and refuses a build of that channel made before it, and
+any build without a signed time. So whoever can write
 the release cannot put back an older entry, signed as it was then, with
 a bug fixed since. Going back is picking main or another pull request,
 never an older build of the same channel.

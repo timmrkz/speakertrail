@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"io"
 	"os"
@@ -24,11 +25,7 @@ func TestWritingTheListSaysWhatIsComingAndTakesAwayWhatEnded(t *testing.T) {
 	key := release(t)
 	gh := newFakeHub(at)
 	for _, channel := range []string{"main", "pr-58", "pr-59", "pr-60"} {
-		data, err := os.ReadFile(signed(t, channel, channel))
-		if err != nil {
-			t.Fatal(err)
-		}
-		gh.put("channel-"+channel+".json", data, at.Add(-time.Hour))
+		gh.put("channel-"+channel+".json", entryUp(t, key, channel, at.Add(-time.Hour)), at.Add(-time.Hour))
 	}
 	gh.put("channels-a.json", []byte("{}"), at.Add(-2*time.Hour))
 	gh.put("channels-b.json", []byte("{}"), at.Add(-time.Hour))
@@ -82,8 +79,8 @@ func TestWritingTheListSaysWhatIsComingAndTakesAwayWhatEnded(t *testing.T) {
 	if l.Ended("pr-59") != "merged" {
 		t.Errorf("pr-59 is said to be %q", l.Ended("pr-59"))
 	}
-	if !slices.Contains(gh.doneWith("rename"), "rename next-channels.json channels.json") {
-		t.Errorf("channels.json was not renamed into place: %v", gh.doneWith(""))
+	if got := gh.doneWith("upload"); !slices.Equal(got, []string{"upload channels-a.json"}) {
+		t.Errorf("put up %v, not the older copy of the list alone", got)
 	}
 	if !slices.Contains(gh.doneWith("remove"), "remove app-pr-12-0.1.0-pr12.0000000.zip") {
 		t.Errorf("a zip no entry points at stayed: %v", gh.doneWith("remove"))
@@ -113,11 +110,7 @@ func TestWritingTheListSaysMainsNewestCommitDidNotBuild(t *testing.T) {
 		{[2]string{"completed", "success"}, headSHA[:12], "", ended},
 	} {
 		gh := newFakeHub(at)
-		data, err := os.ReadFile(signed(t, "main", "main"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		gh.put("channel-main.json", data, at.Add(-time.Hour))
+		gh.put("channel-main.json", entryUp(t, key, "main", at.Add(-time.Hour)), at.Add(-time.Hour))
 		gh.main = headSHA
 		gh.runs["main"] = []buildsRun{{id: "1", commit: headSHA, status: c.state[0], conclusion: c.state[1], ended: ended}}
 		none := func([]string) map[string]updates.Parts { return map[string]updates.Parts{} }
@@ -221,5 +214,43 @@ func TestAPublishStuckBeforeTheEnvironmentIsCancelled(t *testing.T) {
 	}
 	if got := gh.doneWith("cancel"); !slices.Equal(got, []string{"cancel 1"}) {
 		t.Errorf("cancelled %v", got)
+	}
+}
+
+// GitHub answered an upload with 502 and kept its name with nothing
+// behind it, as it did a build's zip on 23 December 2026. That copy of
+// the list is the last one put up and no list at all, so the next write
+// takes its place and never the whole copy's, however often GitHub
+// fails, and a publish reads the whole one.
+//
+// On the real disk: release-now writes files for the steps after it.
+func TestACopyGitHubFailedToTakeNeverCostsTheOther(t *testing.T) {
+	t.Parallel()
+	gh := newFakeHub(at)
+	whole := []byte(`{"channels":[]}`)
+	gh.put("channels-a.json", whole, at.Add(-time.Hour))
+	gh.put("channels-b.json", []byte("older"), at.Add(-2*time.Hour))
+	gh.empty["channels-a.json"], gh.empty["channels-b.json"] = true, true
+	for range 3 {
+		if err := uploadList(gh, []byte("new"), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if got := gh.files["channels-a.json"]; !bytes.Equal(got, whole) {
+			t.Fatalf("the whole copy became %q", got)
+		}
+	}
+	out := t.TempDir()
+	if err := releaseNow(gh, "main", out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(out, channelsNow)); err != nil || !bytes.Equal(got, whole) {
+		t.Errorf("a publish reads the list %q, %v", got, err)
+	}
+	gh.empty = map[string]bool{}
+	if err := uploadList(gh, []byte("new"), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := gh.files["channels-a.json"], gh.files["channels-b.json"]; !bytes.Equal(a, whole) || string(b) != "new" {
+		t.Errorf("once GitHub takes files again the copies are %q and %q", a, b)
 	}
 }

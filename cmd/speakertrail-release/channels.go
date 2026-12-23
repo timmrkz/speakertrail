@@ -322,11 +322,14 @@ func uploadList(gh releaseHub, data []byte, log io.Writer) error {
 }
 
 // listCopies says which of the two copies of the channel list among the
-// release's files was put up last, and which before it or not at all.
+// release's files was put up last, and which before it or not at all. A
+// copy GitHub failed to take keeps its name with nothing behind it, and
+// counts as not there. By its time it is the newer one, so the next list
+// would take the place of the only whole one.
 func listCopies(all []hubAsset) (newer, older string) {
 	copies := map[string]time.Time{}
 	for _, a := range all {
-		if a.name == "channels-a.json" || a.name == "channels-b.json" {
+		if a.size > 0 && (a.name == "channels-a.json" || a.name == "channels-b.json") {
 			copies[a.name] = a.updated
 		}
 	}

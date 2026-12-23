@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -212,5 +214,43 @@ func TestAPublishStuckBeforeTheEnvironmentIsCancelled(t *testing.T) {
 	}
 	if got := gh.doneWith("cancel"); !slices.Equal(got, []string{"cancel 1"}) {
 		t.Errorf("cancelled %v", got)
+	}
+}
+
+// GitHub answered an upload with 502 and kept its name with nothing
+// behind it, as it did a build's zip on 23 December 2026. That copy of
+// the list is the last one put up and no list at all, so the next write
+// takes its place and never the whole copy's, however often GitHub
+// fails, and a publish reads the whole one.
+//
+// On the real disk: release-now writes files for the steps after it.
+func TestACopyGitHubFailedToTakeNeverCostsTheOther(t *testing.T) {
+	t.Parallel()
+	gh := newFakeHub(at)
+	whole := []byte(`{"channels":[]}`)
+	gh.put("channels-a.json", whole, at.Add(-time.Hour))
+	gh.put("channels-b.json", []byte("older"), at.Add(-2*time.Hour))
+	gh.empty["channels-a.json"], gh.empty["channels-b.json"] = true, true
+	for range 3 {
+		if err := uploadList(gh, []byte("new"), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if got := gh.files["channels-a.json"]; !bytes.Equal(got, whole) {
+			t.Fatalf("the whole copy became %q", got)
+		}
+	}
+	out := t.TempDir()
+	if err := releaseNow(gh, "main", out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(out, channelsNow)); err != nil || !bytes.Equal(got, whole) {
+		t.Errorf("a publish reads the list %q, %v", got, err)
+	}
+	gh.empty = map[string]bool{}
+	if err := uploadList(gh, []byte("new"), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := gh.files["channels-a.json"], gh.files["channels-b.json"]; !bytes.Equal(a, whole) || string(b) != "new" {
+		t.Errorf("once GitHub takes files again the copies are %q and %q", a, b)
 	}
 }

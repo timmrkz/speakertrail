@@ -1465,6 +1465,18 @@ const walks = [
         const gap = folded.links[1][0].left - folded.links[0][0].right
         if (gap < 5 || gap > 12) wrong.push(`at ${width} px ${gap} px stand between two searches, not a comma and a space`)
 
+        // The second is half cut at 1100 px, and longer than the line at 390.
+        if (width === 1100) {
+          const half = folded.links[1][0]
+          if (half.left > folded.room.right || half.right < folded.room.right) wrong.push('the second search is not half cut, so this shows nothing')
+          await page.getByRole('button', { name: /^Fit/ }).focus()
+          await page.keyboard.press('Tab')
+          await page.keyboard.press('Tab')
+          const seen = await read()
+          const second = seen.links[1][0]
+          // The line scrolls in whole pixels.
+          if (second.left < seen.room.left - 1 || second.right > seen.room.right + 1) wrong.push(`the second search has the focus and is half cut: ${JSON.stringify(second)} in ${JSON.stringify(seen.room)}`)
+        }
         await links.last().focus()
         const reached = await read()
         const last = reached.links.at(-1)[0]

@@ -489,8 +489,11 @@
               <!-- The searches that found them, as links alone, with no
                    words before them on screen, and one line while folded
                    (Tim, 23 December 2026). The keyboard brings a link past
-                   the cut into view, and leaving it brings the first back. -->
-              <ul class="found" class:ellipsis={!fitOpen} aria-label="Found by" onfocusout={(e) => (e.currentTarget.scrollLeft = 0)}>
+                   the cut into view, a half cut one too, which the browser
+                   leaves as it is, and leaving it brings the first back. -->
+              <ul class="found" class:ellipsis={!fitOpen} aria-label="Found by"
+                onfocusin={(e) => { const link = e.target as HTMLElement; if (link.matches(':focus-visible')) link.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }}
+                onfocusout={(e) => (e.currentTarget.scrollLeft = 0)}>
                 {#each p.sightings as s (s.source_id)}
                   <li><a href="/app/searches?q={encodeURIComponent(s.source)}" title="{s.source}, a search that found them">{s.source}</a></li>
                 {/each}

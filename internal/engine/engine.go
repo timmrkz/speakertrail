@@ -621,10 +621,9 @@ func (e *Engine) Paste(id int64, text string, hrefs []string, added bool) (named
 		if own := search.OwnLink(hrefs, prof.Name); own != "" && d.PersonByProfile(own) == nil {
 			d.KnownAs(p, own)
 		}
-		// The page's About may state years of work, which make them older
-		// than the jobs Exa read.
+		// The page may say more of their age than what Exa read.
 		l := &p.LinkedIn
-		l.BornAbout, l.AgeReason = reread(l.BornAbout, l.AgeReason, prof.Text, now.Year())
+		l.BornAbout, l.AgeReason = rubric.Likely(nil, l.BornAbout, l.AgeReason, l.Headline, prof.Text, now.Year())
 		score(p, now)
 		// The going run no longer waits for them, nor counts them.
 		if run := d.Run(runID); run != nil && !p.ToRead && !slices.ContainsFunc(run.Reads, func(r store.Read) bool { return r.PersonID == id }) {
@@ -1186,7 +1185,7 @@ func Guest(prof search.Profile, now, activeSince time.Time, exclusions []string)
 	if wrote, known := rubric.Writing(prof.Text); known && wrote.IsZero() {
 		return false
 	}
-	_, _, roles := career(prof.Career)
+	roles := career(prof.Career)
 	if _, out := rubric.Excluded(prof.Headline+" "+roles, exclusions); out {
 		return false
 	}
@@ -1197,53 +1196,24 @@ func Guest(prof search.Profile, now, activeSince time.Time, exclusions []string)
 // maxRoles is how many roles held now are kept of a profile.
 const maxRoles = 3
 
-// careerOf is career, except that an age the headline gives, like "19
-// year old student", beats the guess from the years on the profile. Tim
-// saw "19 year old student" shown as about 25 on 10 November 2026.
+// careerOf is what a profile a search answered says: the likely year of
+// birth, by the jobs and the education in the answer and all of the text,
+// see rubric.Likely, with what shows it, and the roles held now, see
+// career.
 func careerOf(prof search.Profile, now time.Time) (born int, reason, roles string) {
-	born, reason, roles = career(prof.Career)
-	born, reason = reread(born, reason, prof.Text, now.Year())
-	if age := rubric.StatedAge(prof.Headline); age > 0 {
-		born, reason = now.Year()-age, fmt.Sprintf("Headline says %d in %d", age, now.Year())
+	in := make([]rubric.Step, 0, len(prof.Career))
+	for _, s := range prof.Career {
+		in = append(in, rubric.Step{Education: s.Education, Title: s.Title, Org: s.Org, From: s.From, To: s.To})
 	}
-	return born, reason, roles
+	born, reason = rubric.Likely(in, 0, "", prof.Headline, prof.Text, now.Year())
+	return born, reason, career(prof.Career)
 }
 
-// reread is the year of birth the jobs, the education and the years of
-// work in a profile text point to, see rubric.StepsOf and
-// rubric.WorkedSince, when it makes the person older than born, or born
-// as it is. An age the headline states is never changed. An age the
-// years of work gave before is read again, so it can also get younger or
-// not known, when a newer rubric reads the text better. So is an age
-// whose step the text shows, see rubric.Shown, so a step a newer rubric
-// reads as younger, like an apprenticeship listed as a job, makes the
-// person younger too.
-func reread(born int, reason, text string, year int) (int, string) {
-	if strings.HasPrefix(reason, "Headline says") {
-		return born, reason
-	}
-	steps := rubric.StepsOf(text)
-	if rubric.FromWork(reason) {
-		born, reason = 0, ""
-	}
-	b, why := rubric.BornAbout(steps)
-	if b > 0 && (born == 0 || b < born || rubric.Shown(reason, steps)) {
-		born, reason = b, why
-	}
-	if b, why := rubric.WorkedSince(text, year); b > 0 && (born == 0 || b < born) {
-		return b, why
-	}
-	return born, reason
-}
-
-// career reads what a profile's jobs and education show: the likely year
-// of birth with the step that shows it, and the roles held now. The list
-// itself is not kept.
-func career(steps []search.Step) (born int, reason, roles string) {
-	in := make([]rubric.Step, 0, len(steps))
+// career is the roles a profile's jobs show as held now. The list itself
+// is not kept.
+func career(steps []search.Step) string {
 	var now []string
 	for _, s := range steps {
-		in = append(in, rubric.Step{Education: s.Education, Title: s.Title, Org: s.Org, From: s.From, To: s.To})
 		if s.Education || s.To != 0 || s.Title == "" || len(now) == maxRoles {
 			continue
 		}
@@ -1253,8 +1223,7 @@ func career(steps []search.Step) (born int, reason, roles string) {
 		}
 		now = append(now, role)
 	}
-	born, reason = rubric.BornAbout(in)
-	return born, reason, strings.Join(now, " · ")
+	return strings.Join(now, " · ")
 }
 
 // rescore scores again everyone an older rubric scored. The rubric takes
@@ -1263,8 +1232,8 @@ func career(steps []search.Step) (born int, reason, roles string) {
 // nothing changed meanwhile.
 func (e *Engine) rescore() error {
 	start, now := time.Now(), e.Store.Now()
-	// Each person as they are, and the age the years of work in their
-	// profile text point to, which a newer rubric may read better.
+	// Each person as they are, and the age their profile points to, which
+	// a newer rubric may read better.
 	todo := map[int64]rubric.Person{}
 	aged := map[int64]rubric.Person{}
 	e.Store.Read(func(d *store.Data) {
@@ -1272,7 +1241,10 @@ func (e *Engine) rescore() error {
 			if p.Rubric != rubric.Version {
 				in := rubricPerson(p, now)
 				todo[p.ID] = in
-				in.BornAbout, in.AgeReason = reread(in.BornAbout, in.AgeReason, p.LinkedIn.Text, now.Year())
+				if p.Rubric < 11 {
+					in.AgeReason = rubric.OnlyShown(in.AgeReason)
+				}
+				in.BornAbout, in.AgeReason = rubric.Likely(nil, in.BornAbout, in.AgeReason, p.LinkedIn.Headline, p.LinkedIn.Text, readIn(p, now))
 				aged[p.ID] = in
 			}
 		}
@@ -1301,6 +1273,15 @@ func (e *Engine) rescore() error {
 	})
 	e.log().Info("people scored again by a newer rubric", "people", len(done), "rubric", rubric.Version, "ms", time.Since(start).Milliseconds())
 	return err
+}
+
+// readIn is the year a person's profile text was read in, which what it
+// says of years counts from, or now's when that is not known.
+func readIn(p *store.Person, now time.Time) int {
+	if at := p.LinkedIn.TextAt; !at.IsZero() {
+		return at.Year()
+	}
+	return now.Year()
 }
 
 // rubricPerson is what the rubric reads of a person.

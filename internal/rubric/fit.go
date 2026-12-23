@@ -478,6 +478,10 @@ func youngerPart(p FitPerson, say bool) Part {
 	age := Age(p.BornAbout, p.Now)
 	// Points whole first, so no fraction near a half rounds the wrong way.
 	part.Points = int(math.Round(math.Max(float64(-2*most), math.Min(float64(most), float64(most*(OldUntil-age))/float64(OldUntil-YoungUntil)))))
+	if OnlyYounger(p.AgeReason) {
+		// They are at least that old, so it never speaks for them (#208).
+		part.Points = min(part.Points, 0)
+	}
 	part.Mark = mark(part.Points, most, true)
 	if !say {
 		return part

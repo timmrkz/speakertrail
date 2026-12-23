@@ -64,7 +64,7 @@ type inventedPerson struct {
 // more with 60 days than with 7.
 var inventedPeople = []inventedPerson{
 	{"Lea Probe", "Personal Trainerin | Selbstständig", "Personal Trainerin, Selbstständig", "Köln", 2000, "Bachelor from 2019", 3, 2, 101, false, nil},
-	{"Tom Muster", "Gründer @ Probe Gym", "Gründer, Probe Gym", "Düsseldorf", 1986, "First job from 2008", 40, 11, 102, true, nil},
+	{"Tom Muster", "Gründer @ Probe Gym", "Gründer, Probe Gym", "Düsseldorf", 1986, "First job shown from 2008", 40, 11, 102, true, nil},
 	{"Sara Probe", "Gründerin | Online-Marketing für Coaches", "Gründerin, Online-Marketing für Coaches", "Köln", 1998, "Bachelor from 2017", 5, 20, 104, false, nil},
 	{"Mia Beispiel", "Yogalehrerin mit eigenem Studio", "Yogalehrerin und Inhaberin, Studio Beispiel", "Bonn", 1999, "Bachelor from 2018", 9, 29, 103, false, nil},
 	{"Jan Probst", "Gen Z Unternehmer | Gründer von Probst Media", "Gründer, Probst Media", "Essen", 2003, "School until 2022", 1, 38, 104, false, nil},
@@ -74,9 +74,9 @@ var inventedPeople = []inventedPerson{
 	{"Paul Muster", "Life Coach | Selbstständig seit 2021", "Life Coach, Selbstständig", "Bonn", 1991, "Bachelor from 2010", 100, 74, 101, false, nil},
 	// Founded something, but works at another organisation, so it stands
 	// below the owners (Tim, 22 November 2026).
-	{"Nele Muster", "Mitgründerin, Probe Studio und Digitale Projekte beim Beispielverein", "Mitgründerin, Probe Studio · Digitale Projekte, Beispielverein", "Köln", 2000, "First job from 2021", 14, 83, 101, false, nil},
+	{"Nele Muster", "Mitgründerin, Probe Studio und Digitale Projekte beim Beispielverein", "Mitgründerin, Probe Studio · Digitale Projekte, Beispielverein", "Köln", 2000, "Bachelor from 2019", 14, 83, 101, false, nil},
 	{"Ida Beispiel", "Keramikerin mit eigener Werkstatt", "Keramikerin und Inhaberin, Werkstatt Beispiel", "Köln", 1997, "Bachelor from 2016", 4, 20 * 24, 106, false, nil},
-	{"Ben Probe", "Inhaber, Probe Laufladen", "Inhaber, Probe Laufladen", "Essen", 1998, "First job from 2017", 8, 45 * 24, 108, false, []int64{107, 104, 101}},
+	{"Ben Probe", "Inhaber, Probe Laufladen", "Inhaber, Probe Laufladen", "Essen", 1998, "Bachelor from 2017", 8, 45 * 24, 108, false, []int64{107, 104, 101}},
 }
 
 // inventedTexts are the profiles and Tim's notes of some of the invented

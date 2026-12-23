@@ -997,7 +997,7 @@ func TestAnAgeNoLongerSureOpensAgain(t *testing.T) {
 }
 
 // The language model's age wins over the dated steps once it judged the
-// person, and the age cut goes by it: someone the steps make 46 whom it
+// person, and the age cut goes by it: someone the steps make 41 whom it
 // reads as 36 is open again, and someone the steps make 30 whom it reads
 // as 52 is rejected. Whom it gave an age it does not judge again on the
 // same brief and text. Tim, 9 December 2026: "We just need to get better
@@ -1008,13 +1008,13 @@ func TestTheModelsAgeDecides(t *testing.T) {
 	s, _ := d.AddSearch("Keramik Köln", 0, t0)
 	add := func(n, born int) *Person {
 		p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-jahre-%d", n), Name: fmt.Sprintf("Probe Jahre%d", n), Headline: "Inhaberin, Probe Keramik", Roles: "Inhaberin, Probe Keramik",
-			City: "Köln", BornAbout: born, AgeReason: "First job from 2002", LastActive: t0.Add(-48 * time.Hour), Text: fmt.Sprintf("# Probe Jahre%d\n\nKeramik.", n)}, s, 0, t0)
+			City: "Köln", BornAbout: born, AgeReason: "First job from 2007", LastActive: t0.Add(-48 * time.Hour), Text: fmt.Sprintf("# Probe Jahre%d\n\nKeramik.", n)}, s, 0, t0)
 		p.LinkedIn.LastWrote, p.LinkedIn.Wrote = t0.Add(-48*time.Hour), true
 		return p
 	}
-	steps, model := add(1, t0.Year()-46), add(2, t0.Year()-30)
+	steps, model := add(1, t0.Year()-41), add(2, t0.Year()-30)
 	d.CutLongTail(t0)
-	if AutoRejectedBecause(steps) != "Likely 46, over 40" || model.Rejected() {
+	if AutoRejectedBecause(steps) != "Likely 41, over 40" || model.Rejected() {
 		t.Fatalf("before judging: %q, %v", AutoRejectedBecause(steps), model.Rejected())
 	}
 	judge := func(p *Person, age int, why string) bool {
@@ -1053,7 +1053,7 @@ func TestTheModelsAgeDecides(t *testing.T) {
 	// A report says both ages, the model's and the steps'.
 	shared, _ := d.share(t0)
 	for _, sh := range shared {
-		if sh.ID == model.ID && (sh.BornAbout != t0.Year()-52 || sh.StepsBornAbout != t0.Year()-30 || sh.StepsAgeReason != "First job from 2002") {
+		if sh.ID == model.ID && (sh.BornAbout != t0.Year()-52 || sh.StepsBornAbout != t0.Year()-30 || sh.StepsAgeReason != "First job from 2007") {
 			t.Errorf("the report says %d, %d, %q", sh.BornAbout, sh.StepsBornAbout, sh.StepsAgeReason)
 		}
 	}
@@ -1063,7 +1063,18 @@ func TestTheModelsAgeDecides(t *testing.T) {
 	if !slices.Contains(d.ToJudge(t0), steps.ID) {
 		t.Errorf("a judgement that lost its age is not judged again: %v", d.ToJudge(t0))
 	}
-	// An age the headline states beats the model's.
+	// An age of the model's that a dated step rules out does not count,
+	// like someone of 52 who began a Diplom at 7, and the steps' age does.
+	model.LinkedIn.BornAbout, model.LinkedIn.AgeReason = t0.Year()-65, "Diplom from 1981"
+	if born, why := model.Born(); born != t0.Year()-65 || why != "Diplom from 1981" || model.AgeFromModel() {
+		t.Errorf("52 at a Diplom begun at 7: born %d, %q", born, why)
+	}
+	// An age the headline states beats the model's, as a year of birth
+	// does.
+	model.LinkedIn.BornAbout, model.LinkedIn.AgeReason = 1981, "Profile says born in 1981"
+	if born, _ := model.Born(); born != 1981 {
+		t.Errorf("the year of birth they give became %d", born)
+	}
 	model.LinkedIn.BornAbout, model.LinkedIn.AgeReason = t0.Year()-29, "Headline says 29 in 2026"
 	if born, _ := model.Born(); born != t0.Year()-29 {
 		t.Errorf("the headline's age became %d", born)
@@ -1080,7 +1091,7 @@ func TestBackFromRejectedIsNewAgain(t *testing.T) {
 	s, _ := d.AddSearch("Keramik Köln", 0, t0)
 	add := func(n int, found time.Time) *Person {
 		p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-zurueck-%d", n), Name: fmt.Sprintf("Probe Zurück%d", n), Headline: "Inhaberin, Probe Keramik", Roles: "Inhaberin, Probe Keramik",
-			City: "Köln", BornAbout: t0.Year() - 46, AgeReason: "First job from 2002", LastActive: found, Text: fmt.Sprintf("# Probe Zurück%d\n\nKeramik.", n)}, s, 0, found)
+			City: "Köln", BornAbout: t0.Year() - 41, AgeReason: "First job from 2007", LastActive: found, Text: fmt.Sprintf("# Probe Zurück%d\n\nKeramik.", n)}, s, 0, found)
 		p.LinkedIn.LastWrote, p.LinkedIn.Wrote = found, true
 		return p
 	}

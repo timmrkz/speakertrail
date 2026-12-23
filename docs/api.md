@@ -190,7 +190,7 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
       "connected": false,
       "signals": [{ "key": "founder", "label": "Founded something", "for": true, "passage": "Gründerin", "found_in": "LinkedIn" }],
       "profiles": [{ "id": 7, "platform": "linkedin", "url": "https://www.linkedin.com/in/lea-beispiel", "review": "" }],
-      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age": 25, "age_reason": "Bachelor finished 2022", "age_from_model": false, "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
+      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age": 25, "age_reason": "Bachelor finished 2022", "age_from_model": false, "age_at_least": false, "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
       "snoozed_until": null,
       "back": false,
       "back_from_rejected": false,
@@ -209,7 +209,9 @@ People marks whom the going run, or the one that just ended, brought.
 `age` in `linkedin` is about how old they are now, from `born_about`, as
 the fit counts it, null when not known. Once the language model judged
 them, `born_about`, `age` and `age_reason` are its age, see
-[Judging](#judging), and `age_from_model` is true.
+[Judging](#judging), and `age_from_model` is true. `age_at_least` is true
+when the profile shows only how old they are at least, by their later
+jobs or an age they once wrote, `rubric.OnlyYounger`, and People says "at least 31".
 `fit_score` is their fit from 0 to 100, worked out as of now and never
 kept, see [fit-score.md](fit-score.md).
 `linkedin` is null once the profile is rejected. Its link stays in
@@ -894,8 +896,9 @@ drawn to the app's age. An age with no why is asked for once more. Tim, 9 Decemb
 during judgment [...] The estimation just has to be as good as possible
 in an automated fashion." The model's age then wins over the guess,
 for the fit, the age cut and what People shows, `store.Person.Born`,
-with a reason that begins "The language model: ". An age the headline
-states still wins over both. A build without the age, main or another
+with a reason that begins "The language model: ". An age or a year of
+birth they state themselves still wins over both, and the guess wins
+where its dated step rules the model's age out, `rubric.Latest`. A build without the age, main or another
 pull request, saves the judgement without it, and back on a build with
 it the person is judged again.
 Tim, 2 December 2026: matching words "is not good enough. There needs

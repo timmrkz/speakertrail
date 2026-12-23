@@ -10,35 +10,19 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/timmrkz/speakertrail/internal/updates"
 )
 
-// What publish.yml asks of the tool besides check, harden, pack and sign:
-// what a finished build is a build of, the upload, and the mark on a
+// What publish.yml asks of the tool besides check, harden, pack and sign,
+// once next.go has said what to publish: the upload, and the mark on a
 // commit that was not published. Shell in the workflow before, and
-// FrameFairy's publishPlan, publish and notPublished here, #57.
-
-// publishPlan is what a finished build is, from GitHub's record of the
-// run and nothing the build wrote: which channel, which version, which
-// commit. A run that left no zip is a commit that needed no build, and
-// there is nothing to publish. A branch whose pull request closed has no
-// channel any more. The commit has to be one its channel's history
-// holds, see held. Unlike FrameFairy's it does not compare the commit
-// with the one published: sign does that with the time the run was
-// made, see orderEntry, which a run made again keeps.
-type publishOf struct {
-	run                         bool
-	channel, name, version, zip string
-	commit                      string
-	notice                      string
-}
+// FrameFairy's publish and notPublished here, #57.
 
 // buildVersion is the version of a build of commit, updates.VersionOf,
 // with the app's version at the commit. build-plan names a build by it
-// and publish-plan names it again, so what the app says it is and what
+// and publish-next names it again, so what the app says it is and what
 // the list says it is are one.
 func buildVersion(gh releaseHub, channel, commit string) (string, error) {
 	file, err := gh.fileAt(updates.VersionFile, commit)
@@ -50,102 +34,6 @@ func buildVersion(gh releaseHub, channel, commit string) (string, error) {
 		return "", fmt.Errorf("the app's version at %s is not a version: %w", commit, err)
 	}
 	return updates.VersionOf(app, channel, commit), nil
-}
-
-func publishPlan(gh releaseHub, run, event, branch, commit string) (publishOf, error) {
-	no := func(why string) (publishOf, error) { return publishOf{notice: why}, nil }
-	zips, err := gh.builds(run)
-	if err != nil {
-		return publishOf{}, err
-	}
-	if zips == 0 {
-		return no("The run left no build, so there is nothing to publish.")
-	}
-	channel, name, head := "main", "main", ""
-	if event != "push" || branch != "main" {
-		pulls, err := gh.openPulls()
-		if err != nil {
-			return publishOf{}, err
-		}
-		i := slices.IndexFunc(pulls, func(p openPull) bool { return p.branch == branch })
-		if i < 0 {
-			return no(branch + " has no open pull request any more, so its build has no channel.")
-		}
-		p := pulls[i]
-		channel, head = "pr-"+strconv.Itoa(p.number), p.head
-		title, _, _ := strings.Cut(p.title, "\n")
-		name = fmt.Sprintf("#%d %s", p.number, strings.TrimSpace(strings.TrimSuffix(title, "\r")))
-	}
-	if err := held(gh, channel, commit, head); err != nil {
-		return publishOf{}, err
-	}
-	// The version build-plan named the build by, by the same rule.
-	version, err := buildVersion(gh, channel, commit)
-	if err != nil {
-		return publishOf{}, err
-	}
-	return publishOf{
-		run: true, channel: channel, name: name, version: version,
-		commit: commit[:min(len(commit), 12)], zip: "app-" + channel + "-" + version + ".zip",
-	}, nil
-}
-
-// held says whether a build of commit belongs to its channel: main's
-// history holds it, or the history of the pull request's newest commit,
-// head. GitHub reports a tag pushed with the name main, or with a pull
-// request's branch, as a push to that branch, at any commit, so the
-// record of the run alone is not enough.
-func held(gh releaseHub, channel, commit, head string) error {
-	if channel == "main" {
-		var err error
-		if head, err = gh.mainCommit(); err != nil {
-			return fmt.Errorf("main's commit cannot be read, so %s is not known to be main's: %w", commit, err)
-		}
-	}
-	if head == "" {
-		return fmt.Errorf("say the newest commit of %s, so %s can be compared with it", channel, commit)
-	}
-	status, err := gh.compare(commit, head)
-	if err != nil {
-		return fmt.Errorf("%s cannot be compared with %s's newest commit, so it is not known to be %s's: %w", commit, channel, channel, err)
-	}
-	if status == "identical" || status == "ahead" {
-		return nil
-	}
-	if channel == "main" {
-		return fmt.Errorf("%s is not in main's history, so it is not signed as main's build. A tag named main may have been pushed: look at the tags of the repository", commit)
-	}
-	// A branch rewritten after the push is the usual reason. Its newer
-	// push builds by itself.
-	return fmt.Errorf("%s is not in the history of %s's newest commit, %s, so it is not published for it", commit, channel, head)
-}
-
-// write says p as the outputs of the step, and its notice where the run
-// shows it.
-func (p publishOf) write(out io.Writer, outputs string) error {
-	if p.notice != "" {
-		fmt.Fprintf(out, "::notice::%s\n", p.notice)
-	}
-	if outputs == "" {
-		return errors.New("GITHUB_OUTPUT is not set, so there is nowhere to say what this is a build of")
-	}
-	f, err := os.OpenFile(outputs, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	for _, kv := range [][2]string{
-		{"run", strconv.FormatBool(p.run)}, {"channel", p.channel}, {"name", p.name},
-		{"version", p.version}, {"commit", p.commit}, {"zip", p.zip},
-	} {
-		if _, err := fmt.Fprintf(f, "%s=%s\n", kv[0], kv[1]); err != nil {
-			f.Close()
-			return err
-		}
-	}
-	if p.run {
-		fmt.Fprintf(out, "%s is %s, for %s\n", p.commit, p.version, p.channel)
-	}
-	return f.Close()
 }
 
 // publish uploads a signed build and its entry to the release dev, marks
@@ -225,7 +113,10 @@ func publish(gh releaseHub, zipPath, zipName, packed, entryPath, channel, commit
 	if err := replace(gh, "channel-"+channel+".json", entry, log); err != nil {
 		return err
 	}
-	if channel != "main" {
+	// main's commits carry no mark, but for one whose publish failed and
+	// was tried again: it says it is up.
+	marks, _ := gh.marks(commit)
+	if channel != "main" || len(marks) > 0 {
 		if err := gh.setReady(commit, "success", "On the Updates page as "+channel, ""); err != nil {
 			return err
 		}
@@ -360,16 +251,24 @@ func uploadOnce(gh releaseHub, packed, name string, there map[string]int64) erro
 }
 
 // notPublished marks a commit whose build was not published, whatever
-// failed: the check, harden, pack or the signer refused it, or a step on
-// the way went wrong. The pull request shows why on the commit, and the
-// channel list reads the mark and stops saying a build is coming.
-// refusal is what a command wrote when it refused, if anything.
+// failed. The pull request shows why on the commit, and the channel list
+// reads the mark. refusal is what a command wrote when it refused the
+// build, and it is refused for good. With none, a step on the way failed,
+// GitHub's or Apple's most likely, and the build is published again by a
+// run of publish.yml that comes after, publishTries times in all, see
+// verdict.
 func notPublished(gh releaseHub, commit string, refusal []byte, run string) error {
-	why := "Not published: a step of its publishing failed, see the run"
 	if text := strings.TrimSpace(string(refusal)); text != "" {
-		why = "Not signed: " + firstFinding(text)
+		why := "Not signed: " + firstFinding(text)
+		return gh.setReady(commit, "failure", why[:min(len(why), 140)], run)
 	}
-	return gh.setReady(commit, "failure", why[:min(len(why), 140)], run)
+	why := "Not published: a step failed, it is tried again by itself"
+	if marks, err := gh.marks(commit); err == nil {
+		if b, err := gh.buildRun(commit); err == nil && verdictOf(marks, b.started).failed+1 >= publishTries {
+			why = fmt.Sprintf("Not published: a step failed %d times, see the run", publishTries)
+		}
+	}
+	return gh.setReady(commit, "error", why, run)
 }
 
 // firstFinding is the first thing a refusal names, the first indented
@@ -403,23 +302,6 @@ func refused(file string, err error, w io.Writer) error {
 	return err
 }
 
-func publishPlanCommand(args []string) error {
-	fs := flag.NewFlagSet("publish-plan", flag.ExitOnError)
-	run := fs.String("run", "", "the run of builds.yml that made the build")
-	event := fs.String("event", "", "the event that started it, push or pull_request")
-	branch := fs.String("branch", "", "the branch it built")
-	commit := fs.String("commit", "", "the commit it built")
-	_ = fs.Parse(args)
-	if *run == "" || *commit == "" || *branch == "" {
-		return errors.New("publish-plan needs -run, -branch and -commit")
-	}
-	p, err := publishPlan(gitHubFromEnv(), *run, *event, *branch, *commit)
-	if err != nil {
-		return err
-	}
-	return p.write(os.Stdout, os.Getenv("GITHUB_OUTPUT"))
-}
-
 func publishCommand(args []string) error {
 	fs := flag.NewFlagSet("publish", flag.ExitOnError)
 	zipPath := fs.String("zip", "", "the signed zip")
@@ -432,7 +314,9 @@ func publishCommand(args []string) error {
 	if *zipPath == "" || *as == "" || *entry == "" || *packed == "" || !updates.ValidChannel(*channel) || *commit == "" {
 		return errors.New("publish needs -zip, -as, -entry, -packed, -channel and -commit")
 	}
-	return publish(gitHubFromEnv(), *zipPath, *as, *packed, *entry, *channel, *commit, os.Stdout)
+	gh := gitHubFromEnv()
+	defer gh.sayAsked(os.Stdout)
+	return publish(gh, *zipPath, *as, *packed, *entry, *channel, *commit, os.Stdout)
 }
 
 func notPublishedCommand(args []string) error {

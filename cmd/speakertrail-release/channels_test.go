@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -40,7 +41,7 @@ func TestWritingTheListSaysWhatIsComingAndTakesAwayWhatEnded(t *testing.T) {
 	}
 	gh.conflict[58] = true
 	// pr-60's newest commit failed to build, so nothing is coming.
-	gh.runs[oldSHA] = [2]string{"completed", "failure"}
+	gh.runs["c"] = []buildsRun{{id: "1", commit: oldSHA, status: "completed", conclusion: "failure"}}
 	gh.gone = []endedPull{{59, true}}
 	tr := fakeTrees{{built, headSHA}: {"cmd/speakertrail-app/main.go"}, {built, oldSHA}: {"internal/x.go"}}
 	var log strings.Builder
@@ -118,7 +119,7 @@ func TestWritingTheListSaysMainsNewestCommitDidNotBuild(t *testing.T) {
 		}
 		gh.put("channel-main.json", data, at.Add(-time.Hour))
 		gh.main = headSHA
-		gh.runs[headSHA], gh.ran[headSHA] = c.state, ended
+		gh.runs["main"] = []buildsRun{{id: "1", commit: headSHA, status: c.state[0], conclusion: c.state[1], ended: ended}}
 		none := func([]string) map[string]updates.Parts { return map[string]updates.Parts{} }
 		if err := writeChannels(gh, fakeTrees{}, key.Public().(ed25519.PublicKey), none, at, io.Discard); err != nil {
 			t.Fatal(err)
@@ -129,6 +130,81 @@ func TestWritingTheListSaysMainsNewestCommitDidNotBuild(t *testing.T) {
 		}
 		if b, _ := l.Find("main"); b.Newest != c.newest || b.Unbuilt != c.failed || !b.NewestBuilt.Equal(c.built) {
 			t.Errorf("a build %v: newest %q built %v, unbuilt %q, want %q built %v, %q", c.state, b.Newest, b.NewestBuilt, b.Unbuilt, c.newest, c.built, c.failed)
+		}
+	}
+}
+
+// An open pull request with no build is in the list too, by its number and
+// title, with the commit its first build is made of, or that this build
+// failed, or neither when it only changes the docs and gets none. It was
+// missing on the Updates page, and nothing said why. One of a branch that
+// is another pull request's already has no build to come, so it is left out.
+func TestTheListHoldsOpenPullRequestsWithNoBuild(t *testing.T) {
+	key := release(t)
+	gh := newFakeHub(at)
+	gh.main = "abc1234def56"
+	ended := at.Add(-time.Minute)
+	commit := func(c string) string { return strings.Repeat(c, 40) }
+	gh.open = []openPull{
+		{number: 65, title: "Built, not yet signed", head: commit("5"), branch: "e"},
+		{number: 64, title: "The same branch again", head: commit("3"), branch: "c"},
+		{number: 63, title: "Its build failed", head: commit("3"), branch: "c"},
+		{number: 62, title: "Only the docs", head: commit("2"), branch: "b"},
+		{number: 61, title: "Being built\nand a second line", head: commit("1"), branch: "a"},
+	}
+	// GitHub lists the newest first, so the branch is 64's.
+	gh.conflict[61] = true
+	tr := fakeTrees{}
+	for _, p := range gh.open {
+		gh.bases[p.head] = "ba5e"
+		tr[[2]string{"ba5e", p.head}] = []string{"internal/x.go"}
+	}
+	tr[[2]string{"ba5e", commit("2")}] = []string{filepath.Join("docs", "a.md")}
+	gh.runs["a"] = []buildsRun{{id: "1", commit: commit("1"), status: "in_progress"}}
+	gh.runs["c"] = []buildsRun{{id: "3", commit: commit("3"), status: "completed", conclusion: "failure"}}
+	gh.runs["e"] = []buildsRun{{id: "5", commit: commit("5"), status: "completed", conclusion: "success", ended: ended}}
+	none := func([]string) map[string]updates.Parts { return map[string]updates.Parts{} }
+	if err := writeChannels(gh, tr, key.Public().(ed25519.PublicKey), none, at, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	l, err := updates.Parse(gh.files["channels-a.json"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []updates.Waiting{
+		{Channel: "pr-65", Name: "#65 Built, not yet signed", Newest: commit("5")[:12], NewestBuilt: ended},
+		{Channel: "pr-64", Name: "#64 The same branch again", Unbuilt: commit("3")[:12]},
+		{Channel: "pr-62", Name: "#62 Only the docs"},
+		{Channel: "pr-61", Name: "#61 Being built", Newest: commit("1")[:12], Conflict: true},
+	}
+	if !slices.Equal(l.Waiting, want) {
+		t.Errorf("the list says\n%+v\nwant\n%+v", l.Waiting, want)
+	}
+}
+
+// A build whose publish GitHub or Apple failed is still coming, until it
+// failed publishTries times. One that was refused is not, and a build run
+// again after that is.
+func TestAPublishThatIsTriedAgainIsStillComing(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		marks []mark
+		gone  bool
+	}{
+		{"nothing said yet", nil, false},
+		{"refused", []mark{{"failure", at}}, true},
+		{"failed once", []mark{{"error", at}}, false},
+		{"failed twice, now going", []mark{{"pending", at}, {"error", at}, {"error", at}}, false},
+		{"failed three times", []mark{{"error", at}, {"error", at}, {"error", at}}, true},
+		{"three times before the build was run again", []mark{{"error", at.Add(-2 * time.Hour)}, {"error", at.Add(-2 * time.Hour)}, {"error", at.Add(-2 * time.Hour)}}, false},
+		{"refused before the build was run again", []mark{{"failure", at.Add(-2 * time.Hour)}}, false},
+	} {
+		gh := newFakeHub(at)
+		gh.runs["main"] = []buildsRun{{id: "1", commit: headSHA, status: "completed", conclusion: "success", started: at.Add(-time.Hour)}}
+		gh.marked[headSHA] = c.marks
+		if gone, _, why := ended(gh, headSHA); gone != c.gone {
+			t.Errorf("%s: gone %v, want %v: %s", c.name, gone, c.gone, why)
 		}
 	}
 }

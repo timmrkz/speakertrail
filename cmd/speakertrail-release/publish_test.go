@@ -22,48 +22,6 @@ const (
 	oldSHA  = "2222222222222222222222222222222222222222"
 )
 
-// A finished build is a build of main only when main's history holds it,
-// and of a pull request only when the history of its newest commit does,
-// whatever GitHub's record of the run says. Its version is the app's at
-// that commit, with its channel and commit.
-func TestWhatAFinishedBuildIsABuildOf(t *testing.T) {
-	t.Parallel()
-	gh := newFakeHub(at)
-	gh.main = headSHA
-	gh.histories[headSHA] = []string{oldSHA}
-	gh.open = []openPull{{number: 58, title: "Small things\nand more", head: headSHA, branch: "small"}}
-	gh.zips["7"] = 1
-	gh.tree[oldSHA+":cmd/speakertrail-app/appfiles.go"] = []byte("package main\n\nconst appVersion = \"0.3.0\"\n")
-
-	p, err := publishPlan(gh, "7", "push", "main", oldSHA)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !p.run || p.channel != "main" || p.version != "0.3.0-main.2222222" || p.commit != "222222222222" ||
-		p.zip != "app-main-0.3.0-main.2222222.zip" || p.name != "main" {
-		t.Errorf("main: %+v", p)
-	}
-	for _, event := range []string{"push", "pull_request"} {
-		p, err = publishPlan(gh, "7", event, "small", oldSHA)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !p.run || p.channel != "pr-58" || p.version != "0.3.0-pr58.2222222" || p.name != "#58 Small things" {
-			t.Errorf("%s of a pull request: %+v", event, p)
-		}
-	}
-	// A tag pushed with the name main, at a commit main never held.
-	if _, err := publishPlan(gh, "7", "push", "main", "3333333333333333333333333333333333333333"); err == nil {
-		t.Error("a commit outside main's history was published as main's")
-	}
-	if p, err := publishPlan(gh, "7", "push", "gone", oldSHA); err != nil || p.run {
-		t.Errorf("a branch with no pull request: %+v, %v", p, err)
-	}
-	if p, err := publishPlan(gh, "8", "push", "main", oldSHA); err != nil || p.run {
-		t.Errorf("a run that left no build: %+v, %v", p, err)
-	}
-}
-
 // packedBuild is a build as pack and sign leave it: a folder with its
 // parts, its packed zip, two pieces and a patch, the zip and the entry.
 //
@@ -131,6 +89,15 @@ func TestABuildGoesUpBeforeItsEntryAndItsPatchesAfter(t *testing.T) {
 	}
 	if got := gh.doneWith("ready"); len(got) != 0 {
 		t.Errorf("main's commit was marked: %v", got)
+	}
+	// But one whose publish failed before says it is up now.
+	failed := newFakeHub(at)
+	failed.marked[oldSHA] = []mark{{"error", at}}
+	if err := publish(failed, filepath.Join(dir, "app.zip"), "app-main.zip", dir, filepath.Join(dir, "entry.json"), "main", oldSHA, &log); err != nil {
+		t.Fatal(err)
+	}
+	if got := failed.doneWith("ready"); !slices.Equal(got, []string{"ready " + oldSHA + " success On the Updates page as main"}) {
+		t.Errorf("main's commit that failed before says %v", got)
 	}
 	if got := gh.doneWith("upload patch-"); len(got) != 1 {
 		t.Errorf("the patch went up %v", got)
@@ -234,8 +201,9 @@ func TestAnEntryThatDoesNotComeUpLeavesTheOneThere(t *testing.T) {
 	}
 }
 
-// A build that was not published says why on its commit, the first thing
-// a refusal names, or that a step failed.
+// A build that was refused says the first thing the refusal names on its
+// commit, and is refused for good. One a step failed for no fault of its
+// own says error, which is tried again, until the third.
 func TestABuildNotPublishedSaysWhyOnItsCommit(t *testing.T) {
 	t.Parallel()
 	gh := newFakeHub(at)
@@ -243,15 +211,19 @@ func TestABuildNotPublishedSaysWhyOnItsCommit(t *testing.T) {
 	if err := notPublished(gh, oldSHA, refusal, "https://example.com/run/1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := notPublished(gh, headSHA, nil, "https://example.com/run/1"); err != nil {
-		t.Fatal(err)
+	for range publishTries {
+		if err := notPublished(gh, headSHA, nil, "https://example.com/run/1"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	want := []string{
 		"ready " + oldSHA + " failure Not signed: Contents/MacOS/extra is a program it may not hold",
-		"ready " + headSHA + " failure Not published: a step of its publishing failed, see the run",
+		"ready " + headSHA + " error Not published: a step failed, it is tried again by itself",
+		"ready " + headSHA + " error Not published: a step failed, it is tried again by itself",
+		"ready " + headSHA + " error Not published: a step failed 3 times, see the run",
 	}
 	if got := gh.doneWith("ready"); !slices.Equal(got, want) {
-		t.Errorf("marked %q", got)
+		t.Errorf("marked\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 

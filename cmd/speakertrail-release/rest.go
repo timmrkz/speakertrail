@@ -34,13 +34,16 @@ type releaseHub interface {
 	// mainBase is the newest commit of main that head has in its
 	// history, where its pull request leaves main.
 	mainBase(head string) (string, error)
-	// buildRun is the status and the conclusion of the newest run of
-	// builds.yml for the commit, both empty when it has none, and when
-	// it last changed, which for a run that completed is when it ended.
-	buildRun(commit string) (status, conclusion string, at time.Time, err error)
-	// ready is the state of the commit's Ready to update to, empty when
+	// buildRun is the newest run of builds.yml for the commit, empty when
 	// it has none.
-	ready(commit string) (string, error)
+	buildRun(commit string) (buildsRun, error)
+	// finished are the newest runs of builds.yml of a branch of this
+	// repository that ended well, the newest first, by a push or by the
+	// opening of a pull request.
+	finished(branch string) ([]buildsRun, error)
+	// marks are the commit's Ready to update to, the newest first, every
+	// one that was set.
+	marks(commit string) ([]mark, error)
 	// setReady sets the commit's Ready to update to.
 	setReady(commit, state, description, target string) error
 	// openPulls are the open pull requests from this repository's own
@@ -54,8 +57,8 @@ type releaseHub interface {
 	// and whether each was merged.
 	endedPulls() ([]endedPull, error)
 	// builds is how many builds a run of builds.yml left, as artifacts
-	// called build that have not expired.
-	builds(run string) (int, error)
+	// called build, those GitHub still keeps and those it does not.
+	builds(run string) (kept, gone int, err error)
 	// fileAt is a file of the repository at a commit.
 	fileAt(name, commit string) ([]byte, error)
 	// assets are the files of the release dev, none when there is no
@@ -77,9 +80,9 @@ type releaseHub interface {
 	// waiting are the runs of publish.yml that wait to enter the
 	// environment updates, and since when.
 	waiting() ([]waitingRun, error)
-	// publishesWaiting are the runs of publish.yml whose publish job has
-	// not found a runner yet and has not ended, with their titles.
-	publishesWaiting() ([]publishWait, error)
+	// publishing are the jobs of publish.yml that publish a channel and
+	// have not ended.
+	publishing() ([]publishJob, error)
 	// cancel stops a run of a workflow.
 	cancel(run int64) error
 }
@@ -111,9 +114,21 @@ type waitingRun struct {
 	created time.Time
 }
 
-type publishWait struct {
-	id    int64
-	title string
+// buildsRun is a run of builds.yml as GitHub records it.
+type buildsRun struct {
+	id, commit         string
+	status, conclusion string
+	// created is when the run was made, which a run made again keeps,
+	// started when it was started last, and ended when it last changed,
+	// which for a run that completed is when it ended.
+	created, started, ended time.Time
+}
+
+// publishJob is a job that publishes a channel, and when it began, zero
+// while it waits for a runner.
+type publishJob struct {
+	channel string
+	began   time.Time
 }
 
 // restGitHub asks GitHub's REST API, as the token and the repository in
@@ -126,6 +141,29 @@ type restGitHub struct {
 	release releaseInfo
 	// uploadAt is where the release takes new files, once read.
 	uploadAt string
+	// asked is how many requests were sent, and left what GitHub last said
+	// was left of the limit they count against, see sayAsked.
+	asked int
+	left  string
+}
+
+// sayAsked says what the command asked of GitHub. Every workflow of the
+// repository shares one limit of 1000 requests an hour, and a burst used
+// The Ether Times' up on 18 December 2026, so each job's log says what it
+// took.
+func (g *restGitHub) sayAsked(log io.Writer) {
+	if g.asked > 0 {
+		fmt.Fprintf(log, "Asked GitHub %d times.%s\n", g.asked, g.left)
+	}
+}
+
+// note counts a request and keeps what its answer said of the limit. An
+// answer from where a file is stored says nothing of it.
+func (g *restGitHub) note(resp *http.Response) {
+	g.asked++
+	if resp != nil && resp.Header.Get("X-RateLimit-Remaining") != "" {
+		g.left = fmt.Sprintf(" %s of %s are left this hour.", resp.Header.Get("X-RateLimit-Remaining"), resp.Header.Get("X-RateLimit-Limit"))
+	}
 }
 
 // releaseInfo is a release the tool keeps files in, and how it is made
@@ -188,6 +226,7 @@ func (g *restGitHub) call(method, where string, body io.Reader, kind string, v a
 		req.Header.Set("Authorization", "Bearer "+g.token)
 	}
 	resp, err := g.client.Do(req)
+	g.note(resp)
 	if err != nil {
 		return err
 	}
@@ -246,48 +285,79 @@ func (g *restGitHub) mainBase(head string) (string, error) {
 	return c.Base.SHA, nil
 }
 
-func (g *restGitHub) buildRun(commit string) (string, string, time.Time, error) {
-	var runs struct {
-		Runs []struct {
-			Status     string    `json:"status"`
-			Conclusion *string   `json:"conclusion"`
-			Updated    time.Time `json:"updated_at"`
-		} `json:"workflow_runs"`
+// runsOf is a list of runs as GitHub gives it.
+type runsOf struct {
+	Runs []struct {
+		ID         int64     `json:"id"`
+		SHA        string    `json:"head_sha"`
+		Event      string    `json:"event"`
+		Status     string    `json:"status"`
+		Conclusion string    `json:"conclusion"`
+		Created    time.Time `json:"created_at"`
+		Started    time.Time `json:"run_started_at"`
+		Updated    time.Time `json:"updated_at"`
+		From       struct {
+			FullName string `json:"full_name"`
+		} `json:"head_repository"`
+	} `json:"workflow_runs"`
+}
+
+// ours are the runs that built a push or the opening of a pull request
+// of this repository. A fork can have a branch of the same name.
+func (g *restGitHub) ours(runs runsOf) []buildsRun {
+	var all []buildsRun
+	for _, r := range runs.Runs {
+		if r.Event != "push" && r.Event != "pull_request" || r.From.FullName != g.repo {
+			continue
+		}
+		all = append(all, buildsRun{id: strconv.FormatInt(r.ID, 10), commit: r.SHA, status: r.Status, conclusion: r.Conclusion,
+			created: r.Created, started: r.Started, ended: r.Updated})
 	}
-	// GitHub lists the newest run first, and a run run again is still
-	// one run. A pull request is built by its push or by its opening, so
-	// any event.
-	q := url.Values{"head_sha": {commit}, "per_page": {"1"}}
+	return all
+}
+
+func (g *restGitHub) buildRun(commit string) (buildsRun, error) {
+	var runs runsOf
+	// GitHub lists the newest run first, and a run run again is still one
+	// run.
+	q := url.Values{"head_sha": {commit}, "per_page": {"10"}}
 	if err := g.get("actions/workflows/builds.yml/runs?"+q.Encode(), &runs); err != nil {
-		return "", "", time.Time{}, err
+		return buildsRun{}, err
 	}
-	if len(runs.Runs) == 0 {
-		return "", "", time.Time{}, nil
+	if ours := g.ours(runs); len(ours) > 0 {
+		return ours[0], nil
 	}
-	r := runs.Runs[0]
-	if r.Conclusion == nil {
-		return r.Status, "", r.Updated, nil
-	}
-	return r.Status, *r.Conclusion, r.Updated, nil
+	return buildsRun{}, nil
+}
+
+func (g *restGitHub) finished(branch string) ([]buildsRun, error) {
+	var runs runsOf
+	// The newest few: a commit that needed no build ends well and leaves
+	// none, and the build before it is the branch's newest.
+	q := url.Values{"branch": {branch}, "status": {"success"}, "per_page": {"20"}}
+	err := g.get("actions/workflows/builds.yml/runs?"+q.Encode(), &runs)
+	return g.ours(runs), err
 }
 
 // readyContext is the name of the status a pull request reads to know
 // its build is on the Updates page.
 const readyContext = "Ready to update to"
 
-func (g *restGitHub) ready(commit string) (string, error) {
-	var s struct {
-		Statuses []struct{ Context, State string }
+func (g *restGitHub) marks(commit string) ([]mark, error) {
+	var got []struct {
+		Context, State string
+		Created        time.Time `json:"created_at"`
 	}
-	if err := g.get("commits/"+url.PathEscape(commit)+"/status", &s); err != nil {
-		return "", err
+	if err := g.get("commits/"+url.PathEscape(commit)+"/statuses?per_page=100", &got); err != nil {
+		return nil, err
 	}
-	for _, st := range s.Statuses {
-		if st.Context == readyContext {
-			return st.State, nil
+	var all []mark
+	for _, s := range got {
+		if s.Context == readyContext {
+			all = append(all, mark{state: s.State, at: s.Created})
 		}
 	}
-	return "", nil
+	return all, nil
 }
 
 func (g *restGitHub) setReady(commit, state, description, target string) error {
@@ -359,7 +429,7 @@ func (g *restGitHub) endedPulls() ([]endedPull, error) {
 	return all, nil
 }
 
-func (g *restGitHub) builds(run string) (int, error) {
+func (g *restGitHub) builds(run string) (kept, gone int, err error) {
 	var a struct {
 		Artifacts []struct {
 			Name    string
@@ -367,15 +437,18 @@ func (g *restGitHub) builds(run string) (int, error) {
 		}
 	}
 	if err := g.get("actions/runs/"+url.PathEscape(run)+"/artifacts?per_page=100", &a); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	n := 0
 	for _, x := range a.Artifacts {
-		if x.Name == "build" && !x.Expired {
-			n++
+		switch {
+		case x.Name != "build":
+		case x.Expired:
+			gone++
+		default:
+			kept++
 		}
 	}
-	return n, nil
+	return kept, gone, nil
 }
 
 func (g *restGitHub) fileAt(name, commit string) ([]byte, error) {
@@ -446,6 +519,7 @@ func (g *restGitHub) download(a hubAsset) ([]byte, error) {
 	// GitHub answers with a redirect to where the file is stored, and Go
 	// leaves the token behind when it follows one to another host.
 	resp, err := g.client.Do(req)
+	g.note(resp)
 	if err != nil {
 		return nil, err
 	}
@@ -539,20 +613,19 @@ func (g *restGitHub) waiting() ([]waitingRun, error) {
 	return all, nil
 }
 
-func (g *restGitHub) publishesWaiting() ([]publishWait, error) {
-	var all []publishWait
+// publishJobName is what publish.yml calls the job that publishes a
+// channel, before the channel's name.
+const publishJobName = "Publish "
+
+func (g *restGitHub) publishing() ([]publishJob, error) {
+	var all []publishJob
 	seen := map[int64]bool{}
 	// A run whose publish job waits for a runner is queued, or in
-	// progress once a job of it ran, and one that waits for the branch's
+	// progress once a job of it ran, and one that waits for the channel's
 	// queue is pending, so all three are asked. Few runs of publish.yml
 	// are unfinished at a time, so one page each holds them.
 	for _, status := range []string{"queued", "in_progress", "pending"} {
-		var runs struct {
-			Runs []struct {
-				ID    int64  `json:"id"`
-				Title string `json:"display_title"`
-			} `json:"workflow_runs"`
-		}
+		var runs runsOf
 		if err := g.get("actions/workflows/publish.yml/runs?status="+status+"&per_page=100", &runs); err != nil {
 			return nil, err
 		}
@@ -563,21 +636,27 @@ func (g *restGitHub) publishesWaiting() ([]publishWait, error) {
 			seen[r.ID] = true
 			var jobs struct {
 				Jobs []struct {
-					Name     string `json:"name"`
-					Status   string `json:"status"`
-					RunnerID int64  `json:"runner_id"`
+					Name     string    `json:"name"`
+					Status   string    `json:"status"`
+					RunnerID int64     `json:"runner_id"`
+					Started  time.Time `json:"started_at"`
 				} `json:"jobs"`
 			}
 			if err := g.get("actions/runs/"+strconv.FormatInt(r.ID, 10)+"/jobs?per_page=100", &jobs); err != nil {
 				return nil, err
 			}
 			for _, j := range jobs.Jobs {
-				// Queued for a runner, or pending in the branch's queue, which
-				// GitHub would end anyway once a newer publish joins it.
-				if j.Name == "publish" && j.RunnerID == 0 && j.Status != "in_progress" && j.Status != "completed" {
-					all = append(all, publishWait{id: r.ID, title: r.Title})
-					break
+				channel, ok := strings.CutPrefix(j.Name, publishJobName)
+				if !ok || j.Status == "completed" {
+					continue
 				}
+				// GitHub gives a job that waits a start too, so only one
+				// with a runner has begun.
+				p := publishJob{channel: channel}
+				if j.RunnerID != 0 {
+					p.began = j.Started
+				}
+				all = append(all, p)
 			}
 		}
 	}

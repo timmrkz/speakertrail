@@ -154,7 +154,13 @@ func hardenWith(tools macOS, args []string) (err error) {
 	kept := fs.String("kept", "", "the folder signed-before wrote earlier copies of the libraries to")
 	refusal := fs.String("refusal", "", "where to keep why the build was not signed, for not-published")
 	_ = fs.Parse(args)
-	defer func() { err = refused(*refusal, err, os.Stderr) }()
+	// A time stamp Apple did not give, twice, is no fault of the build, so
+	// it is no refusal, and the build is published again.
+	defer func() {
+		if err != nil && !timestampMissed(err) {
+			err = refused(*refusal, err, os.Stderr)
+		}
+	}()
 	// The secrets are read once and leave the environment at once, so no
 	// program harden starts inherits them.
 	cert := os.Getenv("SPEAKERTRAIL_DEVELOPER_ID")

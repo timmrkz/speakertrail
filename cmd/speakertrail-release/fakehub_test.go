@@ -28,16 +28,19 @@ type fakeHub struct {
 	// holds.
 	histories map[string][]string
 	// bases holds, for each newest commit, where it leaves main.
-	bases    map[string]string
-	statuses map[string]string
-	runs     map[string][2]string
-	// ran is when each run of runs last changed.
-	ran   map[string]time.Time
-	zips  map[string]int
-	tree  map[string][]byte
-	waits []waitingRun
-	// macWaits are the publishes that wait for a runner.
-	macWaits []publishWait
+	bases map[string]string
+	// marked are the commits' Ready to update to, the newest first.
+	marked map[string][]mark
+	// runs are the runs of builds.yml by branch, the newest first, and
+	// kept and expired how many zips each left.
+	runs          map[string][]buildsRun
+	kept, expired map[string]int
+	tree          map[string][]byte
+	waits         []waitingRun
+	// publishes are the publish jobs under way.
+	publishes []publishJob
+	// unread are the branches whose runs GitHub does not answer for.
+	unread map[string]bool
 	// refuse makes an upload of a name fail.
 	refuse map[string]bool
 	// empty makes an upload of a name leave the name with nothing behind
@@ -51,7 +54,8 @@ type fakeHub struct {
 func newFakeHub(now time.Time) *fakeHub {
 	return &fakeHub{files: map[string][]byte{}, created: map[string]time.Time{}, updated: map[string]time.Time{},
 		ids: map[string]int64{}, now: now, conflict: map[int]bool{}, histories: map[string][]string{}, bases: map[string]string{},
-		statuses: map[string]string{}, runs: map[string][2]string{}, ran: map[string]time.Time{}, zips: map[string]int{}, tree: map[string][]byte{},
+		marked: map[string][]mark{}, runs: map[string][]buildsRun{}, kept: map[string]int{}, expired: map[string]int{}, tree: map[string][]byte{},
+		unread: map[string]bool{},
 		refuse: map[string]bool{}, empty: map[string]bool{}}
 }
 
@@ -103,29 +107,49 @@ func (f *fakeHub) mainBase(head string) (string, error) {
 	return "", errNotFound
 }
 
-func (f *fakeHub) buildRun(commit string) (string, string, time.Time, error) {
-	r := f.runs[commit]
-	return r[0], r[1], f.ran[commit], nil
+func (f *fakeHub) buildRun(commit string) (buildsRun, error) {
+	for _, runs := range f.runs {
+		for _, r := range runs {
+			if r.commit == commit {
+				return r, nil
+			}
+		}
+	}
+	return buildsRun{}, nil
 }
 
-func (f *fakeHub) ready(commit string) (string, error) {
+func (f *fakeHub) finished(branch string) ([]buildsRun, error) {
+	if f.unread[branch] {
+		return nil, errors.New("GitHub answered 502 Bad Gateway")
+	}
+	var all []buildsRun
+	for _, r := range f.runs[branch] {
+		if r.conclusion == "success" {
+			all = append(all, r)
+		}
+	}
+	return all, nil
+}
+
+func (f *fakeHub) marks(commit string) ([]mark, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.statuses[commit], nil
+	return f.marked[commit], nil
 }
 
 func (f *fakeHub) setReady(commit, state, description, target string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.statuses[commit] = state
+	f.now = f.now.Add(time.Second)
+	f.marked[commit] = append([]mark{{state, f.now}}, f.marked[commit]...)
 	f.done("ready %s %s %s", commit, state, description)
 	return nil
 }
 
-func (f *fakeHub) openPulls() ([]openPull, error)   { return f.open, nil }
-func (f *fakeHub) conflicts(n int) (bool, error)    { return f.conflict[n], nil }
-func (f *fakeHub) endedPulls() ([]endedPull, error) { return f.gone, nil }
-func (f *fakeHub) builds(run string) (int, error)   { return f.zips[run], nil }
+func (f *fakeHub) openPulls() ([]openPull, error)      { return f.open, nil }
+func (f *fakeHub) conflicts(n int) (bool, error)       { return f.conflict[n], nil }
+func (f *fakeHub) endedPulls() ([]endedPull, error)    { return f.gone, nil }
+func (f *fakeHub) builds(run string) (int, int, error) { return f.kept[run], f.expired[run], nil }
 
 func (f *fakeHub) fileAt(name, commit string) ([]byte, error) {
 	data, ok := f.tree[commit+":"+name]
@@ -203,7 +227,7 @@ func (f *fakeHub) rename(a hubAsset, name string) error {
 
 func (f *fakeHub) waiting() ([]waitingRun, error) { return f.waits, nil }
 
-func (f *fakeHub) publishesWaiting() ([]publishWait, error) { return f.macWaits, nil }
+func (f *fakeHub) publishing() ([]publishJob, error) { return f.publishes, nil }
 
 func (f *fakeHub) cancel(run int64) error {
 	f.mu.Lock()

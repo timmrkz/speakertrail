@@ -206,6 +206,11 @@ type updating struct {
 	builder     localBuilder
 	builtFailed struct{ commit, why string }
 	took        int64
+	// unfetched is the commit the last look could not fetch, and unsaid
+	// puts a build on the page that began without a word because of it,
+	// see checkBuild.
+	unfetched string
+	unsaid    func(*UpdateState)
 	// passedHere is set once GitHub had a build of this build's own
 	// channel that may take the place of the one made here, see
 	// newerThanHere.

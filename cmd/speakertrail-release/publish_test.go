@@ -252,6 +252,21 @@ func TestABuildThatIsUpIsNeverSaidNotToBe(t *testing.T) {
 	}
 }
 
+// Whether a build is up is read before the commit says it is not. When
+// GitHub does not answer that either, nothing is said: a wrong word would
+// stand, and the next run looks at every channel again.
+func TestNothingIsSaidWhileTheReleaseCannotBeRead(t *testing.T) {
+	t.Parallel()
+	gh := newFakeHub(at)
+	gh.noAssets = true
+	if err := notPublished(gh, nil, "pr-58", headSHA, nil, "https://example.com/run/1"); err == nil {
+		t.Error("a release that cannot be read is no error")
+	}
+	if got := gh.doneWith("ready"); len(got) != 0 {
+		t.Errorf("marked %q", got)
+	}
+}
+
 // A command that refuses a build keeps why with -refusal, and
 // not-published says the first thing it names on the commit. One that
 // does not refuse keeps nothing. It was a shell wrapper round each step

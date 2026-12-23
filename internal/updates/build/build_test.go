@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 
 	"github.com/spf13/afero"
 
@@ -321,6 +322,39 @@ func TestABuildThatFailsSaysWhatTheProgramSaid(t *testing.T) {
 	}
 }
 
+// Only a fetch that failed is the network's fault, which the app tries
+// again by itself. A commit that came and did not build is not, nor is a
+// copy that could not be made.
+func TestOnlyAFetchThatFailedIsWorthAnotherTry(t *testing.T) {
+	for program, want := range map[string]bool{"git fetch": true, "git init": false, "git checkout": false, "git clean": false, "make": false} {
+		b, run, _ := builder(t)
+		run.fail, run.said = program, "fatal: early EOF\n"
+		_, err := b.Build(t.Context(), "main", commit)
+		if err == nil || errors.Is(err, ErrNotFetched) != want || !strings.Contains(err.Error(), "early EOF") {
+			t.Errorf("%s failing says %v, want worth another try %v", program, err, want)
+		}
+	}
+}
+
+// A git server that takes the request and never answers is given up, so
+// Check never waits on it for as long as a build may take.
+func TestAGitServerThatNeverAnswersIsGivenUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := &Builder{Repo: repo, Run: silent{}}
+		if _, err := b.Heads(t.Context()); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("a server that never answers says %v", err)
+		}
+	})
+}
+
+// silent is a program that runs until it is stopped.
+type silent struct{}
+
+func (silent) Run(ctx context.Context, _ string, _ []string, _ string, _ ...string) ([]byte, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
 func TestABuildIsOfACommitOnly(t *testing.T) {
 	b, run, _ := builder(t)
 	for _, bad := range []string{"", "3f2a9c1", "--upload-pack=x", strings.Repeat("g", 40)} {
@@ -427,8 +461,9 @@ func TestLastIsTheLineThatSaysWhy(t *testing.T) {
 		"":                             "",
 		"one\ntwo\n":                   "two",
 		"why\nmake: *** [app] Error 2": "why",
-		"why\nmake[1]: Leaving\n\n":    "why",
-		strings.Repeat("x", 400):       strings.Repeat("x", 300),
+		"why\nexit status 1\nmake: *** [toolchain] Error 1": "why",
+		"why\nmake[1]: Leaving\n\n":                         "why",
+		strings.Repeat("x", 400):                            strings.Repeat("x", 300),
 	} {
 		if got := Last([]byte(out)); got != want {
 			t.Errorf("Last(%q) = %q, want %q", out, got, want)

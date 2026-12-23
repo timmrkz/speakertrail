@@ -247,8 +247,8 @@ messages, pull request text, code comments and chat replies.
 - **One command.** `make run` goes from a fresh clone to a running app.
   Nobody should have to remember a second command. On a Mac make installs
   what is missing with Homebrew, `scripts/tools.sh`, and nothing else ever
-  installs anything. Only Build on this Mac has Go fetch the Go `go.mod`
-  names, into its module cache. Never tell Tim to `brew install` or `npm install -g`
+  installs anything. Where Go is there but older than `go.mod` names, Go
+  itself fetches that one into its module cache. Never tell Tim to `brew install` or `npm install -g`
   anything himself. With `CI` set make installs nothing.
 - **No shell scripts.** Tim does not want any: logic in shell nobody can
   read becomes a mess. What a build or a workflow has to work out is Go,

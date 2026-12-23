@@ -268,10 +268,16 @@ func notPublished(gh releaseHub, public ed25519.PublicKey, channel, commit strin
 		why := "Not signed: " + firstFinding(text)
 		return gh.setReady(commit, "failure", why[:min(len(why), 140)], run)
 	}
-	if all, err := gh.assets(); err == nil {
-		if up, err := entryOf(gh, public, all, channel); err == nil && up.Commit != "" && strings.HasPrefix(commit, up.Commit) {
-			return gh.setReady(commit, "success", onThePage(channel), "")
-		}
+	all, err := gh.assets()
+	if err != nil {
+		return fmt.Errorf("whether the build is up cannot be read, so nothing is said, and the next run looks again: %w", err)
+	}
+	up, err := entryOf(gh, public, all, channel)
+	if err != nil {
+		return fmt.Errorf("whether the build is up cannot be read, so nothing is said, and the next run looks again: %w", err)
+	}
+	if up.Commit != "" && strings.HasPrefix(commit, up.Commit) {
+		return gh.setReady(commit, "success", onThePage(channel), "")
 	}
 	why := "Not published: a step failed, it is tried again by itself"
 	if marks, err := gh.marks(commit); err == nil {

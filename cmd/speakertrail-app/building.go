@@ -98,9 +98,14 @@ func (c *updating) canBuild(b localBuilder) {
 	}
 }
 
-// stepped says which step a build is at, on the page.
+// stepped says which step a build is at, on the page. A build that began
+// unsaid is said from make on, see checkBuild.
 func (c *updating) stepped(step string) {
 	c.change(func(s *UpdateState) {
+		if step != build.StepFetch && c.unsaid != nil {
+			c.unsaid(s)
+			c.unsaid = nil
+		}
 		if s.Phase == "building" {
 			s.Step = step
 		}
@@ -165,15 +170,17 @@ func sameCommit(a, b string) bool {
 // have built yet, and a build published before may be older. Which came
 // first only git knows, so GitHub's build of another commit is taken only
 // when it is of the channel's newest commit, as GitHub's git server names
-// it. With no git on this Mac any more the channel list says it. Until
-// then the build made here stays.
+// it. Until then the build made here stays.
 //
 // The newest commit may be one GitHub does not build, a change to the docs
 // alone, and then no build is ever of it. So GitHub's build is taken too
-// when the channel list was written after the build here was made and names
-// no commit still to come: the workflow that wrote it knew of the commit
-// made here, and GitHub's build has all of the app that commit has. The
-// app stayed on the build made here and said it was up to date.
+// when its run was made after the build here was, as its signed order
+// says: what was pushed since is newer. The app stayed on the build made
+// here and said it was up to date.
+//
+// What the channel list leaves out is never taken for an answer. It names
+// no commit to come also when GitHub did not say what the newest is, and
+// that is when builds are made here.
 //
 // A yes holds for as long as the app runs: the app never goes back to an
 // older build of a channel, see updates.Order, so every later one is
@@ -182,23 +189,22 @@ func sameCommit(a, b string) bool {
 func (c *updating) newerThanHere(ctx context.Context, rel *updater.Release) bool {
 	c.mu.Lock()
 	here, running, b, passed := c.state.Here, c.state.Commit, c.builder, c.passedHere
-	newest := c.state.Building == "" && c.state.Unbuilt == ""
-	settled := newest && c.listRead && !c.madeAt.IsZero() && c.list.Written.After(c.madeAt)
+	madeAt := c.madeAt
 	c.mu.Unlock()
 	if !here || rel.Channel != c.own || passed {
 		return true
 	}
 	commit, _ := rel.Metadata["commit"].(string)
-	if !sameCommit(commit, running) && !settled {
-		if b != nil {
-			heads, err := b.Heads(ctx)
-			if err != nil {
-				return false
-			}
-			head, err := heads.Newest(c.own)
-			newest = err == nil && sameCommit(head, commit)
+	made, _ := rel.Metadata["made"].(time.Time)
+	if !sameCommit(commit, running) && (madeAt.IsZero() || !made.After(madeAt)) {
+		if b == nil {
+			return false
 		}
-		if !newest {
+		heads, err := b.Heads(ctx)
+		if err != nil {
+			return false
+		}
+		if head, err := heads.Newest(c.own); err != nil || !sameCommit(head, commit) {
 			return false
 		}
 	}
@@ -343,6 +349,8 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, was str
 	swap := mineNow && c.state.Phase == "ready"
 	have := swap && sameCommit(c.state.NextCommit, commit)
 	failedHere, why := c.builtFailed.commit == commit, c.builtFailed.why
+	again := !hand && (was == "failed" || swap) && c.unfetched == commit
+	c.unfetched = ""
 	c.mu.Unlock()
 	switch {
 	case sameCommit(running, commit):
@@ -375,14 +383,29 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, was str
 	}
 	theLog.line(zerolog.InfoLevel, "updates").Str("channel", channel).Str("commit", commit).Msg("the channel's newest commit is built here")
 	began := time.Now()
-	mine(func(s *UpdateState) {
+	begin := func(s *UpdateState) {
 		if !swap {
 			s.Phase, s.Next, s.NextName, s.NextCommit, s.Step = "building", "", "", commit, build.StepFetch
 			s.Written, s.Total = 0, 0
 			s.Began, s.Took = began, c.took
 		}
 		s.Problem, s.Detail = "", ""
+	}
+	mine(func(s *UpdateState) {
 		s.Checked = time.Now()
+		// A commit that did not arrive is fetched again on every look, and
+		// the page keeps saying so until it does. It went from failed to
+		// building and back every minute.
+		if again {
+			c.unsaid = func(s *UpdateState) {
+				if c.round == round {
+					begin(s)
+				}
+			}
+			return
+		}
+		c.unsaid = nil
+		begin(s)
 	})
 	built, err := c.builder.Build(ctx, channel, commit)
 	if err != nil {
@@ -393,6 +416,9 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, was str
 			// The network, not the commit, so the next look tries again by
 			// itself. It was kept as a commit that does not build, and one
 			// dropped connection stopped every look after.
+			c.mu.Lock()
+			c.unfetched = commit
+			c.mu.Unlock()
 			fail("The newest commit could not be fetched from GitHub. It is tried again by itself.", err)
 			return
 		}

@@ -355,6 +355,10 @@ func (s *Source) Check(ctx context.Context, req updater.CheckRequest) (*updater.
 			}
 		}
 	}
+	// When it was made says nothing unless it is signed.
+	if s.Key == nil || VerifyOrder(s.Key, b) != nil {
+		b.Made = time.Time{}
+	}
 	return Release(b)
 }
 
@@ -365,7 +369,7 @@ func Release(b Build) (*updater.Release, error) {
 	if err := b.Check(); err != nil {
 		return nil, err
 	}
-	meta := map[string]any{"url": b.URL, "commit": b.Commit}
+	meta := map[string]any{"url": b.URL, "commit": b.Commit, "made": b.Made}
 	if st, ok := b.AsStored(); ok {
 		meta["parts"], meta["packed"], meta["packedSize"] = PartsURL(b.URL), PackedURL(b.URL), b.Stored.PackedSize
 		b = st

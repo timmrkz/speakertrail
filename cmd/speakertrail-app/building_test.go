@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/updater"
 
 	"github.com/timmrkz/speakertrail/internal/updates"
 	"github.com/timmrkz/speakertrail/internal/updates/build"
@@ -41,6 +44,8 @@ type fakeBuilder struct {
 	started     chan string
 	// stopped is why a build held in hand ended before it was let go.
 	stopped error
+	// step is told the steps of a build, the way the real one tells them.
+	step func(string)
 }
 
 func (f *fakeBuilder) set(change func()) {
@@ -72,8 +77,12 @@ func (f *fakeBuilder) Heads(context.Context) (build.Heads, error) {
 func (f *fakeBuilder) Build(ctx context.Context, channel, commit string) (build.Built, error) {
 	f.mu.Lock()
 	f.built = append(f.built, commit)
-	hold, started, fail := f.hold, f.started, f.fail
+	hold, started, fail, step := f.hold, f.started, f.fail, f.step
 	f.mu.Unlock()
+	if step != nil {
+		step(build.StepFetch)
+		step(build.StepMake)
+	}
 	if started != nil {
 		started <- commit
 	}
@@ -227,6 +236,53 @@ func TestACommitThatDidNotArriveIsFetchedAgainByItself(t *testing.T) {
 	c.check()
 	if s := c.State(); s.Phase != "ready" || s.NextCommit != pushed || s.Problem != "" {
 		t.Errorf("the next look: %+v, built %v", s, f.builds())
+	}
+}
+
+// While a commit does not arrive, the page says so and stays as it is,
+// look after look, until make has it. It went to Building and back every
+// minute.
+func TestThePageStaysWhileACommitDoesNotArrive(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
+	f := &fakeBuilder{newest: pushed, fail: fmt.Errorf("%w: exit status 128: fatal: early EOF", build.ErrNotFetched)}
+	c := buildingAs(t, cs, f, "main")
+	c.check()
+	said := c.State()
+	var phases []string
+	c.emit = func(s UpdateState) {
+		if len(phases) == 0 || phases[len(phases)-1] != s.Phase+" "+s.Problem {
+			phases = append(phases, s.Phase+" "+s.Problem)
+		}
+	}
+	c.check()
+	c.check()
+	if want := []string{"failed " + said.Problem}; !slices.Equal(phases, want) {
+		t.Errorf("two looks went through %q, want %q", phases, want)
+	}
+	// It arrives, and make is said the moment it starts.
+	f.set(func() { f.fail, f.step = nil, c.stepped })
+	phases = nil
+	c.check()
+	if want := []string{"failed " + said.Problem, "building ", "ready "}; !slices.Equal(phases, want) {
+		t.Errorf("the look that fetched it went through %q, want %q", phases, want)
+	}
+}
+
+// When this build was made is when its program was, which GitHub's build
+// is held against, see newerThanHere.
+//
+// On the real disk: the program that runs is the test's own.
+func TestTheAppKnowsWhenItWasMade(t *testing.T) {
+	c := newUpdating(updater.New(quietHost{}), nil, t.TempDir(), nil, nil)
+	t.Cleanup(c.shutDown)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(exe)
+	if err != nil || !c.madeAt.Equal(info.ModTime()) {
+		t.Errorf("made at %v, want %v, %v", c.madeAt, info.ModTime(), err)
 	}
 }
 
@@ -428,32 +484,29 @@ func TestABuildMadeHereIsReplacedOnlyByTheNewestCommitsBuild(t *testing.T) {
 	for _, c := range []struct {
 		name, running, newest string
 		noGit                 bool
-		// building is a newer commit the list says is being built.
-		building string
-		// written is when the list was written, against when the build
-		// running was made.
-		written time.Duration
-		taken   bool
+		// made is when the run of GitHub's build was made, against when the
+		// build running was, and zero for an entry that does not say.
+		made  time.Duration
+		taken bool
 	}{
 		{name: "GitHub has built an older commit", running: runningHere, newest: pushed},
 		{name: "GitHub has built the newest commit", running: runningHere, newest: inGitHub, taken: true},
 		{name: "GitHub has built the commit made here", running: inGitHub, newest: pushed, taken: true},
 		{name: "git does not answer", running: runningHere},
-		{name: "no git, and the list says the build is the newest", running: runningHere, noGit: true, taken: true},
-		{name: "no git, and the list says a newer commit is being built", running: runningHere, noGit: true, building: laterCommit},
+		// In an outage the list names no commit to come, since GitHub did
+		// not say what the newest is, and that is no answer.
+		{name: "git says the build running is the newest", running: runningHere, newest: runningHere},
+		{name: "the same, and GitHub's build was made before", running: runningHere, newest: runningHere, made: -time.Second},
+		{name: "no git, and GitHub's build was made before", running: runningHere, noGit: true, made: -time.Second},
+		{name: "no git, and GitHub's build was made after", running: runningHere, noGit: true, made: time.Second, taken: true},
 		// The newest commit changes only the docs, so GitHub never builds
 		// it, and no build is ever of the newest commit.
-		{name: "a newest commit GitHub does not build", running: runningHere, newest: pushed, written: time.Second, taken: true},
-		{name: "the same, and the list says a newer commit is being built", running: runningHere, newest: pushed, written: time.Second, building: laterCommit},
-		{name: "a list from before the build here was made", running: runningHere, newest: pushed, written: -time.Second},
+		{name: "a newest commit GitHub does not build", running: runningHere, newest: pushed, made: time.Second, taken: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cs := newChannelServer(t)
-			if c.building != "" {
-				cs.newest = map[string]string{"main": c.building}
-			}
-			if c.written != 0 {
-				cs.written = testNow.Add(c.written)
+			if c.made != 0 {
+				cs.made = map[string]time.Time{"0.4.0-main.abc1234": testNow.Add(c.made)}
 			}
 			cs.publish(t, [3]string{"main", "0.4.0-main.abc1234", "main"})
 			f := &fakeBuilder{newest: c.newest}

@@ -262,13 +262,15 @@ offers Relaunch. What differs, `cmd/speakertrail-app/building.go` and
 - **Go brings the version the commit names.** `go.mod` names Go to the
   patch, and the Go on the Mac may be older. Go then fetches that one
   from its own server, checks it against Go's public checksums and keeps
-  it with the modules, `GOTOOLCHAIN=auto`. The Go from Homebrew stays as
-  it is.
+  it with the modules, `GOTOOLCHAIN=auto`, some 76 MB to fetch and 250 MB
+  on the disk for each. The Go from Homebrew stays as it is. Node.js has
+  to be 22.12 or newer, and the page says so when it is not.
 - **Turn it on once while GitHub is well.** The first build gets
   llama.cpp, the speech library and the packages from the internet, most
   of them from GitHub. They stay in the copy and the caches, so later
   builds need only git's own server, unless a commit raises one of them.
-- **A commit that does not arrive is tried again** on the next look. One
+- **A commit that does not arrive is tried again** on the next look, and
+  the page says so until it does. One
   that arrives and does not build is built again only by Check.
 - **Its version ends in `-here`,** and Updates says it was built on this
   Mac.
@@ -284,9 +286,9 @@ microphone again after it, and once more for the next build from GitHub.
 Turned back to GitHub, the app takes GitHub's build of the same commit,
 which carries the Developer ID, or of the channel's newest. When GitHub
 builds nothing of the newest, because it changes only the docs, the app
-takes the build the channel list names, once the list was written after
-the build here was made and names no commit still to come. It never takes
-one with less of the app in it. A build made here goes through the same
+takes its newest build all the same, when the signed time says that one
+was made after the build here. It never takes an older one: what the
+channel list leaves out is no answer, since GitHub may not have said it. A build made here goes through the same
 trial as any other, see [A build that does not
 start](#a-build-that-does-not-start), and one that did not start is not
 made again by itself. See

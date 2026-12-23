@@ -35,6 +35,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/spf13/afero"
 
@@ -114,9 +115,10 @@ func (b Built) DownloadedPath() string { return b.App }
 //
 // Go fetches the Go the commit's go.mod names, when the one on this Mac is
 // older, the way it fetches the modules: from Go's own server, checked
-// against Go's public list of checksums, and kept with them. The Makefile
-// says GOTOOLCHAIN=local where nobody says another, so a build stopped on
-// every Mac whose Homebrew was behind go.mod.
+// against Go's public list of checksums, and kept with them. Said here
+// too, since the Makefile of a commit from before 23 December 2026 lets
+// Go fetch none, and a build stopped on every Mac whose Homebrew was
+// behind go.mod.
 func Env(own []string) []string {
 	env := []string{
 		"PATH=" + strings.Join(folders, ":"),
@@ -180,6 +182,10 @@ var ErrNotOurs = errors.New("the newest commit of the pull request is on no bran
 // Heads asks GitHub's git server for every branch and every pull request
 // in one small answer, which it gives while Actions and the API do not.
 func (b *Builder) Heads(ctx context.Context) (Heads, error) {
+	// A server that takes the request and never answers kept Check waiting
+	// for as long as a build may take.
+	ctx, cancel := context.WithTimeout(ctx, headsWait)
+	defer cancel()
 	out, err := b.Run.Run(ctx, "", b.Env, programs.Git, "ls-remote", b.Repo, "refs/heads/*", "refs/pull/*/head")
 	if err != nil {
 		return Heads{}, fmt.Errorf("git could not ask GitHub for the newest commits: %w: %s", err, Last(out))
@@ -190,6 +196,10 @@ func (b *Builder) Heads(ctx context.Context) (Heads, error) {
 	}
 	return h, nil
 }
+
+// headsWait is how long GitHub's git server has to name the commits, which
+// it does in about a second.
+const headsWait = 20 * time.Second
 
 // fullCommit is a commit as git writes it whole.
 var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -243,7 +253,7 @@ func (b *Builder) Build(ctx context.Context, channel, commit string) (Built, err
 	before, _ := afero.DirExists(b.Fs, filepath.Join(b.Dir, ".build", "llama", "bin"))
 	b.step(StepFetch)
 	if err := b.fetch(ctx, commit); err != nil {
-		return Built{}, fmt.Errorf("%w: %w", ErrNotFetched, err)
+		return Built{}, err
 	}
 	file, err := afero.ReadFile(b.Fs, filepath.Join(b.Dir, filepath.FromSlash(updates.VersionFile)))
 	if err != nil {
@@ -326,9 +336,11 @@ func (b *Builder) fetchInto(ctx context.Context, commit string, made bool) error
 	// goes on in the background, out of the build's process group and
 	// past the end of the fetch, holding its locks. In the foreground it
 	// ends with the fetch, or is stopped with the build.
+	// One that brings not a byte for half a minute is given up.
 	if out, err := git("-c", "gc.autoDetach=false", "-c", "maintenance.autoDetach=false",
+		"-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=30",
 		"fetch", "--quiet", "--no-tags", "--depth=1", b.Repo, commit); err != nil {
-		return fmt.Errorf("git could not fetch the commit: %w: %s", err, Last(out))
+		return fmt.Errorf("%w: %w: %s", ErrNotFetched, err, Last(out))
 	}
 	if out, err := git("checkout", "--quiet", "--force", "--detach", commit); err != nil {
 		return fmt.Errorf("git could not check out the commit: %w: %s", err, Last(out))
@@ -350,7 +362,7 @@ func (b *Builder) fetchInto(ctx context.Context, commit string, made bool) error
 // ErrNotFetched is a commit that did not get here, the network's fault and
 // not the commit's, so it is worth another try. A commit that came and did
 // not build is not.
-var ErrNotFetched = errors.New("the commit could not be fetched")
+var ErrNotFetched = errors.New("git could not fetch the commit")
 
 // errOther is a checkout of another commit than the one asked for.
 var errOther = errors.New("it is another commit")
@@ -417,8 +429,9 @@ func Last(out []byte) string {
 	for i := len(lines) - 1; i >= 0; i-- {
 		line := strings.TrimSpace(lines[i])
 		// make's own last words only say that a target failed, and the
-		// reason is the line before them.
-		if line == "" || strings.HasPrefix(line, "make: ***") || strings.HasPrefix(line, "make[") {
+		// reason is the line before them. go run says no more of a program
+		// that failed than how it ended.
+		if line == "" || strings.HasPrefix(line, "make: ***") || strings.HasPrefix(line, "make[") || strings.HasPrefix(line, "exit status ") {
 			continue
 		}
 		if r := []rune(line); len(r) > 300 {

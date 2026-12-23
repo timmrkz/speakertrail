@@ -85,7 +85,7 @@ does, with nothing of the app's environment, but as Tim, with his home
 folder in reach. So it is off until picked, and the version says
 `-here`.
 
-Go may fetch another Go for it, which `make` by hand never lets it. The
+Go may fetch another Go for it, and for `make` by hand. The
 Ether Times has no need to: its `go.mod` says `go 1.27`, ours names the
 patch, and Tim's first build stopped because his Mac had 1.27.1 and the
 commit wanted 1.27.5. Raising it with Homebrew from the app was the other

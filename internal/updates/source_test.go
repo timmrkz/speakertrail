@@ -443,6 +443,33 @@ func TestTheFollowedChannelsOwnEntryIsNewerThanTheList(t *testing.T) {
 	}
 }
 
+// When a build was made decides whether it takes the place of one made on
+// the Mac, so it is handed on only where the update key signed it.
+func TestOnlyASignedTimeSaysWhenABuildWasMade(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	for _, signed := range []bool{true, false} {
+		r, srv := serveRelease(t)
+		b := build(t, key, "main", "0.3.0-main.1", "https://example.com/main.zip", appZip(t, "main"))
+		b.Made = publishedAt
+		if signed {
+			b.Order = SignOrder(key, b)
+		}
+		r.set("/channels-a.json", mustJSON(t, List{Channels: []Build{b}, Written: publishedAt}))
+		src := copiesOf(srv)
+		src.Key = key.Public().(ed25519.PublicKey)
+		src.Picked = func() string { return "main" }
+		rel, err := src.Check(t.Context(), updater.CheckRequest{CurrentVersion: "0.3.0-main.0"})
+		if err != nil || rel == nil {
+			t.Fatalf("offered %+v, %v", rel, err)
+		}
+		made, _ := rel.Metadata["made"].(time.Time)
+		if made.Equal(publishedAt) != signed || made.IsZero() == signed {
+			t.Errorf("signed %v: made at %v", signed, made)
+		}
+	}
+}
+
 // A pull request followed before its first build is offered that build as
 // soon as its own entry is up, though the list still says it has none.
 // Until then nothing is offered, and a missing entry is what is expected.

@@ -47,6 +47,8 @@ type fakeHub struct {
 	// it, and noRename makes every rename fail.
 	empty    map[string]bool
 	noRename bool
+	// noAssets makes every read of the release's files fail.
+	noAssets bool
 
 	did []string
 }
@@ -162,6 +164,9 @@ func (f *fakeHub) fileAt(name, commit string) ([]byte, error) {
 func (f *fakeHub) assets() ([]hubAsset, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.noAssets {
+		return nil, errors.New("GitHub answered 502 Bad Gateway")
+	}
 	var all []hubAsset
 	for name := range f.files {
 		all = append(all, hubAsset{id: f.ids[name], name: name, size: int64(len(f.files[name])), created: f.created[name], updated: f.updated[name]})

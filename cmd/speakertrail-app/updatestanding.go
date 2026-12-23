@@ -210,7 +210,7 @@ func (s *UpdateState) standing() UpdateStanding {
 	// itself again, and the next build of the channel is.
 	case "unstarted":
 		return UpdateStanding{Mark: "err", Head: "The newest build did not start",
-			More: s.Next + ". This build was put back, and the next one goes in as usual.", Checked: checked}
+			More: s.Next + ". This build was put back. Check tries it again, and the next one goes in as usual.", Checked: checked}
 	case "current":
 		switch {
 		case !built.IsZero():
@@ -237,5 +237,5 @@ func (s *UpdateState) standing() UpdateStanding {
 	if name == "" {
 		return UpdateStanding{Mark: "idle", Head: "Built on this Mac", More: "It stays as it is until you choose a channel to follow."}
 	}
-	return UpdateStanding{Mark: "idle", Head: "Not checked yet", More: "It looks when the app starts and every ten minutes."}
+	return UpdateStanding{Mark: "idle", Head: "Not checked yet", More: "It looks when the app starts and every minute."}
 }

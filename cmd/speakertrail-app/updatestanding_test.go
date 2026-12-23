@@ -93,7 +93,7 @@ func TestTheLineUnderTheBuild(t *testing.T) {
 			"0.1.0-pr400.abcdef0. Relaunch once the run is done, or it goes in when you quit. 0123456 is being built.", false, false},
 		{"failed", func(s *UpdateState) { s.Phase, s.Problem, s.Checked = "failed", "No network.", checked }, "The check did not get through", "No network.", "", false, true},
 		{"did not start", func(s *UpdateState) { s.Phase, s.Next, s.Checked = "unstarted", "0.1.0-pr400.abcdef0", checked }, "The newest build did not start",
-			"0.1.0-pr400.abcdef0. This build was put back, and the next one goes in as usual.", "", false, true},
+			"0.1.0-pr400.abcdef0. This build was put back. Check tries it again, and the next one goes in as usual.", "", false, true},
 		{"a newer commit building", func(s *UpdateState) { s.Building, s.Checked = "0123456789", checked }, "A newer commit is being built",
 			"0123456. This is the build before it, the newest of PR #400 so far.", "", false, true},
 		{"a newer commit building, with Go's zero time for built", func(s *UpdateState) { s.Building, s.Built, s.Checked = "0123456789", time.Time{}, checked }, "A newer commit is being built",
@@ -120,7 +120,7 @@ func TestTheLineUnderTheBuild(t *testing.T) {
 		{"merged", func(s *UpdateState) { s.Phase, s.Gone, s.Ended = "gone", "pr-400", "merged" }, "PR #400 is merged", "Nothing downloads until you choose what to follow next.", "", false, false},
 		{"not open", func(s *UpdateState) { s.Phase, s.Gone = "gone", "pr-400" }, "PR #400 is not open", "Nothing downloads until you choose what to follow next.", "", false, false},
 		{"built on this Mac", func(s *UpdateState) { s.Channel, s.Phase = "", "" }, "Built on this Mac", "It stays as it is until you choose a channel to follow.", "", false, false},
-		{"not checked yet", func(s *UpdateState) { s.Phase = "" }, "Not checked yet", "It looks when the app starts and every ten minutes.", "", false, false},
+		{"not checked yet", func(s *UpdateState) { s.Phase = "" }, "Not checked yet", "It looks when the app starts and every minute.", "", false, false},
 		{"off", func(s *UpdateState) { s.Off = "Made by make." }, "This build does not update itself", "Made by make.", "", false, false},
 	} {
 		st := standingAt(c.change).Standing

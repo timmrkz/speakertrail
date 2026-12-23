@@ -37,16 +37,16 @@ var (
 //go:embed update-key.txt
 var updateKeyText string
 
-// checkEvery is how often a build from a channel looks for a newer one. The
-// channel list is a few hundred bytes, and a pull request gets a new build
-// a few minutes after each push.
-const checkEvery = 10 * time.Minute
+// checkEvery is how often a build from a channel looks for a newer one.
+// A look is a few small files from github.com's downloads, which count
+// against no limit of GitHub's API. It was every ten minutes, and a build
+// was found up to seven minutes after it was published.
+const checkEvery = time.Minute
 
 // checkBuilding is how often it looks while the channel followed has a
-// commit being built. A build takes a few minutes, and at the pace above
-// it was found up to ten minutes after it was there. A look is one small
-// file, and only a build it does not have yet is downloaded, so looking
-// this often costs nothing.
+// commit being built or signed, so the build is found as soon as it is
+// there. Only a build it does not have yet is downloaded, so looking this
+// often costs nothing.
 const checkBuilding = 20 * time.Second
 
 // nextCheck is how long to wait before looking again.
@@ -183,6 +183,17 @@ type updating struct {
 	// are only ever read and written together, see check.
 	checking bool
 	again    bool
+	// byHand is set by a pick or by Check, so the check it starts shows
+	// that it looks and takes even a build that did not start before. A
+	// check the app makes by itself does neither, see trial.go.
+	byHand bool
+	// behind is set while a check runs when the list named an older build
+	// of this build's channel than one already taken, see
+	// updates.Source.Behind, so the check keeps a build that is ready.
+	// behindSaid is the build the log last said it of, so a list that
+	// stays behind is said once, not on every look.
+	behind     bool
+	behindSaid string
 	// changed tells whoever waits on the state of every change to it, of
 	// a check asked for while one runs, and of a check that has ended, see
 	// wake. Only the tests wait on it.
@@ -348,7 +359,7 @@ func (c *updating) setUp(u *updater.Updater, keyText string, src *updates.Source
 	src.Picked = c.picked
 	src.Seen = c.seen
 	src.Progress = c.progress
-	src.Newer, src.Refused = newerEntry, refusedEntry
+	src.Newer, src.Refused, src.Behind = newerEntry, refusedEntry, c.listBehind
 	// The running app, whose files a build put together from its parts
 	// takes when they are the same, so an update downloads only what
 	// changed. See docs/UPDATES.md.
@@ -476,6 +487,23 @@ func newerEntry(listed, entry updates.Build) {
 		Str("build", entry.Version).Msg("the channel's own entry is newer than the list, so its build is offered")
 }
 
+// listBehind keeps, for the check that runs, that GitHub still serves an
+// older build of this build's channel than one the app took, and says it
+// in the log.
+func (c *updating) listBehind(listed updates.Build, newest time.Time) {
+	c.mu.Lock()
+	c.behind = true
+	said := c.behindSaid == listed.Version
+	c.behindSaid = listed.Version
+	c.mu.Unlock()
+	if said {
+		return
+	}
+	theLog.line(zerolog.InfoLevel, "updates").Str("channel", listed.Channel).Str("listed", listed.Version).
+		Time("made", listed.Made).Time("taken", newest).Str("running", c.cfg.CurrentVersion).
+		Msg("GitHub still names a build made before one this app took, so it is not installed and nothing newer is offered")
+}
+
 // refusedEntry says in the log why the followed channel's own entry was
 // not taken, so a report tells a missing or broken entry from a list
 // that had the newest build already.
@@ -562,7 +590,7 @@ func (c *updating) refreshList() {
 // a choice: a build made on the Mac starts out following nothing, and once
 // a channel is picked another channel is what follows it. The first pick
 // on such a build follows the channel fully, the way a build from a
-// channel does: it looks at once, and then every ten minutes.
+// channel does: it looks at once, and then every minute.
 func (c *updating) Follow(channel string) error {
 	if !updates.ValidChannel(channel) {
 		return fmt.Errorf("%q is not a channel", channel)
@@ -577,6 +605,7 @@ func (c *updating) Follow(channel string) error {
 	}
 	c.mu.Lock()
 	c.round++
+	c.byHand = true
 	if c.stop != nil {
 		c.stop()
 	}
@@ -644,6 +673,7 @@ func (c *updating) checkNow() {
 	}
 	c.mu.Lock()
 	c.listed = time.Now()
+	c.byHand = true
 	c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	if _, err := c.src.Fetch(ctx); err != nil {
@@ -665,7 +695,7 @@ func (c *updating) checkNow() {
 // on one side and a flag read on the other, and a check that had read
 // there was nothing more still held the lock for a moment: a pick that
 // landed then only left word nobody read, and stayed in Checking until
-// the next look, ten minutes later.
+// the next look.
 func (c *updating) check() {
 	if c.u == nil || updates.Followed(c.picked(), c.own) == "" {
 		return
@@ -706,6 +736,9 @@ func (c *updating) checkOnce() {
 	ctx, cancel := context.WithTimeout(c.life, 30*time.Minute)
 	c.mu.Lock()
 	round := c.round
+	hand := c.byHand
+	c.byHand = false
+	c.behind = false
 	c.stop = cancel
 	c.mu.Unlock()
 	defer func() {
@@ -718,11 +751,18 @@ func (c *updating) checkOnce() {
 	}()
 	mine := func(f func(*UpdateState)) { c.changeIn(round, f) }
 
+	// A look is shown as Checking when it was asked for, by Check or a
+	// pick, and the first time, when there is nothing else to show. A look
+	// the app takes by itself leaves the page as it stands until it finds
+	// something: once a minute, Checking would make the dot on Updates
+	// pulse all day for looks that find nothing new.
+	var was string
 	mine(func(s *UpdateState) {
-		if s.Phase != "ready" {
+		was = s.Phase
+		if s.Phase != "ready" && (hand || s.Phase == "") {
 			s.Phase = "checking"
+			s.Problem, s.Detail = "", ""
 		}
-		s.Problem, s.Detail = "", ""
 	})
 	rel, err := c.u.Check(ctx)
 	if err != nil {
@@ -739,12 +779,25 @@ func (c *updating) checkOnce() {
 		})
 		return
 	}
+	c.mu.Lock()
+	behind := c.behind
+	c.mu.Unlock()
+	if rel == nil && behind && was == "ready" {
+		// GitHub has not caught up with the build that is ready, which is
+		// newer than what it names, so that build stays ready.
+		mine(func(s *UpdateState) { s.Problem, s.Detail, s.Checked = "", "", time.Now() })
+		return
+	}
 	if rel == nil {
-		theLog.line(zerolog.InfoLevel, "updates").Str("channel", updates.Followed(c.picked(), c.own)).
-			Str("build", c.cfg.CurrentVersion).Msg("the build running is the channel's newest")
+		// Said once, not on every look that finds the same.
+		if hand || was != "current" {
+			theLog.line(zerolog.InfoLevel, "updates").Str("channel", updates.Followed(c.picked(), c.own)).
+				Str("build", c.cfg.CurrentVersion).Msg("the build running is the channel's newest")
+		}
 		c.drop(round)
 		mine(func(s *UpdateState) {
 			s.Phase, s.Next, s.NextName, s.NextCommit, s.Written, s.Total = "current", "", "", "", 0, 0
+			s.Problem, s.Detail = "", ""
 			s.Checked = time.Now()
 		})
 		return
@@ -759,15 +812,17 @@ func (c *updating) checkOnce() {
 	swap := mineNow && c.state.Phase == "ready"
 	c.mu.Unlock()
 	if have {
-		mine(func(s *UpdateState) { s.Checked = time.Now() })
+		mine(func(s *UpdateState) { s.Problem, s.Detail, s.Checked = "", "", time.Now() })
 		return
 	}
 	commit, _ := rel.Metadata["commit"].(string)
-	// A build that went in and did not start is not taken again, not
-	// even when its channel is picked. The next build of the channel is.
-	if c.failed != nil && c.failed() == rel.Version {
+	// A build that went in and did not start is not taken again by
+	// itself. A pick or Check takes it, since the person may know that why
+	// it did not start is gone, and the next build of the channel is taken
+	// as usual.
+	if !hand && c.failed != nil && c.failed() == rel.Version {
 		theLog.line(zerolog.InfoLevel, "updates").Str("channel", rel.Channel).Str("build", rel.Version).
-			Msg("the channel's newest build did not start before, so it is not taken again")
+			Msg("the channel's newest build did not start before, so it is not taken by itself again")
 		c.drop(round)
 		mine(func(s *UpdateState) {
 			s.Phase, s.Next, s.NextName, s.NextCommit, s.Written, s.Total = "unstarted", rel.Version, rel.Name, commit, 0, 0
@@ -781,6 +836,7 @@ func (c *updating) checkOnce() {
 		if !swap {
 			s.Phase, s.Next, s.NextName, s.NextCommit = "downloading", rel.Version, rel.Name, commit
 			s.Written, s.Total = 0, rel.Artifact.Size
+			s.Problem, s.Detail = "", ""
 		}
 		s.Checked = time.Now()
 	})
@@ -988,6 +1044,29 @@ func (c *updating) relaunchingNow() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.relaunching
+}
+
+// quitting ends the looks and then puts a build that is ready in place.
+// The looks end first: a newer build that arrived while the app quit
+// removed the one the step on quit was about to put in place.
+func (c *updating) quitting() {
+	if c == nil {
+		return
+	}
+	c.shutDown()
+	c.installOnQuit()
+}
+
+// shutDown ends the looks and the check in hand, and waits for both, so
+// nothing of updating goes on after it.
+func (c *updating) shutDown() {
+	c.mu.Lock()
+	c.halted = true
+	c.mu.Unlock()
+	if c.end != nil {
+		c.end()
+	}
+	c.running.Wait()
 }
 
 // installOnQuit puts a build that is ready in place once the app has

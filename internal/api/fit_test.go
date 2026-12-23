@@ -8,11 +8,12 @@ import (
 )
 
 // Tim, 22 November 2026: Fit and Why said the same thing twice. One list
-// now shows each part with its points, and under it its ticks and
-// crosses: the signals under Who they are, the why under the others.
+// now shows each part with its points, and under it the signals under
+// Who they are, the why under the others. The part's mark, which colours
+// its name, comes with it (Tim, 23 December 2026).
 func TestFitPartsAreOneList(t *testing.T) {
 	parts := []rubric.Part{
-		{Key: "who", Label: "Who they are", Points: -13, Why: "Studies or in training"},
+		{Key: "who", Label: "Who they are", Points: -13, Why: "Studies or in training", Mark: -1},
 		{Key: "active", Label: "Active lately", Points: 0, Why: "Last active on 22 June 2026, not known whether they posted", Mark: -1},
 		{Key: "near", Label: "Near you", Points: 11, Why: "Düsseldorf, about 36 km", Mark: 1},
 		{Key: "younger", Label: "Younger", Points: 0, Why: "Age not known"},
@@ -24,13 +25,17 @@ func TestFitPartsAreOneList(t *testing.T) {
 	}
 	got := fitParts(parts, signals, nil, "", false)
 	want := [][]FitLine{
-		{{Mark: "for", Text: "Runs their own business", Passage: "Inhaber, Probe Shop", FoundIn: "LinkedIn profile"},
-			{Mark: "against", Text: "Studies or in training", Passage: "Student Business Law @Probe"}},
-		{{Mark: "against", Text: "Last active on 22 June 2026, not known whether they posted"}},
-		{{Mark: "for", Text: "Düsseldorf, about 36 km"}},
-		{{Mark: "neither", Text: "Age not known"}},
+		{{Text: "Runs their own business", Passage: "Inhaber, Probe Shop", FoundIn: "LinkedIn profile"},
+			{Text: "Studies or in training", Passage: "Student Business Law @Probe"}},
+		{{Text: "Last active on 22 June 2026, not known whether they posted"}},
+		{{Text: "Düsseldorf, about 36 km"}},
+		{{Text: "Age not known"}},
 	}
+	marks := []string{"against", "against", "for", "neither"}
 	for i, part := range got {
+		if part.Mark != marks[i] {
+			t.Errorf("%s is marked %q, want %q", part.Key, part.Mark, marks[i])
+		}
 		if part.Points != parts[i].Points || len(part.Lines) != len(want[i]) {
 			t.Fatalf("%s: %+v", part.Key, part)
 		}
@@ -41,7 +46,7 @@ func TestFitPartsAreOneList(t *testing.T) {
 		}
 	}
 	// Without a signal, Who they are says why it has none.
-	if l := fitParts(parts[:1], nil, nil, "", false)[0].Lines; len(l) != 1 || l[0] != (FitLine{Mark: "neither", Text: "Studies or in training"}) {
+	if l := fitParts(parts[:1], nil, nil, "", false)[0].Lines; len(l) != 1 || l[0] != (FitLine{Text: "Studies or in training"}) {
 		t.Errorf("no signals: %+v", l)
 	}
 }
@@ -57,11 +62,11 @@ func TestTalksAboutItSaysWhyItCountsAsNo(t *testing.T) {
 		posted bool
 		want   FitLine
 	}{
-		{store.Yes, 12, true, FitLine{Mark: "for", Text: "Talks about what they built", FoundIn: "Answered by the language model on this Mac"}},
-		{store.Yes, 0, true, FitLine{Mark: "against", Text: "Talks about what they built, but no post of their own lately", FoundIn: "Their last post of their own is too old to count in Active lately"}},
-		{store.Unclear, 0, false, FitLine{Mark: "against", Text: "Talks about what they built, but no post of their own known", FoundIn: "Only a post of their own counts, and none is known"}},
-		{store.Unclear, 12, true, FitLine{Mark: "neither", Text: "Talks about what they built, not clear", FoundIn: "Answered by the language model on this Mac"}},
-		{store.No, 0, true, FitLine{Mark: "against", Text: "Talks about what they built", FoundIn: "Answered by the language model on this Mac"}},
+		{store.Yes, 12, true, FitLine{Text: "Talks about what they built", FoundIn: "Answered by the language model on this Mac"}},
+		{store.Yes, 0, true, FitLine{Text: "Talks about what they built, but no post of their own lately", FoundIn: "Their last post of their own is too old to count in Active lately"}},
+		{store.Unclear, 0, false, FitLine{Text: "Talks about what they built, but no post of their own known", FoundIn: "Only a post of their own counts, and none is known"}},
+		{store.Unclear, 12, true, FitLine{Text: "Talks about what they built, not clear", FoundIn: "Answered by the language model on this Mac"}},
+		{store.No, 0, true, FitLine{Text: "Talks about what they built, no", FoundIn: "Answered by the language model on this Mac"}},
 	} {
 		j.Checks = &store.Checks{OwnBusiness: store.Yes, RealThing: store.Yes, LivesFromIt: store.Yes, TellsStory: tc.tells, ShowsIt: store.Yes}
 		parts := []rubric.Part{{Key: "who", Label: "Who they are", Points: 16}, {Key: "active", Label: "Active lately", Points: tc.active}}

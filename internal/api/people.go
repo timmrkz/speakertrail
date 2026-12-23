@@ -173,16 +173,17 @@ type FitPart struct {
 	Label  string `json:"label"`
 	Points int    `json:"points"`
 	Why    string `json:"why"`
-	// Lines are what the part shows under it, each with a tick or a
-	// cross: the signals of Who they are with their passages, or for the
-	// other parts their why.
+	// Mark is "for", "against" or "neither", which colours the part's
+	// name.
+	Mark string `json:"mark"`
+	// Lines are what the part shows once Fit is opened: the signals of
+	// Who they are with their passages, or for the other parts their why.
 	Lines []FitLine `json:"lines"`
 }
 
-// FitLine is one line under a part of the fit. Mark is "for",
-// "against" or "neither".
+// FitLine is one line under a part of the fit. It says in its own words
+// what speaks against someone, since nothing marks it.
 type FitLine struct {
-	Mark    string `json:"mark"`
 	Text    string `json:"text"`
 	Passage string `json:"passage"`
 	FoundIn string `json:"found_in"`
@@ -209,7 +210,7 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 		}
 	}
 	for _, pt := range parts {
-		f := FitPart{Key: pt.Key, Label: pt.Label, Points: pt.Points, Why: pt.Why, Lines: []FitLine{}}
+		f := FitPart{Key: pt.Key, Label: pt.Label, Points: pt.Points, Why: pt.Why, Mark: marks[pt.Mark], Lines: []FitLine{}}
 		if pt.Key == "who" && judgement != nil {
 			// The verdict is the whole part, so the signals, which no
 			// longer count, are not listed under it.
@@ -218,22 +219,18 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 			// Folded, the part shows its why alone, so that says the
 			// verdict too.
 			f.Why = verdicts[verdict] + ": " + judgement.Why
-			f.Lines = append(f.Lines, FitLine{Mark: marks[pt.Mark], Text: f.Why, FoundIn: "Judged by the language model on this Mac"})
+			f.Lines = append(f.Lines, FitLine{Text: f.Why, FoundIn: "Judged by the language model on this Mac"})
 			f.Lines = append(f.Lines, checkLines(judgement.Checks, active, posted)...)
 		}
 		if pt.Key == "who" && judgement == nil {
 			for _, s := range signals {
 				if rubric.PartOf(s.Key) == "who" {
-					m := "against"
-					if s.For {
-						m = "for"
-					}
-					f.Lines = append(f.Lines, FitLine{Mark: m, Text: s.Label, Passage: s.Passage, FoundIn: s.FoundIn})
+					f.Lines = append(f.Lines, FitLine{Text: s.Label, Passage: s.Passage, FoundIn: s.FoundIn})
 				}
 			}
 		}
 		if len(f.Lines) == 0 {
-			f.Lines = append(f.Lines, FitLine{Mark: marks[pt.Mark], Text: pt.Why})
+			f.Lines = append(f.Lines, FitLine{Text: pt.Why})
 		}
 		out = append(out, f)
 	}
@@ -253,7 +250,7 @@ func checkLines(c *store.Checks, active int, posted bool) []FitLine {
 	const found = "Answered by the language model on this Mac"
 	var out []FitLine
 	if c.Excluded {
-		out = append(out, FitLine{Mark: "against", Text: "Among those the brief rules out", FoundIn: found})
+		out = append(out, FitLine{Text: "Among those the brief rules out", FoundIn: found})
 	}
 	for i, a := range c.Answers() {
 		if a == "" {
@@ -262,15 +259,15 @@ func checkLines(c *store.Checks, active int, posted bool) []FitLine {
 			continue
 		}
 		label := store.Questions[i].Label
-		l := FitLine{Mark: "neither", Text: label + ", not clear", FoundIn: found}
+		l := FitLine{Text: label + ", not clear", FoundIn: found}
 		switch a {
 		case store.Yes:
-			l.Mark, l.Text = "for", label
+			l.Text = label
 		case store.No:
-			l.Mark, l.Text = "against", label
+			l.Text = label + ", no"
 		}
 		if i == 3 && rubric.NoPostLately(a, active) {
-			l.Mark, l.Text, l.FoundIn = "against", label+", but no post of their own known", "Only a post of their own counts, and none is known"
+			l.Text, l.FoundIn = label+", but no post of their own known", "Only a post of their own counts, and none is known"
 			if posted {
 				l.Text, l.FoundIn = label+", but no post of their own lately", "Their last post of their own is too old to count in Active lately"
 			}

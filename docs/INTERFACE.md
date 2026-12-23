@@ -431,8 +431,10 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   which they scroll in themselves. The first message is one line while it
   is empty and none is to come. The fit is folded to the points and the
   why of each part, the verdict under Who they are whole and the others
-  in one line, cut with an ellipsis. Fit opens every reason with its
-  ticks and crosses. The next person starts with it folded. The searches
+  in one line, cut with an ellipsis. Fit opens every reason. The name of
+  a part is green where it speaks for them, red where against and plain
+  between, and no mark stands before a reason, so all of them start in
+  one column (Tim, 23 December 2026). The next person starts with it folded. The searches
   that found the person stand beside Fit as links, with no words before
   them. They start where the why of each part starts, in one line cut with
   an ellipsis, and Fit shows them all (Tim, 23 December 2026). In the

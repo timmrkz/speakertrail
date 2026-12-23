@@ -1160,22 +1160,22 @@ const walks = [
     // Tim, 22 November 2026: people who founded something but work as an
     // employee elsewhere stood high. Who they are takes points away for
     // that, shown with a minus, and the parts still add up to the fit.
-    name: 'Fit is one list: someone employed elsewhere loses points under Who they are, with a minus and a cross under it',
+    name: 'Fit is one list: someone employed elsewhere loses points under Who they are, with a minus and its name in red',
     async run(page) {
       await page.goto(`${url}/app/people/1009`)
       await page.locator('.fit .part').first().waitFor()
       // Folded, each part is one line, its points, its name and its why.
       const folded = await page.locator('.fit .part').first().innerText()
       if (!/^−\d+/.test(folded.trim()) || !folded.includes('Employed elsewhere')) return `folded, Who they are says ${folded}`
-      if (await page.locator('.fit li li').count()) return 'the ticks and crosses show before the fit is opened'
+      if (await page.locator('.fit li li').count()) return 'the reasons show before the fit is opened'
       await page.getByRole('button', { name: /^Fit/ }).click()
       const who = await page.locator('.fit .part').first().innerText()
       if (!/^−\d+/.test(who.trim()) || !who.includes('Employed elsewhere')) return `Who they are says ${who}`
       // Tim, 22 November 2026: one list, not Fit and Why saying the same
-      // twice. The cross and the tick sit under the part they count in.
-      const against = await page.locator('.fit .part').first().locator('li.against').allInnerTexts()
-      if (!against.some((t) => t.includes('Employed elsewhere'))) return `the crosses under Who they are: ${against.join(' | ')}`
-      if (await page.locator('.fit .part').first().locator('li:not(.against):not(.neither)', { hasText: 'Runs their own business' }).count() !== 1) return 'Runs their own business has no tick under Who they are'
+      // twice. Every signal sits under the part it counts in.
+      for (const signal of ['Employed elsewhere', 'Runs their own business']) {
+        if (await page.locator('.fit .part').first().locator('li', { hasText: signal }).count() !== 1) return `${signal} is not listed once under Who they are`
+      }
       if (await page.locator('h3', { hasText: /^Why$/ }).count()) return 'Why is still a list of its own'
       if (await page.locator('.fit .part').nth(1).locator('li').count() !== 1) return 'Active lately shows more than its why'
       const parts = await page.$$eval('.fit li .pts', (els) => els.map((e) => Number(e.textContent.replace('−', '-').replace('+', ''))))
@@ -1497,6 +1497,50 @@ const walks = [
         if (open.starts.length < 2) wrong.push(`opened at ${width} px the searches still take one line`)
         if (open.links.flat().some((r) => r.left < open.room.left || r.right > open.room.right)) wrong.push(`opened at ${width} px a search is cut: ${JSON.stringify(open)}`)
       }
+      return wrong.join('\n\t')
+    },
+  },
+  {
+    // Tim, 23 December 2026: "remove the check marks and icons that shift
+    // the text, and instead maybe color code the bold headings". Green
+    // where a part speaks for them, red where against, plain between, the
+    // same folded and opened, and every reason starts where the why did.
+    name: 'The names of the parts are green, red or plain by what they say, and no mark shifts a reason',
+    async run(page) {
+      const wrong = []
+      const seen = new Set()
+      for (const id of [1009, 1011]) {
+        const parts = (await call('Person', id)).fit_parts
+        await page.goto(`${url}/app/people/${id}`)
+        await page.locator('.fit .part').first().waitFor()
+        await drawn(page)
+        const read = () => page.evaluate(() => {
+          const colour = (token) => {
+            const probe = document.body.appendChild(document.createElement('i'))
+            probe.style.color = `var(${token})`
+            const is = getComputedStyle(probe).color
+            probe.remove()
+            return is
+          }
+          const names = { [colour('--good')]: 'for', [colour('--bad')]: 'against', [colour('--ink')]: 'neither' }
+          return [...document.querySelectorAll('.fit > .part')].map((p) => ({
+            says: names[getComputedStyle(p.querySelector('.part-label')).color],
+            starts: [...p.querySelectorAll('.short, .why .text, .why q')].map((e) => e.getClientRects()[0].left), icons: p.querySelectorAll('svg').length,
+          }))
+        })
+        const folded = await read()
+        await page.getByRole('button', { name: /^Fit/ }).click()
+        const open = await read()
+        const column = folded[0].starts[0]
+        for (const [how, now] of [['folded', folded], ['opened', open]]) {
+          now.forEach((p, i) => {
+            if (p.says !== parts[i].mark) wrong.push(`${how}, ${parts[i].label} of ${id} is coloured ${p.says}, not ${parts[i].mark}`)
+            if (p.icons || p.starts.some((x) => Math.abs(x - column) > 0.5)) wrong.push(`${how}, ${parts[i].label} of ${id} has ${p.icons} icons and starts at ${p.starts.join(', ')}, not ${column}`)
+            seen.add(p.says)
+          })
+        }
+      }
+      if (seen.size !== 3) wrong.push(`the two people show only ${[...seen].join(' and ')}`)
       return wrong.join('\n\t')
     },
   },

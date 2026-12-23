@@ -22,9 +22,8 @@ type Part struct {
 	Label  string
 	Points int
 	Why    string
-	// Mark says whether Why speaks for the person, 1, against, -1, or
-	// neither, 0, for the tick or the cross beside it. Who they are
-	// leaves it 0, its signals carry their own.
+	// Mark says whether the part speaks for the person, 1, against, -1,
+	// or neither, 0, which colours its name.
 	Mark int
 }
 
@@ -42,7 +41,7 @@ func PartOf(key string) string {
 	return "who"
 }
 
-// mark is a tick for half of a part or more, a cross for less than a
+// mark is for with half of a part or more, against with less than a
 // quarter, and neither between them, when it is not known or when the
 // part gives nothing.
 func mark(pts, most int, known bool) int {
@@ -456,7 +455,7 @@ func whoPart(p FitPerson, say bool) Part {
 	if why == "" {
 		why = "Nothing beyond running their own business"
 	}
-	return Part{Key: "who", Label: "Who they are", Points: pts, Why: why}
+	return Part{Key: "who", Label: "Who they are", Points: pts, Why: why, Mark: mark(pts, pt.Who, len(pro)+len(contra) > 0)}
 }
 
 func youngerPart(p FitPerson, say bool) Part {

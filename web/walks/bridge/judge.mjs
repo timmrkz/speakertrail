@@ -178,17 +178,16 @@ const walks = [
       await page.setViewportSize({ width: 1440, height: 860 })
       const open = () => page.getByRole('button', { name: /^Fit/ }).click()
       await open()
-      // Each answer with its mark: a tick for yes, a cross for no, a dash
-      // for not clear.
+      // Each answer says no or not clear in words, since nothing marks it.
       const said = (id) => page.locator('ul.fit > li.part').first().locator('ul.why > li').evaluateAll((ls) =>
-        ls.map((l) => `${l.classList.contains('against') ? 'x' : l.classList.contains('neither') ? '-' : '+'} ${l.querySelector('.text').innerText}`))
+        ls.map((l) => l.innerText))
       let lines = await said()
-      let want = ['+ Worth asking: Töpfert in der eigenen Werkstatt und erzählt davon.', '+ Runs a business of their own', '+ Makes something real or brings people together', '+ Lives from it', '+ Talks about what they built', '+ Their profile shows what they built']
+      let want = ['Worth asking: Töpfert in der eigenen Werkstatt und erzählt davon.', 'Runs a business of their own', 'Makes something real or brings people together', 'Lives from it', 'Talks about what they built', 'Their profile shows what they built']
       if (JSON.stringify(lines) !== JSON.stringify(want)) return `Ida's Who they are lists ${JSON.stringify(lines)}`
       await page.goto(`${url}/app/people/${LEA}`)
       await open()
       lines = await said()
-      want = ['x Not for the podcast: Bietet Training an, kein eigenes Produkt.', 'x Among those the brief rules out', '+ Runs a business of their own', 'x Makes something real or brings people together', '- Lives from it, not clear', 'x Talks about what they built', '+ Their profile shows what they built']
+      want = ['Not for the podcast: Bietet Training an, kein eigenes Produkt.', 'Among those the brief rules out', 'Runs a business of their own', 'Makes something real or brings people together, no', 'Lives from it, not clear', 'Talks about what they built, no', 'Their profile shows what they built']
       if (JSON.stringify(lines) !== JSON.stringify(want)) return `Lea's Who they are lists ${JSON.stringify(lines)}`
       return ''
     },

@@ -476,9 +476,10 @@
 
       {#if p.fit_parts?.length}
         <!-- One list of what the fit adds up: each part with its points and
-             its why. Opened, it has a tick or a cross for each thing it
-             read, the signals with their passages under Who they are,
-             docs/fit-score.md. -->
+             its why. Opened, it has a line for each thing it read, the
+             signals with their passages under Who they are. The name of a
+             part is green where it speaks for them and red where against
+             (Tim, 23 December 2026), docs/fit-score.md. -->
         <section class="section fit-section" aria-labelledby="fit-{p.id}">
           <div class="fit-head">
             <h3 id="fit-{p.id}">
@@ -504,14 +505,12 @@
             {#each p.fit_parts as f (f.key)}
               <li class="part">
                 <span class="pts num" aria-hidden="true">{f.points < 0 ? '−' : '+'}{Math.abs(f.points)}</span>
-                <b class="part-label">{f.label}<span class="sr-only">, {f.points} points</span></b>
+                <b class="part-label" class:for={f.mark === 'for'} class:against={f.mark === 'against'}>{f.label}<span class="sr-only">, {f.points} points</span></b>
                 {#if fitOpen}
                   <ul class="why">
                     {#each f.lines as l, i (i)}
-                      <li class:against={l.mark === 'against'} class:neither={l.mark === 'neither'}>
-                        <span class="mark" aria-hidden="true"><Icon name={l.mark === 'for' ? 'check' : l.mark === 'against' ? 'x' : 'neither'} size={14} /></span>
-                        <span class="what"><span class="text">{l.text}</span><span class="sr-only">{l.mark === 'for' ? ', speaks for' : l.mark === 'against' ? ', speaks against' : ''}</span>
-                          {#if l.passage}<q title={l.found_in}>{l.passage}</q>{/if}</span>
+                      <li><span class="text">{l.text}</span>
+                        {#if l.passage}<q title={l.found_in}>{l.passage}</q>{/if}
                       </li>
                     {/each}
                   </ul>
@@ -578,17 +577,12 @@
      words beside it. */
   .fit .pts { color: var(--ink-2); text-align: end; position: relative; top: 1px; }
   .fit .part-label { font-weight: 600; }
+  .part-label.for { color: var(--good); }
+  .part-label.against { color: var(--bad); }
   .short { color: var(--ink-2); overflow-wrap: anywhere; }
   .why { display: grid; gap: var(--gap-inset); padding-bottom: var(--gap-inset); }
-  .why li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; align-items: start; }
-  .why .mark {
-    width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
-    background: var(--good-soft); color: var(--good);
-  }
-  .why .against .mark { background: var(--bad-soft); color: var(--bad); }
-  .why .neither .mark { background: var(--surface-2); color: var(--ink-3); }
-  .why .what { display: grid; min-width: 0; }
-  .why q { color: var(--ink-2); overflow-wrap: anywhere; }
+  .why li { display: grid; min-width: 0; overflow-wrap: anywhere; }
+  .why q { color: var(--ink-2); }
   .box { position: relative; min-width: 0; }
   .box .textarea { display: block; width: 100%; }
   /* Dictate sits in the field's top right corner, where the message's

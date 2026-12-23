@@ -291,6 +291,7 @@ type runsOf struct {
 		ID         int64     `json:"id"`
 		SHA        string    `json:"head_sha"`
 		Event      string    `json:"event"`
+		Branch     string    `json:"head_branch"`
 		Status     string    `json:"status"`
 		Conclusion string    `json:"conclusion"`
 		Created    time.Time `json:"created_at"`
@@ -304,10 +305,21 @@ type runsOf struct {
 
 // ours are the runs that built a push or the opening of a pull request
 // of this repository. A fork can have a branch of the same name.
+//
+// main is built by a push and by nothing else. A pull request can be
+// opened from main into any branch, and GitHub then says the run is of
+// main, at main's newest commit, but runs builds.yml from the merge with
+// that other branch. So whoever can push a branch says what the zip
+// holds, and it would be signed and offered as main. A pull request's own
+// branch needs no such rule: who can push a branch to open one against
+// can push to that branch as well.
 func (g *restGitHub) ours(runs runsOf) []buildsRun {
 	var all []buildsRun
 	for _, r := range runs.Runs {
 		if r.Event != "push" && r.Event != "pull_request" || r.From.FullName != g.repo {
+			continue
+		}
+		if r.Branch == "main" && r.Event != "push" {
 			continue
 		}
 		all = append(all, buildsRun{id: strconv.FormatInt(r.ID, 10), commit: r.SHA, status: r.Status, conclusion: r.Conclusion,

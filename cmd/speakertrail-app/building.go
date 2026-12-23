@@ -168,6 +168,13 @@ func sameCommit(a, b string) bool {
 // it. With no git on this Mac any more the channel list says it. Until
 // then the build made here stays.
 //
+// The newest commit may be one GitHub does not build, a change to the docs
+// alone, and then no build is ever of it. So GitHub's build is taken too
+// when the channel list was written after the build here was made and names
+// no commit still to come: the workflow that wrote it knew of the commit
+// made here, and GitHub's build has all of the app that commit has. The
+// app stayed on the build made here and said it was up to date.
+//
 // A yes holds for as long as the app runs: the app never goes back to an
 // older build of a channel, see updates.Order, so every later one is
 // newer too. Asked again after a push, the answer would be no, and the
@@ -176,12 +183,13 @@ func (c *updating) newerThanHere(ctx context.Context, rel *updater.Release) bool
 	c.mu.Lock()
 	here, running, b, passed := c.state.Here, c.state.Commit, c.builder, c.passedHere
 	newest := c.state.Building == "" && c.state.Unbuilt == ""
+	settled := newest && c.listRead && !c.madeAt.IsZero() && c.list.Written.After(c.madeAt)
 	c.mu.Unlock()
 	if !here || rel.Channel != c.own || passed {
 		return true
 	}
 	commit, _ := rel.Metadata["commit"].(string)
-	if !sameCommit(commit, running) {
+	if !sameCommit(commit, running) && !settled {
 		if b != nil {
 			heads, err := b.Heads(ctx)
 			if err != nil {
@@ -379,6 +387,13 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, was str
 	built, err := c.builder.Build(ctx, channel, commit)
 	if err != nil {
 		if ctx.Err() == context.Canceled {
+			return
+		}
+		if errors.Is(err, build.ErrNotFetched) {
+			// The network, not the commit, so the next look tries again by
+			// itself. It was kept as a commit that does not build, and one
+			// dropped connection stopped every look after.
+			fail("The newest commit could not be fetched from GitHub. It is tried again by itself.", err)
 			return
 		}
 		why := plainUpdateError(err)

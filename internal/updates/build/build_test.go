@@ -163,6 +163,7 @@ func TestABuildFetchesMakesAndStagesBesideTheApp(t *testing.T) {
 		dir + " git init --quiet",
 		dir + " git fetch --quiet --no-tags --depth=1 " + repo + " " + commit,
 		dir + " git checkout --quiet --force --detach " + commit,
+		dir + " git clean --quiet -ffd",
 		dir + " git rev-parse HEAD",
 		dir + " make app BUILD_VERSION=0.4.0-pr171.3f2a9c1-here BUILD_CHANNEL=pr-171 BUILD_COMMIT=" + commit[:12],
 	}

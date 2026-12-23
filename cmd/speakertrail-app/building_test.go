@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -210,6 +211,39 @@ func TestABuildThatFailedIsNotMadeAgainByItself(t *testing.T) {
 	}
 }
 
+// A fetch that fails says nothing about the commit, so every look tries
+// again by itself. One dropped connection was kept as a commit that does
+// not build, and Build on this Mac stood still until Check.
+func TestACommitThatDidNotArriveIsFetchedAgainByItself(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
+	f := &fakeBuilder{newest: pushed, fail: fmt.Errorf("%w: exit status 128: fatal: early EOF", build.ErrNotFetched)}
+	c := buildingAs(t, cs, f, "main")
+	c.check()
+	if s := c.State(); s.Phase != "failed" || !strings.Contains(s.Problem, "tried again by itself") || !strings.Contains(s.Detail, "early EOF") {
+		t.Fatalf("after a fetch that failed: %+v", s)
+	}
+	f.set(func() { f.fail = nil })
+	c.check()
+	if s := c.State(); s.Phase != "ready" || s.NextCommit != pushed || s.Problem != "" {
+		t.Errorf("the next look: %+v, built %v", s, f.builds())
+	}
+}
+
+// Check with the way that builds asks git at once and waits for the list
+// no longer than a look by itself does. It read the list to the end
+// first, for most of a minute while GitHub hung.
+func TestCheckBuildsHereWithoutReadingTheListFirst(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
+	f := &fakeBuilder{newest: runningHere}
+	c := buildingAs(t, cs, f, "main")
+	c.checkNow()
+	if n := cs.hits.Load(); n != 1 {
+		t.Errorf("Check read the list %d times, want only the look's own", n)
+	}
+}
+
 // A build made here that went in and did not start is not made again by
 // itself, only by Check.
 func TestABuildMadeHereThatDidNotStartIsMadeAgainOnlyByHand(t *testing.T) {
@@ -396,7 +430,10 @@ func TestABuildMadeHereIsReplacedOnlyByTheNewestCommitsBuild(t *testing.T) {
 		noGit                 bool
 		// building is a newer commit the list says is being built.
 		building string
-		taken    bool
+		// written is when the list was written, against when the build
+		// running was made.
+		written time.Duration
+		taken   bool
 	}{
 		{name: "GitHub has built an older commit", running: runningHere, newest: pushed},
 		{name: "GitHub has built the newest commit", running: runningHere, newest: inGitHub, taken: true},
@@ -404,11 +441,19 @@ func TestABuildMadeHereIsReplacedOnlyByTheNewestCommitsBuild(t *testing.T) {
 		{name: "git does not answer", running: runningHere},
 		{name: "no git, and the list says the build is the newest", running: runningHere, noGit: true, taken: true},
 		{name: "no git, and the list says a newer commit is being built", running: runningHere, noGit: true, building: laterCommit},
+		// The newest commit changes only the docs, so GitHub never builds
+		// it, and no build is ever of the newest commit.
+		{name: "a newest commit GitHub does not build", running: runningHere, newest: pushed, written: time.Second, taken: true},
+		{name: "the same, and the list says a newer commit is being built", running: runningHere, newest: pushed, written: time.Second, building: laterCommit},
+		{name: "a list from before the build here was made", running: runningHere, newest: pushed, written: -time.Second},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cs := newChannelServer(t)
 			if c.building != "" {
 				cs.newest = map[string]string{"main": c.building}
+			}
+			if c.written != 0 {
+				cs.written = testNow.Add(c.written)
 			}
 			cs.publish(t, [3]string{"main", "0.4.0-main.abc1234", "main"})
 			f := &fakeBuilder{newest: c.newest}
@@ -416,6 +461,7 @@ func TestABuildMadeHereIsReplacedOnlyByTheNewestCommitsBuild(t *testing.T) {
 				f = nil
 			}
 			u := madeHere(t, cs, f, "main", "", c.running)
+			u.madeAt = testNow
 			u.checkNow()
 			s := u.State()
 			if c.taken && (s.Phase != "ready" || s.Next != "0.4.0-main.abc1234") {

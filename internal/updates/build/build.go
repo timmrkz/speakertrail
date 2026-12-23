@@ -236,7 +236,7 @@ func (b *Builder) Build(ctx context.Context, channel, commit string) (Built, err
 	before, _ := afero.DirExists(b.Fs, filepath.Join(b.Dir, ".build", "llama", "bin"))
 	b.step(StepFetch)
 	if err := b.fetch(ctx, commit); err != nil {
-		return Built{}, err
+		return Built{}, fmt.Errorf("%w: %w", ErrNotFetched, err)
 	}
 	file, err := afero.ReadFile(b.Fs, filepath.Join(b.Dir, filepath.FromSlash(updates.VersionFile)))
 	if err != nil {
@@ -326,12 +326,24 @@ func (b *Builder) fetchInto(ctx context.Context, commit string, made bool) error
 	if out, err := git("checkout", "--quiet", "--force", "--detach", commit); err != nil {
 		return fmt.Errorf("git could not check out the commit: %w: %s", err, Last(out))
 	}
+	// What another commit had and this one does not goes too. A checkout
+	// takes away the files git knows of, and a copy whose .git was made
+	// again knows none, so a Go file that was deleted was still built in.
+	// What .gitignore names stays, llama-server and the packages.
+	if out, err := git("clean", "--quiet", "-ffd"); err != nil {
+		return fmt.Errorf("git could not tidy the copy: %w: %s", err, Last(out))
+	}
 	out, err := git("rev-parse", "HEAD")
 	if got := string(bytes.TrimSpace(out)); err != nil || got != commit {
 		return fmt.Errorf("git checked out %q and not %s: %w", Last(out), commit, errors.Join(err, errOther))
 	}
 	return nil
 }
+
+// ErrNotFetched is a commit that did not get here, the network's fault and
+// not the commit's, so it is worth another try. A commit that came and did
+// not build is not.
+var ErrNotFetched = errors.New("the commit could not be fetched")
 
 // errOther is a checkout of another commit than the one asked for.
 var errOther = errors.New("it is another commit")

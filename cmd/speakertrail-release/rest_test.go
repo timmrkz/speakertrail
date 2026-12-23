@@ -62,6 +62,7 @@ func TestTheRESTClientAsksGitHubAsItAnswers(t *testing.T) {
 		case "GET /repos/o/r/actions/workflows/builds.yml/runs":
 			_, _ = io.WriteString(w, `{"workflow_runs": [
 				{"id": 3, "head_sha": "abc", "event": "push", "status": "completed", "conclusion": "success", "head_repository": {"full_name": "f/r"}},
+				{"id": 4, "head_sha": "abc", "head_branch": "main", "event": "pull_request", "status": "completed", "conclusion": "success", "head_repository": {"full_name": "o/r"}},
 				{"id": 2, "head_sha": "abc", "event": "schedule", "status": "completed", "conclusion": "success", "head_repository": {"full_name": "o/r"}},
 				{"id": 1, "head_sha": "abc", "event": "push", "status": "completed", "conclusion": "success", "head_repository": {"full_name": "o/r"},
 				"created_at": "2026-12-02T15:00:00Z", "run_started_at": "2026-12-02T15:10:00Z", "updated_at": "2026-12-02T15:21:00Z"}]}`)
@@ -125,7 +126,8 @@ func TestTheRESTClientAsksGitHubAsItAnswers(t *testing.T) {
 		t.Errorf("the build of abc is %+v, %v", r, err)
 	}
 	// Neither a fork's run nor one started some other way is a build of
-	// the branch.
+	// the branch. Nor is one of a pull request opened from main, whose
+	// workflow file is the other branch's: it would be signed as main.
 	if runs, err := g.finished("a"); err != nil || !slices.Equal(runs, []buildsRun{want1}) {
 		t.Errorf("the finished builds are %+v, %v", runs, err)
 	}

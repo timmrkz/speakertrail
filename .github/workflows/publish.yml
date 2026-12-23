@@ -414,14 +414,16 @@ jobs:
       # refused.txt is said as a failure, which stands. Anything else is
       # said as an error, and a later run tries again, three times in all.
       # Cancelled too, since a job that runs out of time is, and would
-      # otherwise be tried for good.
+      # otherwise be tried for good. A build whose entry went up before the
+      # failure says that it is up.
       - name: Say on the commit why it is not published
         if: (failure() || cancelled()) && steps.which.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ steps.which.outputs.channel }}
           SHA: ${{ steps.which.outputs.sha }}
         run: >-
-          speakertrail-release not-published -commit "$SHA"
+          speakertrail-release not-published -channel "$CHANNEL" -commit "$SHA"
           -run "$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
           -refusal "$RUNNER_TEMP/refused.txt"
 

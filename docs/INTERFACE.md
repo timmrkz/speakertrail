@@ -427,8 +427,8 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   done now and turns to the other with one click, no list between. It
   stays under the pointer when the words change. Check on Updates is the
   one there is. From The Ether Times.
-- **The sidebar names the channel, not the version.** Under the app's name
-  stands Branch main or PR #44, and the version is in its title. The whole
+- **The sidebar names the channel, not the version.** At the end of the
+  Updates row stands Branch main or PR #44, and the version is in its title. The whole
   version was cut off there and said nothing (Tim, 23 December 2026).
 - **The sidebar wears a dot where something needs a look.** Updates, from
   where its updates stand, and Settings, from the Exa key and the

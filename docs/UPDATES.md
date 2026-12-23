@@ -35,8 +35,10 @@ Once, on the Mac, in a checkout of this repository:
    `/Applications` and opens from Spotlight.
 5. Open **Updates** in the app and pick main or a pull request.
 
-A build made on the Mac follows nothing until a channel is picked. From
-then on every build comes from GitHub.
+A build made on the Mac with `make` follows nothing until a channel is
+picked. From then on every build comes from GitHub, or from this Mac once
+the icon beside Check is turned, see [Built on this
+Mac](#built-on-this-mac).
 
 ## What happens on a push
 
@@ -78,7 +80,9 @@ then on every build comes from GitHub.
    channel, commit and version from GitHub's own record of the runs of
    `builds.yml`, by a push or a pull request of this repository, and
    leaves out a commit that is not in the history of main or of the pull
-   request it is for.
+   request it is for. main's builds are only those of a push: a pull
+   request opened from main into another branch runs that branch's
+   `builds.yml`, and GitHub still says the run is of main.
 
    The job checks
    what the app links and asks for with `cmd/speakertrail-release check`,
@@ -108,7 +112,8 @@ then on every build comes from GitHub.
    the next push. Any other step that failed, a request GitHub answered
    502 or a time stamp Apple did not give, is an **error**, and a later
    run tries it again by itself, three times in all. A build run again on
-   GitHub counts from nothing. To try a build again that was left alone,
+   GitHub counts from nothing. When what failed came after the entry, the
+   build is up and the status says so. To try a build again that was left alone,
    on GitHub choose **Actions, Publish builds, Run workflow** and tick
    the box.
 
@@ -254,6 +259,12 @@ offers Relaunch. What differs, `cmd/speakertrail-app/building.go` and
 - **The Mac has to have the tools:** Xcode's command line tools, Go,
   Node.js and CMake, which `make` installed for the first build. Without
   them the icon is not there.
+- **Turn it on once while GitHub is well.** The first build gets
+  llama.cpp, the speech library and the packages from the internet, most
+  of them from GitHub. They stay in the copy and the caches, so later
+  builds need only git's own server, unless a commit raises one of them.
+- **A commit that does not arrive is tried again** on the next look. One
+  that arrives and does not build is built again only by Check.
 - **Its version ends in `-here`,** and Updates says it was built on this
   Mac.
 
@@ -266,8 +277,11 @@ folder and the language. It is signed ad hoc, so macOS may ask for the
 microphone again after it, and once more for the next build from GitHub.
 
 Turned back to GitHub, the app takes GitHub's build of the same commit,
-which carries the Developer ID, or of the channel's newest. It never takes
-an older one of the same channel. A build made here goes through the same
+which carries the Developer ID, or of the channel's newest. When GitHub
+builds nothing of the newest, because it changes only the docs, the app
+takes the build the channel list names, once the list was written after
+the build here was made and names no commit still to come. It never takes
+one with less of the app in it. A build made here goes through the same
 trial as any other, see [A build that does not
 start](#a-build-that-does-not-start), and one that did not start is not
 made again by itself. See
@@ -339,8 +353,8 @@ fields it does not know when it writes, and refuses a file of a newer
 none of is removed. A build before without the list looked for the
 first two alone, so `judgements.json` stays as the build on trial left
 it, rather than lose every judgement. A build that did not start is written down in
-`update-failed.json`, and the app never takes it again, not even when
-Tim picks its channel on Updates.
+`update-failed.json`, and the app never takes it again by itself. Check
+and a pick of its channel do, since they ask for it.
 Updates says **The newest build did not start**, with the build before
 running, and the next build of the channel goes in as usual.
 

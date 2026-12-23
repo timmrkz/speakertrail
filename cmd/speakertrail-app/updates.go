@@ -210,6 +210,9 @@ type updating struct {
 	// channel that may take the place of the one made here, see
 	// newerThanHere.
 	passedHere bool
+	// madeAt is when the build running was made, for one made on this Mac,
+	// which is when its program was linked.
+	madeAt time.Time
 	// list is the channel list last read, once listRead, and heads what
 	// git said last, see listLocked.
 	list     updates.List
@@ -352,6 +355,9 @@ func newUpdating(u *updater.Updater, quit func(), folder string, idle func() (fu
 		},
 	}
 	exe, _ := os.Executable()
+	if info, err := os.Stat(exe); err == nil {
+		c.madeAt = info.ModTime()
+	}
 	src := &updates.Source{URL: updates.ListURL, Copies: updates.ListCopies, Entries: updates.EntriesURL, Client: &http.Client{}}
 	// When the newest build taken of each channel was made, so an older
 	// one is never taken in its place, see updates.Order.
@@ -725,7 +731,9 @@ func (c *updating) pressCheck() {
 // channel list at once, so a channel made a moment ago is on the list
 // whatever else is going on, and then looks for the followed channel's
 // build. The list used to be read only by the check, which waited for a
-// check already running, and by the page at most once a minute.
+// check already running, and by the page at most once a minute. Built here,
+// the look reads the list itself and waits for it only shortly, see
+// checkBuild: with GitHub hanging, Check did nothing for most of a minute.
 func (c *updating) checkNow() {
 	if c.u == nil {
 		return
@@ -733,7 +741,12 @@ func (c *updating) checkNow() {
 	c.mu.Lock()
 	c.listed = time.Now()
 	c.byHand = true
+	here := c.state.Mode == modeBuild
 	c.mu.Unlock()
+	if here {
+		c.check()
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	if _, err := c.src.Fetch(ctx); err != nil {
 		theLog.line(zerolog.WarnLevel, "updates").Err(err).Msg("the channels could not be read")

@@ -76,11 +76,13 @@ a branch of the repository is at, where The Ether Times asks the API whose
 it is, which is what may be down.
 
 Such a build has not been through `check`, and carries neither the update
-key's signature nor the Developer ID. What stands in their place is that
+key's signature nor the Developer ID. That is less safe than a build from
+GitHub, and it is what Tim asked for. What stands in their place is that
 this Mac made it, from a commit fetched over HTTPS that only who may push
 to the repository can put there. It runs the build scripts of a pull
-request on the Mac, as `make run` in a checkout does, with nothing of the
-app's environment. So it is off until picked, and the version says
+request on the Mac, one of Dependabot's too, as `make run` in a checkout
+does, with nothing of the app's environment, but as Tim, with his home
+folder in reach. So it is off until picked, and the version says
 `-here`.
 
 ## What we left
@@ -95,6 +97,12 @@ app's environment. So it is off until picked, and the version says
   the channel list. It is one more thing that is down when the API is.
 
 ## What it costs
+
+Every publish waits about 9 s longer before it asks for a Mac, some 3 % of
+the 370 s from a push to Updates. The job that asks which channels wait
+checks out main and fetches the release tool. One with the same setup took
+12 s, where the job it replaces, `built`, took 3 s, in the middle of the
+runs of December 2026.
 
 A Mac does a little more: a build that finishes while another of its
 channel is being published may start a job that finds nothing to do. A

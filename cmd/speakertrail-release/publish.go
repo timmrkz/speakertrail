@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -117,7 +118,7 @@ func publish(gh releaseHub, zipPath, zipName, packed, entryPath, channel, commit
 	// was tried again: it says it is up.
 	marks, _ := gh.marks(commit)
 	if channel != "main" || len(marks) > 0 {
-		if err := gh.setReady(commit, "success", "On the Updates page as "+channel, ""); err != nil {
+		if err := gh.setReady(commit, "success", onThePage(channel), ""); err != nil {
 			return err
 		}
 	}
@@ -131,6 +132,9 @@ func publish(gh releaseHub, zipPath, zipName, packed, entryPath, channel, commit
 	}
 	return nil
 }
+
+// onThePage is what a commit says once its build is up.
+func onThePage(channel string) string { return "On the Updates page as " + channel }
 
 // nextPrefix is what a file that replace puts up is called until it
 // stands in the old one's place. Not a name anything else reads.
@@ -256,11 +260,18 @@ func uploadOnce(gh releaseHub, packed, name string, there map[string]int64) erro
 // build, and it is refused for good. With none, a step on the way failed,
 // GitHub's or Apple's most likely, and the build is published again by a
 // run of publish.yml that comes after, publishTries times in all, see
-// verdict.
-func notPublished(gh releaseHub, commit string, refusal []byte, run string) error {
+// verdict. One that is up all the same says so: what failed came after its
+// entry, the mark itself or a patch, and no later run looks at a build
+// that is up, so the commit would say for good that it is not.
+func notPublished(gh releaseHub, public ed25519.PublicKey, channel, commit string, refusal []byte, run string) error {
 	if text := strings.TrimSpace(string(refusal)); text != "" {
 		why := "Not signed: " + firstFinding(text)
 		return gh.setReady(commit, "failure", why[:min(len(why), 140)], run)
+	}
+	if all, err := gh.assets(); err == nil {
+		if up, err := entryOf(gh, public, all, channel); err == nil && up.Commit != "" && strings.HasPrefix(commit, up.Commit) {
+			return gh.setReady(commit, "success", onThePage(channel), "")
+		}
 	}
 	why := "Not published: a step failed, it is tried again by itself"
 	if marks, err := gh.marks(commit); err == nil {
@@ -321,13 +332,18 @@ func publishCommand(args []string) error {
 
 func notPublishedCommand(args []string) error {
 	fs := flag.NewFlagSet("not-published", flag.ExitOnError)
+	channel := fs.String("channel", "", "main, or pr- and the pull request's number")
 	commit := fs.String("commit", "", "the whole commit that was built")
 	run := fs.String("run", "", "the address of the run, which the mark links to")
 	refusal := fs.String("refusal", "", "where a command kept why it refused, if it did")
 	_ = fs.Parse(args)
-	if *commit == "" {
-		return errors.New("not-published needs -commit")
+	if *commit == "" || !updates.ValidChannel(*channel) {
+		return errors.New("not-published needs -channel and -commit")
+	}
+	public, err := publicKey()
+	if err != nil {
+		return err
 	}
 	text, _ := os.ReadFile(*refusal)
-	return notPublished(gitHubFromEnv(), *commit, text, *run)
+	return notPublished(gitHubFromEnv(), public, *channel, *commit, text, *run)
 }

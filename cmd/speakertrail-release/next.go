@@ -326,7 +326,7 @@ func publishNext(gh releaseHub, public ed25519.PublicKey, channel string, retry 
 	// The version build-plan named the build by, by the same rule.
 	version, err := buildVersion(gh, w.channel, w.run.commit)
 	if err != nil {
-		return toPublish{}, false, errors.Join(err, notPublished(gh, w.run.commit, nil, run))
+		return toPublish{}, false, errors.Join(err, notPublished(gh, public, w.channel, w.run.commit, nil, run))
 	}
 	if w.again {
 		// The commit still says it failed, and so would every list

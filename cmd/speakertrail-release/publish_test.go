@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"io"
@@ -208,11 +209,11 @@ func TestABuildNotPublishedSaysWhyOnItsCommit(t *testing.T) {
 	t.Parallel()
 	gh := newFakeHub(at)
 	refusal := []byte("speakertrail-release: the build is refused:\n  Contents/MacOS/extra is a program it may not hold\n  and more\n")
-	if err := notPublished(gh, oldSHA, refusal, "https://example.com/run/1"); err != nil {
+	if err := notPublished(gh, nil, "pr-58", oldSHA, refusal, "https://example.com/run/1"); err != nil {
 		t.Fatal(err)
 	}
 	for range publishTries {
-		if err := notPublished(gh, headSHA, nil, "https://example.com/run/1"); err != nil {
+		if err := notPublished(gh, nil, "pr-58", headSHA, nil, "https://example.com/run/1"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -221,6 +222,30 @@ func TestABuildNotPublishedSaysWhyOnItsCommit(t *testing.T) {
 		"ready " + headSHA + " error Not published: a step failed, it is tried again by itself",
 		"ready " + headSHA + " error Not published: a step failed, it is tried again by itself",
 		"ready " + headSHA + " error Not published: a step failed 3 times, see the run",
+	}
+	if got := gh.doneWith("ready"); !slices.Equal(got, want) {
+		t.Errorf("marked\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A build whose entry is up is on Updates, whatever failed after: the
+// mark GitHub answered 502 to, or a job cancelled while the patches went
+// up. The commit said it was not published for good, since no run looks
+// at a build that is up.
+//
+// On the real disk: the entry is signed as a file, see signed.
+func TestABuildThatIsUpIsNeverSaidNotToBe(t *testing.T) {
+	key := release(t)
+	gh := newFakeHub(at)
+	gh.put("channel-pr-58.json", entryUp(t, key, "pr-58", at), at)
+	for _, commit := range []string{upSHA, headSHA} {
+		if err := notPublished(gh, key.Public().(ed25519.PublicKey), "pr-58", commit, nil, "https://example.com/run/1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{
+		"ready " + upSHA + " success On the Updates page as pr-58",
+		"ready " + headSHA + " error Not published: a step failed, it is tried again by itself",
 	}
 	if got := gh.doneWith("ready"); !slices.Equal(got, want) {
 		t.Errorf("marked\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -279,7 +304,7 @@ func TestARefusalIsKeptForNotPublished(t *testing.T) {
 		t.Fatal(err)
 	}
 	gh := newFakeHub(at)
-	if err := notPublished(gh, oldSHA, text, "https://example.com/run/1"); err != nil {
+	if err := notPublished(gh, nil, "pr-58", oldSHA, text, "https://example.com/run/1"); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := gh.doneWith("ready"), []string{"ready " + oldSHA + " failure Not signed: Contents/MacOS/extra is a program it may not hold"}; !slices.Equal(got, want) {

@@ -111,10 +111,17 @@ func (b Built) DownloadedPath() string { return b.App }
 // so nothing else the app was started with is handed to them. git asks no
 // password and reads no settings of the person, which could send it to
 // another address or have it start another program.
+//
+// Go fetches the Go the commit's go.mod names, when the one on this Mac is
+// older, the way it fetches the modules: from Go's own server, checked
+// against Go's public list of checksums, and kept with them. The Makefile
+// says GOTOOLCHAIN=local where nobody says another, so a build stopped on
+// every Mac whose Homebrew was behind go.mod.
 func Env(own []string) []string {
 	env := []string{
 		"PATH=" + strings.Join(folders, ":"),
 		"GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+		"GOTOOLCHAIN=auto",
 	}
 	for _, kv := range own {
 		name, _, _ := strings.Cut(kv, "=")

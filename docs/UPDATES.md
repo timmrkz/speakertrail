@@ -259,6 +259,11 @@ offers Relaunch. What differs, `cmd/speakertrail-app/building.go` and
 - **The Mac has to have the tools:** Xcode's command line tools, Go,
   Node.js and CMake, which `make` installed for the first build. Without
   them the icon is not there.
+- **Go brings the version the commit names.** `go.mod` names Go to the
+  patch, and the Go on the Mac may be older. Go then fetches that one
+  from its own server, checks it against Go's public checksums and keeps
+  it with the modules, `GOTOOLCHAIN=auto`. The Go from Homebrew stays as
+  it is.
 - **Turn it on once while GitHub is well.** The first build gets
   llama.cpp, the speech library and the packages from the internet, most
   of them from GitHub. They stay in the copy and the caches, so later

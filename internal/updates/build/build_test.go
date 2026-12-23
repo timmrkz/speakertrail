@@ -405,6 +405,23 @@ func TestABuildIsHandedNothingOfTheAppsOwn(t *testing.T) {
 	}
 }
 
+// go.mod names Go to the patch, and a Mac has the one Homebrew brought
+// some day. make asks Go for no other than that one, GOTOOLCHAIN=local, so
+// Tim's first build here stopped at once on 23 December 2026: go.mod asked
+// for 1.27.5 and his Mac had 1.27.1. make takes the word of the
+// environment, so every commit there is builds, its Makefile as it was.
+func TestABuildFetchesTheGoItsCommitNames(t *testing.T) {
+	var said []string
+	for _, kv := range Env([]string{"GOTOOLCHAIN=local"}) {
+		if v, ok := strings.CutPrefix(kv, "GOTOOLCHAIN="); ok {
+			said = append(said, v)
+		}
+	}
+	if !slices.Equal(said, []string{"auto"}) {
+		t.Errorf("GOTOOLCHAIN is said as %q, want auto once", said)
+	}
+}
+
 func TestLastIsTheLineThatSaysWhy(t *testing.T) {
 	for out, want := range map[string]string{
 		"":                             "",

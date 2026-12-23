@@ -18,7 +18,7 @@
   // The server sends them in the order runs take them, with the counts,
   // and this only draws them, issue #106.
   const searches = new Load<Searches>()
-  // A person's "Found by" links here with the search's words, so the
+  // A person's searches link here with the search's words, so the
   // list opens on that search. q is what the field holds, asked what was
   // asked for once typing paused.
   let q = $state(new URLSearchParams(location.search).get('q') ?? '')

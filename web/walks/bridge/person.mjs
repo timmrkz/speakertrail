@@ -1428,8 +1428,11 @@ const walks = [
   },
   {
     // Someone several searches found: every one can be read and reached
-    // beside the folded fit, at any width (review of #230).
-    name: 'Found by shows every search beside the fit, none cut off',
+    // beside the folded fit, at any width (review of #230). They stand
+    // there as links alone, and each line of them ends on the right edge
+    // of the fields (Tim, 23 December 2026, in a picture where "Found by"
+    // came first and no space stood after the comma).
+    name: 'The searches that found a person stand beside the fit, whole, and end on the right edge of the fields',
     async run(page) {
       const wrong = []
       for (const width of [1100, 390]) {
@@ -1442,6 +1445,16 @@ const walks = [
           const pane = document.querySelector('.person .rest').getBoundingClientRect()
           return { over: found.scrollWidth - found.clientWidth, links: [...found.querySelectorAll('a')].map((a) => ({ what: a.textContent, inside: [...a.getClientRects()].every((r) => r.left >= pane.left && r.right <= pane.right) })), clips: getComputedStyle(found).overflowX }
         })
+        const lines = await page.evaluate(() => {
+          const ends = new Map()
+          for (const a of document.querySelectorAll('.found a')) {
+            for (const r of a.getClientRects()) ends.set(Math.round(r.top), Math.max(ends.get(Math.round(r.top)) ?? 0, r.right))
+          }
+          return { ends: [...ends.values()], edge: document.querySelector('#notes-1011').getBoundingClientRect().right, says: document.querySelector('.fit-head').innerText }
+        })
+        if (lines.ends.length < 2) wrong.push(`at ${width} px the searches take one line, so none ends in a comma`)
+        if (lines.ends.some((e) => Math.abs(e - lines.edge) > 0.5)) wrong.push(`at ${width} px the lines end at ${lines.ends.join(', ')}, the fields at ${lines.edge}`)
+        if (/found by/i.test(lines.says)) wrong.push(`at ${width} px it still says ${JSON.stringify(lines.says)}`)
         if (seen.links.length !== 4) wrong.push(`at ${width} px it names ${seen.links.length} searches, want 4`)
         if (seen.over > 0 || seen.clips !== 'visible' || seen.links.some((l) => !l.inside)) wrong.push(`at ${width} px searches are cut off: ${JSON.stringify(seen)}`)
       }

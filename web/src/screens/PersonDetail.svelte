@@ -475,7 +475,13 @@
       {/if}
 
       {#snippet found()}
-        <p class="found">Found by {#each p.sightings as s, i (s.source_id)}{#if i}, {/if}<a href="/app/searches?q={encodeURIComponent(s.source)}">{s.source}</a>{/each}</p>
+        <!-- The searches that found them, as links alone, with no words
+             before them on screen (Tim, 23 December 2026). -->
+        <ul class="found" aria-label="Found by">
+          {#each p.sightings as s (s.source_id)}
+            <li><a href="/app/searches?q={encodeURIComponent(s.source)}" title="The search that found them">{s.source}</a></li>
+          {/each}
+        </ul>
       {/snippet}
       {#if p.fit_parts?.length}
         <!-- One list of what the fit adds up: each part with its points and
@@ -551,8 +557,12 @@
   .disclose { display: flex; align-items: center; gap: 4px; margin: 0 -6px; padding: 0 6px; border: 0; background: none; line-height: inherit; cursor: pointer; border-radius: 6px; }
   .disclose:hover { background: var(--hover); }
   .disclose:active { background: var(--press); }
-  .found { font-size: 13px; color: var(--ink-3); min-width: 0; }
-  .fit-head .found { text-align: end; }
+  /* The comma after a search takes no room of its own, so where a line
+     ends in one, the link still ends on the right edge of the fields. */
+  .found { display: flex; flex-wrap: wrap; column-gap: 8px; font-size: 13px; color: var(--ink-3); min-width: 0; }
+  .found li { min-width: 0; }
+  .found li:not(:last-child)::after { content: ","; position: absolute; }
+  .fit-head .found { justify-content: flex-end; text-align: end; }
   /* Each part: its points, its name and its why, in three columns that
      stand still as the fit opens. */
   .fit { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: var(--gap-inset) 8px; }

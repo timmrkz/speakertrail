@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { ChannelTone, type UpdateState } from './api'
-import { line, Updates } from './updates.svelte'
+import { ChannelTone, UpdateMode, type UpdateState } from './api'
+import { builtShare, line, Updates } from './updates.svelte'
 
 // Ported from FrameFairy's updates.test.ts. Where things stand is the
 // app's in Speaker Trail, and tested in Go, see updatestanding_test.go.
@@ -21,6 +21,13 @@ const at = (u: Partial<UpdateState>): UpdateState => ({
   built: '',
   unbuilt: '',
   phase: 'current',
+  mode: UpdateMode.modeGitHub,
+  canBuild: false,
+  here: false,
+  step: '',
+  began: '',
+  took: 0,
+  runningLabel: 'PR #400',
   next: '',
   nextName: '',
   nextCommit: '',
@@ -106,6 +113,18 @@ describe('the line under the build', () => {
     const at = Date.parse(built) + 15 * 60_000
     const signing = { ...st, mark: 'look', more: '98cd3b0 waits for a Mac on GitHub to sign and publish it.', built, checked: new Date(at).toISOString() } as const
     expect(line(signing, { now: at }).more).toBe('98cd3b0 waits for a Mac on GitHub to sign and publish it. Built at 16:21, 15 min ago. Checked just now.')
+  })
+
+  // Left is measured from the build before, and never guessed.
+  test('says how long a build on this Mac has run and about how long is left', () => {
+    const building = { ...st, mark: 'look', more: '9f8e7d6. Running make.', began: new Date(now - 42_000).toISOString() } as const
+    expect(line(building, { now }).more).toBe('9f8e7d6. Running make. 42 s so far, measuring the time left.')
+    expect(line({ ...building, took: 90_000 }, { now }).more).toBe('9f8e7d6. Running make. 42 s so far, about 50 s left.')
+    expect(line({ ...building, took: 40_000 }, { now }).more).toBe('9f8e7d6. Running make. 42 s so far.')
+    expect(builtShare(building, now)).toBe(-1)
+    expect(builtShare({ ...building, took: 84_000 }, now)).toBe(0.5)
+    expect(builtShare({ ...building, took: 40_000 }, now)).toBe(-1)
+    expect(builtShare(undefined, now)).toBe(-1)
   })
 
   test('says what the app says while a run goes, which Relaunch waits for', () => {

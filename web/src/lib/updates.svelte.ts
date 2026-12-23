@@ -8,7 +8,8 @@
 // is the app's to say, unlike FrameFairy (Tim, 7 December 2026, #109).
 // See docs/UPDATES.md.
 
-import { api, onUpdates, type UpdateStanding, type UpdateState } from './api'
+import { api, onUpdates, type UpdateMode, type UpdateStanding, type UpdateState } from './api'
+import { fmtElapsed, fmtLeft } from './format'
 
 // A check that finds nothing is over in a tenth of a second, which is a
 // flash nobody can read. So looking is shown for at least this long.
@@ -29,7 +30,8 @@ function clock(at: number): string {
 
 // The line under the build, as the app says it, with the times it gives
 // said as long ago as they are now: when the newest commit was built,
-// while it waits to be signed, and when the app last checked. Where
+// while it waits to be signed, how long a build on this Mac has run and
+// about how long is left, and when the app last checked. Where
 // things stand, and which times count, is the app's, see
 // cmd/speakertrail-app/updatestanding.go. How long ago a time was goes on
 // changing, so that alone is said here. working says a run goes, which
@@ -43,9 +45,25 @@ export function line(st: UpdateStanding | undefined, how: { working?: boolean; n
     const minutes = Math.floor((now - built) / 60_000)
     more += minutes < 1 ? ' Built just now.' : ` Built at ${clock(built)}, ${minutes} min ago.`
   }
+  const began = instant(st.began)
+  if (!isNaN(began)) {
+    // Measured from the build before. Past that there is nothing left to
+    // say but how long it has run.
+    const left = st.took ? (st.took - (now - began)) / 1000 : 0
+    const said = !st.took ? ', measuring the time left' : left > 0 ? `, ${fmtLeft(left)}` : ''
+    more += ` ${fmtElapsed(now - began)} so far${said}.`
+  }
   const checked = instant(st.checked)
   if (!isNaN(checked)) more += now - checked < 60_000 ? ' Checked just now.' : ` Checked at ${clock(checked)}.`
   return { mark: st.mark, head: st.head, more: more.trim() }
+}
+
+// How far a build on this Mac is, from how long the one before took, 0 to
+// 1, or -1 when none was measured or it takes longer than that one.
+export function builtShare(st: UpdateStanding | undefined, now = Date.now()): number {
+  const began = instant(st?.began)
+  const share = st?.took ? (now - began) / st.took : -1
+  return share >= 0 && share < 1 ? share : -1
 }
 
 export class Updates {
@@ -59,10 +77,12 @@ export class Updates {
   // after is known to be the older of the two.
   #told = 0
 
-  // Check pressed, and the channel picked, until the app answers. The
+  // Check pressed, and the channel or the way picked, until the app answers. The
   // answer, where things stand, replaces them (#108).
   checking = $state(false)
   picking = $state('')
+  // The way updates come that was picked, until the app answers.
+  turning = $state<UpdateMode | null>(null)
 
   // Takes what the app said, unless something newer was heard already:
   // an answer can come after an event the app sent later.
@@ -113,6 +133,20 @@ export class Updates {
       return e instanceof Error ? e.message : 'Something went wrong'
     } finally {
       this.picking = ''
+    }
+  }
+
+  // Turns to the other way updates come, answered with where things stand.
+  async turn(mode: UpdateMode): Promise<string> {
+    if (this.turning !== null) return ''
+    this.turning = mode
+    try {
+      this.heard(await api.SetUpdateMode(mode))
+      return ''
+    } catch (e) {
+      return e instanceof Error ? e.message : 'Something went wrong'
+    } finally {
+      this.turning = null
     }
   }
 

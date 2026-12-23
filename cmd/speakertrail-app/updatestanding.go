@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/updates/build"
 )
 
 // Where updates stand is the app's to say, and the window shows it as
@@ -30,6 +32,12 @@ type UpdateStanding struct {
 	// Built is when the newest commit's build ended, while it waits to be
 	// signed, said after More as how long ago. Zero otherwise.
 	Built time.Time `json:"built,omitzero"`
+	// Began is when the build being made on this Mac began, said after
+	// More as how long it has run, and Took how long the one before took,
+	// in milliseconds, which says how long is left, 0 when none was
+	// measured. Zero otherwise.
+	Began time.Time `json:"began,omitzero"`
+	Took  int64     `json:"took,omitempty"`
 	// Checked is when the last check ended, said at the end where it
 	// counts. Zero otherwise.
 	Checked time.Time `json:"checked,omitzero"`
@@ -96,16 +104,39 @@ func (s *UpdateState) conflicted() bool {
 	return slices.ContainsFunc(s.Channels, func(c UpdateChannel) bool { return c.ID == f && c.Conflict })
 }
 
+// hasNoBuild says the pull request followed has no build on GitHub yet.
+// Its first is still to come, so the page never calls it up to date.
+func (s *UpdateState) hasNoBuild() bool {
+	f := s.following()
+	return slices.ContainsFunc(s.Channels, func(c UpdateChannel) bool { return c.ID == f && c.NoBuild })
+}
+
+// runningLabel is the build running as Updates in the sidebar names it:
+// the channel it came from, PR #230 or Branch main, and its version only
+// when it came from none. The whole version took the row's room and told
+// Tim nothing he picks by (23 December 2026). It stays at the head of the
+// Updates page, and in the row's title.
+func (s *UpdateState) runningLabel() string {
+	if s.Channel != "" {
+		return channelName(s.Channel)
+	}
+	return s.Version
+}
+
 // see fills in what the window shows of the state: the channel list's
 // names, the one followed and its colour, and the standing. State calls
 // it on every state it hands out.
 func (s *UpdateState) see() {
 	for i, c := range s.Channels {
 		s.Channels[i].Label = channelName(c.ID)
-		if c.Conflict {
+		switch {
+		case c.NoBuild:
+			s.Channels[i].Label += ", no build yet"
+		case c.Conflict:
 			s.Channels[i].Label += ", conflicts"
 		}
 	}
+	s.RunningLabel = s.runningLabel()
 	s.Following, s.FollowingLabel, s.Tone = s.following(), "", ""
 	if s.Following != "" {
 		s.FollowingLabel = channelName(s.Following)
@@ -141,6 +172,13 @@ func size(bytes int64) string {
 		return fmt.Sprintf("%.1f MB", float64(bytes)/1_000_000)
 	}
 	return fmt.Sprintf("%d KB", max(1, (bytes+500)/1000))
+}
+
+// stepWords is the step a build on this Mac is at, in what it does.
+var stepWords = map[string]string{
+	build.StepFetch: "Fetching it from GitHub.",
+	build.StepMake:  "Running make.",
+	build.StepStage: "Putting it beside the app.",
 }
 
 // standing is where things stand, in the words of the line under the
@@ -183,9 +221,23 @@ func (s *UpdateState) standing() UpdateStanding {
 	if s.Checked.Year() >= 2000 {
 		checked = s.Checked
 	}
+	here := s.Mode == modeBuild
+	// The build of another channel than the one running may be older than
+	// it, and GitHub's build of the very commit made on this Mac is the
+	// same code, signed. Neither is called newer.
+	coming := "A newer build"
+	switch {
+	case !here && s.Here && s.following() == s.Channel && sameCommit(s.NextCommit, s.Commit):
+		coming = "GitHub's build of this commit"
+	case name != "" && s.following() != s.Channel:
+		coming = "The build of " + name
+	}
 	switch s.Phase {
 	case "checking":
 		out := UpdateStanding{Mark: "look", Head: "Looking for a newer build"}
+		if here {
+			out.Head = "Looking for a newer commit"
+		}
 		if name != "" {
 			out.More = "Of " + name + "."
 		}
@@ -195,15 +247,30 @@ func (s *UpdateState) standing() UpdateStanding {
 		if s.Total > 0 {
 			part = fmt.Sprintf("%d %% of %s.", s.Written*100/s.Total, size(s.Total))
 		}
-		return UpdateStanding{Mark: "look", Head: "A newer build is downloading", More: strings.TrimSpace(s.Next + ". " + part + still)}
+		return UpdateStanding{Mark: "look", Head: coming + " is downloading", More: strings.TrimSpace(s.Next + ". " + part + still)}
+	case "building":
+		return UpdateStanding{Mark: "look", Head: "Building the newest commit here",
+			More: strings.TrimSpace(short(s.NextCommit) + ". " + stepWords[s.Step]), Began: s.Began, Took: s.Took}
 	case "ready":
+		next := s.Next
+		if here {
+			// A newer commit that did not build while this one waits says
+			// so where its build on GitHub would have been said.
+			next += ", built on this Mac"
+			if s.Problem != "" {
+				still = " " + s.Problem
+			}
+		}
 		return UpdateStanding{
 			Mark:    "new",
-			Head:    "A newer build is ready",
-			More:    s.Next + ". Relaunch to finish updating, or it goes in when you quit." + still,
-			Waiting: s.Next + ". Relaunch once the run is done, or it goes in when you quit." + still,
+			Head:    coming + " is ready",
+			More:    next + ". Relaunch to finish updating, or it goes in when you quit." + still,
+			Waiting: next + ". Relaunch once the run is done, or it goes in when you quit." + still,
 		}
 	case "failed":
+		if here {
+			return UpdateStanding{Mark: "err", Head: "Nothing was built", More: s.Problem, Checked: checked}
+		}
 		return UpdateStanding{Mark: "err", Head: "The check did not get through", More: s.Problem, Checked: checked}
 	// The channel's newest build went in and did not start, so the build
 	// before it was put back, with the app's files. It is not taken by
@@ -212,7 +279,22 @@ func (s *UpdateState) standing() UpdateStanding {
 		return UpdateStanding{Mark: "err", Head: "The newest build did not start",
 			More: s.Next + ". This build was put back. Check tries it again, and the next one goes in as usual.", Checked: checked}
 	case "current":
+		what := "build"
+		if here {
+			what = "commit"
+		}
+		none := name + " has no build yet."
 		switch {
+		case s.hasNoBuild() && !built.IsZero():
+			return UpdateStanding{Mark: "look", Head: "Its first build is being signed",
+				More: building + " waits for a Mac on GitHub to sign and publish it. " + none, Built: built, Checked: checked}
+		case s.hasNoBuild() && building != "":
+			return UpdateStanding{Mark: "look", Head: "Its first build is being built", More: building + ". " + none, Checked: checked}
+		case s.hasNoBuild() && unbuilt != "":
+			return UpdateStanding{Mark: "warn", Head: "The newest commit did not build",
+				More: unbuilt + ". GitHub did not finish its build, and " + none + " The next push is built again.", Checked: checked}
+		case s.hasNoBuild():
+			return UpdateStanding{Mark: "idle", Head: "No build yet", More: none + " Its first comes in once GitHub has made it.", Checked: checked}
 		case !built.IsZero():
 			return UpdateStanding{Mark: "look", Head: "A newer commit is being signed",
 				More:  building + " waits for a Mac on GitHub to sign and publish it. This is the build before it, the newest of " + name + " so far.",
@@ -225,9 +307,9 @@ func (s *UpdateState) standing() UpdateStanding {
 				More: unbuilt + ". GitHub did not finish its build, so this is the build before it, the newest of " + name + ". The next push is built again.", Checked: checked}
 		case s.conflicted():
 			return UpdateStanding{Mark: "warn", Head: "Up to date",
-				More: "This is the newest build of " + name + ". It conflicts with main, so CI has not tested it.", Checked: checked}
+				More: "This is the newest " + what + " of " + name + ". It conflicts with main, so CI has not tested it.", Checked: checked}
 		}
-		return UpdateStanding{Mark: "ok", Head: "Up to date", More: "This is the newest build of " + name + ".", Checked: checked}
+		return UpdateStanding{Mark: "ok", Head: "Up to date", More: "This is the newest " + what + " of " + name + ".", Checked: checked}
 	// The pull request followed was merged or closed. Nothing downloads
 	// by itself: which channel to follow next is the person's to say.
 	case "gone":

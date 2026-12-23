@@ -67,6 +67,8 @@ type channelServer struct {
 	// merged and closed are the pull requests the list says are not open
 	// any more.
 	merged, closed []string
+	// waiting are the open pull requests with no build yet.
+	waiting []updates.Waiting
 	// status is what the list answers with instead of itself, when set.
 	status int
 	// client is what the app reaches the server with, when it is not the
@@ -141,7 +143,7 @@ func (cs *channelServer) publish(t *testing.T, builds ...[3]string) {
 		}
 		l.Channels = append(l.Channels, entry)
 	}
-	l.Merged, l.Closed = cs.merged, cs.closed
+	l.Merged, l.Closed, l.Waiting = cs.merged, cs.closed, cs.waiting
 	data, _ := json.Marshal(l)
 	cs.mu.Lock()
 	cs.list = data

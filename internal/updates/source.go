@@ -177,7 +177,8 @@ func (s *Source) fresher(list List, entry ownEntry) List {
 	}
 	wanted := entry.channel
 	at := slices.IndexFunc(list.Channels, func(b Build) bool { return b.Channel == wanted })
-	if at < 0 {
+	waiting, waits := list.WaitingFor(wanted)
+	if at < 0 && !waits {
 		return list
 	}
 	refuse := func(why error) List {
@@ -187,6 +188,11 @@ func (s *Source) fresher(list List, entry ownEntry) List {
 		return list
 	}
 	if entry.err != nil {
+		// A pull request with no build yet has no entry either.
+		var status *statusError
+		if waits && errors.As(entry.err, &status) && status.code == http.StatusNotFound {
+			return list
+		}
 		return refuse(entry.err)
 	}
 	var b Build
@@ -199,8 +205,16 @@ func (s *Source) fresher(list List, entry ownEntry) List {
 	if b.Channel != wanted {
 		return refuse(fmt.Errorf("the entry is of the channel %q", b.Channel))
 	}
+	if waits {
+		// Its first build is up, and the list has yet to say so.
+		at, list.Channels = len(list.Channels), append(slices.Clone(list.Channels), Build{
+			Channel: wanted, Name: waiting.Name, Newest: waiting.Newest, NewestBuilt: waiting.NewestBuilt,
+			Unbuilt: waiting.Unbuilt, Conflict: waiting.Conflict,
+		})
+		list.Waiting = slices.DeleteFunc(slices.Clone(list.Waiting), func(w Waiting) bool { return w.Channel == wanted })
+	}
 	listed := list.Channels[at]
-	if !b.Published.After(listed.Published) {
+	if !waits && !b.Published.After(listed.Published) {
 		return list
 	}
 	// What only the list knows stays: the pull request's title now, the
@@ -213,6 +227,7 @@ func (s *Source) fresher(list List, entry ownEntry) List {
 	}
 	list.Channels = slices.Clone(list.Channels)
 	list.Channels[at] = b
+	list.Sort()
 	return list
 }
 

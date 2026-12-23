@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -175,6 +176,61 @@ func TestParseKeepsAFailedCommitOnlyWhenItIsOne(t *testing.T) {
 		if got := list.Channels[0].Unbuilt; got != c.want {
 			t.Errorf("%q beside %q: kept %q, want %q", c.unbuilt, c.newest, got, c.want)
 		}
+	}
+}
+
+// An open pull request with no build yet is on the list by its name and
+// what its first build is up to. One that has a build is there by that,
+// and what is no pull request is left out.
+func TestParseKeepsPullRequestsWithNoBuild(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	built := build(t, key, "pr-3", "0.3.0-pr3.abc1234", "https://example.com/a.zip", appZip(t, "x"))
+	data, err := json.Marshal(List{Channels: []Build{built}, Merged: []string{"pr-8"}, Waiting: []Waiting{
+		{Channel: "pr-4", Name: "#4 Four", Newest: "def5678", Unbuilt: "def5678"},
+		{Channel: "pr-4", Name: "#4 Twice"},
+		{Channel: "pr-12", Name: "#12 Twelve", Newest: "../../evil", NewestBuilt: publishedAt, Unbuilt: "def5678", Conflict: true},
+		{Channel: "pr-3", Name: "#3 Built"},
+		{Channel: "main", Name: "main"},
+		{Channel: "../pr-9", Name: "#9"},
+		{Channel: "pr-10", Name: "#10\nsay hi"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Waiting{
+		{Channel: "pr-12", Name: "#12 Twelve", Unbuilt: "def5678", Conflict: true},
+		{Channel: "pr-4", Name: "#4 Four", Newest: "def5678"},
+	}
+	if !slices.Equal(list.Waiting, want) {
+		t.Errorf("kept %+v, want %+v", list.Waiting, want)
+	}
+	if n := list.Highest(); n != 12 {
+		t.Errorf("the newest pull request the list names is %d", n)
+	}
+	if n := (List{Merged: []string{"pr-8"}}).Highest(); n != 8 {
+		t.Errorf("a merged one counts as %d", n)
+	}
+}
+
+// The version names the channel and the commit, and says when it was
+// made here, so it is never the version of GitHub's build.
+func TestAVersionNamesItsCommit(t *testing.T) {
+	t.Parallel()
+	app, err := AppVersion([]byte("package main\n\nconst appVersion = \"0.4.2\" // the app's\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := VersionOf(app, "pr-171", "3f2a9c1e5b7d")
+	if v != "0.4.2-pr171.3f2a9c1" || MadeHere(v) || !MadeHere(v+HereSuffix) || !versionPattern.MatchString(v+HereSuffix) {
+		t.Errorf("the version is %q", v)
+	}
+	if _, err := AppVersion([]byte("package main\n")); err == nil {
+		t.Error("a file without a version has one")
 	}
 }
 

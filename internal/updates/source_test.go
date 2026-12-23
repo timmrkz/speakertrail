@@ -443,6 +443,45 @@ func TestTheFollowedChannelsOwnEntryIsNewerThanTheList(t *testing.T) {
 	}
 }
 
+// A pull request followed before its first build is offered that build as
+// soon as its own entry is up, though the list still says it has none.
+// Until then nothing is offered, and a missing entry is what is expected.
+func TestTheFirstBuildOfAPullRequestFollowedIsOffered(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	r, srv := serveRelease(t)
+	list := mustJSON(t, build(t, key, "main", "0.3.0-main.1", "https://example.com/main.zip", appZip(t, "main")))
+	list = []byte(`{"channels":[` + string(list) + `],"waiting":[{"channel":"pr-367","name":"#367 Search","newest":"abc4de25c523"}]}`)
+	r.set("/channels-a.json", list)
+	src := copiesOf(srv)
+	src.Entries = srv.URL + "/"
+	src.Key = key.Public().(ed25519.PublicKey)
+	src.Picked = func() string { return "pr-367" }
+	src.Refused = func(channel string, why error) { t.Errorf("refused the entry of %s: %v", channel, why) }
+	var seen List
+	src.Seen = func(l List) { seen = l }
+	rel, err := src.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.3.0-main.1"})
+	if err != nil || rel != nil {
+		t.Errorf("with no build yet: %+v, %v", rel, err)
+	}
+	if w, ok := seen.WaitingFor("pr-367"); !ok || w.Newest != "abc4de25c523" {
+		t.Errorf("the page was shown %+v", seen)
+	}
+
+	entry := build(t, key, "pr-367", "0.3.0-pr367.abc4de2", "https://example.com/new.zip", appZip(t, "new"))
+	entry.Commit = "abc4de25c523"
+	entry.Claim = SignClaim(key, entry)
+	r.set("/channel-pr-367.json", mustJSON(t, entry))
+	rel, err = src.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.3.0-main.1"})
+	if err != nil || rel == nil || rel.Version != entry.Version {
+		t.Fatalf("with its first build up: %+v, %v", rel, err)
+	}
+	got, ok := seen.Find("pr-367")
+	if _, waits := seen.WaitingFor("pr-367"); !ok || waits || got.Name != "#367 Search" || got.Newest != "" {
+		t.Errorf("the page was shown %+v", seen)
+	}
+}
+
 // The entry of the channel followed is read beside the list, not after
 // it, so a slow answer for it adds no time to a check. Here the list is
 // not answered until the entry has been asked for.

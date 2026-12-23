@@ -9,7 +9,7 @@
   // FrameFairy's Updates page, ported as it is, except that the app says
   // where things stand and names the channels (Tim, 7 December 2026,
   // #109). See docs/UPDATES.md.
-  import { api } from '../lib/api'
+  import { api, UpdateMode } from '../lib/api'
   import { runWatch } from '../lib/run.svelte'
   import { said } from '../lib/said'
   import { errorText } from '../lib/problem.svelte'
@@ -18,7 +18,8 @@
   import Info from '../lib/components/Info.svelte'
   import Pick from '../lib/components/Pick.svelte'
   import Skeleton from '../lib/components/Skeleton.svelte'
-  import { line, updates } from '../lib/updates.svelte'
+  import Split, { type Way } from '../lib/components/Split.svelte'
+  import { builtShare, line, updates } from '../lib/updates.svelte'
 
   const update = $derived(updates.shown)
   let restarting = $state(false)
@@ -40,6 +41,13 @@
     const tick = setInterval(() => (now = Date.now()), 15_000)
     return () => clearInterval(tick)
   })
+  // Every second while a build is made here, which says how long it runs.
+  $effect(() => {
+    if (!building) return
+    now = Date.now()
+    const tick = setInterval(() => (now = Date.now()), 1000)
+    return () => clearInterval(tick)
+  })
 
   // A click shows at once: Check says Checking with its beam, and a
   // pick shows the channel in the list, until the app answers with where
@@ -54,6 +62,19 @@
     if (!update || !channel) return
     problem = ''
     problem = await updates.follow(channel)
+  }
+
+  // How a newer build comes, downloaded from GitHub or built here, turned
+  // over by the icon beside Check. It takes a click while a build is
+  // looked for, downloaded or built too, which ends that work, so a slow
+  // one is never waited out.
+  const WAYS: Way[] = [
+    { value: UpdateMode.modeGitHub, label: 'Update from GitHub', icon: 'update-github' },
+    { value: UpdateMode.modeBuild, label: 'Build on this Mac', icon: 'update-here' },
+  ]
+  async function turn(way: string) {
+    problem = ''
+    problem = await updates.turn(way as UpdateMode)
   }
 
   async function relaunch() {
@@ -109,8 +130,12 @@
   const standing = $derived(line(update?.standing, { working: !!working, now }))
   // What the system said when a check did not get through.
   const detail = $derived(update?.phase === 'failed' ? update.detail : '')
-  const looking = $derived(updates.checking || !!updates.picking || update?.phase === 'checking')
+  const looking = $derived(updates.checking || !!updates.picking || updates.turning !== null || update?.phase === 'checking')
   const downloading = $derived(update?.phase === 'downloading')
+  const building = $derived(update?.phase === 'building')
+  // Only a Mac that has what a build needs, and a build that follows a
+  // channel, has the two ways.
+  const ways = $derived(update?.canBuild && !update.off && following ? WAYS : [])
   const short = (commit: string) => commit.slice(0, 7)
 </script>
 
@@ -125,12 +150,11 @@
     <div class="list">
       <!-- The build, and where the next one comes from. -->
       <div class="item build">
-        <span class="mark" aria-hidden="true"><Icon name="update" size={24} /></span>
         <div class="words">
           <span class="version">{update.version}</span>
           <span class="faint small">
             {#if update.commit}Commit <button class="link" type="button" title="Opens this commit on GitHub"
-                onclick={() => api.OpenCommit().catch((e) => (problem = errorText(e)))}>{short(update.commit)}</button>
+                onclick={() => api.OpenCommit().catch((e) => (problem = errorText(e)))}>{short(update.commit)}</button>{#if update.here}, built on this Mac{/if}
             {:else}Built on this Mac{/if}
           </span>
         </div>
@@ -144,7 +168,9 @@
                 when it starts, when you choose a channel and every minute, every twenty seconds while a newer commit is being built or signed,
                 and downloads the newest build by itself. <b>Relaunch</b> restarts the app into it, and if you quit instead, it goes in on
                 the way out. A build made on this Mac follows nothing until you choose a channel. The commit under the version opens on
-                GitHub.
+                GitHub.{#if update.canBuild} The icon beside <b>Check</b> says how a newer build comes, and a click turns it over: the arrow
+                downloads GitHub's build, the laptop builds the newest commit on this Mac instead, which also works while GitHub's builds
+                are down or slow.{/if}
               </Info>
             </span>
             <Pick label="Channel" id="channel" value={following} {options} align="right" placeholder="Choose a channel"
@@ -157,17 +183,22 @@
 
       <!-- Where things stand, and the one thing to do about it. -->
       {#snippet act()}
-        {#if update.phase === 'ready'}
-          <button class="btn primary act" type="button" onclick={relaunch} disabled={restarting || !!working}
-            title={working ? `Waits until ${working} is done` : 'Quits and comes back as the new build'}>
-            {#if restarting}<Busy />{/if}{restarting ? 'Relaunching' : 'Relaunch'}
-          </button>
-        {:else if !update.off && following}
-          <button class="btn act" type="button" onclick={check} disabled={looking || downloading}
-            title="Look for a newer build of the channel now">
-            {#if downloading}<Busy fraction={update.total > 0 ? update.written / update.total : -1} />{:else if looking}<Busy />{/if}
-            {downloading ? 'Downloading' : looking ? 'Checking' : update.phase === 'failed' ? 'Try again' : 'Check'}
-          </button>
+        {@const ready = update.phase === 'ready' && updates.turning === null}
+        {#if ready || (!update.off && following)}
+          <Split {ways} value={updates.turning ?? update.mode} onturn={turn} disabled={restarting}>
+            {#if ready}
+              <button class="btn primary act" type="button" onclick={relaunch} disabled={restarting || !!working}
+                title={working ? `Waits until ${working} is done` : 'Quits and comes back as the new build'}>
+                {#if restarting}<Busy />{/if}{restarting ? 'Relaunching' : 'Relaunch'}
+              </button>
+            {:else}
+              <button class="btn act" type="button" onclick={check} disabled={looking || downloading || building}
+                title={update.mode === UpdateMode.modeBuild ? 'Build the newest commit of the channel now' : 'Look for a newer build of the channel now'}>
+                {#if looking}<Busy />{:else if downloading}<Busy fraction={update.total > 0 ? update.written / update.total : -1} />{:else if building}<Busy fraction={builtShare(update.standing, now)} />{/if}
+                {looking ? 'Checking' : downloading ? 'Downloading' : building ? 'Building' : update.phase === 'failed' ? 'Try again' : 'Check'}
+              </button>
+            {/if}
+          </Split>
         {/if}
       {/snippet}
       <div class="item status" class:told={!!detail} aria-live="polite">
@@ -219,9 +250,10 @@
   .words { display: grid; gap: 3px; min-width: 0; flex: 1; }
   /* The build is the head of the page, so its version is set larger. */
   .version { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  /* The words take the room they need. In a window too narrow for the
-     version and the list on one line, the mark and the list go under it,
-     still at the right. */
+  /* The version starts at the card's edge, as nothing marks it, as in The
+     Ether Times. The words take the room they need. In a window too narrow
+     for the version and the list on one line, the info mark and the list
+     go under it, still at the right. */
   .build { flex-wrap: wrap; row-gap: 8px; }
   .build .words { flex: 0 1 auto; }
   /* The list is as wide as the channel it names and no wider, up to
@@ -230,14 +262,17 @@
   .link { border: 0; padding: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; font-variant-numeric: tabular-nums; }
   .link:hover { text-decoration: underline; }
   .ask { display: flex; align-items: center; height: 20px; flex: none; }
-  /* The mark before the words, as wide as the biggest icon a row carries,
-     so the words of both rows start in one column. */
+  /* The mark before the words of the line. */
   .mark { display: flex; align-items: center; justify-content: center; width: 24px; flex: none; }
   .mark.ok { color: var(--good); }
   .mark.warn { color: var(--warn); }
   .mark.err { color: var(--bad); }
   /* As wide as what it says now, as in FrameFairy. */
   .act { flex: none; }
+  /* In a narrow window the words take more lines or fewer as a build goes
+     on, so the button keeps its place at the top of the row, under the
+     pointer. */
+  @media (max-width: 760px) { .status { align-items: flex-start; } .status > .mark { height: 23px; } }
 
   /* A row that says what the system said wraps: the mark and the words on
      its first line, as in every other row, and under them the field and

@@ -15,6 +15,8 @@
   import Minus from '@lucide/svelte/icons/minus'
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down'
   import Download from '@lucide/svelte/icons/download'
+  import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line'
+  import LaptopMinimal from '@lucide/svelte/icons/laptop-minimal'
   import Plus from '@lucide/svelte/icons/plus'
   import UserPlus from '@lucide/svelte/icons/user-plus'
   import UserX from '@lucide/svelte/icons/user-x'
@@ -51,6 +53,10 @@
     // macOS brings updates in with an arrow pointing down, so does
     // FrameFairy.
     update: CircleArrowDown,
+    // How a newer build comes, on the button beside Check, as The Ether
+    // Times draws it: downloaded from GitHub, or built on this Mac.
+    'update-github': ArrowDownToLine,
+    'update-here': LaptopMinimal,
     // A run starts and stops the way anything that plays does.
     run: Play,
     stop: Square,

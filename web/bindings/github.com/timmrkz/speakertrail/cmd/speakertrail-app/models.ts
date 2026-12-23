@@ -951,8 +951,14 @@ export class UpdateChannel {
     "conflict": boolean;
 
     /**
-     * Label is how the list names it, see channelName, with ", conflicts"
-     * for a pull request that no longer merges.
+     * NoBuild is true for a pull request with no build on GitHub yet. It
+     * can be followed, and its first build comes in by itself.
+     */
+    "noBuild": boolean;
+
+    /**
+     * Label is how the list names it, see channelName, with ", no build
+     * yet", or ", conflicts" for a pull request that no longer merges.
      */
     "label": string;
 
@@ -970,6 +976,9 @@ export class UpdateChannel {
         if (!("conflict" in $$source)) {
             this["conflict"] = false;
         }
+        if (!("noBuild" in $$source)) {
+            this["noBuild"] = false;
+        }
         if (!("label" in $$source)) {
             this["label"] = "";
         }
@@ -985,6 +994,20 @@ export class UpdateChannel {
         return new UpdateChannel($$parsedSource as Partial<UpdateChannel>);
     }
 }
+
+/**
+ * UpdateMode is how a newer build comes: from GitHub, downloaded, or
+ * built on this Mac from the channel's newest commit.
+ */
+export enum UpdateMode {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    modeGitHub = "",
+    modeBuild = "build",
+};
 
 /**
  * UpdateStanding is the line under the build on the Updates page.
@@ -1015,6 +1038,15 @@ export class UpdateStanding {
      * signed, said after More as how long ago. Zero otherwise.
      */
     "built"?: string;
+
+    /**
+     * Began is when the build being made on this Mac began, said after
+     * More as how long it has run, and Took how long the one before took,
+     * in milliseconds, which says how long is left, 0 when none was
+     * measured. Zero otherwise.
+     */
+    "began"?: string;
+    "took"?: number;
 
     /**
      * Checked is when the last check ended, said at the end where it
@@ -1127,11 +1159,26 @@ export class UpdateState {
     "unbuilt": string;
 
     /**
-     * Phase is "", checking, current, gone, downloading, ready, failed or
-     * unstarted, the channel's newest build when it went in and did not
-     * start, see trial.go.
+     * Phase is "", checking, current, gone, downloading, building, ready,
+     * failed or unstarted, the channel's newest build when it went in and
+     * did not start, see trial.go.
      */
     "phase": string;
+
+    /**
+     * Mode is how a newer build comes, see building.go. CanBuild says
+     * whether this Mac has what a build needs, so the page offers it only
+     * there. Here says the build running was made on this Mac. Step is
+     * the step a build is at: fetch, make or stage. Began is when it
+     * began, and Took how long the one before took, in milliseconds, 0
+     * when none was measured.
+     */
+    "mode": UpdateMode;
+    "canBuild": boolean;
+    "here": boolean;
+    "step": string;
+    "began": string;
+    "took": number;
     "next": string;
     "nextName": string;
     "nextCommit": string;
@@ -1161,7 +1208,10 @@ export class UpdateState {
      * What the window shows of it, filled in by see: the channel
      * followed, its name in the list, and the colour the list wears,
      * warn, err or none. Standing is the line under the build.
+     * RunningLabel names the build running in the sidebar, by the channel
+     * it came from, and by its version when it came from none.
      */
+    "runningLabel": string;
     "following": string;
     "followingLabel": string;
     "tone": ChannelTone;
@@ -1208,6 +1258,24 @@ export class UpdateState {
         if (!("phase" in $$source)) {
             this["phase"] = "";
         }
+        if (!("mode" in $$source)) {
+            this["mode"] = UpdateMode.$zero;
+        }
+        if (!("canBuild" in $$source)) {
+            this["canBuild"] = false;
+        }
+        if (!("here" in $$source)) {
+            this["here"] = false;
+        }
+        if (!("step" in $$source)) {
+            this["step"] = "";
+        }
+        if (!("began" in $$source)) {
+            this["began"] = "0001-01-01T00:00:00.000Z";
+        }
+        if (!("took" in $$source)) {
+            this["took"] = 0;
+        }
         if (!("next" in $$source)) {
             this["next"] = "";
         }
@@ -1235,6 +1303,9 @@ export class UpdateState {
         if (!("seq" in $$source)) {
             this["seq"] = 0;
         }
+        if (!("runningLabel" in $$source)) {
+            this["runningLabel"] = "";
+        }
         if (!("following" in $$source)) {
             this["following"] = "";
         }
@@ -1256,13 +1327,13 @@ export class UpdateState {
      */
     static createFrom($$source: any = {}): UpdateState {
         const $$createField4_0 = $$createType15;
-        const $$createField25_0 = $$createType16;
+        const $$createField32_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("channels" in $$parsedSource) {
             $$parsedSource["channels"] = $$createField4_0($$parsedSource["channels"]);
         }
         if ("standing" in $$parsedSource) {
-            $$parsedSource["standing"] = $$createField25_0($$parsedSource["standing"]);
+            $$parsedSource["standing"] = $$createField32_0($$parsedSource["standing"]);
         }
         return new UpdateState($$parsedSource as Partial<UpdateState>);
     }

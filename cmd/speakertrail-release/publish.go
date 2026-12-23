@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,27 +36,20 @@ type publishOf struct {
 	notice                      string
 }
 
-// appVersionLine is how appfiles.go says the app's version.
-var appVersionLine = regexp.MustCompile(`(?m)^const appVersion = "([0-9]+\.[0-9]+\.[0-9]+)"`)
-
-// buildVersion is the version of a build of commit: the app's version at
-// the commit, read and not run, then the channel's tag, main or pr and
-// the pull request's number, and the commit shortened the way git and
-// GitHub shorten it, so the version says what is in it. Nothing orders
-// builds by their version: the app installs whatever build its channel
-// has when it is not the one running. build-plan names a build by it and
-// publish-plan names it again, so what the app says it is and what the
-// list says it is are one.
-func buildVersion(gh releaseHub, tag, commit string) (string, error) {
-	file, err := gh.fileAt("cmd/speakertrail-app/appfiles.go", commit)
+// buildVersion is the version of a build of commit, updates.VersionOf,
+// with the app's version at the commit. build-plan names a build by it
+// and publish-plan names it again, so what the app says it is and what
+// the list says it is are one.
+func buildVersion(gh releaseHub, channel, commit string) (string, error) {
+	file, err := gh.fileAt(updates.VersionFile, commit)
 	if err != nil {
 		return "", fmt.Errorf("the app's version at %s cannot be read: %w", commit, err)
 	}
-	m := appVersionLine.FindSubmatch(file)
-	if m == nil {
-		return "", fmt.Errorf("the app's version at %s is not a version", commit)
+	app, err := updates.AppVersion(file)
+	if err != nil {
+		return "", fmt.Errorf("the app's version at %s is not a version: %w", commit, err)
 	}
-	return string(m[1]) + "-" + tag + "." + commit[:min(len(commit), 7)], nil
+	return updates.VersionOf(app, channel, commit), nil
 }
 
 func publishPlan(gh releaseHub, run, event, branch, commit string) (publishOf, error) {
@@ -69,7 +61,7 @@ func publishPlan(gh releaseHub, run, event, branch, commit string) (publishOf, e
 	if zips == 0 {
 		return no("The run left no build, so there is nothing to publish.")
 	}
-	channel, name, tag, head := "main", "main", "main", ""
+	channel, name, head := "main", "main", ""
 	if event != "push" || branch != "main" {
 		pulls, err := gh.openPulls()
 		if err != nil {
@@ -80,7 +72,7 @@ func publishPlan(gh releaseHub, run, event, branch, commit string) (publishOf, e
 			return no(branch + " has no open pull request any more, so its build has no channel.")
 		}
 		p := pulls[i]
-		channel, tag, head = "pr-"+strconv.Itoa(p.number), "pr"+strconv.Itoa(p.number), p.head
+		channel, head = "pr-"+strconv.Itoa(p.number), p.head
 		title, _, _ := strings.Cut(p.title, "\n")
 		name = fmt.Sprintf("#%d %s", p.number, strings.TrimSpace(strings.TrimSuffix(title, "\r")))
 	}
@@ -88,7 +80,7 @@ func publishPlan(gh releaseHub, run, event, branch, commit string) (publishOf, e
 		return publishOf{}, err
 	}
 	// The version build-plan named the build by, by the same rule.
-	version, err := buildVersion(gh, tag, commit)
+	version, err := buildVersion(gh, channel, commit)
 	if err != nil {
 		return publishOf{}, err
 	}

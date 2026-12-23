@@ -68,11 +68,7 @@ func (b buildOf) named(gh releaseHub) (buildOf, error) {
 	if !b.build {
 		return b, nil
 	}
-	tag := "main"
-	if b.channel != "main" {
-		tag = "pr" + b.number
-	}
-	version, err := buildVersion(gh, tag, b.sha)
+	version, err := buildVersion(gh, b.channel, b.sha)
 	if err != nil {
 		return buildOf{}, err
 	}

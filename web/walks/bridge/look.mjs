@@ -459,7 +459,8 @@ walks.push({
         const row = (k) => !k.closest('aside') && /flex|grid/.test(getComputedStyle(k).display)
           && [...k.children].filter(shown).length > 1 && [...k.children].filter(shown).every(one)
         const ctl = (k) => one(k) || row(k)
-        const want = box.matches('.segmented') || box.closest('aside') ? inset : control
+        // The two halves of one button share their line, see Split.svelte.
+        const want = box.matches('.split') ? -1 : box.matches('.segmented') || box.closest('aside') ? inset : control
         for (let i = 0; i + 1 < kids.length; i++) {
           if (!ctl(kids[i]) || !ctl(kids[i + 1])) continue
           const a = kids[i].getBoundingClientRect()

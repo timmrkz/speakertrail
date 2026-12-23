@@ -192,6 +192,65 @@ type List struct {
 	// and only ever shown.
 	Merged []string `json:"merged,omitempty"`
 	Closed []string `json:"closed,omitempty"`
+	// Waiting are the open pull requests that have no build yet, so one
+	// can be followed before its first build is there. A field of its
+	// own, since an app from before it leaves out a channel without a
+	// build, and reads no field it does not know.
+	Waiting []Waiting `json:"waiting,omitempty"`
+}
+
+// Waiting is an open pull request with no build yet, as the channel list
+// has it. Its first build is still to come, Newest, or its newest commit
+// ended without one, Unbuilt, the way Build says both.
+type Waiting struct {
+	Channel     string    `json:"channel"`
+	Name        string    `json:"name"`
+	Newest      string    `json:"newest,omitempty"`
+	NewestBuilt time.Time `json:"newestBuilt,omitzero"`
+	Unbuilt     string    `json:"unbuilt,omitempty"`
+	Conflict    bool      `json:"conflict,omitempty"`
+}
+
+// read keeps what w says that can be shown, and says whether it is a
+// pull request at all.
+func (w Waiting) read() (Waiting, bool) {
+	if !ValidChannel(w.Channel) || w.Channel == "main" || !shownName(w.Name) {
+		return Waiting{}, false
+	}
+	if !commitPattern.MatchString(w.Newest) {
+		w.Newest, w.NewestBuilt = "", time.Time{}
+	}
+	if w.Newest != "" || !commitPattern.MatchString(w.Unbuilt) {
+		w.Unbuilt = ""
+	}
+	return w, true
+}
+
+// WaitingFor is the open pull request channel with no build yet.
+func (l List) WaitingFor(channel string) (Waiting, bool) {
+	for _, w := range l.Waiting {
+		if w.Channel == channel {
+			return w, true
+		}
+	}
+	return Waiting{}, false
+}
+
+// Highest is the number of the newest pull request the list names at
+// all, open, merged or closed. One with a higher number was opened after
+// the list was written.
+func (l List) Highest() int {
+	n := 0
+	for _, b := range l.Channels {
+		n = max(n, PullNumber(b.Channel))
+	}
+	for _, w := range l.Waiting {
+		n = max(n, PullNumber(w.Channel))
+	}
+	for _, ch := range append(slices.Clone(l.Merged), l.Closed...) {
+		n = max(n, PullNumber(ch))
+	}
+	return n
 }
 
 // Ended says what became of a pull request that is not open any more:
@@ -235,6 +294,11 @@ var (
 	sha256Pattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
+// shownName says whether a channel's name can be shown.
+func shownName(name string) bool {
+	return name != "" && len(name) <= 200 && !strings.ContainsAny(name, "\x00\n\r")
+}
+
 // ValidChannel says whether a name is one a channel can have.
 func ValidChannel(channel string) bool { return channelPattern.MatchString(channel) }
 
@@ -245,7 +309,7 @@ func (b Build) Check() error {
 	if !channelPattern.MatchString(b.Channel) {
 		return fmt.Errorf("the channel %q is not main or a pull request", b.Channel)
 	}
-	if b.Name == "" || len(b.Name) > 200 || strings.ContainsAny(b.Name, "\x00\n\r") {
+	if !shownName(b.Name) {
 		return fmt.Errorf("channel %s has no name that can be shown", b.Channel)
 	}
 	if !versionPattern.MatchString(b.Version) {
@@ -346,6 +410,19 @@ func Parse(data []byte) (List, error) {
 		seen[b.Channel] = len(out.Channels)
 		out.Channels = append(out.Channels, b)
 	}
+	for _, w := range raw.Waiting {
+		if len(out.Waiting) == maxEnded {
+			break
+		}
+		w, ok := w.read()
+		if _, twice := out.WaitingFor(w.Channel); !ok || twice {
+			continue
+		}
+		// One with a build is on the list by it.
+		if _, built := seen[w.Channel]; !built {
+			out.Waiting = append(out.Waiting, w)
+		}
+	}
 	out.Sort()
 	return out, nil
 }
@@ -357,17 +434,58 @@ func (l *List) Sort() {
 		if a == "main" || b == "main" {
 			return a == "main" && b != "main"
 		}
-		return prNumber(a) > prNumber(b)
+		return PullNumber(a) > PullNumber(b)
 	})
+	sort.SliceStable(l.Waiting, func(i, j int) bool { return PullNumber(l.Waiting[i].Channel) > PullNumber(l.Waiting[j].Channel) })
 }
 
-func prNumber(channel string) int {
+// PullNumber is the number of the pull request a channel is, 0 for main.
+func PullNumber(channel string) int {
+	if !ValidChannel(channel) || channel == "main" {
+		return 0
+	}
 	n := 0
 	for _, c := range strings.TrimPrefix(channel, "pr-") {
 		n = n*10 + int(c-'0')
 	}
 	return n
 }
+
+// appVersionLine is how the app's code says its version, in
+// cmd/speakertrail-app/appfiles.go.
+var appVersionLine = regexp.MustCompile(`(?m)^const appVersion = "([0-9]+\.[0-9]+\.[0-9]+)"`)
+
+// VersionFile is the file of the repository that says the app's version.
+const VersionFile = "cmd/speakertrail-app/appfiles.go"
+
+// AppVersion reads the app's version out of VersionFile, which is read
+// and not run.
+func AppVersion(file []byte) (string, error) {
+	m := appVersionLine.FindSubmatch(file)
+	if m == nil {
+		return "", errors.New(VersionFile + " does not say a version")
+	}
+	return string(m[1]), nil
+}
+
+// VersionOf is a build's version: the app's, then the channel's tag, main
+// or pr and the pull request's number, and the commit shortened the way
+// git and GitHub shorten it, so the version says what is in it. Nothing
+// orders builds by their version: the app installs whatever build its
+// channel has when it is not the one running. The workflows name a build
+// by it, and so does one made on this Mac, with HereSuffix after.
+func VersionOf(app, channel, commit string) string {
+	return app + "-" + strings.ReplaceAll(channel, "-", "") + "." + commit[:min(len(commit), 7)]
+}
+
+// HereSuffix ends the version of a build the app made on this Mac, see
+// internal/updates/build. So GitHub's build of the same commit is another
+// build: it is offered in its place, and one that did not start is never
+// taken for the other.
+const HereSuffix = "-here"
+
+// MadeHere says whether version is of a build the app made on this Mac.
+func MadeHere(version string) bool { return strings.HasSuffix(version, HereSuffix) }
 
 // Find returns the build of a channel, if the list has it.
 func (l List) Find(channel string) (Build, bool) {

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/updates/build"
 )
 
 // A build that is ready is put in place by a step of our own, on quit
@@ -100,13 +102,13 @@ type installStep struct {
 
 // run waits for the app to be gone and then puts the new one in its
 // place. Only an app bundle is replaced, only with one the updater
-// unpacked, so the environment cannot point it anywhere else.
+// unpacked or the app built here, so the environment cannot point it anywhere else.
 func (s installStep) run() error {
 	if !strings.HasSuffix(s.target, ".app") || !filepath.IsAbs(s.target) {
 		return fmt.Errorf("%q is not an app to replace", s.target)
 	}
-	if filepath.Ext(s.from) != ".app" || !strings.HasPrefix(filepath.Base(filepath.Dir(s.from)), "wails-update-") {
-		return fmt.Errorf("%q is not a build the updater unpacked", s.from)
+	if filepath.Ext(s.from) != ".app" || !stagedIn(filepath.Dir(s.from)) {
+		return fmt.Errorf("%q is not a build the updater unpacked or the app made", s.from)
 	}
 	if !filepath.IsAbs(s.folder) || s.version == "" {
 		return errors.New("the step was not told where the app's files are or which build it puts in")
@@ -303,6 +305,13 @@ func stagingFolder() string {
 	return filepath.Dir(exe)
 }
 
+// stagedIn says whether a folder is one a build is unpacked in before it
+// goes in: Wails' updater's, or the one of a build made here.
+func stagedIn(dir string) bool {
+	name := filepath.Base(dir)
+	return strings.HasPrefix(name, "wails-update-") || strings.HasPrefix(name, build.StagePrefix)
+}
+
 // bundleOf is the .app a program runs from, or empty when it runs from none.
 func bundleOf(exe string) string {
 	parts := strings.Split(filepath.ToSlash(filepath.Clean(exe)), "/")
@@ -336,7 +345,8 @@ func tidyTemp(dir string, now time.Time) {
 		}
 	}
 	wails, _ := filepath.Glob(filepath.Join(dir, "wails-update-*"))
-	for _, name := range wails {
+	here, _ := filepath.Glob(filepath.Join(dir, build.StagePrefix+"*"))
+	for _, name := range append(wails, here...) {
 		if !old(name, 24*time.Hour) || !aboutUs(name) {
 			continue
 		}

@@ -374,7 +374,8 @@ add up to.
 and colours the part's name.
 Each part has `lines`, what the person shows under it, each
 `{"text", "passage", "found_in"}`:
-under `who` the signals with their passages, or the verdict and the
+under `who` the signals with their passages, one against ending in
+", against", or the verdict and the
 answers it comes from, an answer of no ending in ", no", and under the
 others the part's why. Folded, as the person opens,
 each part shows its `why` alone. Once the language model

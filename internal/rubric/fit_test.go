@@ -449,6 +449,9 @@ func TestFitMarks(t *testing.T) {
 		{"two signals for", FitPerson{Signals: []Signal{{Key: "makes_things", For: true}, {Key: "author", For: true}}}, "who", 1},
 		{"one signal for", FitPerson{Signals: []Signal{{Key: "author", For: true}}}, "who", 0},
 		{"a signal against", FitPerson{Signals: []Signal{{Key: "employed"}}}, "who", -1},
+		{"one for and one against", FitPerson{Signals: []Signal{{Key: "author", For: true}, {Key: "employed"}}}, "who", 0},
+		{"one signal for that a round lowered", FitPerson{Signals: []Signal{{Key: "works_with_people", For: true}},
+			Points: &Points{Who: 40, Active: 30, Near: 20, Younger: 10, Signals: map[string]int{"works_with_people": 5}}}, "who", 0},
 		{"no signal that counts", FitPerson{Signals: []Signal{{Key: "owner_operator", For: true}}}, "who", 0},
 	} {
 		_, parts := Fit(tc.p)

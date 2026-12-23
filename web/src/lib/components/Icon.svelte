@@ -57,7 +57,6 @@
     close: X,
     x: X,
     check: Check,
-    // Neither for nor against, beside a tick and a cross.
     plus: Plus,
     connect: UserPlus,
     'not-them': UserX,

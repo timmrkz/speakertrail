@@ -26,7 +26,7 @@ func TestFitPartsAreOneList(t *testing.T) {
 	got := fitParts(parts, signals, nil, "", false)
 	want := [][]FitLine{
 		{{Text: "Runs their own business", Passage: "Inhaber, Probe Shop", FoundIn: "LinkedIn profile"},
-			{Text: "Studies or in training", Passage: "Student Business Law @Probe"}},
+			{Text: "Studies or in training, against", Passage: "Student Business Law @Probe"}},
 		{{Text: "Last active on 22 June 2026, not known whether they posted"}},
 		{{Text: "Düsseldorf, about 36 km"}},
 		{{Text: "Age not known"}},

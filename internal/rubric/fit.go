@@ -451,11 +451,19 @@ func whoPart(p FitPerson, say bool) Part {
 	}
 	// What counts against says so by its name, like Employed elsewhere,
 	// and by the points, so it needs no "Against" (Tim, 22 November 2026).
+	// Opened, where each signal has a line, the line says it.
 	why := strings.Join(append(pro, contra...), ", ")
 	if why == "" {
 		why = "Nothing beyond running their own business"
 	}
-	return Part{Key: "who", Label: "Who they are", Points: pts, Why: why, Mark: mark(pts, pt.Who, len(pro)+len(contra) > 0)}
+	// A signal gives only a third of the part, or less once a round lowered
+	// it, so few points say little is known. Only points taken away speak
+	// against someone here.
+	m := mark(pts, pt.Who, true)
+	if pts >= 0 {
+		m = max(m, 0)
+	}
+	return Part{Key: "who", Label: "Who they are", Points: pts, Why: why, Mark: m}
 }
 
 func youngerPart(p FitPerson, say bool) Part {

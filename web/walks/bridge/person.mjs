@@ -1173,9 +1173,9 @@ const walks = [
       if (!/^−\d+/.test(who.trim()) || !who.includes('Employed elsewhere')) return `Who they are says ${who}`
       // Tim, 22 November 2026: one list, not Fit and Why saying the same
       // twice. Every signal sits under the part it counts in.
-      for (const signal of ['Employed elsewhere', 'Runs their own business']) {
-        if (await page.locator('.fit .part').first().locator('li', { hasText: signal }).count() !== 1) return `${signal} is not listed once under Who they are`
-      }
+      // What counts against says so, now that no cross does.
+      const signals = await page.locator('.fit .part').first().locator('.why .text').allInnerTexts()
+      if (JSON.stringify(signals.sort()) !== JSON.stringify(['Employed elsewhere, against', 'Runs their own business'])) return `Who they are lists ${signals.join(' | ')}`
       if (await page.locator('h3', { hasText: /^Why$/ }).count()) return 'Why is still a list of its own'
       if (await page.locator('.fit .part').nth(1).locator('li').count() !== 1) return 'Active lately shows more than its why'
       const parts = await page.$$eval('.fit li .pts', (els) => els.map((e) => Number(e.textContent.replace('−', '-').replace('+', ''))))

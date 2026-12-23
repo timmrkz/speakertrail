@@ -457,12 +457,13 @@ part has a line for each thing it read, for example:
 
 Who they are lists the rubric's signals with the passages that show
 them, for and against, `rubric.PartOf`, Runs their own business too,
-though it counts nothing. The other parts show their why. The name of a
-part is green with half its points or more, red with less than a
-quarter, and plain between them or when it is not known, like an age not
-known, or Who they are of someone without a signal that counts. Once
-judged, Who they are is green for worth asking, plain for maybe and red
-for not for the podcast. Until 23 December 2026 a tick, a cross or a dash
+though it counts nothing. A signal against ends in ", against". The other
+parts show their why. The name of a part is green with half its points or
+more, red with less than a quarter, and plain between them or when an age
+or a city is not known. Active lately is red without a post of their own
+known, since it gives no points then. Who they are is red only below 0
+until it is judged, and then green for worth asking, plain for maybe and
+red for not for the podcast. Until 23 December 2026 a tick, a cross or a dash
 stood before every line instead, which said the points again and shifted
 the text (Tim, that day). Until 22
 November 2026 the person showed Fit and Why as two lists, which said the

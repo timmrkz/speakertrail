@@ -225,7 +225,11 @@ func fitParts(parts []rubric.Part, signals []store.Signal, judgement *store.Judg
 		if pt.Key == "who" && judgement == nil {
 			for _, s := range signals {
 				if rubric.PartOf(s.Key) == "who" {
-					f.Lines = append(f.Lines, FitLine{Text: s.Label, Passage: s.Passage, FoundIn: s.FoundIn})
+					text := s.Label
+					if !s.For {
+						text += ", against"
+					}
+					f.Lines = append(f.Lines, FitLine{Text: text, Passage: s.Passage, FoundIn: s.FoundIn})
 				}
 			}
 		}

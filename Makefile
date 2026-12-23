@@ -38,7 +38,10 @@ BIN := bin
 APP := $(BIN)/Speaker Trail.app
 EXE := $(BIN)/speakertrail-app
 UNAME := $(shell uname -s)
-GOTOOLCHAIN ?= local
+# go.mod names Go to the patch. A Go here that is older fetches that one
+# from Go's own server, checked against its public checksums, into the
+# module cache. In CI the image brings it, and nothing is ever fetched.
+GOTOOLCHAIN ?= $(if $(CI),local,auto)
 export GOTOOLCHAIN
 
 # What the build workflow says about a build of the app: its version, the

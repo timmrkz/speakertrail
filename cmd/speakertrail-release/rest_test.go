@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -37,7 +38,8 @@ func TestTheRESTClientAsksGitHubAsItAnswers(t *testing.T) {
 				return
 			}
 			_, _ = io.WriteString(w, `{"upload_url": "`+srv.URL+`/upload/assets{?name,label}",
-				"assets": [{"id": 9, "name": "channels.json"}, {"id": 10, "name": "other.json"}]}`)
+				"assets": [{"id": 9, "name": "channels.json"}, {"id": 10, "name": "other.json", "size": 7, "state": "uploaded"},
+				{"id": 11, "name": "piece-0b", "size": 7, "state": "starter"}]}`)
 		case "POST /repos/o/r/releases":
 			made = true
 			_, _ = io.WriteString(w, `{}`)
@@ -58,7 +60,17 @@ func TestTheRESTClientAsksGitHubAsItAnswers(t *testing.T) {
 		case "GET /repos/o/r/compare/refs/heads/main...def":
 			_, _ = io.WriteString(w, `{"status": "ahead"}`)
 		case "GET /repos/o/r/actions/workflows/builds.yml/runs":
-			_, _ = io.WriteString(w, `{"workflow_runs": [{"status": "completed", "conclusion": "success", "updated_at": "2026-12-02T15:21:00Z"}]}`)
+			_, _ = io.WriteString(w, `{"workflow_runs": [
+				{"id": 3, "head_sha": "abc", "event": "push", "status": "completed", "conclusion": "success", "head_repository": {"full_name": "f/r"}},
+				{"id": 4, "head_sha": "abc", "head_branch": "main", "event": "pull_request", "status": "completed", "conclusion": "success", "head_repository": {"full_name": "o/r"}},
+				{"id": 2, "head_sha": "abc", "event": "schedule", "status": "completed", "conclusion": "success", "head_repository": {"full_name": "o/r"}},
+				{"id": 1, "head_sha": "abc", "event": "push", "status": "completed", "conclusion": "success", "head_repository": {"full_name": "o/r"},
+				"created_at": "2026-12-02T15:00:00Z", "run_started_at": "2026-12-02T15:10:00Z", "updated_at": "2026-12-02T15:21:00Z"}]}`)
+		case "GET /repos/o/r/commits/abc/statuses":
+			_, _ = io.WriteString(w, `[{"context": "Ready to update to", "state": "error", "created_at": "2026-12-02T15:30:00Z"},
+				{"context": "Another", "state": "success", "created_at": "2026-12-02T15:25:00Z"}]`)
+		case "GET /repos/o/r/actions/runs/1/artifacts":
+			_, _ = io.WriteString(w, `{"artifacts": [{"name": "build"}, {"name": "build", "expired": true}, {"name": "logs"}]}`)
 		case "GET /repos/o/r/pulls":
 			_, _ = io.WriteString(w, `[{"number": 1, "title": "ours", "head": {"ref": "a", "sha": "s1", "repo": {"full_name": "o/r"}}},
 				{"number": 2, "title": "a fork's", "head": {"ref": "a", "sha": "s2", "repo": {"full_name": "f/r"}}},
@@ -87,6 +99,11 @@ func TestTheRESTClientAsksGitHubAsItAnswers(t *testing.T) {
 	if got := strings.Join(asked, " "); got != "POST /upload/assets" {
 		t.Errorf("a new piece asked %s", got)
 	}
+	// An upload GitHub failed keeps its name, and holds nothing.
+	all, err := g.assets()
+	if err != nil || len(all) != 3 || all[1].size != 7 || all[2].name != "piece-0b" || all[2].size != 0 {
+		t.Errorf("the release's files are %+v, %v", all, err)
+	}
 	file, err := g.fileAt("cmd/speakertrail-app/appfiles.go", "abc")
 	if err != nil || string(file) != "const appVersion = \"0.3.0\"\n" {
 		t.Errorf("the file came as %q, %v", file, err)
@@ -103,9 +120,22 @@ func TestTheRESTClientAsksGitHubAsItAnswers(t *testing.T) {
 	}
 	// When the build ended, which the list says while it waits to be
 	// signed (#162).
-	if status, conclusion, at, err := g.buildRun("abc"); err != nil || status != "completed" || conclusion != "success" ||
-		!at.Equal(time.Date(2026, 12, 2, 15, 21, 0, 0, time.UTC)) {
-		t.Errorf("the build of abc is %q %q at %v, %v", status, conclusion, at, err)
+	at := func(minute int) time.Time { return time.Date(2026, 12, 2, 15, minute, 0, 0, time.UTC) }
+	want1 := buildsRun{id: "1", commit: "abc", status: "completed", conclusion: "success", created: at(0), started: at(10), ended: at(21)}
+	if r, err := g.buildRun("abc"); err != nil || r != want1 {
+		t.Errorf("the build of abc is %+v, %v", r, err)
+	}
+	// Neither a fork's run nor one started some other way is a build of
+	// the branch. Nor is one of a pull request opened from main, whose
+	// workflow file is the other branch's: it would be signed as main.
+	if runs, err := g.finished("a"); err != nil || !slices.Equal(runs, []buildsRun{want1}) {
+		t.Errorf("the finished builds are %+v, %v", runs, err)
+	}
+	if marks, err := g.marks("abc"); err != nil || !slices.Equal(marks, []mark{{"error", at(30)}}) {
+		t.Errorf("the marks are %+v, %v", marks, err)
+	}
+	if kept, gone, err := g.builds("1"); err != nil || kept != 1 || gone != 1 {
+		t.Errorf("the run left %d builds and %d that are gone, %v", kept, gone, err)
 	}
 	if _, err := g.mainCommit(); err == nil {
 		t.Error("a 404 was no error")

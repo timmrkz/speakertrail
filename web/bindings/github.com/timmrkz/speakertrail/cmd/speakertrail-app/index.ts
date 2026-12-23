@@ -28,6 +28,7 @@ export {
     StandingMark,
     UndoHow,
     UpdateChannel,
+    UpdateMode,
     UpdateStanding,
     UpdateState,
     WindowName

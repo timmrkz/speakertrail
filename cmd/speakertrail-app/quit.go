@@ -159,7 +159,7 @@ func (l *leaving) closing() {
 // what it did not get to waits for the next run, a judging is stopped
 // once the run's end may have started one, a download of a model is
 // stopped, and what arrived stays for the next, and a build that is
-// ready goes in place once the app is gone, see installOnQuit. None of
+// ready goes in place once the app is gone, see quitting. None of
 // them starts again after it, so nothing writes the app's folder once it
 // returns (#169). main runs it once, as the shutdown hook and as what
 // Cmd+Q stops. A part that is to stop on the way out stops here.
@@ -187,5 +187,5 @@ func closeDown(e *engine.Engine, c *updating, l *listening, h *speech.Host, w *l
 	for _, f := range fetches {
 		f.close()
 	}
-	c.installOnQuit()
+	c.quitting()
 }

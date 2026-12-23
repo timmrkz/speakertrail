@@ -243,6 +243,19 @@ func (s *SpeakerTrail) FollowChannel(channel string) (UpdateState, error) {
 	return c.State(), nil
 }
 
+// SetUpdateMode picks how a newer build comes: "" downloaded from GitHub,
+// "build" made on this Mac, see building.go.
+func (s *SpeakerTrail) SetUpdateMode(mode UpdateMode) (UpdateState, error) {
+	c, err := s.ready()
+	if err != nil {
+		return UpdateState{}, err
+	}
+	if err := c.SetMode(mode); err != nil {
+		return UpdateState{}, refusal(err)
+	}
+	return c.State(), nil
+}
+
 // RestartToUpdate quits into the build that is ready.
 func (s *SpeakerTrail) RestartToUpdate() error {
 	c, err := s.ready()

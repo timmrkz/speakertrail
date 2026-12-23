@@ -1,5 +1,9 @@
 # Updates reach the app sooner, and safer
 
+On 23 December 2026 `built` and `supersede` below gave way to
+`publish-waiting` and `publish-next`, see
+[Updates that get round GitHub](2026-12-23-updates-that-get-round-github.md).
+
 Built in #130, all eight issues below, on Tim's go of 27 November
 2026. What differs from this design is under Built. Builds on
 [2026-11-20-an-update-downloads-only-what-changed.md](2026-11-20-an-update-downloads-only-what-changed.md).

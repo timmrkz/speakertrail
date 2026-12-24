@@ -179,7 +179,7 @@ func ReadBackup(r io.ReaderAt, size int64) (About, error) {
 func readBackup(r io.ReaderAt, size int64) (backup, error) {
 	z, err := zip.NewReader(r, size)
 	// A file the Mac could not read just now may be a good backup, as one
-	// in iCloud Drive that is not on the Mac yet, so it says that.
+	// in a cloud folder that is not on the Mac yet, so it says that.
 	if unread := (*fs.PathError)(nil); errors.As(err, &unread) {
 		return backup{}, fmt.Errorf("the backup could not be read: %w", err)
 	}

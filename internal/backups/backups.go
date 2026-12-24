@@ -1,8 +1,8 @@
 // Package backups keeps a copy of the app's files in a folder of Tim's
-// choosing, iCloud Drive unless he picks another, once a day, and puts
+// choosing, one in Documents unless he picks another, once a day, and puts
 // one back on Restore. A backup is the zip store.Backup writes. Tim chose
-// daily backups to a folder on 8 December 2026, so his people survive a
-// lost Mac and move to a new one, see docs/backup.md.
+// daily backups to a folder on 8 December 2026, so nothing the app does
+// can lose his people, see docs/backup.md.
 package backups
 
 import (
@@ -29,13 +29,8 @@ import (
 // drops it when it writes the app's file.
 const SettingsName = "backups.json"
 
-// FolderName is the folder the backups go in, in iCloud Drive or, on a
-// Mac without it, in Documents.
+// FolderName is the folder the backups go in, in Documents.
 const FolderName = "Speaker Trail Backups"
-
-// iCloudDrive is iCloud Drive's folder in the home folder, the one Finder
-// shows as iCloud Drive.
-const iCloudDrive = "Library/Mobile Documents/com~apple~CloudDocs"
 
 // prefix and layout make a backup's name, like "Speaker Trail 2026-12-08
 // at 22.15.03.zip", the way macOS names a screenshot. Finder shows no
@@ -107,8 +102,8 @@ type Keeper struct {
 // State is where the backups stand, as Settings shows it.
 type State struct {
 	// Folder is where they go, and Chosen whether Tim picked it. Shown
-	// is the folder as Finder names it, like "iCloud Drive/Speaker Trail
-	// Backups" or "~/Documents/Speaker Trail Backups".
+	// is the folder as Finder names it, like "~/Documents/Speaker Trail
+	// Backups".
 	Folder string `json:"folder"`
 	Shown  string `json:"shown"`
 	Chosen bool   `json:"chosen"`
@@ -153,15 +148,10 @@ func (k *Keeper) log() *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }
 
-// Default is the folder backups go in until Tim picks one: in iCloud
-// Drive when the Mac has it, so they leave the Mac, and in Documents
-// otherwise.
-func Default(home string) string {
-	if info, err := os.Stat(filepath.Join(home, iCloudDrive)); err == nil && info.IsDir() {
-		return filepath.Join(home, iCloudDrive, FolderName)
-	}
-	return filepath.Join(home, "Documents", FolderName)
-}
+// Default is the folder backups go in until Tim picks one. It is on the
+// Mac and in no cloud: Tim never used iCloud and wants none of it, and
+// picks a folder of his Google Drive himself (24 December 2026).
+func Default(home string) string { return filepath.Join(home, "Documents", FolderName) }
 
 func (k *Keeper) settings() settings {
 	var s settings
@@ -245,17 +235,11 @@ func (k *Keeper) State() State {
 	return st
 }
 
-// shown is folder as Finder names it: in iCloud Drive from there, in the
-// home folder from ~, and elsewhere whole.
+// shown is folder as Tim reads it: in the home folder from ~, and
+// elsewhere whole.
 func shown(folder, home string) string {
 	if home == "" {
 		return folder
-	}
-	if rel, err := filepath.Rel(filepath.Join(home, iCloudDrive), folder); err == nil && !strings.HasPrefix(rel, "..") {
-		if rel == "." {
-			return "iCloud Drive"
-		}
-		return filepath.Join("iCloud Drive", rel)
 	}
 	if rel, err := filepath.Rel(home, folder); err == nil && !strings.HasPrefix(rel, "..") {
 		return filepath.Join("~", rel)
@@ -533,7 +517,7 @@ func (k *Keeper) open(name string) (*os.File, int64, store.About, error) {
 }
 
 // look says what the backup in r holds. One that is no backup is refused,
-// but one the Mac could not read, as iCloud Drive has not brought it yet,
+// but one the Mac could not read, as a cloud folder has not brought it yet,
 // failed.
 func look(r io.ReaderAt, size int64) (store.About, error) {
 	about, err := store.ReadBackup(r, size)

@@ -1,7 +1,6 @@
 // Walks through Settings, Backups against the real Go side, in Chromium:
 // Back up now, the folder they go in, Show in Finder and Restore. The
-// bridge's home has no iCloud Drive, so the default folder is in
-// Documents, and the open box picks Picked in the home folder. See
+// default folder is in Documents, and the open box picks Picked in the home folder. See
 // docs/backup.md. `make bridge-walks` runs them, and so does CI.
 import { url, bridge, isAnswer } from '../lib/bridge.mjs'
 import { end, walk } from '../lib/walk.mjs'

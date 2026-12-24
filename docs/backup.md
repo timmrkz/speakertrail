@@ -3,8 +3,8 @@
 What Tim made in Speaker Trail, his people, his searches, his settings
 and the language model's verdicts, lives in three files on his Mac. Tim
 chose on 8 December 2026 that the app copies them once a day into a
-folder, iCloud Drive unless he picks another, so they survive a lost Mac
-and move to a new one. Settings, Backups shows them and restores one.
+folder apart from its own, which it only writes backups to, so that the
+app breaking never loses them. Settings, Backups shows them and restores one.
 
 ## What a backup holds
 
@@ -31,7 +31,7 @@ Left out on purpose, since each is pasted once or comes back by itself:
 | the models, `models/` | gigabytes, downloaded again in Settings |
 | builds, `~/Library/Caches/Speaker Trail` | downloaded again on Updates |
 | the log, `~/Library/Logs/Speaker Trail` | about this Mac, not about Tim's work |
-| `updates.json`, `backups.json`, `update-before/`, `report/` | this Mac's own state. The new Mac follows main and backs up to iCloud Drive until told otherwise |
+| `updates.json`, `backups.json`, `update-before/`, `report/` | this Mac's own state. The new Mac follows main and backs up to Documents until told otherwise |
 | where LinkedIn opens | it is in `speakertrail.json`, so it comes along. A new Mac may name its Chrome profile folders otherwise, then paste the Profile Path again in Settings |
 
 ## When a backup is made
@@ -57,21 +57,22 @@ stays.
 
 ## Where they go
 
-| Mac | Folder |
-| --- | --- |
-| with iCloud Drive | `iCloud Drive/Speaker Trail Backups`, which is `~/Library/Mobile Documents/com~apple~CloudDocs/Speaker Trail Backups` |
-| without | `~/Documents/Speaker Trail Backups` |
-| Tim picked one with Change | that one, until Use default |
+`~/Documents/Speaker Trail Backups`, until Tim picks another with Change.
+Use default goes back to it.
 
 The folder picked is kept in `backups.json` in the app's folder, with the
 SHA-256 of the last backup. It is a file of its own, as `updates.json`
 is, so a build Tim tries that knows no backups never drops it.
 
-iCloud Drive means Tim's people leave the Mac, into his own iCloud.
-Until 8 December 2026 they never did. Tim chose it for the backups. The
-first time the app writes there, macOS may ask whether Speaker Trail
-may use iCloud Drive. Since every build is signed with Tim's Developer
-ID, the answer holds across updates.
+The default folder is on the same Mac, so it covers the app breaking,
+not a lost Mac or disk. A folder in Google Drive, picked with Change,
+covers that too, and then Tim's people leave the Mac, into his own
+account there. The app never picks a cloud by itself, and iCloud least of
+all, which Tim does not use (24 December 2026).
+
+The first time the app writes to Documents or a cloud's folder, macOS may
+ask whether Speaker Trail may. Since every build is signed with Tim's
+Developer ID, the answer holds across updates.
 
 ## Restore
 
@@ -135,12 +136,11 @@ in none, so Back up now comes before the switch when that matters.
 
 ## On a new Mac
 
-1. Sign in to the same iCloud and let iCloud Drive sync.
+1. Bring the backups over: let Google Drive sync, or copy the folder.
 2. Install Speaker Trail and open it.
-3. In Settings, Backups lists the backups in iCloud Drive. Restore the
-   newest. The app opens again with everything in it.
+3. In Settings, Backups, press Change and pick the folder they are in.
+   It lists them. Restore the newest. The app opens again with
+   everything in it.
 4. In Settings, paste the Exa key and the Profile Path LinkedIn opens in,
    since the old Mac's profile folder may be another one here, and
    download the models.
-
-A backup kept elsewhere, on a stick say: Change to its folder first.

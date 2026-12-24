@@ -396,7 +396,7 @@ func TestAWaitingRestoreThatCannotBeReadIsSetAside(t *testing.T) {
 }
 
 // timesOut is a file whose reads fail from byte after on, as one in
-// iCloud Drive may that is not on the Mac yet.
+// a cloud folder may that is not on the Mac yet.
 type timesOut struct {
 	r     io.ReaderAt
 	after int64

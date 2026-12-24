@@ -277,8 +277,8 @@ messages, pull request text, code comments and chat replies.
   numbers. The app's file stays on Tim's Mac. People leave it only in
   a report with People switched on, without their names or links, see
   `store.Shared` (Tim, 22 November 2026, #73), and whole in Tim's own
-  daily backups, in iCloud Drive unless he picks another folder (Tim,
-  8 December 2026). A backup never holds the Exa key. Real names never go into
+  daily backups, if he picks a cloud folder for them. By default they
+  stay on the Mac, never in iCloud (Tim, 24 December 2026). A backup never holds the Exa key. Real names never go into
   test fixtures, mock data or anything committed: invent them.
   The app's log never names a person either: whatever shows a person's
   words is marked `data-personal`, see [docs/LOGGING.md](docs/LOGGING.md).

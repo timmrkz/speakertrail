@@ -14,8 +14,8 @@ import (
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
-// The backups of the app's files, made once a day into iCloud Drive or
-// the folder Tim picks, and put back with Restore, in Settings, Backups.
+// The backups of the app's files, made once a day into Documents or the
+// folder Tim picks, and put back with Restore, in Settings, Backups.
 // What a backup holds and how a restore goes is internal/backups and
 // store.Backup, see docs/backup.md. This is what the window calls, and
 // the hourly look whether one is due.
@@ -141,7 +141,7 @@ func (s *SpeakerTrail) BackUpNow() (backups.State, error) {
 }
 
 // ChooseBackupFolder asks for the folder backups go in, in the open box,
-// or with useDefault goes back to iCloud Drive. A folder that holds no
+// or with useDefault goes back to the one in Documents. A folder that holds no
 // backup of today gets one before the answer: made after it, the event
 // that says so could reach the window first, and the answer then put
 // back the empty folder.

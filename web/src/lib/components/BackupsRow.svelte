@@ -7,7 +7,7 @@
   import Icon from './Icon.svelte'
   import ProblemNote from './ProblemNote.svelte'
 
-  // The daily backups of what Tim made, in iCloud Drive or the folder he
+  // The daily backups of what Tim made, in Documents or the folder he
   // picked, and Restore, which puts one back and opens the app again. The
   // app makes them and says where they stand, as the event backups, so
   // a backup made by the hourly look shows here at once. See
@@ -130,10 +130,10 @@
           <Icon name="folder" />
         </button>
         {#if st?.chosen}
-          <button class="btn" type="button" disabled={pressing !== ''} title="Back up to iCloud Drive, or Documents on a Mac without it"
+          <button class="btn" type="button" disabled={pressing !== ''} title="Back up to the folder in Documents again"
             onclick={() => folder(true)}>Use default</button>
         {/if}
-        <button class="btn" type="button" disabled={pressing !== ''} title="Choose the folder the backups go in" onclick={() => folder(false)}>Change</button>
+        <button class="btn" type="button" disabled={pressing !== ''} title="Choose the folder the backups go in, like one in Google Drive" onclick={() => folder(false)}>Change</button>
         <button class="btn" type="button" disabled={!st || backing} onclick={now}>
           {#if backing}<Busy />{/if}{backing ? 'Backing up' : 'Back up now'}
         </button>

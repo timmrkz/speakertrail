@@ -59,7 +59,7 @@ all.
 | The Exa key | `~/Library/Application Support/Speaker Trail/exa-key`, readable only by your account |
 | The channel the app follows, and where its builds come from | `~/Library/Application Support/Speaker Trail/updates.json` |
 | The folder backups go in, and the last backup made | `~/Library/Application Support/Speaker Trail/backups.json` |
-| The backups, once a day | `iCloud Drive/Speaker Trail Backups`, or the folder picked in Settings, see [backup.md](backup.md) |
+| The backups, once a day | `~/Documents/Speaker Trail Backups`, or the folder picked in Settings, see [backup.md](backup.md) |
 | A backup waiting to be restored, and the files before the last restore | `~/Library/Application Support/Speaker Trail/restore` and `before-restore` |
 | Builds downloaded to update to | `~/Library/Caches/Speaker Trail/builds` |
 | The copy of the code the app builds from, see [Built on this Mac](UPDATES.md#built-on-this-mac) | `~/Library/Caches/Speaker Trail/source` |

@@ -569,9 +569,9 @@ The backups' calls are the app's own, not `internal/api`'s. See
 
 | Call | What it does |
 | --- | --- |
-| `Backups()` | where the backups stand, `{"folder": "…", "shown": "iCloud Drive/Speaker Trail Backups", "chosen": false, "busy": false, "failed": "…", "backups": [{"name": "Speaker Trail 2026-12-08 at 22.15.03.zip", "made": "2026-12-08T22:15:03+01:00", "bytes": 412000}], "unreadable": "…"}`, newest first |
+| `Backups()` | where the backups stand, `{"folder": "…", "shown": "~/Documents/Speaker Trail Backups", "chosen": false, "busy": false, "failed": "…", "backups": [{"name": "Speaker Trail 2026-12-08 at 22.15.03.zip", "made": "2026-12-08T22:15:03+01:00", "bytes": 412000}], "unreadable": "…"}`, newest first |
 | `BackUpNow()` | makes a backup now and answers the state. Refused while one is being made, failed with why when the Mac could not write it |
-| `ChooseBackupFolder(useDefault)` | false asks for a folder in the open box, true goes back to iCloud Drive. A folder without a backup from today gets one, and then the state is answered |
+| `ChooseBackupFolder(useDefault)` | false asks for a folder in the open box, true goes back to the one in Documents. A folder without a backup from today gets one, and then the state is answered |
 | `ShowBackups()` | shows the newest backup in Finder, or the folder while it holds none |
 | `LookAtBackup(name)` | what a backup in the folder holds, `{"app": "0.1.0-pr202.abc1234", "made": "…", "version": 1, "people": 412, "searches": 37, "sum": "…"}`, refused for a name or a file that is no backup there, or one larger than 256 MB |
 | `RestoreBackup(name)` | backs up what is here, puts the backup in place for the next start, quits and opens again. Refused while a run goes or a backup is being made, and for a name or a file that is no backup. Failed when the Mac could not back up what is here or put the backup in place |

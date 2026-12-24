@@ -188,7 +188,7 @@ export function CheckForUpdates(): $CancellablePromise<$models.UpdateState> {
 
 /**
  * ChooseBackupFolder asks for the folder backups go in, in the open box,
- * or with useDefault goes back to iCloud Drive. A folder that holds no
+ * or with useDefault goes back to the one in Documents. A folder that holds no
  * backup of today gets one before the answer: made after it, the event
  * that says so could reach the window first, and the answer then put
  * back the empty folder.

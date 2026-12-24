@@ -77,27 +77,25 @@ func names(t *testing.T, k *Keeper) []string {
 	return out
 }
 
-func TestTheDefaultFolderIsInICloudDriveWhenTheMacHasIt(t *testing.T) {
+// The default stays on the Mac, where it has an iCloud Drive too, which
+// Tim does not use.
+func TestTheDefaultFolderIsInDocumentsAndNeverInICloud(t *testing.T) {
 	home := t.TempDir()
-	if got, want := Default(home), filepath.Join(home, "Documents", "Speaker Trail Backups"); got != want {
-		t.Errorf("without iCloud Drive: %s, want %s", got, want)
-	}
 	if err := os.MkdirAll(filepath.Join(home, "Library", "Mobile Documents", "com~apple~CloudDocs"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := Default(home), filepath.Join(home, "Library", "Mobile Documents", "com~apple~CloudDocs", "Speaker Trail Backups"); got != want {
-		t.Errorf("with iCloud Drive: %s, want %s", got, want)
+	if got, want := Default(home), filepath.Join(home, "Documents", "Speaker Trail Backups"); got != want {
+		t.Errorf("the default is %s, want %s", got, want)
 	}
 }
 
-func TestTheFolderIsShownAsFinderNamesIt(t *testing.T) {
+func TestTheFolderIsShownFromTheHomeFolderOn(t *testing.T) {
 	home := "/Users/erfunden"
 	for folder, want := range map[string]string{
-		"/Users/erfunden/Library/Mobile Documents/com~apple~CloudDocs/Speaker Trail Backups": "iCloud Drive/Speaker Trail Backups",
-		"/Users/erfunden/Library/Mobile Documents/com~apple~CloudDocs":                       "iCloud Drive",
-		"/Users/erfunden/Documents/Speaker Trail Backups":                                    "~/Documents/Speaker Trail Backups",
-		"/Volumes/Stick/Backups": "/Volumes/Stick/Backups",
-		"/Users/erfundene":       "/Users/erfundene",
+		"/Users/erfunden/Documents/Speaker Trail Backups":           "~/Documents/Speaker Trail Backups",
+		"/Users/erfunden/Library/CloudStorage/GoogleDrive/My Drive": "~/Library/CloudStorage/GoogleDrive/My Drive",
+		"/Volumes/Stick/Backups":                                    "/Volumes/Stick/Backups",
+		"/Users/erfundene":                                          "/Users/erfundene",
 	} {
 		if got := shown(folder, home); got != want {
 			t.Errorf("%s is shown as %q, want %q", folder, got, want)
@@ -466,8 +464,8 @@ func TestAFileTooLargeToBeABackupIsNotRead(t *testing.T) {
 	}
 }
 
-// unread is a file whose reads fail, as one iCloud Drive has not brought
-// to the Mac yet.
+// unread is a file whose reads fail, as one a cloud folder has not
+// brought to the Mac yet.
 type unread struct{}
 
 func (unread) ReadAt([]byte, int64) (int, error) {

@@ -43,8 +43,8 @@ export class Entry {
 export class State {
     /**
      * Folder is where they go, and Chosen whether Tim picked it. Shown
-     * is the folder as Finder names it, like "iCloud Drive/Speaker Trail
-     * Backups" or "~/Documents/Speaker Trail Backups".
+     * is the folder as Finder names it, like "~/Documents/Speaker Trail
+     * Backups".
      */
     "folder": string;
     "shown": string;

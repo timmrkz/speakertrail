@@ -237,8 +237,9 @@ job and calls the run failed. 8 of main's 15 red runs of December 2026
 were that. No issue is opened for one, since there is nothing to fix.
 `night.yml` asks twice a night whether main's newest run got its Mac, and
 runs the job again when it did not, `speakertrail-release mac-again`. At
-night, because a shortage lasts hours: of the 5 tries again during the day
-none got a Mac. When the tests then fail, that run opens the issue.
+night, because a shortage lasts hours: of the 6 tries again in December
+2026, the five within ten hours got none, and the one after 22 hours did.
+When the tests then fail, that run opens the issue.
 
 A Go test that read
 a file of `web/` or of the docs would not run on the pull request that

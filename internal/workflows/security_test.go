@@ -67,7 +67,8 @@ var tellsItself = map[string]string{
 
 // A workflow that runs on a schedule runs where nobody waits on it, so
 // when it fails on main it tells of itself: its last job, tell, needs
-// every other job, runs only when one of them failed on main, and calls
+// every other job, runs only when one of them failed on main in a run
+// nobody stopped, and calls
 // tell.yml, the one place that has speakertrail-release open the
 // workflow's issue or add the run to it. A run by hand on a branch is its
 // session's to read, and a run that was stopped is no failure. See
@@ -124,7 +125,7 @@ func TestARunOnMainThatFailsTellsOfItself(t *testing.T) {
 				t.Errorf("%s: tell does not need %s, so its failure is told by nobody", name, job)
 			}
 		}
-		if want := "failure() && github.ref == 'refs/heads/main'"; tell.If != want {
+		if want := "!cancelled() && failure() && github.ref == 'refs/heads/main'"; tell.If != want {
 			t.Errorf("%s: tell runs if %q, want %q", name, tell.If, want)
 		}
 		if tell.Uses != "./.github/workflows/tell.yml" {

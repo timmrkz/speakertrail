@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -693,9 +694,12 @@ func (g *restGitHub) cancel(run int64) error {
 // macagain.go.
 
 func (g *restGitHub) failedJobs(run int64) ([]job, error) {
-	return g.jobsThat(run, func(conclusion string, _ int64) bool {
-		return conclusion == "failure" || conclusion == "timed_out"
+	jobs, err := g.jobsThat(run, func(conclusion string, runner int64) bool {
+		// Nobody stopped the run, or it would not be told, so a job that
+		// was cancelled on a runner ran over its limit.
+		return conclusion == "failure" || conclusion == "timed_out" || conclusion == "cancelled" && runner != 0
 	})
+	return slices.DeleteFunc(jobs, func(j job) bool { return j.name == gateJob }), err
 }
 
 // noMachine takes GitHub's word for a job it gave no runner: cancelled,

@@ -169,8 +169,11 @@ type UpdateChannel struct {
 	// NoBuild is true for a pull request with no build on GitHub yet. It
 	// can be followed, and its first build comes in by itself.
 	NoBuild bool `json:"noBuild"`
+	// noneComing says no build of it is on its way either, and none
+	// failed: it changes nothing of the app, or it is Dependabot's.
+	noneComing bool
 	// Label is how the list names it, see channelName, with ", no build
-	// yet", or ", conflicts" for a pull request that no longer merges.
+	// yet", or ", no build" when none is on its way, or ", conflicts" for a pull request that no longer merges.
 	Label string `json:"label"`
 }
 

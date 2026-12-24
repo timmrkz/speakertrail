@@ -130,6 +130,8 @@ func (s *UpdateState) see() {
 	for i, c := range s.Channels {
 		s.Channels[i].Label = channelName(c.ID)
 		switch {
+		case c.NoBuild && c.noneComing:
+			s.Channels[i].Label += ", no build"
 		case c.NoBuild:
 			s.Channels[i].Label += ", no build yet"
 		case c.Conflict:
@@ -296,7 +298,7 @@ func (s *UpdateState) standing() UpdateStanding {
 		case s.hasNoBuild():
 			// The list names the commit of a build on its way, and one that
 			// did not build, so here none is coming.
-			return UpdateStanding{Mark: "idle", Head: "No build", More: name + " gets no build from GitHub. It changes only the docs, or Dependabot opened it.", Checked: checked}
+			return UpdateStanding{Mark: "idle", Head: "No build", More: name + " gets no build from GitHub. It changes nothing of the app so far, or Dependabot opened it.", Checked: checked}
 		case !built.IsZero():
 			return UpdateStanding{Mark: "look", Head: "A newer commit is being signed",
 				More:  building + " waits for a Mac on GitHub to sign and publish it. This is the build before it, the newest of " + name + " so far.",

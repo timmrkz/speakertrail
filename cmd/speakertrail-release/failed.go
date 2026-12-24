@@ -28,7 +28,8 @@ import (
 // failureHub is what telling of a failure asks of GitHub, so a test can
 // stand in for it.
 type failureHub interface {
-	// failedJobs are the jobs of a run that failed or ran out of time.
+	// failedJobs are the jobs of a run that failed or ran over their
+	// limit, but for the one that only sums up the others.
 	failedJobs(run int64) ([]job, error)
 	// noMachine are the jobs of a run that ended without ever getting a
 	// machine.
@@ -104,16 +105,17 @@ func failed(gh failureHub, workflow, runURL, commit string, now time.Time, log i
 	if err != nil {
 		return err
 	}
-	if len(jobs) == 0 {
-		// GitHub calls a run failed when a job of it got no machine, and
-		// there is nothing to fix in that. night.yml tries again, see
-		// macagain.go.
+	if len(jobs) == 0 && workflow == ciWorkflow {
+		// GitHub calls a run failed when its Mac job got no Mac, and there
+		// is nothing to fix in that: night.yml runs it again, see
+		// macagain.go. Any other job that got no machine is told, since
+		// nothing tries it again and what it checks went unchecked.
 		lost, err := gh.noMachine(run)
 		if err != nil {
 			return err
 		}
-		if len(lost) > 0 {
-			fmt.Fprintf(log, "::notice::Nothing failed. %s got no machine.\n", lost[0].name)
+		if len(lost) == 1 && lost[0].name == macJob {
+			fmt.Fprintln(log, "::notice::Nothing failed, only the Mac tests got no Mac.")
 			return nil
 		}
 	}

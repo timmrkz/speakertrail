@@ -275,7 +275,11 @@ jobs:
           key: speech-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmd/speakertrail-release/carry.go', 'go.sum') }}
       # What make run builds on Tim's Mac, Speaker Trail.app, signed ad hoc
       # and read back by codesign.
+      # Each long step has a limit, together below the job's. GitHub calls
+      # a job over its limit cancelled and a step over its limit failed,
+      # and only a failure reaches the job tell.
       - name: Build the app
+        timeout-minutes: 18
         run: make app
       # What publish.yml does to every build before Tim gets it: signed
       # again with the hardened runtime and the microphone, by the same
@@ -286,6 +290,7 @@ jobs:
       # runtime a certificate that is not Apple's has no team, and macOS
       # would load no library of its own.
       - name: Sign it the way publish.yml does
+        timeout-minutes: 2
         run: |
           dir="$RUNNER_TEMP/signing"
           mkdir -p "$dir"
@@ -303,6 +308,7 @@ jobs:
             -identity "Speaker Trail Test Signing" -timestamp=false \
             -requirement 'certificate leaf[subject.CN] = "Speaker Trail Test Signing"'
       - name: The release tool reads what codesign wrote
+        timeout-minutes: 2
         run: >-
           SIGNED_APP="$RUNNER_TEMP/signing/Speaker Trail.app"
           ADHOC_APP="$PWD/bin/Speaker Trail.app"
@@ -314,6 +320,7 @@ jobs:
       # every merge, and before one when it is asked for. mac.go in
       # cmd/speakertrail-release decides. See CI in docs/BUILD.md.
       - name: Tests
+        timeout-minutes: 4
         env:
           EVENT: ${{ github.event_name }}
         run: |
@@ -322,6 +329,7 @@ jobs:
       # The keychain is the Mac's own, which the test cache cannot see, so
       # its tests run every time.
       - name: The keychain, uncached
+        timeout-minutes: 1
         run: go test -count=1 -timeout 2m ./internal/keys/
       - uses: ./.github/actions/save
         with:
@@ -346,12 +354,13 @@ jobs:
         run: exit 1
 
   # After a merge nobody waits on main's run, so one that fails tells of
-  # itself in an issue, see tell.yml. A run that a newer push stopped is
-  # no failure, and one that got no Mac is not told either: night.yml
-  # makes up for it.
+  # itself in an issue, see tell.yml. Not one that a newer push stopped,
+  # in which passed fails: 18 of main's 69 runs of December 2026 were. One
+  # that only got no Mac is not told either, see failed.go: night.yml makes
+  # up for it.
   tell:
     needs: [changes, web, image, bridge, go, macos, passed]
-    if: failure() && github.ref == 'refs/heads/main'
+    if: "!cancelled() && failure() && github.ref == 'refs/heads/main'"
     permissions:
       contents: read
       actions: read

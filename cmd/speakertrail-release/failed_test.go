@@ -128,6 +128,27 @@ func TestARunThatGotNoMacIsNotToldAsAFailure(t *testing.T) {
 	}
 }
 
+// Only CI's Mac job is tried again at night, so any other job that got no
+// machine is told: a weekly scan that did not happen is not a clean one.
+func TestAnyOtherJobThatGotNoMachineIsTold(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		workflow string
+		lost     []job
+	}{
+		{"Security", []job{{name: "go"}}},
+		{"CI", []job{{name: "macos"}, {name: "web"}}},
+	} {
+		gh := &fakeIssues{lost: map[int64][]job{5: c.lost}}
+		if err := failed(gh, c.workflow, "https://github.com/o/r/actions/runs/5", "c", night, &strings.Builder{}); err != nil {
+			t.Fatal(err)
+		}
+		if len(gh.did) != 1 {
+			t.Errorf("%s with %v on no machine did %q, want an issue", c.workflow, c.lost, gh.did)
+		}
+	}
+}
+
 // The command fails with GitHub down, so the run stays red and its log
 // says why, and refuses an address that names no run.
 func TestTellingAFailureFailsLoudly(t *testing.T) {
@@ -162,7 +183,10 @@ func TestTheRESTClientTellsAFailure(t *testing.T) {
 		case strings.HasPrefix(r.URL.Path, "/repos/o/r/actions/runs/6/jobs"):
 			_, _ = io.WriteString(w, `{"jobs": [{"name": "go", "conclusion": "failure", "html_url": "https://j/1"},
 				{"name": "npm", "conclusion": "success", "html_url": "https://j/2"}, {"name": "tell", "conclusion": null},
-				{"name": "image", "conclusion": "timed_out", "html_url": "https://j/3"}]}`)
+				{"name": "image", "conclusion": "timed_out", "html_url": "https://j/3"},
+				{"name": "bridge", "conclusion": "cancelled", "runner_id": 9, "html_url": "https://j/4"},
+				{"name": "macos", "conclusion": "cancelled", "runner_id": 0, "html_url": "https://j/5"},
+				{"name": "CI passed", "conclusion": "failure", "runner_id": 9, "html_url": "https://j/6"}]}`)
 		case r.Method == http.MethodGet && r.URL.Query().Get("page") == "1":
 			_, _ = io.WriteString(w, "["+strings.Join(page, ",")+"]")
 		case r.Method == http.MethodGet:
@@ -173,7 +197,7 @@ func TestTheRESTClientTellsAFailure(t *testing.T) {
 	}))
 	defer srv.Close()
 	gh := &restGitHub{api: srv.URL, repo: "o/r", token: "token", client: srv.Client()}
-	if jobs, err := gh.failedJobs(6); err != nil || fmt.Sprint(jobs) != "[{0 go https://j/1} {0 image https://j/3}]" {
+	if jobs, err := gh.failedJobs(6); err != nil || fmt.Sprint(jobs) != "[{0 go https://j/1} {0 image https://j/3} {0 bridge https://j/4}]" {
 		t.Errorf("the failed jobs are %v, %v", jobs, err)
 	}
 	if n, err := gh.openIssue("Security failed on main"); err != nil || n != 7 {

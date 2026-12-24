@@ -38,7 +38,32 @@ func TestOneJobSaysWhetherCIPassed(t *testing.T) {
 	if want := "always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))"; passed.If != want {
 		t.Errorf("passed runs if %q, want %q", passed.If, want)
 	}
-	if n := len(passed.Steps); n != 1 || passed.Steps[0].Run == "" || passed.Forgiven != nil || passed.Steps[0].Forgiven != nil || passed.Steps[0].If != "" {
+	if n := len(passed.Steps); n != 1 || passed.Steps[0].Run != "exit 1" || passed.Forgiven != nil || passed.Steps[0].Forgiven != nil || passed.Steps[0].If != "" {
 		t.Errorf("passed has %d steps, and wants one that always fails", n)
+	}
+}
+
+// A Mac job that hangs is told as a failure: every step of macos that runs
+// something has a limit of its own, together below the job's. GitHub calls
+// a job over its limit cancelled, which the job tell does not hear, and a
+// step over its limit failed.
+//
+// On the real disk: what is read is the repository's own CI.
+func TestAMacJobThatHangsFails(t *testing.T) {
+	t.Parallel()
+	macos := readCalling(t, filepath.Join("..", "..", ".github", "workflows", "ci.yml")).Jobs["macos"]
+	steps, minutes := 0, 0
+	for _, s := range macos.Steps {
+		if s.Run == "" {
+			continue
+		}
+		steps++
+		minutes += s.Timeout
+		if s.Timeout == 0 {
+			t.Errorf("the step %q of macos has no timeout-minutes, so its hang ends as a cancelled job and is told by nobody", s.Name)
+		}
+	}
+	if steps == 0 || minutes >= macos.Timeout {
+		t.Errorf("the %d steps of macos may take %d minutes of its %d, so the job can end first", steps, minutes, macos.Timeout)
 	}
 }

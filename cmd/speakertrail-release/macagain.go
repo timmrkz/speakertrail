@@ -26,8 +26,13 @@ type macHub interface {
 	again(job int64) error
 }
 
-// macJob is the job of ci.yml that runs on a Mac.
-const macJob = "macos"
+// ciWorkflow is ci.yml's name, macJob its job that runs on a Mac, and
+// gateJob what its job passed is called, which sums up the others.
+const (
+	ciWorkflow = "CI"
+	macJob     = "macos"
+	gateJob    = "CI passed"
+)
 
 // macAgain runs main's Mac tests again when they got no Mac.
 func macAgain(gh macHub, log io.Writer) error {

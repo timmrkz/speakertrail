@@ -53,7 +53,7 @@ jobs:
 
   tell:
     needs: [mac]
-    if: failure() && github.ref == 'refs/heads/main'
+    if: "!cancelled() && failure() && github.ref == 'refs/heads/main'"
     permissions:
       contents: read
       actions: read

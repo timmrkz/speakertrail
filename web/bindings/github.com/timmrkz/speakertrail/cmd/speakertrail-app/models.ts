@@ -958,7 +958,7 @@ export class UpdateChannel {
 
     /**
      * Label is how the list names it, see channelName, with ", no build
-     * yet", or ", conflicts" for a pull request that no longer merges.
+     * yet", or ", no build" when none is on its way, or ", conflicts" for a pull request that no longer merges.
      */
     "label": string;
 

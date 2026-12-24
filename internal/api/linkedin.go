@@ -2,8 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
-	"slices"
 	"time"
 
 	"github.com/timmrkz/speakertrail/internal/browser"
@@ -13,94 +11,39 @@ import (
 // Browsers is what the API needs from the Mac to open LinkedIn in the
 // right browser profile, see internal/browser. Tests hand it a fake.
 type Browsers interface {
-	Profiles(app string) ([]browser.Profile, error)
 	Open(ctx context.Context, app, folder, link string) error
 }
 
 // Mac opens links with internal/browser in the browsers on this Mac.
-type Mac struct{ Support string }
+type Mac struct{}
 
-func (m Mac) Profiles(app string) ([]browser.Profile, error) { return browser.Profiles(m.Support, app) }
-
-func (m Mac) Open(ctx context.Context, app, folder, link string) error {
-	return browser.Open(ctx, m.Support, app, folder, link)
+func (Mac) Open(ctx context.Context, app, folder, link string) error {
+	return browser.Open(ctx, app, folder, link)
 }
 
-type Browser struct {
-	App      string            `json:"app"`
-	Profiles []browser.Profile `json:"profiles"`
+// LinkedinWhere is where LinkedIn opens: the browser, the folder of its
+// profile, and its Profile Path from the home folder on, as Settings shows
+// it. All are empty until Tim chooses one.
+type LinkedinWhere struct {
+	App    string `json:"app"`
+	Folder string `json:"folder"`
+	Path   string `json:"path"`
 }
 
-// browsers lists every Chromium browser on this Mac with its profiles,
-// read anew each time.
-func (a *API) browsers() []Browser {
-	found := []Browser{}
-	if a.Browsers == nil {
-		return found
-	}
-	for _, b := range browser.Apps {
-		ps, err := a.Browsers.Profiles(b.App)
-		if err != nil || len(ps) == 0 {
-			continue
-		}
-		found = append(found, Browser{App: b.App, Profiles: ps})
-	}
-	return found
-}
-
-// opensIn is where LinkedIn opens: the profile Tim chose, or else the
-// only profile of the only browser on this Mac. Empty when it is neither,
-// because guessing is the coin toss this avoids.
-func opensIn(chosen store.Where, found []Browser) store.Where {
-	if chosen.Folder == "" && len(found) == 1 && len(found[0].Profiles) == 1 {
-		return store.Where{App: found[0].App, Folder: found[0].Profiles[0].Folder}
-	}
-	return chosen
-}
-
-func (a *API) chosen() store.Where {
+// Linkedin answers where LinkedIn opens.
+func (a *API) Linkedin() LinkedinWhere {
 	var w store.Where
 	a.Store.Read(func(d *store.Data) { w = d.LinkedInOpens })
-	return w
+	return LinkedinWhere{App: w.App, Folder: w.Folder, Path: browser.Path(w.App, w.Folder)}
 }
 
-// LinkedinWhere is where LinkedIn opens, whether that profile is still
-// there, and every browser with its profiles to choose from.
-type LinkedinWhere struct {
-	App      string    `json:"app"`
-	Folder   string    `json:"folder"`
-	Known    bool      `json:"known"`
-	Browsers []Browser `json:"browsers"`
-}
-
-// Linkedin answers where LinkedIn opens and the choices there are.
-func (a *API) Linkedin() LinkedinWhere {
-	found := a.browsers()
-	at := opensIn(a.chosen(), found)
-	// Whether the profile is still there, so Settings can say so rather
-	// than Chrome quietly making a new one.
-	known := false
-	for _, b := range found {
-		for _, p := range b.Profiles {
-			known = known || (b.App == at.App && p.Folder == at.Folder)
-		}
-	}
-	return LinkedinWhere{App: at.App, Folder: at.Folder, Known: known, Browsers: found}
-}
-
-// SetLinkedin chooses the browser profile LinkedIn opens in, the folder
-// of a profile of app. Only a profile that is there now can be chosen, so
-// the choice never names a folder Chrome would quietly make anew.
-func (a *API) SetLinkedin(app, folder string) (LinkedinWhere, error) {
-	if a.Browsers == nil {
-		return LinkedinWhere{}, refused("This app cannot open a browser")
-	}
-	ps, err := a.Browsers.Profiles(app)
+// SetLinkedin chooses the browser profile LinkedIn opens in, by its
+// Profile Path as Tim pasted it from chrome://version. An empty one takes
+// the choice back.
+func (a *API) SetLinkedin(path string) (LinkedinWhere, error) {
+	app, folder, err := browser.Profile(path)
 	if err != nil {
-		return LinkedinWhere{}, refused(err.Error())
-	}
-	if !slices.ContainsFunc(ps, func(p browser.Profile) bool { return p.Folder == folder }) {
-		return LinkedinWhere{}, refused("There is no such profile in " + app)
+		return LinkedinWhere{}, refused(capital(err.Error()))
 	}
 	if err := a.edit(store.SettingThing(store.LinkedInOpensKey), func(d *store.Data) error {
 		d.LinkedInOpens = store.Where{App: app, Folder: folder}
@@ -136,16 +79,13 @@ func (a *API) OpenLinkedin(ctx context.Context, id int64) error {
 	if a.Browsers == nil {
 		return refused("This app cannot open a browser")
 	}
-	at := opensIn(a.chosen(), a.browsers())
+	at := a.Linkedin()
 	if at.Folder == "" {
 		return choose("Choose in Settings where LinkedIn opens")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if err := a.Browsers.Open(ctx, at.App, at.Folder, link); err != nil {
-		if errors.Is(err, browser.ErrNoBrowser) {
-			return choose(at.App + " is not on this Mac. Choose another in Settings")
-		}
 		return refused(err.Error())
 	}
 	return nil

@@ -224,7 +224,6 @@ export {
 export {
   Added,
   Agreement,
-  Browser,
   Check,
   Exclusion,
   ExclusionAdded,
@@ -274,10 +273,6 @@ export {
   TopByFit,
   Verdicts,
 } from '../../bindings/github.com/timmrkz/speakertrail/internal/api/models'
-
-export {
-  Profile as BrowserProfile,
-} from '../../bindings/github.com/timmrkz/speakertrail/internal/browser/models'
 
 export {
   Fix as DraftFix,

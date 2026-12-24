@@ -49,7 +49,6 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	apipkg "github.com/timmrkz/speakertrail/internal/api"
 	"github.com/timmrkz/speakertrail/internal/engine"
 	"github.com/timmrkz/speakertrail/internal/fetch"
 	"github.com/timmrkz/speakertrail/internal/keys"
@@ -222,14 +221,6 @@ func openBridge(t *testing.T) *bridge {
 	if err := inventedModelFile(language.Dir(filepath.Join(home, "app"))); err != nil {
 		t.Fatal(err)
 	}
-	// Chrome has three invented profiles for LinkedIn to open in, which
-	// the app reads where Chrome keeps them, see internal/browser.
-	if err := os.MkdirAll(filepath.Join(home, "Library", "Application Support", "Google", "Chrome"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, "Library", "Application Support", "Google", "Chrome", "Local State"), []byte(inventedChrome), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	answers, e, dir, err := open()
 	if err != nil {
 		t.Fatal(err)
@@ -246,7 +237,7 @@ func openBridge(t *testing.T) *bridge {
 		return exa.finder()
 	}
 	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa, model: newInventedModel(t), st: e.Store}
-	answers.Browsers = openingChrome{Mac: answers.Browsers.(apipkg.Mac), b: b}
+	answers.Browsers = openingChrome{b}
 	b.wired = wire(answers, e, dir, shell{
 		tell:      b.bus,
 		openURL:   func(string) error { return nil },
@@ -308,18 +299,8 @@ func (b *bridge) speechModel() error {
 // written here.
 var boundAs = "main." + reflect.TypeFor[SpeakerTrail]().Name() + "."
 
-// inventedChrome is Chrome's Local State with three invented profiles.
-const inventedChrome = `{"profile":{"info_cache":{
-	"Default":{"name":"Privat"},
-	"Profile 1":{"name":"Arbeit"},
-	"Profile 2":{"name":"Kunden, Projekte und alles für den Podcast"}}}}`
-
-// openingChrome reads the Mac's browser profiles as the app does, and
-// stands in for Chrome opening a link, which it only counts.
-type openingChrome struct {
-	apipkg.Mac
-	b *bridge
-}
+// openingChrome stands in for Chrome opening a link, which it only counts.
+type openingChrome struct{ b *bridge }
 
 func (c openingChrome) Open(_ context.Context, app, folder, link string) error {
 	c.b.mu.Lock()

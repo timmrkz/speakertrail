@@ -4,7 +4,6 @@
 export {
     Added,
     Agreement,
-    Browser,
     Check,
     Exclusion,
     ExclusionAdded,

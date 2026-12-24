@@ -100,9 +100,8 @@ walk.
   the window around it is a stand-in: the open box hands over a
   screenshot it made, the report window is the page the walk opens at
   `/report`, Finder only counts what it was asked to show, the title bar
-  is where macOS put it on Tim's Mac, Chrome has three invented
-  profiles, which the app reads where Chrome keeps them, and only counts
-  the links it opens, and the microphone and the speech model hear
+  is where macOS put it on Tim's Mac, Chrome only counts the
+  links it is asked to open, and the microphone and the speech model hear
   whatever is said as one invented sentence. The speech model is not
   downloaded at first, as on a new Mac. The clipboard takes what it is
   given, unless a walk makes it fail. Cmd+Q is timed by a clock that
@@ -460,7 +459,7 @@ tokens at the top of `app.css`.
   built on bits-ui, so a list looks the same in the window on a Mac as it
   does in the harness, and a row can say more than a name: a size, a
   group, whether a model is downloaded. Never a native `<select>`, which
-  the Mac draws in its own box. The People order, the LinkedIn profile,
+  the Mac draws in its own box. The People order,
   the Updates channel and the language model all use it, and
   `walks/bridge/pick.mjs` walks it.
 - **A button whose work is done one of two ways is a `Split.svelte`.** Its

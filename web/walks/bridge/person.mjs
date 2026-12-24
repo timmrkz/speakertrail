@@ -1596,6 +1596,58 @@ const walks = [
       return wrong.join('\n\t')
     },
   },
+  {
+    // Tim, 24 December 2026: after macOS 27, which keeps apps out of each
+    // other's folders, LinkedIn opened no more. He pastes the Profile Path,
+    // as in The Ether Times. Last of the walks, since it chooses a profile.
+    name: 'The Profile Path pasted in Settings is where LinkedIn opens, and one that is none is refused at the field',
+    async run(page) {
+      const wrong = []
+      const state = page.locator('#linkedin .state')
+      const field = page.locator('#linkedin-profile')
+      const chosen = async () => { if ((await state.innerText()) !== 'Google Chrome · Profile 1') wrong.push(`Settings says ${await state.innerText()}`) }
+      // The line on the person leads to the field, ready for the path.
+      await page.goto(`${url}/app/people/1002`)
+      await page.locator('.actions a.btn').click()
+      await page.locator('.top .problem').getByRole('link', { name: 'Settings' }).click()
+      await page.waitForFunction(() => document.activeElement?.id === 'linkedin-profile')
+      if ((await state.innerText()) !== 'Not chosen yet') wrong.push(`with nothing chosen, Settings says ${await state.innerText()}`)
+      await page.keyboard.insertText('Profile 1')
+      await field.press('Enter')
+      const refusal = page.locator('#linkedin .field-error')
+      await refusal.waitFor()
+      if (!(await refusal.innerText()).startsWith('This is no Profile Path of Chrome')) wrong.push(`a name for a path says ${await refusal.innerText()}`)
+      if ((await field.inputValue()) !== '') wrong.push(`refused, the field holds ${await field.inputValue()}`)
+      // Pasted and left, as Tim goes on to the next thing.
+      await field.fill('Profile Path /Users/someone/Library/Application Support/Google/Chrome/Profile 1')
+      await field.blur()
+      await state.filter({ hasText: 'Google Chrome' }).waitFor()
+      await chosen()
+      if ((await field.inputValue()) !== '~/Library/Application Support/Google/Chrome/Profile 1') wrong.push(`saved, the field holds ${await field.inputValue()}`)
+      const before = (await bridge.made()).opened.length
+      await page.goto(`${url}/app/people/1002`)
+      const answered = page.waitForResponse((r) => isAnswer(r, 'OpenLinkedin'))
+      await page.locator('.actions a.btn').click()
+      await answered
+      await drawn(page)
+      const opened = (await bridge.made()).opened.slice(before)
+      if (opened.length !== 1 || !opened[0].startsWith('Google Chrome Profile 1 https://')) wrong.push(`LinkedIn opened ${JSON.stringify(opened)}`)
+      if (await page.locator('.top .problem').count()) wrong.push(`the person says ${await page.locator('.top .problem').innerText()}`)
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 860 })
+        await page.goto(`${url}/app/settings`)
+        await state.filter({ hasText: 'Google Chrome' }).waitFor()
+        await chosen()
+        await page.getByRole('button', { name: 'About the browser profile' }).click()
+        const bubble = page.locator('.bubble.placed')
+        await bubble.waitFor()
+        if (!(await bubble.innerText()).includes('open chrome://version, copy the path beside Profile Path')) wrong.push(`at ${width} px the info mark says ${await bubble.innerText()}`)
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        if (over > 0) wrong.push(`at ${width} px Settings scrolls sideways by ${over} px`)
+      }
+      return wrong.join('\n\t')
+    },
+  },
 ]
 
 const browser = await chromium.launch()

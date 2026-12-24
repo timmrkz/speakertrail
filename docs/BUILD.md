@@ -151,7 +151,8 @@ fetched kept in GitHub's cache, since apt still fetched it all again.
 Playwright's `--with-deps`, which runs apt.
 
 `docker/ci/Dockerfile` is the recipe, two images of one file on one
-base: `checkers` with golangci-lint for `go`, and `walks` with Chromium
+base: `checkers` with golangci-lint for `go` and osv-scanner for
+`security.yml`, see [Keeping up](#keeping-up), and `walks` with Chromium
 for `bridge`. `.github/workflows/ci-image.yml` keeps them in GitHub's
 container registry, `ghcr.io/timmrkz/speakertrail-ci`, tagged by a sum
 of the Dockerfile and the Playwright version `web/package-lock.json`
@@ -276,11 +277,43 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   packages needs its script. `npm run` still runs the scripts in
   `package.json`, only their `pre` and `post` steps are skipped.
   `internal/workflows` fails when the setting is gone.
-- **Not ported yet** from FrameFairy, to come in a pull request of its
-  own, see #80: `security.yml`, which runs `govulncheck`, `npm audit`
-  and osv-scanner on every change to the dependencies and once a week,
-  its watcher for what Dependabot cannot move, Node and the speech
-  library, and zizmor, which checks the workflows, in `make lint`.
+- **govulncheck**, **npm audit** and **osv-scanner**,
+  `.github/workflows/security.yml`, ported from FrameFairy, on every pull
+  request that changes the Go modules, the interface's packages or the CI
+  image, whose Go they are scanned with, and on main every Monday, since a
+  scan made once is out of date the week after. Any of them failing is a
+  red check. govulncheck reports only what the code really calls, so a
+  module that is listed and never compiled in, of which Wails brings
+  several, is not a finding. It reads the Linux build, so what only a Mac
+  builds, our `_darwin.go` files and Wails' Mac window among it, is not
+  scanned yet, #240, and Dependabot's alerts, which go by `go.mod` alone,
+  are what tells of a flaw there. npm audit runs through audit-ci, one of the
+  interface's own packages, so `web/package-lock.json` locks it with
+  everything it brings and Dependabot keeps it current like the rest. It
+  fails on every warning, low ones too, in what ships and in the build
+  tools, but for those `web/audit-ci.jsonc` lets through by number and by
+  the path they come in on, each with why. That is for a warning with no
+  fix yet in a tool that never ships, and Tim's yes. A warning that has a
+  fix the package bringing it does not accept yet is fixed instead, by
+  pinning the fixed version in `overrides` in `web/package.json`, and the
+  pin is taken out once that package accepts the fix. osv-scanner reads
+  both lock files, and `speakertrail-release malicious` fails only on a
+  package known to be malicious, a MAL entry in OSV's database, which the
+  other two do not read. It fails too when a lock file was not read, so a
+  scan that did not happen never passes as clean. osv-scanner's version is
+  pinned in the CI image with the sha256 of its release, and
+  `internal/workflows` fails when the image and `security.yml` name two.
+- **A weekly scan that fails tells of itself.** No pull request waits on
+  it, so `.github/workflows/tell.yml` has `speakertrail-release failed`
+  open an issue, `Security failed on main`, with the run and the jobs that
+  failed, or add the run to the one that is open. Only the fix closes it.
+  `internal/workflows` fails on a workflow with a schedule and no such
+  job, but for `publish.yml`, which marks the commit it could not publish
+  and tries again half an hour later.
+- **Not ported yet** from FrameFairy, #240: its watcher for what
+  Dependabot cannot move, Node, the speech library, llama.cpp and the
+  checkers CI fetches, and zizmor, which checks the workflows, in `make
+  lint`.
 
 ## The speech library
 

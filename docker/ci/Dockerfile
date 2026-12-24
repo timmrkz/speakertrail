@@ -23,9 +23,9 @@
 # Left out of FrameFairy's, since Speaker Trail has no use for them: the
 # packages that build the ffmpeg it ships, meson, nasm and patchelf among
 # them, libsoup, the speech library's archive, the base image without
-# tools, the image with WebKit for its nightly walks, and zizmor and
-# osv-scanner, which come with the checks of their own still to be
-# ported, see Keeping up in docs/BUILD.md.
+# tools, the image with WebKit for its nightly walks, and zizmor, which
+# comes with the check of its own still to be ported, see Keeping up in
+# docs/BUILD.md.
 #
 # The images below are pinned to a digest, so the same file always means
 # the same image. Moving them is a change to this file, which builds anew.
@@ -74,23 +74,27 @@ ENV PATH=/usr/local/go/bin:$PATH SPEAKERTRAIL_CI_GO=/usr/local/go/bin/go SPEAKER
 LABEL org.opencontainers.image.source=https://github.com/timmrkz/speakertrail
 LABEL org.opencontainers.image.description="The machine speakertrail's Linux CI jobs run on"
 
-# The go job's machine is the one above with golangci-lint, which make
-# lint runs, in a folder named for its version and checked against its
-# sha256. make fetched it from GitHub in every go job. make lint takes it
-# from SPEAKERTRAIL_CI_TOOLS and fails in CI when it lacks the version the
-# Makefile pins, and internal/workflows fails when the two part, so
-# raising one is a line here too.
+# The checkers' machine is the one above with golangci-lint, which make
+# lint runs in the go job, and osv-scanner, which security.yml runs, each
+# in a folder named for its version and checked against its
+# sha256. make fetched golangci-lint from GitHub in every go job. Both are
+# taken from SPEAKERTRAIL_CI_TOOLS, a job fails when it lacks the version
+# the Makefile or security.yml pins, and internal/workflows fails when
+# the pins and this file part, so raising one is a line here too.
 FROM base AS checkers
 ENV SPEAKERTRAIL_CI_TOOLS=/opt/ci-tools
 RUN tmp=$(mktemp -d) && cd "$tmp" && \
 	fetch() { curl -sSfL --retry 3 --retry-all-errors -o "$1" "$2" && echo "$3  $1" | sha256sum -c -; } && \
 	fetch golangci-lint.tar.gz https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-linux-amd64.tar.gz \
 		ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab && \
+	fetch osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 \
+		fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 && \
 	tar -xzf golangci-lint.tar.gz && \
 	install -D golangci-lint-2.14.0-linux-amd64/golangci-lint /opt/ci-tools/golangci-lint-2.14.0/golangci-lint && \
+	install -D osv-scanner /opt/ci-tools/osv-scanner-2.7.1/osv-scanner && \
 	cd / && rm -rf "$tmp"
 
-# The walks' machine is the first one above, without golangci-lint, with
+# The walks' machine is the first one above, without the checkers, with
 # Chromium for the Playwright the interface pins, with the libraries and
 # fonts it needs, in the place Playwright's own images keep them. Of
 # Chromium only its headless shell, which is the one a headless launch

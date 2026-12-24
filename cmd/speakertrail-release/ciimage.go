@@ -41,7 +41,7 @@ import (
 )
 
 // ciImageTargets are the images of the Dockerfile CI runs in: checkers
-// for the go job and walks for the bridge jobs.
+// for the go job and security.yml, and walks for the bridge jobs.
 var ciImageTargets = []string{"checkers", "walks"}
 
 // imageDigest is the form of a digest a job pulls an image by.

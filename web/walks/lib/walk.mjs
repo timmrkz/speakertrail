@@ -74,8 +74,10 @@ function hearRequests(context) {
 }
 
 // Keeps the trace, the requests and a picture of every page still open,
-// and says where they are. A page a walk closed before it failed is not
-// among them.
+// and says where they are, and what was asked last, since a cloud session
+// reads CI's log but may not reach where GitHub keeps the files. A page a
+// walk closed before it failed is not among them.
+const last = 40
 async function keepTraces() {
   const name = `${file}-${walking}`.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 150)
   let n = 0
@@ -86,6 +88,8 @@ async function keepTraces() {
     await context.tracing.stop({ path: `${path}.zip` })
     writeFileSync(`${path}.requests.txt`, `${asked.join('\n')}\n`)
     console.log(`\ttrace: ${path}.zip`)
+    console.log(`\tthe last of ${asked.length} lines of what the page asked:`)
+    for (const line of asked.slice(-last)) console.log(`\t  ${line.slice(0, 300)}`)
     let p = 0
     for (const page of context.pages()) {
       // A page that hangs or crashed has no picture to give, and the

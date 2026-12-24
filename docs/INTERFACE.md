@@ -93,9 +93,10 @@ repository.
 
 ### Finding why a walk failed
 
-A walk that failed says what it waited for and at which of its lines, and
-keeps three files, named after its file and itself. Read them before
-running anything, as section 7 of the
+A walk that failed says what it waited for, at which of its lines, and
+the last 40 lines of what its page asked, and keeps three files, named
+after its file and itself. Read them before running anything, as section
+7 of the
 [testing skill](../.claude/skills/testing/SKILL.md) says: a walk that
 fails now and then met an order of events it did not expect, and they
 show the order.
@@ -121,16 +122,21 @@ show the order.
 They lie in `.build/walk-traces`, or the folder `WALKTRACES` names, and
 the walk says where. A walk that passed keeps nothing. One that hangs
 until `WALK_LIMIT` keeps them too, since the test runner stops its file
-with SIGTERM and waits for it, though what the file says then is lost, so
-the files are named after the walk that hung. In CI a `bridge` job whose
+with SIGTERM and waits for it. What the file says then is lost, so the
+log names only the file, and the files it kept the walk. In CI a
+`bridge` job whose
 walks failed keeps the folder with the run, as `walk-traces-1` or
 `walk-traces-2`, one for each half, for 14 days. It is at the foot of the
-run's page, and a session asks `gh api
-repos/timmrkz/speakertrail/actions/runs/RUN/artifacts` for it.
+run's page. The zip lies on a host of GitHub's under
+`blob.core.windows.net`, which a cloud session reaches only when its
+environment's network allows it. A session reads the job's log instead,
+`gh api repos/timmrkz/speakertrail/actions/jobs/JOB/logs`, which has the
+last requests, and for more says so to Tim, who can download the zip.
 
 Ported from FrameFairy, with these differences: each walk is a trace of
 its own, since the walks here have no named steps, a picture is kept
-beside it, it is always on, and there is no list of walks to film. Add
+beside it, the last requests are in the log too, it is always on, and
+there is no list of walks to film. Add
 FrameFairy's `filmed.mjs` once a failure needs a film to be explained.
 
 ## The bridge

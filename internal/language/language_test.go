@@ -208,7 +208,7 @@ func TestStartAndAsk(t *testing.T) {
 func TestReadStream(t *testing.T) {
 	for _, tc := range []struct{ body, want, err string }{
 		{"data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n", "Hi", ""},
-		{"data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n", "", "stopped before it was finished"},
+		{"data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n", "", "before its answer was finished"},
 		{"data: {\"error\":{\"message\":\"out of memory\"}}\n", "", "out of memory"},
 		{"data: nonsense\n", "", "not JSON"},
 	} {

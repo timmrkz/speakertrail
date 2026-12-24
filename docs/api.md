@@ -1011,7 +1011,11 @@ A job is
 `state` is `loading` (the model, when it is not loaded), `judging`,
 `done`, `failed` or `cancelled`. `person_id` is whom it judges now,
 missing between two. `failed` counts those it judged without a verdict,
-since the answer did not fit twice. `fraction` and `seconds_left` come
+since the answer did not fit twice or the model gave none, like for a
+prompt it refuses. Whoever that is is passed over and the rest are judged.
+Three in a row, or everyone asked for, end the job as `failed`, with why
+in `error`. A model that stopped answering is loaded afresh for the next
+person. `fraction` and `seconds_left` come
 from how long the last 20 judgements took, `judge_times` in the file, -1
 and null before the first. Each change is sent as the Wails event
 `judge`, and once a second while it runs.

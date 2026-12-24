@@ -258,14 +258,22 @@ func reason(p *store.Person) string {
 // note is what Tim wrote on someone whose profile he rejected.
 func note(p *store.Person) string { return short(p.Notes) }
 
+// noteMost is the most letters of Tim's note the model reads, about four
+// first messages, so the note, a whole profile and the examples fit what
+// the server holds together.
+const noteMost = 2000
+
 // short is a field of an example on one line, cut at exampleMost
 // letters.
-func short(s string) string {
+func short(s string) string { return cut(s, exampleMost) }
+
+// cut is s on one line, at most n letters of it.
+func cut(s string, n int) string {
 	s = oneLine(s)
-	if utf8.RuneCountInString(s) <= exampleMost {
+	if utf8.RuneCountInString(s) <= n {
 		return s
 	}
-	return string([]rune(s)[:exampleMost-1]) + "…"
+	return string([]rune(s)[:n-1]) + "…"
 }
 
 func boolInt(b bool) int {
@@ -291,7 +299,7 @@ func Messages(brief, decisions, notes, steps, profile string, today time.Time) [
 	if strings.TrimSpace(notes) == "" {
 		notes = "none"
 	}
-	user.WriteString("Today is " + today.Format("2 January 2006") + ".\n\nTim's note on them: " + oneLine(notes))
+	user.WriteString("Today is " + today.Format("2 January 2006") + ".\n\nTim's note on them: " + cut(notes, noteMost))
 	if steps != "" {
 		user.WriteString("\n\nA dated step the search found, which the profile may no longer show: " + steps)
 	}

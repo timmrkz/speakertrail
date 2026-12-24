@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/timmrkz/speakertrail/internal/language"
 	"github.com/timmrkz/speakertrail/internal/store"
@@ -175,9 +176,14 @@ type rig struct {
 	blocked chan struct{}
 	// garbled makes the model answer what fits no schema.
 	garbled atomic.Bool
-	host    *language.Host
-	mu      sync.Mutex
-	told    []Job
+	// refuse is what the model answers instead of a verdict for a profile
+	// that holds its key, "" for every profile, and loads counts how often
+	// it was loaded.
+	refuse map[string]error
+	loads  atomic.Int32
+	host   *language.Host
+	mu     sync.Mutex
+	told   []Job
 	// prompts is every user turn the model was asked.
 	prompts []string
 }
@@ -192,6 +198,7 @@ func newRig(t *testing.T) *rig {
 	r.st = st
 	host := &language.Host{
 		Launch: func(context.Context, string) (*language.Server, error) {
+			r.loads.Add(1)
 			return &language.Server{URL: "http://127.0.0.1:1"}, nil
 		},
 		Idle: func(time.Duration, func()) func() bool { return func() bool { return true } },
@@ -237,6 +244,11 @@ func newRig(t *testing.T) *rig {
 				return language.Answer{Text: `{"own_business":"perhaps"}`}, nil
 			}
 			_, profile, _ := strings.Cut(msgs[1].Content, "Their LinkedIn profile:")
+			for words, err := range r.refuse {
+				if strings.Contains(profile, words) {
+					return language.Answer{}, err
+				}
+			}
 			switch {
 			case strings.Contains(profile, "Keramik"):
 				return language.Answer{Text: `{"own_business":"yes","real_thing":"yes","lives_from_it":"yes","tells_story":"yes","shows_it":"yes","excluded":false,"why":"Makes ceramics by hand in Köln.","age_why":"","age":0}`}, nil
@@ -397,6 +409,89 @@ func TestAnAnswerThatDoesNotFit(t *testing.T) {
 	}
 	if r.judgement(ids[0]) != nil {
 		t.Error("a garbled answer was kept")
+	}
+}
+
+// Someone the model gives no answer for is passed over, whoever they are
+// on the list, and everyone else is judged. Before, the job ended at
+// them, and since the next Judge went down the same list, nobody below
+// was ever judged (the audit of 24 December 2026).
+func TestOneWithoutAnAnswerIsPassedOver(t *testing.T) {
+	tooLong := errors.New("the language model reported an error: request exceeds the available context size")
+	for _, tc := range []struct {
+		name  string
+		err   error
+		loads int32
+	}{
+		{"a prompt it refuses", tooLong, 1},
+		// A server that hangs or is gone is let go of, and whoever comes
+		// next has a new one.
+		{"a server that stopped answering", language.ErrStalled, 2},
+	} {
+		for at, words := range []string{"Probe Keramik", "Personal Trainer", "Probe Labs"} {
+			t.Run(fmt.Sprintf("%s for person %d", tc.name, at+1), func(t *testing.T) {
+				r := newRig(t)
+				ids := r.people(t)
+				r.refuse = map[string]error{words: tc.err}
+				if _, err := r.j.Start("open", ids); err != nil {
+					t.Fatal(err)
+				}
+				r.j.Wait()
+				if now := r.j.Now(); now.State != "done" || now.Error != "" || now.Done != 3 || now.Failed != 1 {
+					t.Errorf("ended as %+v", now)
+				}
+				for i, id := range ids {
+					if got := r.judgement(id) != nil; got != (i != at) {
+						t.Errorf("person %d judged: %v", i+1, got)
+					}
+				}
+				// Nobody comes after the last, so no model is loaded for them.
+				want := tc.loads
+				if at == len(ids)-1 {
+					want = 1
+				}
+				if got := r.loads.Load(); got != want {
+					t.Errorf("the model was loaded %d times, want %d", got, want)
+				}
+			})
+		}
+	}
+}
+
+// A model that answers nobody ends the job and says why, after a few
+// people rather than all of them, or at the end of a shorter list.
+func TestAModelThatAnswersNobodyEndsTheJob(t *testing.T) {
+	for _, tc := range []struct{ people, asked int }{{1, 1}, {2, 2}, {giveUpAfter, giveUpAfter}, {giveUpAfter + 5, giveUpAfter}} {
+		r := newRig(t)
+		var ids []int64
+		if err := r.st.Update(func(d *store.Data) error {
+			s, _ := d.AddSearch("Gründer Köln", 0, t0)
+			for i := range tc.people {
+				name := "Probe " + strings.Repeat("a", i+1)
+				p, _ := d.AddFound(store.Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-%d", i), Name: name, Headline: name, Text: "# " + name}, s, 1, t0)
+				ids = append(ids, p.ID)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		r.refuse = map[string]error{"": errors.New("the language model reported an error: out of memory")}
+		if _, err := r.j.Start("open", ids); err != nil {
+			t.Fatal(err)
+		}
+		r.j.Wait()
+		if now := r.j.Now(); now.State != "failed" || now.Error != "The language model reported an error: out of memory." || now.Total != tc.people || int(r.asks.Load()) != tc.asked {
+			t.Errorf("%d people: ended as %+v after %d asks, want %d", tc.people, now, r.asks.Load(), tc.asked)
+		}
+	}
+}
+
+// A very long note is cut, so it never pushes the profile out of what the
+// model can read.
+func TestALongNoteIsCut(t *testing.T) {
+	got := Messages("brief", "", strings.Repeat("ä", 50_000), "", "PROFILE", t0)[1].Content
+	if n := utf8.RuneCountInString(got); n > noteMost+200 || !strings.Contains(got, "ä…\n") || !strings.HasSuffix(got, "PROFILE") {
+		t.Errorf("%d letters, ending %q", n, got[len(got)-40:])
 	}
 }
 

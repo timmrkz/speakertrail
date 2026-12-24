@@ -57,6 +57,16 @@ const deaf = (page) =>
     if (e.target instanceof Element && !e.target.checkVisibility()) e.stopImmediatePropagation()
   }, true))
 
+// dictate writes Vorher. into Lea's notes and has the microphone listen
+// there.
+async function dictate(page) {
+  await page.locator(`#notes-${lea}`).fill('Vorher.')
+  await page.locator(`#notes-${lea}`).hover()
+  const listening = page.waitForResponse((r) => isAnswer(r, 'Listen'))
+  await page.locator('.person .mic button.dictate').click()
+  await listening
+}
+
 const variation = (page, name) => page.locator('details.part').filter({ has: page.locator('summary .name', { hasText: new RegExp(`^${name}$`) }) })
 
 const walks = [
@@ -221,18 +231,11 @@ const walks = [
     async run(page) {
       await bridge.speech()
       const mic = page.locator('.person .mic button.dictate')
-      const dictating = async () => {
-        await open(page, lea)
-        await page.locator(`#notes-${lea}`).fill('Vorher.')
-        await page.locator(`#notes-${lea}`).hover()
-        const listening = page.waitForResponse((r) => isAnswer(r, 'Listen'))
-        await mic.click()
-        await listening
-      }
       // Ended with Enter, or still listening, as the next person opens.
       for (const how of ['Enter', 'the next person']) {
         await call('PatchPerson', next, { notes: '' })
-        await dictating()
+        await open(page, lea)
+        await dictate(page)
         const stop = await holding(page, 'StopListening')
         const kept = saved(page, lea, `Vorher. ${said}`)
         if (how === 'Enter') await page.keyboard.press('Enter')
@@ -241,31 +244,53 @@ const walks = [
         await stop.sent
         // Opened again before the words are in, they come once they are.
         await page.locator(`#person-row-${lea}`).click()
-        await page.locator(`#notes-${lea}`).waitFor()
+        const notes = page.locator(`#notes-${lea}`)
+        // Until then the notes take no typing, which would take the place
+        // of the words, and say why.
+        await notes.click()
+        await page.keyboard.type('Zu früh')
+        if ((await notes.inputValue()) !== 'Vorher.') return `ended with ${how}, the notes took typing before the words were in`
+        if ((await mic.getAttribute('aria-label')) !== 'Writing') return `ended with ${how}, the microphone says ${await mic.getAttribute('aria-label')}`
+        // A first message typed meanwhile stays, with the caret.
+        const message = page.locator(`#message-text-${lea}`)
+        await message.fill('Hallo Lea')
         stop.release()
         await kept
         await page.waitForFunction(([id, said]) => document.getElementById(`notes-${id}`)?.value.endsWith(said), [lea, said])
+        await page.keyboard.type(', guten Tag')
+        if ((await message.inputValue()) !== 'Hallo Lea, guten Tag') return `ended with ${how}, the message typed meanwhile is ${JSON.stringify(await message.inputValue())}`
+        await notes.click()
+        await page.keyboard.press('Control+End')
+        await page.keyboard.type(' Neu.')
+        if (!(await notes.inputValue()).endsWith(`${said} Neu.`)) return `ended with ${how}, the notes take no typing once the words are in`
         await page.unroute(`**${callPath('StopListening')}`)
+        const more = saved(page, lea, `Vorher. ${said} Neu.`)
+        await notes.blur()
+        await more
         const [l, p] = [(await call('Person', lea)).notes, (await call('Person', next)).notes]
-        if (l !== `Vorher. ${said}`) return `ended with ${how}, the notes are ${JSON.stringify(l)}`
+        if (l !== `Vorher. ${said} Neu.`) return `ended with ${how}, the notes are ${JSON.stringify(l)}`
         if (p) return `ended with ${how}, the next person got ${JSON.stringify(p)}`
-        await call('PatchPerson', lea, { notes: '' })
+        await call('PatchPerson', lea, { notes: '', draft: '' })
       }
       return ''
     },
   },
   {
     // Last, since the app is on its way out after it.
-    name: 'Cmd+Q twice with the caret in a note saves it before the app quits',
+    name: 'Cmd+Q twice while the notes are dictated and a first message is typed keeps both before the app quits',
     async run(page) {
+      await bridge.speech()
+      await call('PatchPerson', lea, { notes: '', draft: '' })
       await open(page, lea)
-      await page.locator(`#notes-${lea}`).fill('Getippt vor Cmd+Q')
+      await dictate(page)
+      await page.locator(`#message-text-${lea}`).fill('Getippt vor Cmd+Q')
       const told = page.waitForResponse((r) => isAnswer(r, 'TypedSaved'))
       await bridge.quit(page)
       await bridge.quit(page)
       await told
-      const notes = (await call('Person', lea)).notes
-      return notes === 'Getippt vor Cmd+Q' ? '' : `the app quits with the notes ${JSON.stringify(notes)}`
+      const { notes, draft } = await call('Person', lea)
+      if (notes !== `Vorher. ${said}`) return `the app quits with the notes ${JSON.stringify(notes)}`
+      return draft === 'Getippt vor Cmd+Q' ? '' : `the app quits with the first message ${JSON.stringify(draft)}`
     },
   },
 ]

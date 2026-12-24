@@ -26,7 +26,7 @@ export type TypedField = {
   // What it said before goes away, as something is typed or saved.
   clear?: () => void
   // What the field is, for a save that failed once the field was gone,
-  // like "The note on Lea".
+  // like "A note".
   what: () => string
   // What it is part of, for whoever opens that again, see settled.
   of?: string

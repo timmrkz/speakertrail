@@ -67,6 +67,13 @@
     of: `person-${id}`,
   })
 
+  // hold takes the message as the app holds it now, after Undo above all,
+  // see afresh in PersonDetail.
+  export function hold(p: PersonDetail) {
+    box.hold(p.draft)
+    draftedAt = p.drafted_at
+  }
+
   // A draft that ends done is kept by the app: take it from there, the
   // way it was saved.
   // Before the page is drawn, so the box takes the message in the same

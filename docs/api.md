@@ -1212,7 +1212,8 @@ writes (Tim, 6 December 2026, #185). What it hears and why it stopped
 stand on the line over the notes, where Saved does.
 What is said in the notes is saved once the dictation ends. Opening
 another person ends it too, and its last words go into the notes they
-were said for, also when they are written down only after that.
+were said for, also when they are written down only after that. Opened again
+before those words are in, the notes take no typing until they are.
 
 Dictate's calls are the app's own. See `cmd/speakertrail-app/listen.go`.
 

@@ -86,9 +86,6 @@
     person.data = initial
     shown()
   } else load()
-  // Closed and opened again while their last words are still written down
-  // or saved, they are read again once those are in.
-  void settled(of)?.then(() => reread()).then(afresh)
 
   // A LinkedIn page pasted as their profile shows at once, with the
   // name, headline and city the page gave. Only a change after it opened
@@ -132,28 +129,25 @@
   })
 
   // Undo and Redo in the Edit menu may have changed anything about them,
-  // so the notes are read again as well, and the first message starts
-  // again from what the app holds now, once it is read.
+  // so the notes and the first message take what the app holds now, once
+  // it is read. What is typed in them and not saved yet stays.
   const undoneAt = undoHistory.changed
-  let undone = $state(0)
+  let message = $state<FirstMessage>()
   $effect(() => {
     if (undoHistory.changed === undoneAt) return
     untrack(() => reread().then(afresh))
   })
   async function afresh() {
-    // A field the caret was in keeps it where it was, the first message
-    // too, which starts again.
+    if (!person.data) return
+    // A field whose text changes under the caret keeps the caret where
+    // it was. The browser puts it at the end.
     const on = document.activeElement
-    const held = on?.id
-    const [from, to] = on instanceof HTMLTextAreaElement ? [on.selectionStart, on.selectionEnd] : [0, 0]
-    notes.hold(person.data?.notes ?? '')
-    undone++
+    const field = on instanceof HTMLTextAreaElement ? on : null
+    const [was, from, to] = field ? [field.value, field.selectionStart, field.selectionEnd] : ['', 0, 0]
+    notes.hold(person.data.notes)
+    message?.hold(person.data)
     await tick()
-    const back = held ? document.getElementById(held) : null
-    if (back instanceof HTMLTextAreaElement && document.activeElement !== back) {
-      back.focus()
-      back.setSelectionRange(Math.min(from, back.value.length), Math.min(to, back.value.length))
-    }
+    if (field && field.value !== was) field.setSelectionRange(from, to)
   }
 
   // The LinkedIn profile the search found, and whether it is theirs, as
@@ -260,6 +254,16 @@
     },
   })
   $effect(() => dictate.follows())
+  // Closed and opened again while their last words are still written
+  // down or saved, they are read again once those are in. Until then the
+  // notes take no typing and the microphone says Writing, since a note
+  // typed over the old one would take the place of those words.
+  const late = settled(of)
+  let waits = $state(!!late)
+  if (late) {
+    dictate.hearing = true
+    void late.then(reread).then(afresh).finally(() => (dictate.hearing = waits = false))
+  }
   // Dictate keeps the focus in the field when pressed with the mouse,
   // as in Report a Problem.
   function stay(e: MouseEvent) {
@@ -441,7 +445,7 @@
           <span class="small note-state" aria-live="polite">{notes.state === 'saving' ? 'Saving' : notes.state === 'saved' ? 'Saved' : notes.state === 'error' ? 'Not saved' : ''}</span>
         </div>
         <div class="box">
-          <textarea id="notes-{p.id}" class="textarea notes" rows="2" bind:this={notesField} bind:value={notes.text} use:fit use:pasteAsShown
+          <textarea id="notes-{p.id}" class="textarea notes" rows="2" bind:this={notesField} bind:value={notes.text} readonly={waits} use:fit use:pasteAsShown
             oninput={notesTyped} onbeforeinput={(e) => dictate.spacing(e)} onblur={notes.save}
             oncompositionstart={dictate.compose} oncompositionend={dictate.composed}
             onkeydown={(e) => stepOut(e, `person-row-${p.id}`)}
@@ -459,9 +463,7 @@
     </div>
     <div class="rest">
       {#if theirs}
-        <!-- Started again after Undo or Redo in the Edit menu, which may
-             have changed the message it holds. -->
-        {#key undone}<FirstMessage person={p} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />{/key}
+        <FirstMessage bind:this={message} person={p} onsaved={(u) => { if (person.data) person.data = { ...person.data, draft: u.draft, drafted_at: u.drafted_at, profile_read_at: u.profile_read_at } }} />
       {/if}
 
       {#if p.fit_parts?.length}

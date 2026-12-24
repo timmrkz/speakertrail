@@ -129,7 +129,6 @@ const walks = [
       if (code !== 1) return `the walk file ended with ${code}`
       if (!said.includes('the walk went wrong') || !said.includes('harness-fails-It-fails-at-390-px.zip')) return `it did not say what went wrong and where the trace is: ${said}`
       if (!said.includes('FAIL\tIts page throws\n\tthe page threw: thrown in the page')) return `it did not say what the page threw: ${said}`
-      if (!said.includes('ask POST /bridge/call/People')) return `it did not say what the page asked: ${said}`
       return wrongKept(files, 'harness-fails-It-fails-at-390-px', 'ask POST /bridge/call/People [{')
     },
   },

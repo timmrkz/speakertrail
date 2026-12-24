@@ -12,26 +12,16 @@
 // new). One link that adds one person opens them, with their first
 // message drafted (27 November 2026, #115). Every person and link here is invented.
 // `make bridge-walks` runs it.
-import { chromium } from 'playwright'
 import { url, bridge, call, callPath, isCall } from '../lib/bridge.mjs'
 import { drawn } from '../lib/settled.mjs'
+import { browserWalk, end } from '../lib/walk.mjs'
 
-let failed = 0
-async function walk(name, fn) {
-  const browser = await chromium.launch()
-  try {
-    await fn(browser)
-    console.log(`ok    ${name}`)
-  } catch (err) {
-    failed++
-    console.log(`FAIL  ${name}\n      ${err.message.split('\n').join('\n      ')}`)
-  } finally {
-    await browser.close()
-    // Whatever a walk held, the next starts with Exa and the model free.
-    await bridge.releaseExa()
-    await bridge.language('release')
-  }
+// Whatever a walk held, the next starts with Exa and the model free.
+const after = async () => {
+  await bridge.releaseExa()
+  await bridge.language('release')
 }
+const walk = (name, fn) => browserWalk(name, fn, { after })
 
 function expect(what, ok) {
   if (!ok) throw new Error(what)
@@ -458,5 +448,4 @@ await walk('At 390 px the search, Add 2 and the filters fit with no sideways scr
   expect(`the page scrolls ${over} px sideways`, over <= 0)
 })
 
-await bridge.close()
-process.exit(failed ? 1 : 0)
+await end()

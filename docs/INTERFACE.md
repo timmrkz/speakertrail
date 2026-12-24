@@ -77,11 +77,68 @@ once as the machine has cores but one. More at once was slower, since
 the walks keep every core busy. The walks of one file share a bridge and
 leave it as the next one expects. A file the page cannot load ends the
 walk file at once, saying which, see `walks/bridge/harness.mjs`. Run one
-file with `make bridge-walks WALKS=walks/bridge/look.mjs`.
+file with `make bridge-walks WALKS=walks/bridge/look.mjs`, and of its
+walks only those whose name holds some words with `ONLY="Snoozed for"`
+before it. A walk may build on what those before it in its file left, so
+one that fails alone is run again with its whole file.
+
+A walk file hands each of its walks to `walk` in `web/walks/lib/walk.mjs`,
+or to `browserWalk` when the walk opens its own pages, and ends with
+`end()`. That one place opens the browser, says how each walk went, fails
+one whose page threw, and keeps what a failed one leaves, so ESLint
+refuses a walk file that takes Playwright itself.
 
 Look at every change at 390 by 844, the narrowest window, and at 1280 by 900, in
 light and in dark. Probes and screenshots go in the scratchpad, not in the
 repository.
+
+### Finding why a walk failed
+
+A walk that failed says what it waited for and at which of its lines,
+and keeps three files, named after its file and itself. Read them before
+running anything, as section 7 of the [testing
+skill](../.claude/skills/testing/SKILL.md) says: a walk that fails now
+and then met an order of events it did not expect, and they show the
+order.
+
+- **`.requests.txt`**, first: every request the page made, a line each
+  with the milliseconds since the walk began, `667  25  ask POST
+  /bridge/call/PatchPerson [1000,{"connected":true}]`, then `676  25
+  answer 200`, or `failed` with why. The window logs every click through
+  the same calls, as `Acted`, and what it says as `Said`, so clicks and
+  calls read in the order they happened. #236 reads straight from it: a
+  second press on Connected, then `CancelDraft` where the walk wanted
+  `PatchPerson`. The events the Go side sends come on one request that
+  stays open, so they are not in it.
+- **`.png`**: the page as the walk left it.
+- **`.zip`**: Playwright's trace, every call of the walk with when it
+  began and ended, and what the page logged and threw. A person opens it
+  at [trace.playwright.dev](https://trace.playwright.dev), which reads
+  it in the browser and sends it nowhere. A session unpacks it and reads
+  `trace.trace`, one JSON object a line. It has no film and no snapshots
+  of the page, which made FrameFairy's walks 15 % and 41 % longer, so
+  `trace.network` is empty.
+
+They lie in `.build/walk-traces`, or the folder `WALKTRACES` names, and
+the walk says where. A walk that passed keeps nothing. One that hangs
+until `WALK_LIMIT` keeps them too, since the test runner stops its file
+with SIGTERM and waits for it. What the file says then is lost, so the
+log names only the file, and the files it kept the walk. In CI a
+`bridge` job whose walks failed keeps the folder with the run, as
+`walk-traces-1` or `walk-traces-2`, one for each half, for 14 days. It
+is at the foot of the run's page. The zip lies on a host of GitHub's
+under `blob.core.windows.net`, which a cloud session reaches only when
+its environment's network allows it. So the job's log ends with the last
+40 lines of each walk's requests, under the walk's name, which a session
+reads with `gh api repos/timmrkz/speakertrail/actions/jobs/JOB/logs`.
+For more it says so to Tim, who can download the zip.
+
+Ported from FrameFairy, with these differences: each walk is a trace of
+its own, since the walks here have no named steps, a picture is kept
+beside it, CI's log has the last requests, a walk that hangs is stopped
+with SIGTERM, as Node's test runner does, not with an interrupt, it is
+always on, and there is no list of walks to film. Add FrameFairy's
+`filmed.mjs` once a failure needs a film to be explained.
 
 ## The bridge
 

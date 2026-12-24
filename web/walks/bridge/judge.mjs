@@ -9,9 +9,9 @@
 // walk that has to see a step on its way holds the model and lets it go,
 // so nothing waits on the clock. The walks build on each other, in
 // order. `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, call, isAnswer, isCall, argsOf } from '../lib/bridge.mjs'
 import { drawn } from '../lib/settled.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // api asks the bridge's own routes, under /bridge/.
 async function api(method, path, body) {
@@ -368,25 +368,5 @@ const walks = [
   },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks.filter((w) => !process.env.ONLY || w.name.includes(process.env.ONLY))) {
-  const context = await browser.newContext({ viewport: w.viewport ?? { width: 1440, height: 860 } })
-  const page = await context.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await model('release')
-  await context.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: w.viewport ?? { width: 1440, height: 860 }, after: () => model('release') })
+await end()

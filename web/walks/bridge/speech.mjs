@@ -4,8 +4,8 @@
 // unpacking is answered by the walk itself: the app unpacks only the
 // archive whose checksum it knows, which is 487 MB no test fetches.
 // `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
-import { url, bridge, callPath } from '../lib/bridge.mjs'
+import { url, callPath } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // Settings with the speech model's unpacking where the walk puts it.
 async function installing(page, progress) {
@@ -75,23 +75,5 @@ const walks = [
   },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await page.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: { width: 1440, height: 860 } })
+await end()

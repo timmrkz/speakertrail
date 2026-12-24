@@ -3,6 +3,7 @@
   import { api, type LinkedinWhere } from '../api'
   import { bringIntoView, undoHistory } from '../history.svelte'
   import { errorText } from '../problem.svelte'
+  import Info from './Info.svelte'
   import Pick from './Pick.svelte'
 
   // Where the LinkedIn button opens a profile: one of the browser profiles
@@ -53,6 +54,8 @@
   // otherwise. The profile chosen in a browser it hides still opens, and
   // only its folder is known, not the name it has in the browser.
   const hidden = $derived(!!where?.folder && where.blocked.includes(where.app))
+  const allow = (which: string) =>
+    `To choose ${which}, turn on ${where?.blocked.join(', ')} under Speaker Trail in System Settings, Privacy & Security, Files & Folders`
   const profiles = $derived(where?.browsers.reduce((n, b) => n + b.profiles.length, 0) ?? 0)
   const name = $derived.by(() => {
     const b = where?.browsers.find((x) => x.app === where?.app)
@@ -84,14 +87,15 @@
         <span class="state small">
           {#if !where}&nbsp;
           {:else if where.known}{name}
-          {:else if hidden}{where.app} · {where.folder}
+          {:else if hidden}<span class="kept">{where.app} · {where.folder}<Info label="About the browser profile" side="left">LinkedIn opens in this profile. macOS keeps its name, and {where.app}'s other profiles, from the app. {allow('another')}. macOS may turn that off again.</Info></span>
           {:else if where.folder}The profile chosen is gone. Choose another
           {:else if profiles}Not chosen yet. Pick the profile logged in to LinkedIn
           {:else if where.blocked.length}macOS keeps the profiles from the app
           {:else}No Chrome, Brave, Edge, Vivaldi or Chromium on this Mac{/if}
         </span>
-        {#if where && !where.known && where.blocked.length}
-          <span class="state small allow">To choose {where.folder ? 'another' : 'one'}, turn on {where.blocked.join(', ')} under Speaker Trail in System Settings, Privacy &amp; Security, Files &amp; Folders</span>
+        {#if where && !where.known && where.blocked.length && !where.folder}
+          <!-- LinkedIn cannot open before one is chosen, so it says how. -->
+          <span class="state small allow">{allow('one')}</span>
         {/if}
       </div>
       <div class="editor">
@@ -119,6 +123,7 @@
   .info { display: grid; gap: 2px; min-width: 0; }
   .desc { font-weight: 500; font-size: 14px; }
   .state { color: var(--ink-3); overflow-wrap: anywhere; }
+  .kept { display: inline-flex; align-items: center; gap: 4px; }
   .editor { display: flex; justify-content: flex-end; min-width: 0; }
   .foot { grid-column: 1 / -1; display: flex; gap: var(--gap-control); justify-content: flex-end; margin: 0; }
   .foot:empty { display: none; }

@@ -143,8 +143,8 @@ func (a *API) OpenLinkedin(ctx context.Context, id int64) error {
 	if a.Browsers == nil {
 		return refused("This app cannot open a browser")
 	}
-	// Every browser is read only when nothing is chosen, since macOS may
-	// show a notice for a look it refuses.
+	// The browsers are listed only when nothing is chosen, since macOS may
+	// show a notice for every look it refuses.
 	at := a.chosen()
 	if at.Folder == "" {
 		found, blocked := a.browsers()

@@ -139,9 +139,13 @@ func TestLinkedInWithOneProfileOpensThere(t *testing.T) {
 
 // guarded is a Mac on macOS 27, which keeps the app from reading Chrome's
 // profiles, with one profile in Edge that it may read.
-type guarded struct{ macs }
+type guarded struct {
+	macs
+	looked []string
+}
 
 func (m *guarded) Profiles(app string) ([]browser.Profile, error) {
+	m.looked = append(m.looked, app)
 	switch app {
 	case "Google Chrome":
 		return nil, browser.ErrBlocked
@@ -167,6 +171,11 @@ func TestLinkedInOpensWhereMacOSHidesTheProfiles(t *testing.T) {
 	}
 	if len(m.opened) != 1 || m.opened[0] != "Google Chrome|Profile 1|https://www.linkedin.com/in/lea-beispiel" {
 		t.Errorf("opened %v", m.opened)
+	}
+	// Every look macOS refuses may show Tim a notice, so none is taken
+	// for a profile already chosen.
+	if len(m.looked) != 0 {
+		t.Errorf("a click looked into %v", m.looked)
 	}
 	where := a.Linkedin()
 	if where.App != "Google Chrome" || where.Folder != "Profile 1" || where.Known || !slices.Equal(where.Blocked, []string{"Google Chrome"}) {

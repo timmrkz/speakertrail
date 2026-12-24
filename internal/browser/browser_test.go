@@ -51,24 +51,43 @@ func TestProfilesMacOSKeepsTheAppFrom(t *testing.T) {
 	}
 }
 
-func TestMayOpen(t *testing.T) {
+// What a click on LinkedIn starts. Where macOS keeps the app from looking,
+// the profile chosen still opens, and a profile that is gone never does,
+// since Chrome would make a new one.
+func TestOpenStartsTheBrowserInTheProfile(t *testing.T) {
+	const link = "https://www.linkedin.com/in/lea-beispiel"
+	started := []string{"-n", "-a", "Google Chrome", "--args", "--profile-directory=Profile 1", link}
 	for _, c := range []struct {
-		name            string
-		read            func(string) ([]byte, error)
-		support, folder string
-		app             string
-		ok              bool
+		name                       string
+		read                       func(string) ([]byte, error)
+		support, app, folder, link string
+		want                       []string
 	}{
-		{"a profile that is there", os.ReadFile, "testdata/support", "Profile 1", "Google Chrome", true},
-		{"a profile that is gone", os.ReadFile, "testdata/support", "Profile 9", "Google Chrome", false},
-		{"a browser that is gone", os.ReadFile, "testdata/support", "Default", "Vivaldi", false},
-		{"a Local State nobody can read", os.ReadFile, "testdata/broken", "Default", "Google Chrome", false},
-		{"macOS keeps the app from looking", refuses, "testdata/support", "Profile 1", "Google Chrome", true},
-		{"a browser the app cannot name, whatever macOS says", refuses, "testdata/support", "Profile 1", "Safari", false},
+		{"a profile that is there", os.ReadFile, "testdata/support", "Google Chrome", "Profile 1", link, started},
+		{"macOS keeps the app from looking", refuses, "testdata/support", "Google Chrome", "Profile 1", link, started},
+		{"a profile that is gone", os.ReadFile, "testdata/support", "Google Chrome", "Profile 9", link, nil},
+		{"a browser that is gone", os.ReadFile, "testdata/support", "Vivaldi", "Default", link, nil},
+		{"a Local State nobody can read", os.ReadFile, "testdata/broken", "Google Chrome", "Default", link, nil},
+		{"a browser the app cannot name", refuses, "testdata/support", "Safari", "Profile 1", link, nil},
+		{"an unsafe link", refuses, "testdata/support", "Google Chrome", "Profile 1", "--remote-debugging-port=1", nil},
 	} {
-		if err := mayOpen(c.read, c.support, c.app, c.folder); (err == nil) != c.ok {
-			t.Errorf("%s: %v, want ok %v", c.name, err, c.ok)
+		var got []string
+		err := open(c.read, func(args ...string) ([]byte, error) {
+			got = args
+			return nil, nil
+		}, c.support, c.app, c.folder, c.link)
+		if !reflect.DeepEqual(got, c.want) || (err == nil) != (c.want != nil) {
+			t.Errorf("%s: started %q, %v, want %q", c.name, got, err, c.want)
 		}
+	}
+}
+
+func TestOpenSaysWhatTheMacSaid(t *testing.T) {
+	err := open(refuses, func(...string) ([]byte, error) {
+		return []byte("Unable to find application\n"), errors.New("exit status 1")
+	}, "testdata/support", "Google Chrome", "Profile 1", "https://www.linkedin.com/in/lea-beispiel")
+	if err == nil || err.Error() != "Google Chrome did not open: Unable to find application" {
+		t.Errorf("got %v", err)
 	}
 }
 
@@ -106,11 +125,5 @@ func TestCommand(t *testing.T) {
 	want = []string{"-n", "-g", "-a", "Brave Browser", "--args", "--profile-directory=Default", link}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
-	}
-}
-
-func TestOpenRefusesBeforeStartingAnything(t *testing.T) {
-	if err := Open(t.Context(), "testdata/support", "Google Chrome", "Profile 1", "--remote-debugging-port=1"); err == nil {
-		t.Fatal("an unsafe link, want an error")
 	}
 }

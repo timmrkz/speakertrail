@@ -155,17 +155,25 @@ func mayOpen(read func(string) ([]byte, error), support, app, folder string) err
 // Open opens link in the profile folder of app, once the link and the
 // folder are checked, see CheckLink and mayOpen.
 func Open(ctx context.Context, support, app, folder, link string) error {
-	if err := CheckLink(link); err != nil {
-		return err
-	}
 	if runtime.GOOS != "darwin" {
 		return errors.New("only the Mac app opens links in a browser profile")
 	}
-	if err := mayOpen(os.ReadFile, support, app, folder); err != nil {
+	return open(os.ReadFile, func(args ...string) ([]byte, error) {
+		// Never through a shell: every argument goes to open as it is.
+		return exec.CommandContext(ctx, programs.Open, args...).CombinedOutput()
+	}, support, app, folder, link)
+}
+
+// open is Open with the reading of the file and the start of the Mac's
+// open handed in, so a test sees what is started and starts nothing.
+func open(read func(string) ([]byte, error), start func(args ...string) ([]byte, error), support, app, folder, link string) error {
+	if err := CheckLink(link); err != nil {
 		return err
 	}
-	// Never through a shell: every argument goes to open as it is.
-	if out, err := exec.CommandContext(ctx, programs.Open, Command(app, folder, link, false)...).CombinedOutput(); err != nil {
+	if err := mayOpen(read, support, app, folder); err != nil {
+		return err
+	}
+	if out, err := start(Command(app, folder, link, false)...); err != nil {
 		return fmt.Errorf("%s did not open: %s", app, strings.TrimSpace(string(out)))
 	}
 	return nil

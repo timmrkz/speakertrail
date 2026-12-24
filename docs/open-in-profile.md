@@ -81,14 +81,17 @@ is not a profile that is gone:
 - The LinkedIn button opens the profile chosen, unchecked. The one risk is
   a profile deleted in Chrome since, which Chrome would make anew, logged
   out.
-- Settings shows the folder in place of the name, and says where to allow
-  Chrome, which is needed only to choose another profile.
+- Settings shows the folder in place of the name. How to allow Chrome,
+  needed only to choose another profile, waits behind the info mark.
 - With nothing chosen the app does not guess from the browsers it can
   still read.
 
 On Tim's Mac the switch for Chrome under Speaker Trail went back off by
-itself, 24 December 2026, cause not found. So nothing the app needs may
-rest on it.
+itself, 24 December 2026, cause not found, see issue #238. One lead:
+macOS ties the permission to the app's signature, so a build signed ad
+hoc, like one from Build on this Mac, loses it with every build,
+[Finicky](https://github.com/johnste/finicky/pull/561) found. So nothing
+the app needs may rest on it.
 
 The app is not sandboxed, it is not sold through the App Store, so it may
 start other apps with arguments.

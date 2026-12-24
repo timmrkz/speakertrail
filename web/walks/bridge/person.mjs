@@ -1630,19 +1630,24 @@ const walks = [
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 860 })
         await page.goto(`${url}/app/settings`)
-        await allow.waitFor()
-        if ((await state.innerText()) !== 'Google Chrome · Profile 1') wrong.push(`at ${width} px Settings says ${await state.innerText()}`)
-        if (!(await allow.innerText()).startsWith('To choose another, turn on Google Chrome')) wrong.push(`at ${width} px how to allow it is ${await allow.innerText()}`)
+        await state.filter({ hasText: /\S/ }).waitFor()
+        if ((await state.innerText()).trim() !== 'Google Chrome · Profile 1') wrong.push(`at ${width} px Settings says ${await state.innerText()}`)
+        // LinkedIn opens, so how to choose another waits behind the mark.
+        if (await allow.count()) wrong.push(`at ${width} px Settings keeps saying ${await allow.innerText()}`)
+        await state.getByRole('button', { name: 'About the browser profile' }).click()
+        const bubble = page.locator('.bubble.placed')
+        await bubble.waitFor()
+        if (!(await bubble.innerText()).includes('To choose another, turn on Google Chrome under Speaker Trail in System Settings')) wrong.push(`at ${width} px the mark says ${await bubble.innerText()}`)
         if ((await trigger.innerText()).trim() !== 'Profile 1') wrong.push(`at ${width} px the list says ${await trigger.innerText()}`)
         const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
         if (over > 0) wrong.push(`at ${width} px Settings scrolls sideways by ${over} px`)
-        if (process.env.SHOT) await page.locator('#linkedin').screenshot({ path: `${process.env.SHOT}-${width}.png` })
+        if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${width}.png` })
       }
       // Allowed, the name is back and nothing asks to allow it.
       await bridge.chrome('show')
       await page.reload()
       await state.filter({ hasText: 'Google Chrome · Arbeit' }).waitFor()
-      if (await allow.count()) wrong.push('allowed, Settings still says how to allow it')
+      if (await state.getByRole('button').count()) wrong.push('allowed, Settings still explains what macOS hides')
       return wrong.join('\n\t')
     },
   },

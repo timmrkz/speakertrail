@@ -90,6 +90,7 @@ const walks0 = [
       await newButton(page).click()
       await page.locator('main .filters button[aria-pressed="true"]').filter({ hasText: /^New/ }).waitFor()
       await page.locator('main .prow').nth(1).waitFor()
+      await page.evaluate(() => window.__listening)
       const before = await count()
       const pane = page.locator('.detail-pane')
       for (const [what, button] of [['connected', pane.locator('button.connect')], ['rejected', pane.getByRole('button', { name: 'Not this person' })]]) {
@@ -100,9 +101,19 @@ const walks0 = [
         await page.locator(`#${id}`).waitFor({ state: 'detached' })
         await newButton(page).locator('.n').filter({ hasText: new RegExp(`^${before - 1}$`) }).waitFor()
         if (!(await pane.isVisible())) return `${what}, the person closed`
-        // Taken back, they are new again.
-        if (what === 'connected') await button.click()
-        else await bridge.menu(page, 'undo')
+        // Taken back, they are new again. Connect drafts their first
+        // message, and pressed while it is written it stops the draft and
+        // leaves them connected, which draft.mjs walks. So it is pressed
+        // again once the page took the event that the draft is over (#236).
+        if (what === 'connected') {
+          await page.waitForFunction((id) => {
+            const draft = window.__said.draft
+            return draft && `person-row-${draft.person_id}` === id && draft.ended
+          }, id)
+          await button.click()
+        } else {
+          await bridge.menu(page, 'undo')
+        }
         await page.locator(`#${id}`).waitFor()
         await newButton(page).locator('.n').filter({ hasText: new RegExp(`^${before}$`) }).waitFor()
         await page.keyboard.press('Escape')

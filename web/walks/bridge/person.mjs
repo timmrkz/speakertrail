@@ -894,7 +894,9 @@ const walks = [
       await connect.click()
       await page.locator('.actions button.connect[aria-pressed="true"]').waitFor()
       if (await line.count()) return 'the line stays after Connect worked'
-      await connect.click()
+      // Left as the walks after it expect, not connected, from the app's
+      // side: Connect pressed while it drafts stops the draft instead.
+      await call('PatchPerson', 1003, { connected: false })
       return ''
     },
   },

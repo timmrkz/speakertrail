@@ -129,7 +129,7 @@ jobs:
   # run that was stopped is no failure.
   tell:
     needs: [image, go, npm]
-    if: failure() && github.ref == 'refs/heads/main'
+    if: "!cancelled() && failure() && github.ref == 'refs/heads/main'"
     permissions:
       contents: read
       actions: read

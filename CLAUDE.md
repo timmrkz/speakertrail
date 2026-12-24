@@ -26,6 +26,7 @@ Start with [README.md](README.md). In short:
 | the app, its window | `cmd/speakertrail-app/` | |
 | the file: people, searches, runs, settings | `internal/store/` | |
 | the fields a newer build saved, kept as they are | `internal/unknown/` | [docs/UPDATES.md](docs/UPDATES.md#a-build-that-does-not-start) |
+| the daily backups and Restore | `internal/backups/`, `internal/store/backup.go`, `cmd/speakertrail-app/backups.go`, `reopen.go` | [docs/backup.md](docs/backup.md) |
 | runs of profile searches | `internal/engine/` | |
 | the calls the window makes through Wails, the service and its events | `internal/api/`, `cmd/speakertrail-app/routes.go`, `service.go`, `events.go`, `web/src/lib/api.ts`, `web/bindings/`, which Wails writes from Go | [docs/api.md](docs/api.md) |
 | the Exa key, in its own file | `internal/keys/` | [docs/BUILD.md](docs/BUILD.md) |
@@ -41,8 +42,8 @@ Start with [README.md](README.md). In short:
 | interface, Svelte 5 | `web/` | [docs/INTERFACE.md](docs/INTERFACE.md) |
 | the walks on the real Go side, the bridge | `cmd/speakertrail-app/bridge_test.go`, `routes.go`, `web/bridge/`, `web/walks/bridge/` | [docs/INTERFACE.md](docs/INTERFACE.md#the-bridge) |
 | build, the .app bundle | `Makefile`, `cmd/speakertrail-release/`, `scripts/` | [docs/BUILD.md](docs/BUILD.md) |
-| CI, its image, how every job sets up, Dependabot | `.github/workflows/ci.yml`, `ci-image.yml`, `docker/ci/`, `.github/actions/`, `.github/dependabot.yml`, `internal/workflows/` | [docs/BUILD.md](docs/BUILD.md#ci) |
-| the scans for known flaws in what we depend on, the issue a failed weekly run opens | `.github/workflows/security.yml`, `tell.yml`, `web/audit-ci.jsonc`, `cmd/speakertrail-release/malicious.go`, `failed.go` | [docs/BUILD.md](docs/BUILD.md#keeping-up) |
+| CI, its image, how every job sets up, main's Mac tests again at night, Dependabot | `.github/workflows/ci.yml`, `night.yml`, `ci-image.yml`, `docker/ci/`, `.github/actions/`, `.github/dependabot.yml`, `internal/workflows/` | [docs/BUILD.md](docs/BUILD.md#ci) |
+| the scans for known flaws in what we depend on, the issue a failed run on main opens | `.github/workflows/security.yml`, `tell.yml`, `web/audit-ci.jsonc`, `cmd/speakertrail-release/malicious.go`, `failed.go` | [docs/BUILD.md](docs/BUILD.md#keeping-up) |
 | who to look for, and where, the fit rubric | `internal/rubric/` | [docs/search-strategy.md](docs/search-strategy.md), [docs/fit-score.md](docs/fit-score.md) |
 | working with Claude, telling a pull request that conflicts with main | `.github/workflows/conflicts.yml`, `cmd/speakertrail-release/conflicts.go` | [docs/WORKFLOW.md](docs/WORKFLOW.md) |
 
@@ -163,6 +164,8 @@ messages, pull request text, code comments and chat replies.
   whom he connected with on LinkedIn, and the rest is simply open. One
   he **snoozes**, out of reach for now, waits under Snoozed for 3 months,
   6 or a year, then comes back under New as if just found. A
+  **backup** is one zip of the app's files, made once a day into a
+  folder, and **Restore** puts one back in place of what is there. A
   **profile** is confirmed or rejected. A **channel** is what the app
   updates from, main or one pull request, and a **build** is the app made
   from one commit of it. The API still says `sources` for
@@ -274,7 +277,9 @@ messages, pull request text, code comments and chat replies.
   Store only what the data model lists, never email addresses or phone
   numbers. The app's file stays on Tim's Mac. People leave it only in
   a report with People switched on, without their names or links, see
-  `store.Shared` (Tim, 22 November 2026, #73). Real names never go into
+  `store.Shared` (Tim, 22 November 2026, #73), and whole in Tim's own
+  daily backups, if he picks a cloud folder for them. By default they
+  stay on the Mac, never in iCloud (Tim, 24 December 2026). A backup never holds the Exa key. Real names never go into
   test fixtures, mock data or anything committed: invent them.
   The app's log never names a person either: whatever shows a person's
   words is marked `data-personal`, see [docs/LOGGING.md](docs/LOGGING.md).

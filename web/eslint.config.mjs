@@ -4,7 +4,9 @@
 // never waits for the network to be quiet, and gives no wait a deadline
 // of its own: a wait that never ends fails at Playwright's default of
 // 30 s, and a file that hangs at the runner's limit, --test-timeout in
-// the Makefile, #96. Only ESLint's own rules, no plugin.
+// the Makefile, #96. And every walk goes through walks/lib/walk.mjs, which
+// keeps the trace of one that fails, #229. Only ESLint's own rules, no
+// plugin.
 const why = 'a walk never waits on the clock: wait for the event of the step, or for the page, see walks/lib/settled.mjs'
 
 export default [
@@ -21,6 +23,12 @@ export default [
         { selector: "CallExpression[callee.name=/^set(Timeout|Interval)$/][arguments.length>1]", message: why },
         { selector: "CallExpression[callee.name='setInterval']", message: why },
       ],
+    },
+  },
+  {
+    files: ['walks/bridge/*.mjs'],
+    rules: {
+      'no-restricted-imports': ['error', { name: 'playwright', message: 'a walk is run by walks/lib/walk.mjs, which opens its browser and keeps its trace when it fails' }],
     },
   },
 ]

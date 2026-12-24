@@ -7,8 +7,9 @@
 # also tests every Go package on the Mac, see the job macos. Ported from
 # FrameFairy, which works the same way.
 #
-# No branch rule requires a check, so nothing waits on a job that was
-# never started.
+# Main's branch rule requires one check, CI passed, the job passed below,
+# which stands for every job but macos and is there whichever of them a
+# change started. A run that fails on main opens an issue, the job tell.
 name: CI
 
 on:
@@ -157,6 +158,23 @@ jobs:
       - id: walks
         name: Walks
         run: make bridge-walks WALK_SHARD=${{ matrix.shard }}/2
+      # The trace, the requests and a picture of every walk that failed,
+      # see Finding why a walk failed in docs/INTERFACE.md. People in
+      # them are invented. A failure before any walk ran leaves none, and
+      # upload-artifact only warns of that.
+      - if: failure() && steps.walks.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: walk-traces-${{ matrix.shard }}
+          path: .build/walk-traces
+          retention-days: 14
+      # What each of them asked last, in the log too, by its name, one that
+      # hung as well, whose own words the test runner drops. A cloud
+      # session reads the log, but may not reach where GitHub keeps the
+      # files.
+      - if: failure() && steps.walks.outcome == 'failure'
+        name: What the failed walks asked last
+        run: tail -v -n 40 .build/walk-traces/*.requests.txt
       # Trimmed to what the job used and saved on main, by the first of
       # the two, since both build the same, see .github/actions/save.
       - if: steps.walks.outcome == 'success' && strategy.job-index == 0
@@ -257,7 +275,11 @@ jobs:
           key: speech-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmd/speakertrail-release/carry.go', 'go.sum') }}
       # What make run builds on Tim's Mac, Speaker Trail.app, signed ad hoc
       # and read back by codesign.
+      # Each long step has a limit, together below the job's. GitHub calls
+      # a job over its limit cancelled and a step over its limit failed,
+      # and only a failure reaches the job tell.
       - name: Build the app
+        timeout-minutes: 18
         run: make app
       # What publish.yml does to every build before Tim gets it: signed
       # again with the hardened runtime and the microphone, by the same
@@ -268,6 +290,7 @@ jobs:
       # runtime a certificate that is not Apple's has no team, and macOS
       # would load no library of its own.
       - name: Sign it the way publish.yml does
+        timeout-minutes: 2
         run: |
           dir="$RUNNER_TEMP/signing"
           mkdir -p "$dir"
@@ -285,6 +308,7 @@ jobs:
             -identity "Speaker Trail Test Signing" -timestamp=false \
             -requirement 'certificate leaf[subject.CN] = "Speaker Trail Test Signing"'
       - name: The release tool reads what codesign wrote
+        timeout-minutes: 2
         run: >-
           SIGNED_APP="$RUNNER_TEMP/signing/Speaker Trail.app"
           ADHOC_APP="$PWD/bin/Speaker Trail.app"
@@ -296,6 +320,7 @@ jobs:
       # every merge, and before one when it is asked for. mac.go in
       # cmd/speakertrail-release decides. See CI in docs/BUILD.md.
       - name: Tests
+        timeout-minutes: 4
         env:
           EVENT: ${{ github.event_name }}
         run: |
@@ -304,9 +329,41 @@ jobs:
       # The keychain is the Mac's own, which the test cache cannot see, so
       # its tests run every time.
       - name: The keychain, uncached
+        timeout-minutes: 1
         run: go test -count=1 -timeout 2m ./internal/keys/
       - uses: ./.github/actions/save
         with:
           key: go-v1-macos-${{ runner.os }}-${{ github.sha }}
           save: ${{ github.ref == 'refs/heads/main' }}
 
+  # Whether a pull request may go in, by one name, which main's branch
+  # rule requires. Skipped when nothing failed, which GitHub counts as
+  # passed, so a run that passed, and a change that starts no job, waits
+  # for no runner here. It runs, and fails, when a job before it failed or
+  # was stopped, by its limit too. Not macos: a Mac is scarce, and a run
+  # that gets none in 15 minutes would hold up a change that is fine. See
+  # internal/workflows/ci_test.go, which holds it to every other job.
+  passed:
+    name: CI passed
+    needs: [changes, web, image, bridge, go]
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: A job failed or was stopped
+        run: exit 1
+
+  # After a merge nobody waits on main's run, so one that fails tells of
+  # itself in an issue, see tell.yml. Not one that a newer push stopped,
+  # in which passed fails: 18 of main's 69 runs of December 2026 were. One
+  # that only got no Mac is not told either, see failed.go: night.yml makes
+  # up for it.
+  tell:
+    needs: [changes, web, image, bridge, go, macos, passed]
+    if: "!cancelled() && failure() && github.ref == 'refs/heads/main'"
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      attestations: read
+    uses: ./.github/workflows/tell.yml

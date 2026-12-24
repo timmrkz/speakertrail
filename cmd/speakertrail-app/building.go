@@ -235,7 +235,8 @@ func (c *updating) listLocked(s *UpdateState) {
 		chans = append(chans, UpdateChannel{ID: b.Channel, Name: b.Name, Version: b.Version, Conflict: b.Conflict})
 	}
 	for _, w := range c.list.Waiting {
-		chans = append(chans, UpdateChannel{ID: w.Channel, Name: w.Name, Conflict: w.Conflict, NoBuild: !here})
+		chans = append(chans, UpdateChannel{ID: w.Channel, Name: w.Name, Conflict: w.Conflict, NoBuild: !here,
+			noneComing: w.Newest == "" && w.Unbuilt == ""})
 	}
 	followed := updates.Followed(s.Picked, c.own)
 	if here {

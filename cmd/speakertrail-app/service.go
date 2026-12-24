@@ -151,9 +151,6 @@ func (s *SpeakerTrail) BreakListening(recording, pieces int) {
 	s.dictate.BreakListening(recording, pieces)
 }
 
-// CancelListening drops the recording and what it heard.
-func (s *SpeakerTrail) CancelListening() { s.dictate.CancelListening() }
-
 // The speech and language models in Settings, see speechmodels.go and
 // languagemodels.go. Where a download stands comes as the event speech or
 // language.
@@ -317,3 +314,7 @@ func (s *SpeakerTrail) Ground(window WindowName, dark bool) {
 // StayOpen takes the question Cmd+Q asked away, with Escape or a click,
 // so the next Cmd+Q asks again rather than quitting, see quit.go.
 func (s *SpeakerTrail) StayOpen() { s.leave.stay() }
+
+// TypedSaved says the window has saved what was being typed, once it heard
+// the app is quitting, which waits for it, see quit.go.
+func (s *SpeakerTrail) TypedSaved() { s.leave.saved() }

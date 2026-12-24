@@ -58,6 +58,9 @@ all.
 | A copy of the language model's judgements and how long the last took, by profile link, from which the app brings back what another build dropped | `~/Library/Application Support/Speaker Trail/judgements.json` |
 | The Exa key | `~/Library/Application Support/Speaker Trail/exa-key`, readable only by your account |
 | The channel the app follows, and where its builds come from | `~/Library/Application Support/Speaker Trail/updates.json` |
+| The folder backups go in, and the last backup made | `~/Library/Application Support/Speaker Trail/backups.json` |
+| The backups, once a day | `~/Documents/Speaker Trail Backups`, or the folder picked in Settings, see [backup.md](backup.md) |
+| A backup waiting to be restored, and the files before the last restore | `~/Library/Application Support/Speaker Trail/restore` and `before-restore` |
 | Builds downloaded to update to | `~/Library/Caches/Speaker Trail/builds` |
 | The copy of the code the app builds from, see [Built on this Mac](UPDATES.md#built-on-this-mac) | `~/Library/Caches/Speaker Trail/source` |
 | The speech models Dictate hears with, and the language model that drafts first messages | `~/Library/Application Support/Speaker Trail/models` |
@@ -66,8 +69,8 @@ all.
 
 The file is written whole on every change, to a new file that then takes
 the old one's place, so a crash in the middle leaves the last good file.
-It holds real names, so it stays on this Mac and never goes into the
-repository. `SPEAKERTRAIL_DIR` names another folder for the file, for a
+It holds real names, so it never goes into the repository. It leaves
+this Mac only in Tim's own backups, see [backup.md](backup.md). `SPEAKERTRAIL_DIR` names another folder for the file, for a
 try that should not touch the real one.
 
 ## Targets
@@ -135,6 +138,8 @@ started by hand, Run workflow on the CI workflow's page on GitHub, on a
 branch, before it is called ready when it touches what no file marks. `bridge`
 runs as two jobs, each half the walk files, `make bridge-walks
 WALK_SHARD=1/2` and `2/2`, since all of them ran past the limit of one.
+One whose walks failed keeps their traces with the run, see
+[Finding why a walk failed](INTERFACE.md#finding-why-a-walk-failed).
 
 ### The CI image
 
@@ -213,8 +218,33 @@ content, at worst older tools, and is left so.
 `macos` runs on GitHub's own Mac image, which no image of ours can
 replace.
 
-A push to main starts every job. No branch rule requires a check, so
-a pull request of the docs alone waits on nothing. A Go test that read
+A push to main starts every job. Its last job, `CI passed`, says for all
+of them but `macos` whether a pull request may go in, so main's branch
+rule can require that one name, see Guarding main in
+[UPDATES.md](UPDATES.md#guarding-main). It is skipped when nothing
+failed, which GitHub counts as passed, so it costs no runner then and a
+pull request of the docs alone waits on nothing. It runs, and fails, when
+a job before it failed or was stopped. `macos` is left out because a Mac
+is scarce, and a pull request that got none in 15 minutes would be held
+up with nothing wrong in it. `internal/workflows` fails when it leaves
+out any other job.
+
+After a merge nobody waits on main's run. So one that fails opens an
+issue, `CI failed on main`, through `tell.yml`, see [Keeping
+up](#keeping-up). Two pull requests, each green alone, left main with a
+test that did not compile on 9 December 2026, and nothing said so for
+three days.
+
+When GitHub has no Mac for main's `macos` in 15 minutes, it cancels the
+job and calls the run failed. 8 of main's 15 red runs of December 2026
+were that. No issue is opened for one, since there is nothing to fix.
+`night.yml` asks twice a night whether main's newest run got its Mac, and
+runs the job again when it did not, `speakertrail-release mac-again`. At
+night, because a shortage lasts hours: of the 6 tries again in December
+2026, the five within ten hours got none, and the one after 22 hours did.
+When the tests then fail, that run opens the issue.
+
+A Go test that read
 a file of `web/` or of the docs would not run on the pull request that
 changes it, so none does: a file of `web/` a Go test needs goes in
 `goread`, and so does the file that keeps the folder `web/embed.go`
@@ -268,7 +298,11 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   from any other ecosystem. `internal/workflows` fails when an ecosystem waits less
   than a week, an action is not pinned so, an action of ours is not
   read, the indirect modules or one half of Wails are left out, or a
-  directory under `.github/` is.
+  directory under `.github/` is. CI tests and builds what Dependabot
+  opens like any pull request, but its build is neither signed nor
+  offered on Updates, because it brings in code of strangers nobody has
+  read yet, see What happens on a push in
+  [UPDATES.md](UPDATES.md#what-happens-on-a-push).
 - **No install scripts.** `web/.npmrc` says `ignore-scripts=true`, so no
   package of the interface runs code of its own while it is installed,
   in make, in CI or by hand. A hijacked release that runs on install is
@@ -303,11 +337,12 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   scan that did not happen never passes as clean. osv-scanner's version is
   pinned in the CI image with the sha256 of its release, and
   `internal/workflows` fails when the image and `security.yml` name two.
-- **A weekly scan that fails tells of itself.** No pull request waits on
+- **A run on main that fails tells of itself,** the weekly scan, the
+  night's and CI's after a merge. No pull request waits on
   it, so `.github/workflows/tell.yml` has `speakertrail-release failed`
-  open an issue, `Security failed on main`, with the run and the jobs that
+  open an issue, like `Security failed on main`, with the run and the jobs that
   failed, or add the run to the one that is open. Only the fix closes it.
-  `internal/workflows` fails on a workflow with a schedule and no such
+  `internal/workflows` fails on `ci.yml` or a workflow with a schedule and no such
   job, but for `publish.yml`, which marks the commit it could not publish
   and tries again half an hour later.
 - **Not ported yet** from FrameFairy, #240: its watcher for what

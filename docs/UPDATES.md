@@ -6,7 +6,8 @@ Updates page lists main and the open pull requests, by what they are,
 Branch main and PR #44, as FrameFairy's does. Pick one, and the app
 downloads its newest build by itself. How updates work is behind the
 info mark beside the list. **Relaunch** restarts the app into
-it, and if the app is quit instead, the build goes in on the way out. No
+it, and if the app is quit instead, the build goes in on the way out,
+except when Restore quits it, see [backup.md](backup.md#restore). No
 terminal, no `git pull`, no `make run`.
 
 The sidebar names the channel the app runs, Branch main or PR #44, and
@@ -68,7 +69,14 @@ Mac](#built-on-this-mac).
    decision in Go, with tests, and asks GitHub's REST API itself, as
    FrameFairy's does.
 
-   Each run looks at every channel, main and each open pull request, and
+   A pull request Dependabot opened is built and never published. What it
+   brings in is a stranger's new code, and publishing would sign it with
+   Tim's Developer ID and offer it on Updates before anybody has read it.
+   Updates lists it as having no build. It goes out as main once it is
+   merged, and can be tried before that [built on this
+   Mac](#built-on-this-mac).
+
+   Each run looks at every other channel, main and each open pull request, and
    publishes the newest finished build of each that is not up yet,
    whatever started the run. So a build whose event GitHub dropped, or
    whose publish failed half way, is published by the next one.
@@ -145,7 +153,8 @@ Mac](#built-on-this-mac).
    waits, by the job `signing` beside `publish`. An open pull request
    with no build is in the list as `waiting`, with the same two, so
    Updates shows it as being built or as not built. One that only changes
-   the docs has neither. It then removes, half an hour after
+   the docs, or that Dependabot opened, has neither, and Updates says it
+   gets no build. It then removes, half an hour after
    they went up, the zips and
    packed zips no entry points at, the parts of every build that is
    neither listed nor one of the newest three that left the list, the
@@ -488,8 +497,8 @@ signed ad hoc, without the hardened runtime, or by another team, or
 whose app is signed as anything but `com.speakertrail.app`, or any other
 program or library as anything but its part of it.
 
-Every build of a pull request is signed with the Developer ID too, so
-Tim can try it. Its zip comes from the pull request's branch and is
+Every build of a pull request, but for Dependabot's, is signed with the
+Developer ID too, so Tim can try it. Its zip comes from the pull request's branch and is
 unpacked on the Mac that holds the certificate, so `harden` trusts
 nothing in it:
 
@@ -578,7 +587,12 @@ it. Two settings guard main, in the repository's **Settings, Rules,
 Rulesets**. Tim sets them once:
 
 - A branch ruleset for `main`: **Restrict deletions**, **Block force
-  pushes** and **Require a pull request before merging**.
+  pushes**, **Require a pull request before merging** and **Require
+  status checks to pass** with the check `CI passed`, see CI in
+  [BUILD.md](BUILD.md#ci). **Require branches to be up to date before
+  merging** stays off: 38 of the 69 merges from 1 to 24 December 2026
+  were behind main and would have needed main merged in, CI and a build
+  again, and one pair clashed. A clash is told by an issue instead.
 - A tag ruleset for every tag, `~ALL`: **Restrict creations**, with Tim
   as the only one allowed past it, in **Bypass list**.
 

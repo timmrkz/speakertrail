@@ -206,6 +206,30 @@ func TestAChannelThatCannotBeReadHoldsUpNoOther(t *testing.T) {
 	}
 }
 
+// A pull request Dependabot opened is never published, by the clock, by
+// its own job or by hand: publishing signs the build with Tim's Developer
+// ID and offers it on Updates, and nobody has read what is new in it yet.
+// Once merged it goes out as main.
+func TestABuildOfDependabotsIsNeverPublished(t *testing.T) {
+	key := release(t)
+	public := key.Public().(ed25519.PublicKey)
+	gh := newFakeHub(at)
+	gh.open = []openPull{
+		{number: 59, title: "Bump the go group", head: headSHA, branch: "dependabot/go", dependabot: true},
+		{number: 58, title: "Small things", head: oldSHA, branch: "small"},
+	}
+	gh.built("dependabot/go", "8", headSHA, 1)
+	gh.built("small", "7", oldSHA, 1)
+	for _, retry := range []bool{false, true} {
+		if got, err := publishWaiting(gh, public, retry, io.Discard); err != nil || !slices.Equal(got, []string{"pr-58"}) {
+			t.Errorf("the channels to publish are %v, %v, want pr-58 alone", got, err)
+		}
+		if next, ok, err := publishNext(gh, public, "pr-59", retry, "", io.Discard); err != nil || ok {
+			t.Errorf("published %+v, %v", next, err)
+		}
+	}
+}
+
 // A Mac is scarce, so none is asked for when a job that will publish the
 // same build is on its way to one, or began after the build was done.
 func TestNoMacIsAskedForWhenOneIsOnItsWay(t *testing.T) {
@@ -272,5 +296,25 @@ func TestThePublishesUnderWayAreReadFromTheirJobs(t *testing.T) {
 	g.sayAsked(&log)
 	if want := "Asked GitHub 5 times. 988 of 1000 are left this hour.\n"; log.String() != want {
 		t.Errorf("said %q, want %q", log.String(), want)
+	}
+}
+
+// Who opened a pull request is GitHub's word for it, the login of the
+// app Dependabot, which no person can have: a login holds no brackets. A
+// branch anybody named dependabot/ is a person's pull request like any
+// other.
+func TestDependabotIsKnownByWhoOpenedThePullRequest(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `[
+			{"number": 3, "user": {"login": "dependabot[bot]"}, "head": {"ref": "dependabot/go", "sha": "c", "repo": {"full_name": "o/r"}}},
+			{"number": 2, "user": {"login": "somebody"}, "head": {"ref": "dependabot/mine", "sha": "b", "repo": {"full_name": "o/r"}}}]`)
+	}))
+	defer srv.Close()
+	gh := &restGitHub{api: srv.URL, repo: "o/r", client: srv.Client()}
+	got, err := gh.openPulls()
+	want := []openPull{{number: 3, head: "c", branch: "dependabot/go", dependabot: true}, {number: 2, head: "b", branch: "dependabot/mine"}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("the open pull requests are %+v, %v, want %+v", got, err, want)
 	}
 }

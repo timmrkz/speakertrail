@@ -42,6 +42,9 @@ type channelOf struct {
 	// head is the newest commit of a pull request, empty for main.
 	head   string
 	number int
+	// dependabot says it is a pull request of Dependabot's, which is
+	// never published, see openPull.
+	dependabot bool
 }
 
 // channelsOf are main and the open pull requests, main first. A branch's
@@ -58,7 +61,7 @@ func channelsOf(open []openPull, log io.Writer) []channelOf {
 		}
 		seen[p.branch] = true
 		channels = append(channels, channelOf{channel: "pr-" + strconv.Itoa(p.number), branch: p.branch, head: p.head, number: p.number,
-			name: p.name()})
+			name: p.name(), dependabot: p.dependabot})
 	}
 	slices.SortStableFunc(channels, func(a, b channelOf) int { return cmp.Compare(a.number, b.number) })
 	return channels
@@ -226,7 +229,8 @@ func entryOf(gh releaseHub, public ed25519.PublicKey, all []hubAsset, channel st
 }
 
 // waitingBuilds are the newest finished builds of the channels that are
-// not up yet, main first, or of the one channel only. A channel that
+// not up yet, main first, or of the one channel only. A pull request of
+// Dependabot's has none. A channel that
 // cannot be read is said and left to the next run, and holds up no other.
 // When none waits and one could not be read, that is an error, so the run
 // does not say all is well.
@@ -243,6 +247,13 @@ func waitingBuilds(gh releaseHub, public ed25519.PublicKey, only string, retry b
 	var failed error
 	for _, c := range channelsOf(open, log) {
 		if only != "" && c.channel != only {
+			continue
+		}
+		// Publishing signs a build with Tim's Developer ID and offers it on
+		// Updates, and what Dependabot brings in is a stranger's new code
+		// that nobody has read. Merged, it goes out as main.
+		if c.dependabot {
+			fmt.Fprintf(log, "%s: Dependabot opened it, so it is never published\n", c.channel)
 			continue
 		}
 		up, err := entryOf(gh, public, all, c.channel)

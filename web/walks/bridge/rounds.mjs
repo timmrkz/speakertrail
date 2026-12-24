@@ -5,8 +5,8 @@
 // whole history in All rounds, and the line on Searches after connecting
 // with the best fit (#68), and a round that rejects people by their id.
 // `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, call } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 const ROUND = `Speaker Trail round 1
 add search: Jungunternehmerin Köln
@@ -15,6 +15,9 @@ add search: Gründerin nach dem Master Köln`
 // Undo in the Edit menu, which the app sends the window as the Wails
 // event undo, see menu.go.
 const menu = (page, how) => bridge.menu(page, how)
+
+// Someone under New, whose id a round cut short would name.
+const paulId = (await call('People', { q: 'paul' })).people[0].id
 
 const walks = [
   {
@@ -38,6 +41,15 @@ const walks = [
       await note.waitFor()
       if (!(await note.innerText()).includes('Line 2: the app does not know this line')) return `refused with "${await note.innerText()}"`
       if ((await page.locator('details.round').count()) !== listed) return 'a refused round is listed'
+
+      // One too long is refused whole too, and the field keeps all of it.
+      // The field once cut a round at 4000 characters without a word, in
+      // the middle of an id, and the app rejected whoever had the id left.
+      const long = `Speaker Trail round 1\n${'reject: 90001 90002 90003\n'.repeat(400)}reject: ${paulId}7`
+      await field.fill(long)
+      if ((await field.inputValue()) !== long) return `the field holds ${(await field.inputValue()).length} of the ${long.length} characters pasted`
+      await apply.click()
+      await note.filter({ hasText: 'at most' }).waitFor()
 
       await field.fill(ROUND)
       await apply.click()
@@ -226,25 +238,7 @@ const walks = [
   },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
 for (const w of walks) {
-  for (const width of [390, 1280]) {
-    const page = await browser.newPage({ viewport: { width, height: 860 } })
-    const errors = []
-    page.on('pageerror', (e) => { if (!e.message.includes('a walk threw this')) errors.push(e.message) })
-    let wrong
-    try {
-      wrong = await w.run(page)
-    } catch (e) {
-      wrong = String(e).split('\n')[0]
-    }
-    if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-    console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}, ${width} px${wrong ? `\n\t${wrong}` : ''}`)
-    if (wrong) failed++
-    await page.close()
-  }
+  for (const width of [390, 1280]) await walk(`${w.name}, ${width} px`, w.run, { viewport: { width, height: 860 } })
 }
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+await end()

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/timmrkz/speakertrail/internal/backups"
 	"github.com/timmrkz/speakertrail/internal/draft"
 	"github.com/timmrkz/speakertrail/internal/judge"
 )
@@ -36,6 +37,7 @@ var told = map[string]reflect.Type{
 	string(reportDraftEvent):  carries(reportDraftEvent),
 	string(quitEvent):         carries(quitEvent),
 	string(undoEvent):         carries(undoEvent),
+	string(backupsEvent):      carries(backupsEvent),
 }
 
 func carries[T any](event[T]) reflect.Type { return reflect.TypeFor[T]() }
@@ -106,6 +108,7 @@ func TestEveryPartTellsTheWindowOnItsOwnEvent(t *testing.T) {
 		{string(reportWindowEvent), func() { w.report.told(true) }},
 		{string(reportDraftEvent), func() { w.report.said(ReportDraft{}) }},
 		{string(quitEvent), func() { w.leave.say(quitAsk) }},
+		{string(backupsEvent), func() { w.backups.k.Told(backups.State{}) }},
 	}
 	for _, step := range steps {
 		heard.drain()

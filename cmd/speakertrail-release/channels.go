@@ -189,7 +189,7 @@ func writeChannels(gh releaseHub, t trees, public ed25519.PublicKey, parts func(
 			heads["pr-"+strconv.Itoa(p.number)] = p
 		}
 		for _, c := range channelsOf(open, log) {
-			if _, up := entries["channel-"+c.channel+".json"]; !up && c.channel != "main" {
+			if _, up := entries["channel-"+c.channel+".json"]; c.channel != "main" && (!up || c.dependabot) {
 				waiting = append(waiting, waitingFor(gh, t, c, log))
 			}
 		}
@@ -204,8 +204,10 @@ func writeChannels(gh releaseHub, t trees, public ed25519.PublicKey, parts func(
 			// for a pull request closed while it no longer merges into
 			// main, so it kept its entry for good, and the app went on
 			// offering it, FrameFairy #24.
-			if !open {
-				fmt.Fprintf(log, "taking away the entry of %s, which is not open\n", channel)
+			// So does one of Dependabot's, from before those were no
+			// longer published.
+			if !open || p.dependabot {
+				fmt.Fprintf(log, "taking away the entry of %s, which is not open or is Dependabot's\n", channel)
 				if err := gh.remove(a); err != nil {
 					return err
 				}
@@ -276,13 +278,18 @@ func writeChannels(gh releaseHub, t trees, public ed25519.PublicKey, parts func(
 
 // waitingFor is what the list says of an open pull request with no build:
 // the commit its first build is made of, that this build ended without
-// one, or neither, when it changes nothing of the app and gets no build.
+// one, or neither, when it changes nothing of the app and gets no build,
+// or is Dependabot's and gets none that is offered.
 // It was not in the list at all, so a pull request just opened was missing
 // on the Updates page, and nothing said why.
 func waitingFor(gh releaseHub, t trees, c channelOf, log io.Writer) updates.Waiting {
 	w := updates.Waiting{Channel: c.channel, Name: c.name}
 	if conflict, err := gh.conflicts(c.number); err == nil {
 		w.Conflict = conflict
+	}
+	if c.dependabot {
+		fmt.Fprintf(log, "%s has no build and gets none: Dependabot opened it\n", c.channel)
+		return w
 	}
 	short := c.head[:min(len(c.head), 12)]
 	// By the rule the build goes by, see decideBuild.

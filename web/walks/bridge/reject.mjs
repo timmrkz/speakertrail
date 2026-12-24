@@ -4,9 +4,9 @@
 // list and in the sheet at 390 px (Tim, 2 December 2026, #155). Each walk
 // takes its rejects back with Undo in the Edit menu, so the next starts
 // from the same list. `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, call, callPath, argsOf, isCall, isAnswer, failCall } from '../lib/bridge.mjs'
 import { drawn } from '../lib/settled.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // Short, so the list scrolls beside the person, and the narrowest window.
 const WIDE = { width: 1280, height: 500 }
@@ -379,24 +379,5 @@ walks.push(
   },
 )
 
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks.filter((w) => !process.env.ONLY || w.name.includes(process.env.ONLY))) {
-  const context = await browser.newContext({ viewport: w.viewport })
-  const page = await context.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await context.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: w.viewport })
+await end()

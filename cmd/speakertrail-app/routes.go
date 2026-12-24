@@ -11,6 +11,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
+	"github.com/timmrkz/speakertrail/internal/backups"
 	"github.com/timmrkz/speakertrail/internal/draft"
 	"github.com/timmrkz/speakertrail/internal/engine"
 	"github.com/timmrkz/speakertrail/internal/judge"
@@ -31,6 +32,14 @@ type shell struct {
 	openURL func(url string) error
 	// pick asks for pictures and recordings in the system's open box.
 	pick func() ([]string, error)
+	// pickFolder asks for the folder backups go in, in the same box,
+	// empty when Tim cancelled.
+	pickFolder func() (string, error)
+	// home is the home folder, where the default folder for backups is.
+	home string
+	// reopen starts what opens the app again once it has quit, after
+	// Restore, see reopen.go.
+	reopen func() error
 	// clipboard puts text on the clipboard and says whether it did.
 	clipboard func(text string) bool
 	// show shows a file in Finder.
@@ -73,6 +82,9 @@ type SpeakerTrail struct {
 	// main once the windows are made.
 	chrome, reportChrome *atomic.Pointer[chromeWatch]
 	leave                *leaving
+	// backups are the daily backups and Restore, see backups.go. main
+	// starts their hourly look.
+	backups *backing
 	// stop stops everything the app started, once, see closeDown.
 	stop func()
 }
@@ -168,6 +180,15 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *SpeakerT
 	w.report.said = func(d ReportDraft) { reportDraftEvent.to(sh.tell, d) }
 	w.report.pick = sh.pick
 	w.reports = reportMaker{report: w.report, st: e.Store, show: sh.show}
+	// The daily backups in Settings, and Restore, see backups.go. Where
+	// they stand is the event backups.
+	w.backups = &backing{
+		k: &backups.Keeper{Store: e.Store, App: runningVersion(), Dir: dir, Home: sh.home,
+			Log:  theLog.slog("backups", zerolog.TraceLevel),
+			Told: func(st backups.State) { backupsEvent.to(sh.tell, st) }},
+		pick: sh.pickFolder, show: sh.show, idle: e.CloseIfIdle, reopen: sh.reopen, quit: sh.quit,
+		keepUpdate: func(keep bool) { ups.Load().keepForRestore(keep) },
+	}
 	// Nothing the app started outlives it: a run, a draft, a judging and a
 	// download are stopped, the microphone is closed and the speech model
 	// let go, and a build that is ready goes in place, once, see
@@ -175,12 +196,12 @@ func wire(answers *apipkg.API, e *engine.Engine, dir string, sh shell) *SpeakerT
 	// from inside Cocoa once the shutdown hooks have run, so this has to
 	// be one of them.
 	w.stop = sync.OnceFunc(func() {
-		closeDown(e, ups.Load(), w.dictate, w.host, w.writer, answers.Drafter, answers.Judger, voices.get, writers.get)
+		closeDown(e, ups.Load(), w.dictate, w.host, w.writer, answers.Drafter, answers.Judger, w.backups, voices.get, writers.get)
 	})
 	// What Cmd+Q does, see quit.go. The hook above stays for whatever ends
 	// the app without asking, a signal from the terminal among them.
 	w.leave = &leaving{
-		asked:  func() bool { return ups.Load().relaunchingNow() },
+		asked:  func() bool { return ups.Load().relaunchingNow() || w.backups.restoring.Load() },
 		system: quitBySystem,
 		say:    func(what QuitWord) { quitEvent.to(sh.tell, quitSaid(what)) },
 		stop:   w.stop,

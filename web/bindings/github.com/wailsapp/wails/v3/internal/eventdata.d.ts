@@ -13,6 +13,9 @@ import type * as main$0 from "../../../../timmrkz/speakertrail/cmd/speakertrail-
 import type * as api$0 from "../../../../timmrkz/speakertrail/internal/api/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import type * as backups$0 from "../../../../timmrkz/speakertrail/internal/backups/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import type * as draft$0 from "../../../../timmrkz/speakertrail/internal/draft/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -22,6 +25,7 @@ declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "applog": main$0.LogStatus;
+            "backups": backups$0.State;
             "chrome": main$0.Chrome;
             "chrome-report": main$0.Chrome;
             "dictation": main$0.Dictation;

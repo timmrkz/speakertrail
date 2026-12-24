@@ -11,6 +11,7 @@
   import KeyRow from '../lib/components/KeyRow.svelte'
   import LinkedinRow from '../lib/components/LinkedinRow.svelte'
   import LogsRow from '../lib/components/LogsRow.svelte'
+  import BackupsRow from '../lib/components/BackupsRow.svelte'
   import SettingRow from '../lib/components/SettingRow.svelte'
   import SpeechRow from '../lib/components/SpeechRow.svelte'
   import LanguageRow from '../lib/components/LanguageRow.svelte'
@@ -74,6 +75,9 @@
   <LanguageRow />
 
   <SpeechRow />
+
+  <!-- The daily backups and Restore, see docs/backup.md. -->
+  <BackupsRow />
 
   <LogsRow />
 

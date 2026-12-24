@@ -169,8 +169,11 @@ type UpdateChannel struct {
 	// NoBuild is true for a pull request with no build on GitHub yet. It
 	// can be followed, and its first build comes in by itself.
 	NoBuild bool `json:"noBuild"`
+	// noneComing says no build of it is on its way either, and none
+	// failed: it changes nothing of the app, or it is Dependabot's.
+	noneComing bool
 	// Label is how the list names it, see channelName, with ", no build
-	// yet", or ", conflicts" for a pull request that no longer merges.
+	// yet", or ", no build" when none is on its way, or ", conflicts" for a pull request that no longer merges.
 	Label string `json:"label"`
 }
 
@@ -283,6 +286,9 @@ type updating struct {
 	install     func(target, from, version string, open bool) error
 	quit        func()
 	relaunching bool
+	// restoring is set once Restore quits the app to open it again with
+	// a backup, see keepForRestore.
+	restoring bool
 	// failed is the build that last did not start, which is not taken by
 	// itself again, and started says this build started, once. Both are
 	// about the app's folder, see trial.go.
@@ -1122,6 +1128,21 @@ func (c *updating) saidStarted() {
 	c.startedOnce.Do(c.started)
 }
 
+// keepForRestore keeps a build that is ready from going in place as the
+// app quits for Restore, which opens this build again by a step of its
+// own, see reopen.go. Both at once would race: one opens the app while
+// the other swaps it. The build goes in place on the next quit instead.
+// Restore keeps it from before it starts, so a quit while it backs up
+// leaves the build too, and lets it go again when it fails.
+func (c *updating) keepForRestore(keep bool) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.restoring = keep
+	c.mu.Unlock()
+}
+
 // relaunchingNow says whether Relaunch is putting a new build in place, so
 // the app quits into it without asking first.
 func (c *updating) relaunchingNow() bool {
@@ -1165,7 +1186,7 @@ func (c *updating) installOnQuit() {
 		return
 	}
 	c.mu.Lock()
-	ready := c.state.Phase == "ready" && !c.relaunching && c.held != nil
+	ready := c.state.Phase == "ready" && !c.relaunching && !c.restoring && c.held != nil
 	staged, next := "", c.state.Next
 	if ready {
 		staged = c.held.DownloadedPath()

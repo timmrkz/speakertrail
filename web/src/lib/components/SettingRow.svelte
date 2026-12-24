@@ -3,7 +3,9 @@
   import { api, type Json, type Setting } from '../api'
   import { fmtAgo } from '../format'
   import { bringIntoView, undoHistory } from '../history.svelte'
+  import { stepOut } from '../keys'
   import { errorText } from '../problem.svelte'
+  import { Typed } from '../typed.svelte'
 
   // One setting with the field its kind takes, as the app says. Bare, it is the
   // editor alone, named by the heading above it, labelledby, with no row
@@ -18,39 +20,38 @@
   // What the field holds: the value as it reads, a number or the text.
   const toText = (v: Json) => String(v)
 
-  // svelte-ignore state_referenced_locally
-  let text = $state(toText(setting.value))
-  let status = $state<'idle' | 'saving' | 'saved'>('idle')
   let error = $state('')
+  // A setting saves the moment it is left or Enter is pressed, the way
+  // System Settings does, and Undo in the Edit menu puts the value before
+  // it back. See lib/typed.svelte.ts.
+  // svelte-ignore state_referenced_locally
+  const key = setting.key
+  // svelte-ignore state_referenced_locally
+  const field = new Typed(toText(setting.value), {
+    write: async (text) => {
+      const updated = await api.PatchSetting(key, text)
+      shown = JSON.stringify(updated.value)
+      onsaved(updated)
+      return toText(updated.value)
+    },
+    refused: (e) => (error = errorText(e)),
+    clear: () => (error = ''),
+    what: () => 'A setting',
+  })
   let id = $derived(`set-${setting.key}`)
   // Text of several lines, a prompt above all, gets a box across the whole
   // row, tall enough to read it, rather than a field of one line.
   // svelte-ignore state_referenced_locally
   const long = setting.kind === 'text' && (setting.value as string).includes('\n')
 
-  let lines = $derived(Math.min(18, Math.max(3, text.split('\n').length + 1)))
+  let lines = $derived(Math.min(18, Math.max(3, field.text.split('\n').length + 1)))
 
-  // A setting saves the moment it is left or Enter is pressed, the way
-  // System Settings does, and Undo in the Edit menu puts the value before
-  // it back.
-  async function save(e?: Event) {
-    e?.preventDefault()
-    // What was typed goes to the app as it is, which reads it by the
-    // setting's kind and says what is wrong with it (#109).
-    if (text === toText(setting.value)) return
-    status = 'saving'
-    error = ''
-    try {
-      const updated = await api.PatchSetting(setting.key, text)
-      shown = JSON.stringify(updated.value)
-      onsaved(updated)
-      text = toText(updated.value)
-      status = 'saved'
-    } catch (err) {
-      status = 'idle'
-      text = toText(setting.value)
-      error = errorText(err)
-    }
+  // Enter saves too. What was typed goes to the app as it is, which reads
+  // it by the setting's kind and says what is wrong with it (#109), and
+  // stays, so it can be put right.
+  function save(e: Event) {
+    e.preventDefault()
+    void field.save()
   }
 
   // A value the app holds now that this row did not save, put back by
@@ -61,9 +62,8 @@
     const now = JSON.stringify(setting.value)
     if (now === shown) return
     shown = now
-    text = toText(setting.value)
-    status = 'idle'
-    error = ''
+    field.hold(toText(setting.value))
+    if (field.text === field.saved) error = ''
   })
   // A setting Undo or Redo changed comes into view, however far down
   // Settings it is.
@@ -71,14 +71,6 @@
   $effect(() => {
     if (undoHistory.reveal((t) => t.kind === 'setting' && t.key === setting.key)) void tick().then(() => row && bringIntoView(row))
   })
-
-  // Enter saves a one-line field, Escape puts back what is saved.
-  function keydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      text = toText(setting.value)
-      ;(e.currentTarget as HTMLElement).blur()
-    }
-  }
 </script>
 
 <form class="setting" class:long class:bare onsubmit={save} novalidate bind:this={row}>
@@ -92,24 +84,24 @@
     {#if setting.kind === 'number'}
       <!-- A number field, so Up and Down step it, never below the least
            the app takes. It saves when left, as the others do. -->
-      <input {id} class="input num-input" type="number" step="1" min={setting.min} value={text}
-        oninput={(e) => { text = e.currentTarget.value; status = 'idle' }}
-        onblur={() => save()} onkeydown={keydown} />
+      <input {id} class="input num-input" type="number" step="1" min={setting.min} value={field.text}
+        oninput={(e) => { field.text = e.currentTarget.value; field.typed() }}
+        onblur={field.save} onkeydown={stepOut} />
     {:else if long}
-      <textarea {id} class="textarea" rows={lines} bind:value={text} oninput={() => (status = 'idle')}
-        onblur={() => save()} onkeydown={keydown} aria-labelledby={labelledby}></textarea>
+      <textarea {id} class="textarea" rows={lines} bind:value={field.text} oninput={() => field.typed()}
+        onblur={field.save} onkeydown={stepOut} aria-labelledby={labelledby}></textarea>
     {:else}
-      <input {id} class="input" type="text" bind:value={text} oninput={() => (status = 'idle')} onblur={() => save()} onkeydown={keydown} />
+      <input {id} class="input" type="text" bind:value={field.text} oninput={() => field.typed()} onblur={field.save} onkeydown={stepOut} />
     {/if}
   </div>
-  <!-- What the app said is wrong with what was typed stays under the
-       field, which shows what the setting holds again. -->
+  <!-- What the app said is wrong stays under the field, which keeps what
+       was typed, until something else is typed. -->
   <p class="foot small" aria-live="polite">
     {#if error}
       <span class="field-error">{error}</span>
-    {:else if status === 'saving'}
+    {:else if field.state === 'saving'}
       <span class="faint">Saving</span>
-    {:else if status === 'saved'}
+    {:else if field.state === 'saved'}
       <span class="faint">Saved</span>
     {/if}
   </p>

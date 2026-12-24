@@ -625,6 +625,26 @@ func TestANewerCommitThatDoesNotBuildIsSaidBesideTheReadyOne(t *testing.T) {
 	}
 }
 
+// A pull request GitHub makes no build of, one of Dependabot's or one
+// that changes nothing of the app, is not said to get one: not in the
+// list, and not when it is followed.
+//
+// On the real disk: what is picked is kept in a file.
+func TestAPullRequestThatGetsNoBuildSaysSo(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.waiting = []updates.Waiting{{Channel: "pr-21", Name: "#21 Bump the go group"}}
+	cs.publish(t, [3]string{"main", "0.4.0-main.1", "main"})
+	c, _ := testUpdating(t, cs, false, "main", "")
+	cleanStaged(t, c)
+	if err := c.Follow("pr-21"); err != nil {
+		t.Fatal(err)
+	}
+	s := waitDone(t, c, "the look to end", func(s UpdateState) bool { return s.Phase != "checking" })
+	if s.Phase != "current" || s.Standing.Head != "No build" || s.Channels[1].Label != "PR #21, no build" {
+		t.Errorf("a pull request that gets no build: %+v", s)
+	}
+}
+
 // A pull request with no build yet is on the list and can be followed.
 // Its first build goes in by itself once it is there.
 //

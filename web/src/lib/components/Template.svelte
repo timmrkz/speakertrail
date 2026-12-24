@@ -5,13 +5,15 @@
   // the one before back, as for every setting. The app checks every
   // change and says what is wrong, the window only shows it. See
   // internal/store/template.go and docs/api.md, First message template.
-  import { tick, untrack } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import { api, type FirstMessageTemplate, type TemplatePart } from '../api'
   import { plural } from '../format'
   import { bringIntoView, undoHistory } from '../history.svelte'
   import { Load } from '../load.svelte'
+  import { stepOut } from '../keys'
   import { errorText } from '../problem.svelte'
   import { toast } from '../toast.svelte'
+  import { underWay } from '../typed.svelte'
   import Icon from './Icon.svelte'
   import Info from './Info.svelte'
 
@@ -69,6 +71,8 @@
   // Changes go to the app one after another, each from the template the
   // one before it left, so a box left while another saves loses nothing.
   let queue: Promise<unknown> = Promise.resolve()
+  let gone = false
+  onDestroy(() => (gone = true))
   function change(name: string, run: () => Promise<FirstMessageTemplate> | undefined): Promise<boolean> {
     const done = queue.then(async () => {
       const asked = run()
@@ -81,12 +85,15 @@
         return true
       } catch (e) {
         errors = { ...errors, [name]: errorText(e) }
+        // With the page gone there is nowhere else to say it.
+        if (gone) toast.show(`The template was not saved. ${errorText(e)}`, 'bad')
         return false
       } finally {
         working = null
       }
     })
     queue = done
+    underWay(done)
     return done
   }
 
@@ -101,22 +108,24 @@
     })
   }
 
-  function edited(name: string, i: number, e: FocusEvent) {
-    const value = (e.currentTarget as HTMLTextAreaElement).value
+  function edited(name: string, i: number, value: string) {
     put(name, (was) => was.map((x, j) => (j === i ? value : x)))
+  }
+
+  // A box that goes with the page saves what it holds, as one left does:
+  // WebKit tells a field taken off the page nothing, see
+  // lib/typed.svelte.ts.
+  function onGone(box: HTMLTextAreaElement, save: (value: string) => void) {
+    return { destroy: () => save(box.value) }
   }
 
   function removeVariation(name: string, i: number) {
     put(name, (was) => was.filter((_, j) => j !== i))
   }
 
-  // Escape puts back what is saved.
-  function keydown(name: string, i: number, e: KeyboardEvent) {
-    if (e.key !== 'Escape') return
-    const box = e.currentTarget as HTMLTextAreaElement
-    box.value = latest(name)[i] ?? ''
-    errors = { ...errors, [name]: '' }
-    box.blur()
+  // What the app said about a part goes as it is typed in again.
+  function corrected(name: string) {
+    if (errors[name]) errors = { ...errors, [name]: '' }
   }
 
   // What is typed for a new variation, by part.
@@ -145,17 +154,11 @@
       sending.delete(name)
     }
   }
-  // Shift and Enter starts a new line. Escape empties the box and what
-  // it said about it.
+  // Shift and Enter starts a new line. Escape leaves the box, as in every
+  // field, which adds what it holds.
   function newKey(name: string, e: KeyboardEvent) {
     if (e.isComposing) return
-    const box = e.currentTarget as HTMLTextAreaElement
-    if (e.key === 'Escape') {
-      adding = { ...adding, [name]: '' }
-      errors = { ...errors, [name]: '' }
-      box.blur()
-      return
-    }
+    stepOut(e)
     if (e.key !== 'Enter' || e.shiftKey) return
     e.preventDefault()
     void add(name)
@@ -163,6 +166,7 @@
   function newInput(name: string, e: Event) {
     const box = e.currentTarget as HTMLTextAreaElement
     adding = { ...adding, [name]: box.value }
+    corrected(name)
     if ((e as InputEvent).inputType === 'insertFromPaste') void add(name)
   }
   // A box left because the window was, for another app, keeps what is
@@ -319,7 +323,8 @@
                 <li class="variation">
                   <textarea class="input text" rows="1" value={v} use:grow={v} placeholder="Empty, leaves {part.name} out"
                     aria-label="Variation {i + 1} of {part.name}" spellcheck="false"
-                    onblur={(e) => edited(part.name, i, e)} onkeydown={(e) => keydown(part.name, i, e)}></textarea>
+                    use:onGone={(value) => edited(part.name, i, value)}
+                    oninput={() => corrected(part.name)} onblur={(e) => edited(part.name, i, e.currentTarget.value)} onkeydown={stepOut}></textarea>
                   <button class="btn icon quiet" type="button" aria-label="Remove variation {i + 1} of {part.name}"
                     title="Remove this variation" onclick={() => removeVariation(part.name, i)}>
                     <Icon name="x" />
@@ -332,7 +337,7 @@
               <li class="variation add">
                 <textarea class="input text" rows="1" placeholder="A new variation" aria-label="New variation of {part.name}"
                   title="Paste or type a variation. It is added when you paste it, press Enter or leave the box. Shift and Enter starts a new line"
-                  spellcheck="false" use:grow={adding[part.name] ?? ''} value={adding[part.name] ?? ''}
+                  spellcheck="false" use:onGone={() => void add(part.name)} use:grow={adding[part.name] ?? ''} value={adding[part.name] ?? ''}
                   oninput={(e) => newInput(part.name, e)} onkeydown={(e) => newKey(part.name, e)} onblur={() => newLeft(part.name)}></textarea>
                 <span class="room" aria-hidden="true"></span>
               </li>

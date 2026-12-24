@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -91,7 +92,14 @@ type openPull struct {
 	number      int
 	title, head string
 	branch      string
+	// dependabot says Dependabot opened it, so nobody has read what is
+	// new in it, and it is built but never published.
+	dependabot bool
 }
+
+// dependabotLogin is who a pull request Dependabot opened belongs to. No
+// person can have it, since a login holds no brackets.
+const dependabotLogin = "dependabot[bot]"
 
 type endedPull struct {
 	number int
@@ -388,6 +396,7 @@ func (g *restGitHub) openPulls() ([]openPull, error) {
 		var got []struct {
 			Number int
 			Title  string
+			User   struct{ Login string }
 			Head   struct {
 				Ref, SHA string
 				Repo     *struct {
@@ -402,7 +411,8 @@ func (g *restGitHub) openPulls() ([]openPull, error) {
 			if p.Head.Repo == nil || p.Head.Repo.FullName != g.repo {
 				continue
 			}
-			all = append(all, openPull{number: p.Number, title: p.Title, head: p.Head.SHA, branch: p.Head.Ref})
+			all = append(all, openPull{number: p.Number, title: p.Title, head: p.Head.SHA, branch: p.Head.Ref,
+				dependabot: p.User.Login == dependabotLogin})
 		}
 		if len(got) < 100 {
 			return all, nil
@@ -680,27 +690,60 @@ func (g *restGitHub) cancel(run int64) error {
 }
 
 // The rest is what telling of a failed run asks, see failureHub in
-// failed.go.
+// failed.go, and running main's Mac tests again, see macHub in
+// macagain.go.
 
 func (g *restGitHub) failedJobs(run int64) ([]job, error) {
+	jobs, err := g.jobsThat(run, func(conclusion string, runner int64) bool {
+		// Nobody stopped the run, or it would not be told, so a job that
+		// was cancelled on a runner ran over its limit.
+		return conclusion == "failure" || conclusion == "timed_out" || conclusion == "cancelled" && runner != 0
+	})
+	return slices.DeleteFunc(jobs, func(j job) bool { return j.name == gateJob }), err
+}
+
+// noMachine takes GitHub's word for a job it gave no runner: cancelled,
+// with runner 0. One stopped while it ran has a runner.
+func (g *restGitHub) noMachine(run int64) ([]job, error) {
+	return g.jobsThat(run, func(conclusion string, runner int64) bool {
+		return conclusion == "cancelled" && runner == 0
+	})
+}
+
+// jobsThat are the jobs of a run that ended as is says.
+func (g *restGitHub) jobsThat(run int64, is func(conclusion string, runner int64) bool) ([]job, error) {
 	var jobs struct {
 		Jobs []struct {
-			Name       string  `json:"name"`
-			Conclusion *string `json:"conclusion"`
-			URL        string  `json:"html_url"`
+			ID         int64  `json:"id"`
+			Name       string `json:"name"`
+			Conclusion string `json:"conclusion"`
+			URL        string `json:"html_url"`
+			RunnerID   int64  `json:"runner_id"`
 		} `json:"jobs"`
 	}
 	// latest leaves out the tries before a job was run again.
 	if err := g.get("actions/runs/"+strconv.FormatInt(run, 10)+"/jobs?filter=latest&per_page=100", &jobs); err != nil {
 		return nil, err
 	}
-	var failed []job
+	var all []job
 	for _, j := range jobs.Jobs {
-		if j.Conclusion != nil && (*j.Conclusion == "failure" || *j.Conclusion == "timed_out") {
-			failed = append(failed, job{name: j.Name, url: j.URL})
+		if is(j.Conclusion, j.RunnerID) {
+			all = append(all, job{id: j.ID, name: j.Name, url: j.URL})
 		}
 	}
-	return failed, nil
+	return all, nil
+}
+
+func (g *restGitHub) mainRun() (int64, bool, error) {
+	var runs runsOf
+	if err := g.get("actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1", &runs); err != nil || len(runs.Runs) == 0 {
+		return 0, false, err
+	}
+	return runs.Runs[0].ID, runs.Runs[0].Status == "completed", nil
+}
+
+func (g *restGitHub) again(job int64) error {
+	return g.call(http.MethodPost, "actions/jobs/"+strconv.FormatInt(job, 10)+"/rerun", nil, "", nil)
 }
 
 // workflowAuthor is who an issue a workflow opens with its own token

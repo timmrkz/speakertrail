@@ -3,9 +3,9 @@
 // found at a glance, in light and in dark. Tim could not tell whether
 // Report had focus, testing #24 on 17 November 2026. `make bridge-walks` runs
 // them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, callPath } from '../lib/bridge.mjs'
 import { drawn, reads } from '../lib/settled.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // The pixels of a control's box, painted.
 async function pixels(page, box) {
@@ -267,23 +267,5 @@ async function measure(page, controls) {
   return weak.join(', ')
 }
 
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 860 }, colorScheme: w.theme, deviceScaleFactor: 2 })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await page.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: { width: 1440, height: 860 }, colorScheme: w.theme, deviceScaleFactor: 2 })
+await end()

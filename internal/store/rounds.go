@@ -111,9 +111,15 @@ type PointsLine struct {
 // The limits on a block. A round is a few lines Claude wrote, so anything
 // longer is not one.
 const (
-	roundMaxBytes = 4000 // characters, as the field counts them
-	roundMaxLines = 40
+	// RoundMaxReject people with ids of five digits take 56 lines, so
+	// there is room for the head of a round and a few lines more.
+	roundMaxLines = 60
 	roundMaxLine  = 120
+	// roundMaxText is every line at its longest, with its line break. The
+	// field in Rounds holds more, so a round too long is refused here in
+	// words. The field once cut it at 4000 characters without a word, in
+	// the middle of an id, and the app rejected whoever had the id left.
+	roundMaxText = roundMaxLines * (roundMaxLine + 1) // characters
 	// RoundMaxAdd is how many searches one round adds at most. Each
 	// costs a call to Exa when it runs.
 	RoundMaxAdd = 10
@@ -141,8 +147,8 @@ var roundHead = regexp.MustCompile(`(?i)^speaker trail round ([1-9][0-9]{0,3})$`
 // LinkedIn or no city of NRW, and more than RoundMaxAdd searches.
 func ReadRound(text string) (RoundText, error) {
 	var out RoundText
-	if utf8.RuneCountInString(text) > roundMaxBytes {
-		return out, fmt.Errorf("a round has at most %d characters", roundMaxBytes)
+	if utf8.RuneCountInString(text) > roundMaxText {
+		return out, fmt.Errorf("a round has at most %d characters", roundMaxText)
 	}
 	var lines []string
 	var numbers []int

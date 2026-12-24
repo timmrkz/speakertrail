@@ -7,7 +7,7 @@ call the window makes, and its arguments are the method's, in order.
 The calls live inside the app and nothing outside it can reach them, so
 there is no login. The app's own calls, the log, Report a Problem,
 Dictate, the models, updates and the window, are in
-`cmd/speakertrail-app/service.go`.
+`cmd/speakertrail-app/service.go`, the backups' in `backups.go` beside it.
 
 Wails' binding generator writes the calls, and the types of what they
 take and answer, from the Go into `web/bindings`, committed:
@@ -562,6 +562,23 @@ The two the window says the log with are sent as they are, never timed
 or said themselves. Every other call the window makes is timed, see
 What the window says in LOGGING.md.
 
+## Backups
+
+The backups' calls are the app's own, not `internal/api`'s. See
+[backup.md](backup.md) and `cmd/speakertrail-app/backups.go`.
+
+| Call | What it does |
+| --- | --- |
+| `Backups()` | where the backups stand, `{"folder": "…", "shown": "~/Documents/Speaker Trail Backups", "chosen": false, "busy": false, "failed": "…", "backups": [{"name": "Speaker Trail 2026-12-08 at 22.15.03.zip", "made": "2026-12-08T22:15:03+01:00", "bytes": 412000}], "unreadable": "…"}`, newest first |
+| `BackUpNow()` | makes a backup now and answers the state. Refused while one is being made, failed with why when the Mac could not write it |
+| `ChooseBackupFolder(useDefault)` | false asks for a folder in the open box, true goes back to the one in Documents. A folder without a backup from today gets one, and then the state is answered |
+| `ShowBackups()` | shows the newest backup in Finder, or the folder while it holds none |
+| `LookAtBackup(name)` | what a backup in the folder holds, `{"app": "0.1.0-pr202.abc1234", "made": "…", "version": 1, "people": 412, "searches": 37, "sum": "…"}`, refused for a name or a file that is no backup there, or one larger than 256 MB |
+| `RestoreBackup(name)` | backs up what is here, puts the backup in place for the next start, quits and opens again. Refused while a run goes or a backup is being made, and for a name or a file that is no backup. Failed when the Mac could not back up what is here or put the backup in place |
+
+Where the backups stand is sent again whenever it changes, as the Wails
+event `backups`, so a backup made by the hourly look shows at once.
+
 ## The title bar and the window's colour
 
 `Chrome('app')` is the app's own call.
@@ -598,8 +615,10 @@ FrameFairy does. The first press only asks, Press ⌘Q again to quit, for
 three seconds, the way Chrome does, on every page and whether a run goes
 or not. A click or Escape takes the question away, and the next press
 asks again. The second press says Quitting while the app stops a run that
-goes and puts a ready build in place, and then it goes. Closing the
-window quits without asking, and so does **Relaunch** on the Updates
+goes and puts a ready build in place, and then it goes. Before it stops
+anything it waits until the window has saved what was being typed, for
+five seconds at most. Closing the
+window quits without asking, the window there until the app goes, and so does **Relaunch** on the Updates
 page, which was asked for with a click. So does a logout, restart or
 shutdown of the Mac, which a question would cancel. The stopping happens
 away from the main thread, see `cmd/speakertrail-app/quit.go`.
@@ -609,7 +628,11 @@ The Go side tells the page on the Wails event called `quit`,
 question stays, and `{"what": "going"}` once the app is on its way out.
 The page answers with the app's own call
 `StayOpen()`, the question taken away, with Escape or a click,
-so the next Cmd+Q asks again rather than quitting.
+so the next Cmd+Q asks again rather than quitting. On `going` it lets go
+of the field with the caret in it, ends a dictation, and calls
+`TypedSaved()` once all of it is saved. A logout, restart or shutdown
+waits for nothing. View in the menu has no Reload, which threw away what
+was being typed.
 
 ## Exclusions
 
@@ -678,7 +701,7 @@ After the round the four parts add up to 100, each gives more than the
 next, and a signal gives at most what Who they are gives.
 A search has only letters, digits, spaces and hyphens, never names
 LinkedIn, and is not there already. A round adds at most 10 searches, has
-at most 40 lines of 120 characters, and a kind it pauses is asked for by
+at most 60 lines of 120 characters, and a kind it pauses is asked for by
 some search. A round with the number of one in place is refused.
 
 `TakeBackRound(n)` undoes the newest round and answers
@@ -1208,7 +1231,10 @@ the microphone sits in the field's top right corner. It shows while the
 pointer is on the notes or the keyboard on it, and while it listens and
 writes (Tim, 6 December 2026, #185). What it hears and why it stopped
 stand on the line over the notes, where Saved does.
-What is said in the notes is saved once the dictation ends.
+What is said in the notes is saved once the dictation ends. Opening
+another person ends it too, and its last words go into the notes they
+were said for, also when they are written down only after that. Opened again
+before those words are in, the notes take no typing until they are.
 
 Dictate's calls are the app's own. See `cmd/speakertrail-app/listen.go`.
 
@@ -1218,7 +1244,6 @@ Dictate's calls are the app's own. See `cmd/speakertrail-app/listen.go`.
 | `StopListening()` | closes it and answers what was said, `{"recording": 3, "said": ["…"], "hearing": ""}` |
 | `SettleListening(recording, pieces, text)` | the window took those pieces into its field |
 | `BreakListening(recording, pieces)` | the window took them in and moved on, so the next piece starts afresh |
-| `CancelListening()` | closes it and drops what was heard |
 
 While the microphone is open, how loud it is goes out as the Wails event
 `loudness`, `{"recording": 3, "level": 0.4}`, and each piece the speech

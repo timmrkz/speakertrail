@@ -1,6 +1,7 @@
 <script lang="ts">
   import { navigate, router } from './lib/router.svelte'
   import { api, onQuit } from './lib/api'
+  import { letGo } from './lib/typed.svelte'
   import Toast from './lib/components/Toast.svelte'
   import PrivateApp from './screens/PrivateApp.svelte'
   import ReportWindow from './screens/ReportWindow.svelte'
@@ -50,6 +51,9 @@
       clearTimeout(asked)
       leaving = q.what || null
       if (q.what === 'ask') asked = setTimeout(() => (leaving = null), q.ms)
+      // On its way out, the app waits until what was being typed is
+      // saved, see lib/typed.svelte.ts.
+      if (q.what === 'going') void letGo().finally(() => api.TypedSaved().catch(() => {}))
     })
     return () => {
       clearTimeout(asked)

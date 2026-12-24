@@ -4,8 +4,9 @@
 // removed, the first template put back, and 390 px. The app checks
 // changes in internal/store/template.go. `make bridge-walks` runs them,
 // and so does CI.
-import { chromium } from 'playwright'
-import { url, bridge, callPath, argsOf } from '../lib/bridge.mjs'
+import { url, bridge, callPath, argsOf, isAnswer } from '../lib/bridge.mjs'
+import { drawn } from '../lib/settled.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 const tpl = (page) => page.locator('section.template')
 const part = (page, name) => tpl(page).locator('details.part').filter({ has: page.locator(`summary .name:text-is("${name}")`) })
@@ -25,7 +26,7 @@ async function settings(page) {
   await page.waitForFunction(() => document.querySelector('section.template .example-text')?.textContent?.includes('[reason]'))
 }
 
-const walks0 = [
+const walks = [
   {
     name: 'The template shows every part, origin open and first, the rest by name, and an example of how they fit',
     async run(page) {
@@ -165,7 +166,7 @@ const walks0 = [
     },
   },
   {
-    name: 'A variation that uses a part there is not is refused, says why, and Escape puts it back',
+    name: 'A variation that uses a part there is not is refused and says why, Escape keeps it, and Cmd+Z puts back the one before',
     async run(page) {
       await settings(page)
       await part(page, 'ending').locator('summary').click()
@@ -176,8 +177,11 @@ const walks0 = [
       await part(page, 'ending').locator('.field-error').filter({ hasText: 'uses #nope#, and there is no part of that name' }).waitFor()
       await box.focus()
       await box.press('Escape')
-      if ((await box.inputValue()) !== was) return `Escape left ${JSON.stringify(await box.inputValue())}`
-      if (await part(page, 'ending').locator('.field-error').count()) return 'the error stayed after Escape'
+      if ((await box.inputValue()) !== '#nope# kennen zu lernen.') return `Escape left ${JSON.stringify(await box.inputValue())}`
+      await box.focus()
+      await bridge.menu(page, 'undo')
+      if ((await box.inputValue()) !== was) return `Cmd+Z left ${JSON.stringify(await box.inputValue())}`
+      if (await part(page, 'ending').locator('.field-error').count()) return 'the error stayed after Cmd+Z'
       return ''
     },
   },
@@ -280,14 +284,18 @@ const walks0 = [
       if ((await saved(page, 'origin')).length !== 5) return 'the empty box added a variation'
 
       // A paste the app refuses stays in the box and says why, and
-      // Escape empties the box and takes what it said away.
+      // Escape leaves it there. Emptied, the box takes what it said away.
       await box.focus()
       await put('#nope# Hallo')
       await p.locator('.field-error').filter({ hasText: 'uses #nope#' }).waitFor()
       if ((await box.inputValue()) !== '#nope# Hallo') return `the refused paste left ${JSON.stringify(await box.inputValue())}`
+      const again = page.waitForResponse((r) => isAnswer(r, 'PutTemplatePart'))
       await box.press('Escape')
-      if ((await box.inputValue()) !== '') return 'Escape left the refused paste in the box'
-      if (await p.locator('.field-error').count()) return 'the error stayed after Escape'
+      await again
+      await drawn(page)
+      if ((await box.inputValue()) !== '#nope# Hallo') return `Escape left ${JSON.stringify(await box.inputValue())} of the refused paste`
+      await box.fill('')
+      if (await p.locator('.field-error').count()) return 'the error stayed once the box was emptied'
       return ''
     },
   },
@@ -435,25 +443,5 @@ const walks0 = [
   },
 ]
 
-const walks = walks0.filter((w) => !process.env.ONLY || w.name.includes(process.env.ONLY))
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const context = await browser.newContext({ viewport: w.viewport ?? { width: 1440, height: 860 } })
-  const page = await context.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await context.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: w.viewport ?? { width: 1440, height: 860 } })
+await end()

@@ -75,8 +75,8 @@ func TestReadRoundRefusesWhatItDoesNotKnow(t *testing.T) {
 		{"points above 100", "Speaker Trail round 1\npoints: Who they are 140", "line 2: points are from 0 to 100"},
 		{"points twice", "Speaker Trail round 1\npoints: Author 5\npoints: author 6", "line 3: these points are in the round twice"},
 		{"long line", "Speaker Trail round 1\nadd search: " + strings.Repeat("a", 130) + " Köln", "line 2: a line has at most"},
-		{"too many", "Speaker Trail round 1\n" + strings.Repeat("pause: Gründer\n", 41), "at most 40 lines"},
-		{"too long", "Speaker Trail round 1\n" + strings.Repeat("x", 4001), "at most 4000 characters"},
+		{"too many", "Speaker Trail round 1\n" + strings.Repeat("pause: Gründer\n", 61), "at most 60 lines"},
+		{"too long", "Speaker Trail round 1\n" + strings.Repeat("x", 7261), "at most 7260 characters"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if _, err := ReadRound(c.text); err == nil || !strings.Contains(err.Error(), c.says) {
@@ -91,6 +91,26 @@ func TestReadRoundRefusesWhatItDoesNotKnow(t *testing.T) {
 	}
 	if _, err := ReadRound(many.String()); err == nil || !strings.Contains(err.Error(), "at most 10 searches") {
 		t.Errorf("11 searches gave %v", err)
+	}
+}
+
+// A round that rejects as many as one may, each with an id of five
+// digits, is read whole.
+func TestReadRoundHoldsEveryoneItMayReject(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("Speaker Trail round 1")
+	for i := range RoundMaxReject {
+		if i%18 == 0 {
+			b.WriteString("\nreject:")
+		}
+		fmt.Fprintf(&b, " %d", 10000+i)
+	}
+	r, err := ReadRound(b.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(r.Reject); n != 1000 || r.Reject[999] != 10999 {
+		t.Errorf("read %d people to reject, want 1000, the last 10999", n)
 	}
 }
 

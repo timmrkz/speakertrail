@@ -166,6 +166,22 @@ func TestWhatANewerBuildSavedStays(t *testing.T) {
 	})
 }
 
+// A backup of a newer build, restored in this one, loses nothing with the
+// saves after it.
+func TestARestoredBackupKeepsWhatANewerBuildSaved(t *testing.T) {
+	newer, _ := openNewer(t)
+	b, _ := backupOf(t, newer)
+	dir := t.TempDir()
+	stage(t, dir, b)
+	s := open(t, dir)
+	if err := s.Update(func(d *Data) error { d.People[0].Notes = "nach dem Zurückholen"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if gone := lost(t, dir); len(gone) > 0 {
+		t.Errorf("a restore and a save lost %v", gone)
+	}
+}
+
 // A report leaves out what this build does not know, since it cannot tell
 // whether that names a person.
 func TestAReportLeavesOutWhatANewerBuildSaved(t *testing.T) {

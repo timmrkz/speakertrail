@@ -2,6 +2,7 @@ package main
 
 import (
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
+	"github.com/timmrkz/speakertrail/internal/backups"
 	"github.com/timmrkz/speakertrail/internal/draft"
 	"github.com/timmrkz/speakertrail/internal/judge"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -71,6 +72,8 @@ const (
 	quitEvent event[Quitting] = "quit"
 	// undoEvent is Undo or Redo in the Edit menu.
 	undoEvent event[UndoHow] = "undo"
+	// backupsEvent is where the backups stand, see backups.go.
+	backupsEvent event[backups.State] = "backups"
 )
 
 // Every event is registered with Wails, with the type it carries, so
@@ -94,4 +97,5 @@ func init() {
 	application.RegisterEvent[ReportDraft]("report-draft")
 	application.RegisterEvent[Quitting]("quit")
 	application.RegisterEvent[UndoHow]("undo")
+	application.RegisterEvent[backups.State]("backups")
 }

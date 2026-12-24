@@ -124,7 +124,7 @@
   .phrases { display: flex; flex-wrap: wrap; gap: var(--gap-control); margin: 0 0 var(--gap-group); padding: 0; list-style: none; min-width: 0; }
   /* Shaped like a chip, but a label with its own remove button. */
   .phrase {
-    height: 32px; padding: 0 2px 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+    height: 32px; padding: 0 2px 0 12px; border-radius: 999px; background: var(--btn);
     font-size: 13px; font-weight: 600; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
   }
   .phrase .num { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }

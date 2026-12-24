@@ -36,13 +36,12 @@
   .skeleton { display: grid; gap: 10px; }
   .day { width: 110px; height: 14px; margin: 6px 0 2px; }
   .card {
-    display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 14px; padding: 16px;
-    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 14px; padding: 16px 0;
   }
   .t { height: 16px; width: 44px; }
   .lines { display: grid; gap: 8px; }
   .lines .skel { height: 14px; }
   .lines .skel.sm { height: 11px; }
-  .line-row { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding: 14px 16px; align-items: center; }
+  .line-row { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding: 10px 0; align-items: center; }
   .dot { width: 36px; height: 36px; border-radius: 50%; }
 </style>

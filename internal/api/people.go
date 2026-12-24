@@ -64,7 +64,10 @@ type Person struct {
 	// brought, by its id (#109).
 	RunID int64 `json:"run_id"`
 	// FitScore is the fit from 0 to 100, see store.Data.Fit.
-	FitScore       int            `json:"fit_score"`
+	FitScore int `json:"fit_score"`
+	// FitLevel is how good that fit is, strong, fair or weak, which the
+	// badge in the list is coloured by, see rubric.LevelOf.
+	FitLevel       rubric.Level   `json:"fit_level"`
 	Connected      bool           `json:"connected"`
 	Signals        []store.Signal `json:"signals"`
 	Appearances    int            `json:"appearances"`
@@ -288,7 +291,7 @@ func checkLines(c *store.Checks, active int, posted bool) []FitLine {
 func listPerson(p *store.Person, fit int, verdict string, now time.Time) Person {
 	out := Person{
 		ID: p.ID, Name: p.Name, Headline: p.Headline, City: p.City, Fit: "other", FirstSeen: p.FirstSeen, RunID: p.FirstRunID,
-		FitScore: fit, Connected: p.Connected, Signals: p.Signals, Profiles: []Profile{},
+		FitScore: fit, FitLevel: rubric.LevelOf(fit), Connected: p.Connected, Signals: p.Signals, Profiles: []Profile{},
 	}
 	if out.Signals == nil {
 		out.Signals = []store.Signal{}

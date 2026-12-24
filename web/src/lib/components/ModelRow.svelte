@@ -257,7 +257,7 @@
       {#if rowProblem.text}<div class="failed"><ProblemNote of={rowProblem} /></div>{/if}
     </div>
     {#if here.length > 0}
-      <button class="setting disclose" type="button" aria-expanded={open} onclick={() => (open = !open)}>
+      <button class="setting disclose out" type="button" aria-expanded={open} onclick={() => (open = !open)}>
         <span class="mark" aria-hidden="true"><Icon name="folder" size={14} /></span>
         <span class="info">
           <span class="desc">Downloaded models</span>
@@ -302,7 +302,7 @@
   /* The same row as every other setting, see SettingRow, with the mark
      before it that LogsRow's toasts have. */
   .setting {
-    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; padding: 14px 16px; align-items: center;
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; padding-block: 12px; align-items: center;
   }
   .info { display: grid; gap: 2px; min-width: 0; }
   .desc { font-weight: 500; font-size: 14px; }
@@ -329,12 +329,12 @@
   /* A row that opens what is under it: the whole row is the button, and
      the chevron at its end turns, the way a row in the Mac's own settings
      leads on. */
-  .disclose { width: 100%; border: none; border-radius: 0; background: transparent; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+  .disclose { border: none; background: transparent; text-align: left; color: inherit; font: inherit; cursor: pointer; }
   .disclose:hover { background: var(--hover); }
   .disclose:active { background: var(--press); }
   /* A model on this Mac, read like a table without its lines: the name,
      who made it and the room it takes, each in a column of its own. */
-  .model { grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 12px; padding-left: 40px; }
+  .model { grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 12px; padding-left: 24px; }
   .name { font-size: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .maker, .room { color: var(--ink-3); }
 </style>

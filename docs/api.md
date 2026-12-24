@@ -187,6 +187,7 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
       "first_seen": "2026-11-10T18:00:00Z",
       "run_id": 3,
       "fit_score": 64,
+      "fit_level": "strong",
       "connected": false,
       "signals": [{ "key": "founder", "label": "Founded something", "for": true, "passage": "Gründerin", "found_in": "LinkedIn" }],
       "profiles": [{ "id": 7, "platform": "linkedin", "url": "https://www.linkedin.com/in/lea-beispiel", "review": "" }],
@@ -213,7 +214,9 @@ them, `born_about`, `age` and `age_reason` are its age, see
 when the profile shows only how old they are at least, by their later
 jobs or an age they once wrote, `rubric.OnlyYounger`, and People says "at least 31".
 `fit_score` is their fit from 0 to 100, worked out as of now and never
-kept, see [fit-score.md](fit-score.md).
+kept, see [fit-score.md](fit-score.md). `fit_level` is how good that is,
+`strong` from 60, `fair` from 40 and `weak` under that, `rubric.LevelOf`,
+which colours the badge at the end of their row.
 `linkedin` is null once the profile is rejected. Its link stays in
 `profiles`, and the LinkedIn button still opens it.
 `snoozed_until` is when someone Tim snoozed comes back to `new`, null

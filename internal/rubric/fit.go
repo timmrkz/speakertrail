@@ -56,6 +56,37 @@ func mark(pts, most int, known bool) int {
 	return 0
 }
 
+// Level is how good a fit is, read off its number.
+type Level string
+
+const (
+	// Strong is a fit worth opening first.
+	Strong Level = "strong"
+	// Fair is a fit in the middle.
+	Fair Level = "fair"
+	// Weak is every fit under that.
+	Weak Level = "weak"
+)
+
+// A fit of StrongFrom or more is strong, of FairFrom or more fair.
+const (
+	StrongFrom = 60
+	FairFrom   = 40
+)
+
+// LevelOf is the level of a fit from 0 to 100, which the badge at the end
+// of a person's row in People is coloured by, so the strong ones are seen
+// before a number is read.
+func LevelOf(fit int) Level {
+	switch {
+	case fit >= StrongFrom:
+		return Strong
+	case fit >= FairFrom:
+		return Fair
+	}
+	return Weak
+}
+
 // What each part gives at most where the points start, before any round
 // changed them. Tim, 22 November 2026: "the most important thing is that
 // they are doing something. And then the next most important thing is

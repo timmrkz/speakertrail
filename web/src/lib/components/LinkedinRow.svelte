@@ -106,7 +106,7 @@
   .group h2 { font-size: 15px; margin: 0; }
   /* The same row as every other setting, see SettingRow. */
   .setting {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: 14px 16px; align-items: center;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: 12px 0; align-items: center;
   }
   .info { display: grid; gap: 2px; min-width: 0; }
   .desc { font-weight: 500; font-size: 14px; }

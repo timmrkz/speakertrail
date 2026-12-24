@@ -653,3 +653,16 @@ func TestPostsListsEveryOwnPost(t *testing.T) {
 		t.Errorf("the list reaches from %v to %v, want 1 September to 20 November", since, until)
 	}
 }
+
+// The badge in People is coloured by the level: 60 and over stand out, 40
+// to 59 half, and the rest not at all.
+func TestLevelOf(t *testing.T) {
+	for _, tc := range []struct {
+		fit  int
+		want string
+	}{{0, "weak"}, {39, "weak"}, {40, "fair"}, {59, "fair"}, {60, "strong"}, {100, "strong"}} {
+		if got := string(LevelOf(tc.fit)); got != tc.want {
+			t.Errorf("a fit of %d is %s, want %s", tc.fit, got, tc.want)
+		}
+	}
+}

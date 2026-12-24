@@ -13,6 +13,9 @@ import * as browser$0 from "../browser/models.js";
 import * as judge$0 from "../judge/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as rubric$0 from "../rubric/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as store$0 from "../store/models.js";
 
 /**
@@ -1004,6 +1007,12 @@ export class Person {
      * FitScore is the fit from 0 to 100, see store.Data.Fit.
      */
     "fit_score": number;
+
+    /**
+     * FitLevel is how good that fit is, strong, fair or weak, which the
+     * badge in the list is coloured by, see rubric.LevelOf.
+     */
+    "fit_level": rubric$0.Level;
     "connected": boolean;
     "signals": store$0.Signal[];
     "appearances": number;
@@ -1102,6 +1111,9 @@ export class Person {
         if (!("fit_score" in $$source)) {
             this["fit_score"] = 0;
         }
+        if (!("fit_level" in $$source)) {
+            this["fit_level"] = rubric$0.Level.$zero;
+        }
         if (!("connected" in $$source)) {
             this["connected"] = false;
         }
@@ -1155,26 +1167,26 @@ export class Person {
      * Creates a new Person instance from a string or object.
      */
     static createFrom($$source: any = {}): Person {
-        const $$createField10_0 = $$createType26;
-        const $$createField13_0 = $$createType28;
-        const $$createField15_0 = $$createType30;
-        const $$createField23_0 = $$createType32;
-        const $$createField27_0 = $$createType34;
+        const $$createField11_0 = $$createType26;
+        const $$createField14_0 = $$createType28;
+        const $$createField16_0 = $$createType30;
+        const $$createField24_0 = $$createType32;
+        const $$createField28_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("signals" in $$parsedSource) {
-            $$parsedSource["signals"] = $$createField10_0($$parsedSource["signals"]);
+            $$parsedSource["signals"] = $$createField11_0($$parsedSource["signals"]);
         }
         if ("profiles" in $$parsedSource) {
-            $$parsedSource["profiles"] = $$createField13_0($$parsedSource["profiles"]);
+            $$parsedSource["profiles"] = $$createField14_0($$parsedSource["profiles"]);
         }
         if ("linkedin" in $$parsedSource) {
-            $$parsedSource["linkedin"] = $$createField15_0($$parsedSource["linkedin"]);
+            $$parsedSource["linkedin"] = $$createField16_0($$parsedSource["linkedin"]);
         }
         if ("judgement" in $$parsedSource) {
-            $$parsedSource["judgement"] = $$createField23_0($$parsedSource["judgement"]);
+            $$parsedSource["judgement"] = $$createField24_0($$parsedSource["judgement"]);
         }
         if ("match" in $$parsedSource) {
-            $$parsedSource["match"] = $$createField27_0($$parsedSource["match"]);
+            $$parsedSource["match"] = $$createField28_0($$parsedSource["match"]);
         }
         return new Person($$parsedSource as Partial<Person>);
     }
@@ -1203,6 +1215,12 @@ export class PersonDetail {
      * FitScore is the fit from 0 to 100, see store.Data.Fit.
      */
     "fit_score": number;
+
+    /**
+     * FitLevel is how good that fit is, strong, fair or weak, which the
+     * badge in the list is coloured by, see rubric.LevelOf.
+     */
+    "fit_level": rubric$0.Level;
     "connected": boolean;
     "signals": store$0.Signal[];
     "next_appearance": any;
@@ -1323,6 +1341,9 @@ export class PersonDetail {
         if (!("fit_score" in $$source)) {
             this["fit_score"] = 0;
         }
+        if (!("fit_level" in $$source)) {
+            this["fit_level"] = rubric$0.Level.$zero;
+        }
         if (!("connected" in $$source)) {
             this["connected"] = false;
         }
@@ -1400,42 +1421,42 @@ export class PersonDetail {
      * Creates a new PersonDetail instance from a string or object.
      */
     static createFrom($$source: any = {}): PersonDetail {
-        const $$createField10_0 = $$createType26;
-        const $$createField12_0 = $$createType28;
-        const $$createField14_0 = $$createType30;
-        const $$createField22_0 = $$createType32;
-        const $$createField26_0 = $$createType34;
-        const $$createField27_0 = $$createType35;
-        const $$createField30_0 = $$createType35;
-        const $$createField31_0 = $$createType37;
-        const $$createField35_0 = $$createType39;
+        const $$createField11_0 = $$createType26;
+        const $$createField13_0 = $$createType28;
+        const $$createField15_0 = $$createType30;
+        const $$createField23_0 = $$createType32;
+        const $$createField27_0 = $$createType34;
+        const $$createField28_0 = $$createType35;
+        const $$createField31_0 = $$createType35;
+        const $$createField32_0 = $$createType37;
+        const $$createField36_0 = $$createType39;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("signals" in $$parsedSource) {
-            $$parsedSource["signals"] = $$createField10_0($$parsedSource["signals"]);
+            $$parsedSource["signals"] = $$createField11_0($$parsedSource["signals"]);
         }
         if ("profiles" in $$parsedSource) {
-            $$parsedSource["profiles"] = $$createField12_0($$parsedSource["profiles"]);
+            $$parsedSource["profiles"] = $$createField13_0($$parsedSource["profiles"]);
         }
         if ("linkedin" in $$parsedSource) {
-            $$parsedSource["linkedin"] = $$createField14_0($$parsedSource["linkedin"]);
+            $$parsedSource["linkedin"] = $$createField15_0($$parsedSource["linkedin"]);
         }
         if ("judgement" in $$parsedSource) {
-            $$parsedSource["judgement"] = $$createField22_0($$parsedSource["judgement"]);
+            $$parsedSource["judgement"] = $$createField23_0($$parsedSource["judgement"]);
         }
         if ("match" in $$parsedSource) {
-            $$parsedSource["match"] = $$createField26_0($$parsedSource["match"]);
+            $$parsedSource["match"] = $$createField27_0($$parsedSource["match"]);
         }
         if ("appearances" in $$parsedSource) {
-            $$parsedSource["appearances"] = $$createField27_0($$parsedSource["appearances"]);
+            $$parsedSource["appearances"] = $$createField28_0($$parsedSource["appearances"]);
         }
         if ("affiliations" in $$parsedSource) {
-            $$parsedSource["affiliations"] = $$createField30_0($$parsedSource["affiliations"]);
+            $$parsedSource["affiliations"] = $$createField31_0($$parsedSource["affiliations"]);
         }
         if ("sightings" in $$parsedSource) {
-            $$parsedSource["sightings"] = $$createField31_0($$parsedSource["sightings"]);
+            $$parsedSource["sightings"] = $$createField32_0($$parsedSource["sightings"]);
         }
         if ("fit_parts" in $$parsedSource) {
-            $$parsedSource["fit_parts"] = $$createField35_0($$parsedSource["fit_parts"]);
+            $$parsedSource["fit_parts"] = $$createField36_0($$parsedSource["fit_parts"]);
         }
         return new PersonDetail($$parsedSource as Partial<PersonDetail>);
     }

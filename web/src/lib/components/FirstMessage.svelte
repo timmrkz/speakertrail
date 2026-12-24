@@ -272,7 +272,7 @@
      it never sits on the words under it unseen, and its states are every
      plain button's. */
   .box .copy {
-    position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border-color: transparent; color: var(--ink-2);
+    position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; background: var(--field); color: var(--ink-2);
     opacity: 0; pointer-events: none;
   }
   .box:hover .copy, .copy:focus-visible, .box .copy.copied { opacity: 1; pointer-events: auto; }

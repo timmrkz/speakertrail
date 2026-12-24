@@ -43,7 +43,7 @@
   const d = new Dictate({
     field: () => field,
     steps: () => steps,
-    changed: () => read(),
+    changed: (field) => read(field),
     problem: oops,
     pressed: () => unclear(),
     home: () => home(),
@@ -55,8 +55,8 @@
   }
 
   // The field's text, as it is sent.
-  const read = () => {
-    what = field.value
+  const read = (from = field) => {
+    what = from.value
     keepText()
   }
 

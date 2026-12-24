@@ -181,7 +181,7 @@
     <form class="paste" onsubmit={apply} novalidate>
       <label class="sr-only" for="round-text">A round from Claude</label>
       <textarea bind:this={field} bind:value={text} id="round-text" class="textarea" rows={text ? Math.min(14, text.split('\n').length + 1) : 2}
-        placeholder="Paste a round from Claude" spellcheck="false" autocomplete="off" maxlength="4000"
+        placeholder="Paste a round from Claude" spellcheck="false" autocomplete="off"
         oninput={() => problem.clear()} aria-invalid={problem.text ? 'true' : undefined} aria-describedby={problem.text ? 'round-err' : undefined}></textarea>
       <ProblemNote of={problem} id="round-err" />
       <!-- Apply comes with something to apply. -->

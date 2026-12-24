@@ -15,8 +15,8 @@ const (
 	redoIt UndoHow = "redo"
 )
 
-// appMenu is the menu Wails gives every app, with one change: Undo and
-// Redo in Edit belong to the app. Ported from FrameFairy's menu.go.
+// appMenu is the menu Wails gives every app, with two changes: View has
+// no Reload, and Undo and Redo in Edit belong to the app. Ported from FrameFairy's menu.go.
 //
 // The stock ones hand the keys to the web view, whose undo only knows
 // about text being typed, and on macOS the menu takes Cmd+Z before the
@@ -61,7 +61,15 @@ func appMenu(app *application.App) *application.Menu {
 		edit.AddSeparator()
 		edit.AddRole(application.SelectAll)
 	}
-	menu.AddRole(application.ViewMenu)
+	// The stock View menu without Reload and Force Reload. The window has
+	// nothing to load again, the app tells it whatever changes, and Cmd+R
+	// with the caret in a note threw the note away.
+	view := menu.AddSubmenu("View")
+	view.AddRole(application.ResetZoom)
+	view.AddRole(application.ZoomIn)
+	view.AddRole(application.ZoomOut)
+	view.AddSeparator()
+	view.AddRole(application.ToggleFullscreen)
 	menu.AddRole(application.WindowMenu)
 	menu.AddRole(application.HelpMenu)
 	return menu

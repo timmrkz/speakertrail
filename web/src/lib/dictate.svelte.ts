@@ -19,6 +19,7 @@ import { api, onDictation, onLoudness, type Dictation } from './api'
 import { caretBox } from './caret'
 import { changed, Dictating, edit, type Ask, type Span } from './dictating'
 import { revealed } from './reveal'
+import { endsOnQuit, underWay } from './typed.svelte'
 
 // The field's undo, which keeps a dictation as one step, see lib/undo.ts.
 // wrote hears of text the dictation put in, which is no step.
@@ -30,10 +31,13 @@ export type DictateSteps = {
 }
 
 export type DictateField = {
-  field: () => HTMLTextAreaElement
-  steps: () => DictateSteps
+  // The field, or nothing once it is off the page. The last words of a
+  // dictation are still written into it then, so whoever is told of the
+  // text is given the field.
+  field: () => HTMLTextAreaElement | null | undefined
+  steps: (field: HTMLTextAreaElement) => DictateSteps
   // The field's text changed, by what was said or by Undo.
-  changed: () => void
+  changed: (field: HTMLTextAreaElement) => void
   // A dictation ended, with every word in the field.
   ended?: () => void
   // What went wrong, in a sentence.
@@ -42,6 +46,9 @@ export type DictateField = {
   pressed?: () => void
   // Gives the focus back to the field when nothing has it.
   home: () => void
+  // What the field is part of, for whoever opens that again, see settled
+  // in lib/typed.svelte.ts.
+  of?: string
 }
 
 const sentence = (e: unknown) => {
@@ -73,9 +80,11 @@ export class Dictate {
   // answers before Listen does, so a press of Dictate can still be
   // waiting when the next one is made. Only the latest press takes
   // Listen's answer, and nothing from a finished recording is taken
-  // while the next one has no number yet.
+  // while the next one has no number yet, whoever's field it was in: the
+  // next person's notes can be dictated while the last one's words are
+  // still written down.
   private presses = 0
-  private past = 0
+  private static past = 0
   // The asks to settle or cut go to the Go side one at a time, in the
   // order they were made, and stopping waits for them. Each request runs
   // on a goroutine of its own there, so two Shift+Enters in quick
@@ -96,8 +105,12 @@ export class Dictate {
 
   constructor(private on: DictateField) {}
 
-  private get field() {
-    return this.on.field()
+  // The field a dictation is in stays its field once it is off the page.
+  // Opening the next person while the last words were written down took
+  // it away, and those words with it.
+  private held: HTMLTextAreaElement | undefined
+  private get field(): HTMLTextAreaElement {
+    return this.on.field() ?? this.held!
   }
 
   private ask(call: () => Promise<unknown>) {
@@ -153,6 +166,10 @@ export class Dictate {
   // runs, so it is read first.
   private show(d: Dictating, sel: Span) {
     const field = this.field
+    if (!field.isConnected) {
+      field.value = d.text
+      return
+    }
     const cs = getComputedStyle(field)
     const follow = field.scrollHeight - field.clientHeight - field.scrollTop <= parseFloat(cs.paddingBottom) + parseFloat(cs.lineHeight) / 2
     const top = field.scrollTop
@@ -161,7 +178,7 @@ export class Dictate {
     if (field.value !== d.text) {
       const [a, b, put] = changed(field.value, d.text)
       field.setRangeText(put, a, b)
-      this.on.steps().wrote?.()
+      this.on.steps(field).wrote?.()
     }
     if (field.selectionStart !== sel[0] || field.selectionEnd !== sel[1] || field.selectionDirection !== dir) field.setSelectionRange(sel[0], sel[1], dir)
     if (follow && d.end === d.text.length) this.scroll(this.place(d.end), top)
@@ -190,10 +207,10 @@ export class Dictate {
     const before = this.selection()
     if (d.inside(before)) return this.tell(d.settle())
     const sel = d.hear(this.pieces, m.hearing, before)
-    const steps = this.on.steps()
+    const steps = this.on.steps(this.field)
     for (const [a, b, n] of d.moves.splice(0)) steps.moved(a, b, n)
     this.show(d, sel)
-    this.on.changed()
+    this.on.changed(this.field)
   }
 
   // compose is the start of a letter put together from more than one
@@ -247,13 +264,13 @@ export class Dictate {
     const d = this.dictation
     this.dictation = null
     this.waited = null
-    if (!d) return this.on.changed()
+    if (!d) return this.on.changed(this.field)
     this.show(d, d.hear(said, '', this.selection(), true))
-    const steps = this.on.steps()
+    const steps = this.on.steps(this.field)
     steps.end(this.began, d.text)
     steps.wrote?.()
-    this.on.home()
-    this.on.changed()
+    if (this.field.isConnected) this.on.home()
+    this.on.changed(this.field)
     this.on.ended?.()
   }
 
@@ -261,10 +278,10 @@ export class Dictate {
   // stops it.
   follows(): () => void {
     const loudness = onLoudness((n) => {
-      if (this.listening && n.recording > this.past && (!this.recording || n.recording === this.recording)) this.loud = n.level
+      if (this.listening && n.recording > Dictate.past && (!this.recording || n.recording === this.recording)) this.loud = n.level
     })
     const dictation = onDictation((d) => {
-      if (!this.listening || d.recording <= this.past || (this.recording && d.recording !== this.recording)) return
+      if (!this.listening || d.recording <= Dictate.past || (this.recording && d.recording !== this.recording)) return
       if (d.error || d.ended) {
         if (d.error) this.on.problem(sentence(d.error))
         if (d.ended) this.note = sentence(d.ended) + '.'
@@ -277,11 +294,15 @@ export class Dictate {
       if ((d.asked ?? 0) < this.asked) return
       this.take(d)
     })
+    // Quitting ends it with what was said, as Enter does.
+    const quitting = endsOnQuit(() => void this.keep())
     return () => {
       loudness()
       dictation()
-      // A recording is not left running behind another page.
-      if (this.listening) api.CancelListening().catch(() => {})
+      quitting()
+      // A recording is not left running behind another page. What was said
+      // stays in the field it was said into, as after Enter.
+      void this.keep()
     }
   }
 
@@ -299,11 +320,11 @@ export class Dictate {
     this.told = Promise.resolve()
     // What is said goes where the cursor is, or where it was when the
     // button was pressed, which a textarea keeps.
-    const field = this.field
+    const field = (this.held = this.field)
     const at = field.selectionEnd
     this.dictation = new Dictating(field.value, at)
     this.began = field.value
-    this.on.steps().begin()
+    this.on.steps(field).begin()
     field.focus({ preventScroll: true })
     field.setSelectionRange(at, at)
     const press = ++this.presses
@@ -328,13 +349,15 @@ export class Dictate {
     this.listening = false
     this.loud = 0
     this.hearing = true
+    Dictate.past = Math.max(Dictate.past, this.recording)
     let written = () => {}
     this.writing = new Promise((done) => (written = done))
+    underWay(this.writing, this.on.of)
     try {
       await this.told
       // It may have stopped by itself just before, and then says why.
       const d = await api.StopListening()
-      this.past = Math.max(this.past, d.recording)
+      Dictate.past = Math.max(Dictate.past, d.recording)
       if (d.recording === this.recording) {
         this.pieces = d.said ?? this.pieces
         if (d.ended) this.note = sentence(d.ended) + '.'

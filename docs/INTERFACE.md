@@ -550,6 +550,16 @@ tokens at the top of `app.css`.
   window the app opens with, someone new then fits whole, and of someone with a first
   message at most the last lines of the fit are left to scroll.
   `walks/bridge/person.mjs` walks it.
+- **What was typed always stays.** A field that saves by itself, the
+  notes, the first message, a setting and where LinkedIn opens, keeps
+  its text in a `Typed`, `lib/typed.svelte.ts`, and saves when the caret
+  leaves it, when it goes with its page, and before the app quits. A
+  refusal leaves the words in the field with the reason beside it, and
+  Escape leaves the field through `stepOut` and saves, since on a Mac it
+  also ends Dictation. Cmd+Z takes the words back. WebKit tells a field
+  taken off the page nothing, no `blur`, so never save on `blur` alone.
+  The template saves each part whole, by its own queue in
+  `Template.svelte`, to the same rules (Tim, 24 December 2026).
 - **What went wrong says so at the control that failed.** Each place
   that can fail keeps a `Problem`, `lib/problem.svelte.ts`, and
   `ProblemNote.svelte` draws it there: a line of red words under a row of

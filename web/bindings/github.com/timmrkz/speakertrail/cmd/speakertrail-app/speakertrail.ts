@@ -143,13 +143,6 @@ export function CancelLanguageDownload(id: string): $CancellablePromise<void> {
 }
 
 /**
- * CancelListening drops the recording and what it heard.
- */
-export function CancelListening(): $CancellablePromise<void> {
-    return $Call.ByName("main.SpeakerTrail.CancelListening");
-}
-
-/**
  * CancelSpeechDownload stops the download id. What arrived stays.
  */
 export function CancelSpeechDownload(id: string): $CancellablePromise<void> {
@@ -764,6 +757,14 @@ export function Template(): $CancellablePromise<api$0.FirstMessageTemplate> {
  */
 export function TemplateExample(seed: number): $CancellablePromise<string> {
     return $Call.ByName("main.SpeakerTrail.TemplateExample", seed);
+}
+
+/**
+ * TypedSaved says the window has saved what was being typed, once it heard
+ * the app is quitting, which waits for it, see quit.go.
+ */
+export function TypedSaved(): $CancellablePromise<void> {
+    return $Call.ByName("main.SpeakerTrail.TypedSaved");
 }
 
 /**

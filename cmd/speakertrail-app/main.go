@@ -168,9 +168,14 @@ func main() {
 	appWindow.Store(window)
 	w.chrome.Store(watchChrome(func(c Chrome) { chromeAppEvent.to(tell, c) }, window))
 	// The report window goes when the app's window does, see bugs.go.
-	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
-		leave.closing()
-		report.closeWindow("app")
+	// The app's window stays until what is typed in it is saved, and goes
+	// with the app, see quit.go. A hook, since only a hook runs before
+	// Wails takes the window away and can keep it.
+	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if !leave.closeWindow() {
+			e.Cancel()
+		}
+		go report.closeWindow("app")
 	})
 	report.make = func(closed func()) (front, shut func()) {
 		return openReportWindow(app, window, report, func() {

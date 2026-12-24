@@ -2,7 +2,9 @@
   import { tick, untrack } from 'svelte'
   import { api, type LinkedinWhere } from '../api'
   import { bringIntoView, undoHistory } from '../history.svelte'
+  import { stepOut } from '../keys'
   import { errorText } from '../problem.svelte'
+  import { Typed } from '../typed.svelte'
   import Info from './Info.svelte'
 
   // Where the LinkedIn button opens a profile: the browser profile logged
@@ -12,13 +14,22 @@
   // Links open in. It saves the moment it is left or Enter is pressed, as
   // SettingRow does, and Undo in the Edit menu puts the one before it back.
   let where = $state<LinkedinWhere | null>(null)
-  let path = $state('')
-  let status = $state<'idle' | 'saving' | 'saved'>('idle')
   let error = $state('')
+  // The app reads the path as it was pasted and says what is wrong with
+  // it. See lib/typed.svelte.ts.
+  const path = new Typed('', {
+    write: async (text) => {
+      where = await api.SetLinkedin(text)
+      return where.path
+    },
+    refused: (e) => (error = errorText(e)),
+    clear: () => (error = ''),
+    what: () => 'Where LinkedIn opens',
+  })
 
   function show(w: LinkedinWhere) {
     where = w
-    path = w.path
+    path.hold(w.path)
   }
 
   // What Undo and Redo took back or did again shows at once. Only a
@@ -27,7 +38,6 @@
   $effect(() => {
     if (undoHistory.changed === undoneAt) return
     untrack(() => {
-      status = 'idle'
       error = ''
       api.Linkedin().then(show).catch((e) => (error = errorText(e)))
     })
@@ -51,27 +61,10 @@
     }
   }).catch((e) => (error = errorText(e)))
 
-  // The app reads the path as it was pasted and says what is wrong with it.
-  async function save(e?: Event) {
-    e?.preventDefault()
-    if (!where || status === 'saving' || path === where.path) return
-    status = 'saving'
-    error = ''
-    try {
-      show(await api.SetLinkedin(path))
-      status = 'saved'
-    } catch (err) {
-      status = 'idle'
-      path = where.path
-      error = errorText(err)
-    }
-  }
-
-  // Escape puts back what is saved.
-  function keydown(e: KeyboardEvent) {
-    if (e.key !== 'Escape') return
-    path = where?.path ?? ''
-    field?.blur()
+  // Enter saves too.
+  function save(e: Event) {
+    e.preventDefault()
+    void path.save()
   }
 </script>
 
@@ -89,14 +82,14 @@
         </span>
       </div>
       <div class="editor">
-        <input id="linkedin-profile" class="input" type="text" autocomplete="off" spellcheck="false" bind:this={field} bind:value={path}
+        <input id="linkedin-profile" class="input" type="text" autocomplete="off" spellcheck="false" bind:this={field} bind:value={path.text}
           disabled={!where} placeholder="Paste the Profile Path from chrome://version" aria-invalid={error ? 'true' : undefined}
-          oninput={() => { status = 'idle'; error = '' }} onblur={() => save()} onkeydown={keydown} />
+          oninput={() => path.typed()} onblur={path.save} onkeydown={stepOut} />
       </div>
       <p class="foot small" aria-live="polite">
         {#if error}<span class="field-error">{error}</span>
-        {:else if status === 'saving'}<span class="faint">Saving</span>
-        {:else if status === 'saved'}<span class="faint">Saved</span>{/if}
+        {:else if path.state === 'saving'}<span class="faint">Saving</span>
+        {:else if path.state === 'saved'}<span class="faint">Saved</span>{/if}
       </p>
     </form>
   </div>

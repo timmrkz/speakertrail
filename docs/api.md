@@ -598,8 +598,10 @@ FrameFairy does. The first press only asks, Press ⌘Q again to quit, for
 three seconds, the way Chrome does, on every page and whether a run goes
 or not. A click or Escape takes the question away, and the next press
 asks again. The second press says Quitting while the app stops a run that
-goes and puts a ready build in place, and then it goes. Closing the
-window quits without asking, and so does **Relaunch** on the Updates
+goes and puts a ready build in place, and then it goes. Before it stops
+anything it waits until the window has saved what was being typed, for
+five seconds at most. Closing the
+window quits without asking, the window there until the app goes, and so does **Relaunch** on the Updates
 page, which was asked for with a click. So does a logout, restart or
 shutdown of the Mac, which a question would cancel. The stopping happens
 away from the main thread, see `cmd/speakertrail-app/quit.go`.
@@ -609,7 +611,11 @@ The Go side tells the page on the Wails event called `quit`,
 question stays, and `{"what": "going"}` once the app is on its way out.
 The page answers with the app's own call
 `StayOpen()`, the question taken away, with Escape or a click,
-so the next Cmd+Q asks again rather than quitting.
+so the next Cmd+Q asks again rather than quitting. On `going` it lets go
+of the field with the caret in it, ends a dictation, and calls
+`TypedSaved()` once all of it is saved. A logout, restart or shutdown
+waits for nothing. View in the menu has no Reload, which threw away what
+was being typed.
 
 ## Exclusions
 
@@ -678,7 +684,7 @@ After the round the four parts add up to 100, each gives more than the
 next, and a signal gives at most what Who they are gives.
 A search has only letters, digits, spaces and hyphens, never names
 LinkedIn, and is not there already. A round adds at most 10 searches, has
-at most 40 lines of 120 characters, and a kind it pauses is asked for by
+at most 60 lines of 120 characters, and a kind it pauses is asked for by
 some search. A round with the number of one in place is refused.
 
 `TakeBackRound(n)` undoes the newest round and answers
@@ -1204,7 +1210,10 @@ the microphone sits in the field's top right corner. It shows while the
 pointer is on the notes or the keyboard on it, and while it listens and
 writes (Tim, 6 December 2026, #185). What it hears and why it stopped
 stand on the line over the notes, where Saved does.
-What is said in the notes is saved once the dictation ends.
+What is said in the notes is saved once the dictation ends. Opening
+another person ends it too, and its last words go into the notes they
+were said for, also when they are written down only after that. Opened again
+before those words are in, the notes take no typing until they are.
 
 Dictate's calls are the app's own. See `cmd/speakertrail-app/listen.go`.
 
@@ -1214,7 +1223,6 @@ Dictate's calls are the app's own. See `cmd/speakertrail-app/listen.go`.
 | `StopListening()` | closes it and answers what was said, `{"recording": 3, "said": ["…"], "hearing": ""}` |
 | `SettleListening(recording, pieces, text)` | the window took those pieces into its field |
 | `BreakListening(recording, pieces)` | the window took them in and moved on, so the next piece starts afresh |
-| `CancelListening()` | closes it and drops what was heard |
 
 While the microphone is open, how loud it is goes out as the Wails event
 `loudness`, `{"recording": 3, "level": 0.4}`, and each piece the speech

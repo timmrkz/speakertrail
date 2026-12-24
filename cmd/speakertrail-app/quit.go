@@ -14,13 +14,21 @@ import (
 // Ported from FrameFairy's cmd/framefairy-app/quit.go at abb9007, issue
 // #17. What differs: the question is taken away by the call StayOpen,
 // the question carries how long it stays,
-// a logout, restart or shutdown of the Mac quits without asking, and
+// a logout, restart or shutdown of the Mac quits without asking,
+// quitting waits until the window has saved what was being typed, closing
+// the app's window goes the same way, with the window there until then, and
 // closeDown stops what Speaker Trail starts, a run, a draft, a judging,
 // a download of a model, a dictation and a build waiting to go in place.
 
 // quitAgain is how long the second Cmd+Q has to come after the first. The
 // interface shows the question for as long, told with it, see Quitting.
 const quitAgain = 3 * time.Second
+
+// typedWait is how long quitting waits for the window to say it has saved
+// what was being typed, see TypedSaved. The window answers in a moment, or
+// once the last words of a dictation are written down. One that hangs
+// never does, and must not keep the app open.
+const typedWait = 5 * time.Second
 
 // Quitting is what the interface hears on the Wails event called quit:
 // "ask" for the question, with how long it stays, and "going" once the
@@ -73,9 +81,8 @@ type leaving struct {
 	now   func() time.Time
 	going bool
 	gone  bool
-	// windowGone is set once the app's window is closing. Nobody can press
-	// Cmd+Q a second time into a window that is no longer there.
-	windowGone bool
+	// typed is closed once the window has saved what was being typed.
+	typed chan struct{}
 
 	// asked says whether the quitting was asked for in the app already, by
 	// Relaunch on the Updates page, which quits into the new build and has
@@ -116,21 +123,36 @@ func (l *leaving) shouldQuit() bool {
 		return true
 	case l.going:
 		return false
-	case !l.windowGone && !l.asked() && l.clock().Sub(l.askedAt) > quitAgain:
+	case !l.asked() && l.clock().Sub(l.askedAt) > quitAgain:
 		l.askedAt = l.clock()
 		l.say(quitAsk)
 		return false
 	}
+	l.leave()
+	return false
+}
+
+// leave starts the way out, under the lock.
+func (l *leaving) leave() {
 	l.going = true
+	l.typed = make(chan struct{})
+	typed := l.typed
 	l.say(quitGoing)
 	go func() {
+		// A note, a setting or a first message saves as its field is
+		// left, and Cmd+Q with the caret in it left nothing, so what was
+		// typed was gone. The window leaves the field once it hears
+		// "going", and says when all of it is saved.
+		select {
+		case <-typed:
+		case <-time.After(typedWait):
+		}
 		l.stop()
 		l.mu.Lock()
 		l.gone = true
 		l.mu.Unlock()
 		l.quit()
 	}()
-	return false
 }
 
 // stay is the question taken away, with Escape or a click. The next Cmd+Q
@@ -145,12 +167,26 @@ func (l *leaving) stay() {
 	}
 }
 
-// closing is the app's window on its way. The app quits after it without
-// asking.
-func (l *leaving) closing() {
+// saved is the window saying it has saved what was being typed.
+func (l *leaving) saved() {
 	l.mu.Lock()
-	l.windowGone = true
-	l.mu.Unlock()
+	defer l.mu.Unlock()
+	if l.typed != nil {
+		close(l.typed)
+		l.typed = nil
+	}
+}
+
+// closeWindow is the app's window closed, which quits without asking. It
+// says whether the window may go. Not yet, at first: it goes with the app,
+// once what was being typed is saved.
+func (l *leaving) closeWindow() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.going {
+		l.leave()
+	}
+	return l.gone
 }
 
 // closeDown is the one way the app stops everything it started, on the

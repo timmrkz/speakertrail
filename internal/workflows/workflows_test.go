@@ -280,6 +280,10 @@ type step struct {
 	With  map[string]string `yaml:"with"`
 	Env   map[string]string `yaml:"env"`
 	If    string            `yaml:"if"`
+	// Timeout is the step's own limit in minutes, 0 for none.
+	Timeout int `yaml:"timeout-minutes"`
+	// Forgiven is continue-on-error, nil when the step does not say it.
+	Forgiven any `yaml:"continue-on-error"`
 }
 
 // allSteps reads every step of the workflows and of the actions of our

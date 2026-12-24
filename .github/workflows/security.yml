@@ -11,7 +11,9 @@
 # Tim: GitHub tells whoever watches the repository.
 #
 # Ported from FrameFairy's security.yml. What differs: every job has a
-# limit, as all of ours do. No step makes an interface to embed, since
+# limit, as all of ours do, and every scan a shorter one: GitHub calls a
+# job over its limit cancelled, which tell does not hear, and a step over
+# its limit failed, which it does. No step makes an interface to embed, since
 # web/dist/.keep is in the repository. What osv-scanner found is read by
 # speakertrail-release malicious, not by grep in a step, and a change to
 # it starts the check. The Node comes from the Actions cache by its
@@ -76,7 +78,10 @@ jobs:
           restore-keys: go-v1-go-${{ runner.os }}-
       # Pinned like everything else here. Raising it is a line in a pull
       # request, where it can be read first.
+      # It reads the Linux build, so the files only a Mac builds are not in
+      # it, see Keeping up in docs/BUILD.md and #240.
       - name: govulncheck
+        timeout-minutes: 3
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
       # OSV's database lists the packages known to be malicious, the MAL
       # entries, which govulncheck and npm audit do not read. After
@@ -86,6 +91,7 @@ jobs:
       # there. The version here is the one the image must have.
       - name: osv-scanner
         if: ${{ !cancelled() }}
+        timeout-minutes: 1
         run: go run ./cmd/speakertrail-release malicious -scanner "$SPEAKERTRAIL_CI_TOOLS/osv-scanner-2.7.1/osv-scanner" go.mod web/package-lock.json
 
   npm:
@@ -112,6 +118,7 @@ jobs:
       # package-lock.json locks it with everything it brings. Installed
       # without running any package's scripts, since only audit-ci runs.
       - name: npm audit
+        timeout-minutes: 3
         working-directory: web
         run: |
           npm ci --ignore-scripts --no-audit --no-fund

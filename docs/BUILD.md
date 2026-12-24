@@ -284,7 +284,10 @@ FrameFairy's Keeping up (Tim, 4 December 2026).
   scan made once is out of date the week after. Any of them failing is a
   red check. govulncheck reports only what the code really calls, so a
   module that is listed and never compiled in, of which Wails brings
-  several, is not a finding. npm audit runs through audit-ci, one of the
+  several, is not a finding. It reads the Linux build, so what only a Mac
+  builds, our `_darwin.go` files and Wails' Mac window among it, is not
+  scanned yet, #240, and Dependabot's alerts, which go by `go.mod` alone,
+  are what tells of a flaw there. npm audit runs through audit-ci, one of the
   interface's own packages, so `web/package-lock.json` locks it with
   everything it brings and Dependabot keeps it current like the rest. It
   fails on every warning, low ones too, in what ships and in the build

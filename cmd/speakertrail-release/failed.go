@@ -19,12 +19,11 @@ import (
 // line to it as a comment, so the issue reads as the history of the
 // nights that failed. Nothing closes it but the fix, because a run that
 // passes the next night says nothing about why one failed.
-
 //
 // Ported from FrameFairy's cmd/framefairy-release/failed.go, see its
 // docs/decisions/2026-11-21-a-failed-night-tells-of-itself.md. The label
 // is security where FrameFairy's is tests, since security.yml is the one
-// workflow on a schedule here.
+// workflow here that tells of itself so.
 
 // failureHub is what telling of a failure asks of GitHub, so a test can
 // stand in for it.
@@ -45,10 +44,12 @@ type job struct {
 	name, url string
 }
 
-// failedLabels are the labels the issue opens with: a security hole is
-// critical, see the collaboration skill, and one pull request is the size
-// a fix usually is.
-var failedLabels = []string{"security", "priority/critical", "size/medium"}
+// failedLabels are the labels the issue opens with. Important where
+// FrameFairy's is critical: the app runs only on Tim's Mac, so a fix may
+// wait its week (Tim, 4 December 2026), and a scan also fails when its
+// database does not answer. One pull request is the size a fix usually
+// is.
+var failedLabels = []string{"security", "priority/important", "size/medium"}
 
 // failedTitle is the issue's title for a workflow, which is how the next
 // failure finds it again.

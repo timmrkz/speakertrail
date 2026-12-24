@@ -21,6 +21,8 @@ type calling struct {
 		If          string            `yaml:"if"`
 		Uses        string            `yaml:"uses"`
 		Permissions map[string]string `yaml:"permissions"`
+		Timeout     int               `yaml:"timeout-minutes"`
+		Forgiven    any               `yaml:"continue-on-error"`
 		Steps       []step            `yaml:"steps"`
 	} `yaml:"jobs"`
 }
@@ -142,7 +144,10 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 // files of Go and of the interface each start security.yml on a pull
 // request, and so does the CI image, whose Go and osv-scanner it runs.
 // All three scanners run, over both lock files where a scanner is told
-// which, and no failure of one is passed over. Ours, FrameFairy has no
+// which, and no failure of one is passed over: none is switched off or
+// forgiven, and each is stopped by a limit of its own before its job's.
+// GitHub calls a job over its limit cancelled, which is no failure to the
+// job tell, and a step over its limit failed. Ours, FrameFairy has no
 // such test.
 func TestWhatWeDependOnIsScanned(t *testing.T) {
 	t.Parallel()
@@ -157,10 +162,11 @@ func TestWhatWeDependOnIsScanned(t *testing.T) {
 	// reads none, so none belongs in ci.yml's filter goread, which starts
 	// a Mac, see TestWhatAGoTestReadsStartsIt.
 	for folder, files := range map[string][]string{
-		"":                   {"go.mod", "go.sum"},
-		"web/":               {"package.json", "package-lock.json", "audit-ci.jsonc"},
-		"docker/ci/":         {"Dockerfile"},
-		".github/workflows/": {"security.yml"},
+		"":                          {"go.mod", "go.sum"},
+		"web/":                      {"package.json", "package-lock.json", "audit-ci.jsonc"},
+		"docker/ci/":                {"Dockerfile"},
+		".github/workflows/":        {"security.yml"},
+		"cmd/speakertrail-release/": {"malicious.go"},
 	} {
 		for _, file := range files {
 			if !slices.Contains(paths, folder+file) {
@@ -168,17 +174,26 @@ func TestWhatWeDependOnIsScanned(t *testing.T) {
 			}
 		}
 	}
-	for _, scan := range []struct{ job, name, run string }{
-		{"go", "govulncheck", "go run golang.org/x/vuln/cmd/govulncheck@v"},
-		{"go", "osv-scanner", "go run ./cmd/speakertrail-release malicious -scanner "},
-		{"npm", "npm audit", "npx --no-install audit-ci --config audit-ci.jsonc"},
+	limits := map[string]int{}
+	for _, scan := range []struct{ job, name, when, run string }{
+		{"go", "govulncheck", "", "go run golang.org/x/vuln/cmd/govulncheck@v"},
+		// After govulncheck even when that failed.
+		{"go", "osv-scanner", "${{ !cancelled() }}", "go run ./cmd/speakertrail-release malicious -scanner "},
+		{"npm", "npm audit", "", "npx --no-install audit-ci --config audit-ci.jsonc"},
 	} {
 		i := slices.IndexFunc(wf.Jobs[scan.job].Steps, func(s step) bool { return s.Name == scan.name })
 		if i < 0 {
 			t.Errorf("the job %s of security.yml has no step %s", scan.job, scan.name)
 			continue
 		}
-		run := wf.Jobs[scan.job].Steps[i].Run
+		job, s := wf.Jobs[scan.job], wf.Jobs[scan.job].Steps[i]
+		if job.If != "" || s.If != scan.when || job.Forgiven != nil || s.Forgiven != nil {
+			t.Errorf("%s in security.yml may be left out or fail unheard: its job runs if %q, its step if %q, and continue-on-error is %v and %v", scan.name, job.If, s.If, job.Forgiven, s.Forgiven)
+		}
+		if limits[scan.job] += s.Timeout; s.Timeout == 0 || limits[scan.job] >= job.Timeout {
+			t.Errorf("%s in security.yml may take %d minutes of its job's %d with the scans before it, so its job can end first, as cancelled, and tell nobody", scan.name, limits[scan.job], job.Timeout)
+		}
+		run := s.Run
 		if !strings.Contains(run, scan.run) || strings.Contains(run, "||") {
 			t.Errorf("the step %s of security.yml does not run %q and fail with it: %s", scan.name, scan.run, run)
 		}

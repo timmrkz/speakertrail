@@ -81,14 +81,16 @@ for (const width of [1280, 390]) {
   })
 }
 
-// The space over and under each line between days, from the list or the
-// filters over it to its box, and from its box to the list under it.
+// The space over and under each line between days, from the filters or the
+// words of the last row over it to its box, and from its box to the first
+// name under it. A row has no box a person sees, so its words count.
 const spaces = (page) => page.locator('main .rows-wrap').evaluate((wrap) => {
   const filters = document.querySelector('main .controls').lastElementChild.getBoundingClientRect()
   return [...wrap.querySelectorAll(':scope > .day')].map((day) => {
     const r = day.getBoundingClientRect()
-    const over = day.previousElementSibling?.getBoundingClientRect() ?? filters
-    return { day: day.textContent.trim(), over: r.top - over.bottom, under: day.nextElementSibling.getBoundingClientRect().top - r.bottom }
+    const last = [...(day.previousElementSibling?.querySelectorAll('.prow .sub') ?? [])].at(-1)
+    const over = last?.getBoundingClientRect() ?? filters
+    return { day: day.textContent.trim(), over: r.top - over.bottom, under: day.nextElementSibling.querySelector('.prow .who').getBoundingClientRect().top - r.bottom }
   })
 })
 const gapPage = (page) => page.evaluate(() => {
@@ -101,8 +103,8 @@ const gapPage = (page) => page.evaluate(() => {
 })
 
 // Tim, 7 December 2026: the line between two days had 20 px over it and
-// 8 under it. Every line stands --gap-page from the list over it, or the
-// filters when it comes first, and from the list under it.
+// 8 under it. Every line stands --gap-page from the words over it, or the
+// filters when it comes first, and from the name under it.
 for (const width of [1280, 390]) {
   await walk(`At ${width} px, every line between days has the same space over and under it, the first under the filters too`, async (browser) => {
     const page = await browser.newPage({ viewport: { width, height: 800 } })

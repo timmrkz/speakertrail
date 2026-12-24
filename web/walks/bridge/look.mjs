@@ -269,6 +269,68 @@ for (const theme of ['light', 'dark']) {
   })
   walks.push({
     theme,
+    name: `In ${theme}, everything on a row of People reads in every state, open or not, and a strong and a fair fit wear a badge`,
+    async run(page) {
+      // The fit at the end of the open row read at 4.49 to 1 in light and
+      // 3.65 in dark before 24 December 2026, which no walk saw: it only
+      // read the row's own colour. The app says how good a fit is, so its
+      // answer is given each level here, to three people one after another.
+      const levels = [['strong', 76], ['fair', 52], ['weak', 31]]
+      await page.route(`**${callPath('People')}`, async (route) => {
+        const answer = await route.fetch()
+        const body = await answer.json()
+        const verdicts = [{ verdict: 'ask', label: 'Worth asking' }, { verdict: 'maybe', label: 'Maybe' }, { verdict: 'no', label: 'Not for the podcast' }]
+        await route.fulfill({ response: answer, json: { ...body, people: body.people.map((p, i) => {
+          const [fit_level, fit_score] = levels[i % 3]
+          return { ...p, fit_level, fit_score, not_judged: false, judgement: { ...verdicts[i % 3], why: 'Invented', rejected: false, times: 1 } }
+        }) } })
+      })
+      const wrong = []
+      const read = (row) => row.evaluate((row) => {
+        const { bytes, over, ground, contrast } = window.look
+        const under = ground(row)
+        return [...row.querySelectorAll('b, .sub, .verdict, .fit')].map((e) => ({
+          what: e.classList.contains('fit') ? `the fit ${e.textContent.replace(/\D/g, '')}` : e.textContent.trim().slice(0, 24),
+          ink: contrast(over(bytes(getComputedStyle(e).color), ground(e)), ground(e)),
+          badge: e.classList.contains('fit') ? ground(e).join() !== under.join() : null,
+        }))
+      })
+      await page.goto(`${url}/app/people`)
+      await page.locator('.prow').first().waitFor()
+      await page.evaluate(helpers)
+      for (const [i, [level]] of levels.entries()) {
+        const row = page.locator('.prow').nth(i)
+        for (const open of [false, true]) {
+          if (open) {
+            await row.click()
+            await page.locator('.person .connect').waitFor()
+          }
+          await still(page)
+          const states = {}
+          await page.mouse.move(1, 1)
+          states['at rest'] = await read(row)
+          await row.hover()
+          states['under the pointer'] = await read(row)
+          await page.mouse.down()
+          states.pressed = await read(row)
+          await page.mouse.move(1, 1)
+          await page.mouse.up()
+          for (const [state, parts] of Object.entries(states)) {
+            const at = `on a row with a ${level} fit, ${open ? 'open' : 'not open'}, ${state}`
+            if (parts.length !== 4) wrong.push(`${at}: ${parts.length} parts, not the name, the line, the verdict and the fit`)
+            for (const p of parts) {
+              if (p.ink < 4.5) wrong.push(`${at}: ${p.what} reads at ${p.ink.toFixed(2)} to 1`)
+              if (p.badge !== null && p.badge !== (level !== 'weak')) wrong.push(`${at}: ${p.what} ${p.badge ? 'wears a badge' : 'wears no badge'}`)
+            }
+          }
+          if (open) await page.keyboard.press('Escape')
+        }
+      }
+      return wrong.join('\n\t')
+    },
+  })
+  walks.push({
+    theme,
     name: `In ${theme}, the controls of Settings and Searches read in every state, and chosen is the same tint as in People`,
     async run(page) {
       await page.goto(`${url}/app/settings`)
@@ -551,9 +613,13 @@ walks.push({
       const pane = await box('.list-pane')
       const search = await box('.controls > :first-child')
       const filter = await box('.controls > :nth-child(2)')
-      const list = await box('.rows-wrap .list')
+      // A row lies on the page with no box round it, so what stands under
+      // the filter is its first name.
+      const first = await box('.rows-wrap .prow .who')
+      const [row1, row2] = [await box('.rows-wrap .list:has(li + li) li:nth-child(1) .prow'), await box('.rows-wrap .list:has(li + li) li:nth-child(2) .prow')]
       near(`${at}, the space over the search field`, search.top - pane.top, gap)
-      near(`${at}, the space between the filter and the list`, list.top - filter.bottom, gap)
+      near(`${at}, the space between the filter and the first name`, first.top - filter.bottom, gap)
+      near(`${at}, the space between two rows, so the one under the pointer never touches the one open`, row2.top - row1.bottom, await token('--gap-inset'))
       await page.locator('.prow').first().click()
       await page.locator('.person .connect').waitFor()
       await still(page)
@@ -580,7 +646,7 @@ walks.push({
         if (size.width === 1280) {
           near(`${at}, the top of the person's buttons against the filter's`, row.top, filter.top)
           near(`${at}, the height of the person's buttons against the filter's`, row.height, filter.height)
-          near(`${at}, the top of what follows the buttons against the list's`, next.top, list.top)
+          near(`${at}, the top of what follows the buttons against the first name's`, next.top, first.top)
         }
       }
       for (const [where, ready] of [['/app/searches', 'main button.btn.primary'], ['/app/settings', '#linkedin-profile:enabled'], ['/app/updates', 'main button.act']]) {

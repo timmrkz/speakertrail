@@ -42,7 +42,7 @@
   --soft: #d3e5ea;
   --chosen: #d3e5ea;
   --chosen-ink: #17505f;
-  --good: #1f6b48;
+  --good: #1b6342;
   --good-soft: #dcefe5;
   --warn: #8a5100;
   --warn-soft: #f6ead4;
@@ -143,6 +143,9 @@
      state, see walks/bridge/look.mjs. */
   --chosen-hover: color-mix(in srgb, var(--ink) 4%, var(--chosen));
   --chosen-press: color-mix(in srgb, var(--ink) 8%, var(--chosen));
+  /* The red for words on a row, a shade toward the ink, since a row takes
+     tints --bad alone does not read on. */
+  --bad-ink: color-mix(in srgb, var(--bad) 80%, var(--ink));
   /* The accent under the pointer and pressed moves toward the ink: darker
      in light, lighter in dark, so it reads as a change in both. */
   --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--ink));
@@ -202,7 +205,7 @@
     --warn-soft: #38361f;
     --bad: #ff7b7b;
     --bad-soft: #3d2526;
-    --scrim: rgba(0, 0, 0, .6);
+    --scrim: rgba(0, 0, 0, .55);
     --sheen: color-mix(in srgb, var(--bg) 26%, var(--accent));
   }
 }
@@ -238,7 +241,7 @@
   --warn-soft: #38361f;
   --bad: #ff7b7b;
   --bad-soft: #3d2526;
-  --scrim: rgba(0, 0, 0, .6);
+  --scrim: rgba(0, 0, 0, .55);
   --sheen: color-mix(in srgb, var(--bg) 26%, var(--accent));
 }
 

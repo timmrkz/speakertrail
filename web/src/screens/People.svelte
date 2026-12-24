@@ -904,10 +904,10 @@
   }
   .prow .fit.strong { background: var(--accent); color: var(--accent-ink); }
   .prow .fit.fair { background: var(--soft); color: var(--chosen-ink); }
-  /* On the tint of the open row the quiet ones take a step up, or they
-     would go under in it. */
+  /* On the tint of the open row, and of one pressed, the quiet ones take a
+     step up, or they would go under in it. */
   .prow[aria-current="true"] .fit.fair { background: color-mix(in srgb, var(--chosen-ink) 16%, var(--chosen)); }
-  .prow[aria-current="true"] .fit.weak { color: var(--ink-2); }
+  .prow:is([aria-current="true"], :active) .fit.weak { color: var(--ink-2); }
   .dot.new { width: 7px; height: 7px; background: var(--accent); }
   .sub { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .connected { color: var(--good); font-weight: 600; }
@@ -919,8 +919,8 @@
      tick, of a cross, or of the line itself for maybe. */
   .verdict { font-weight: 600; }
   .verdict.ask { color: var(--good); }
-  .verdict.no { color: var(--bad); }
-  .sub.bad { color: var(--bad); }
+  .verdict.no { color: var(--bad-ink); }
+  .sub.bad { color: var(--bad-ink); }
   /* The word of the search where the profile or the notes have it, in
      the weight of the name, never a colour of its own. */
   .sub mark { background: none; color: var(--ink); font-weight: 600; }

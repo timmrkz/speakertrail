@@ -221,7 +221,8 @@ messages, pull request text, code comments and chat replies.
 - Colours and sizes come from the tokens in `web/src/app.css`, in both
   themes. Tabular figures for times and counts.
 - **Flat.** No shadows, no blur, no glassy edges, solid colours in both
-  themes (Tim, 21 November 2026). Hover, pressed, chosen and greyed out
+  themes (Tim, 21 November 2026). No box round a list and no line round a
+  button or a field, they are fills (Tim, 24 December 2026). Hover, pressed, chosen and greyed out
   come from the state tokens in `app.css`, the same for every control.
 - **Quiet marks.** No lines or patterns in the background. A button in
   focus wears a ring in its own colour, a field in use keeps the grey

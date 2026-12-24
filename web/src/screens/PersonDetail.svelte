@@ -598,7 +598,7 @@
   .box:has(.notes) { --problem-end: 38px; }
   .mic { position: absolute; right: 4px; top: 4px; opacity: 0; pointer-events: none; }
   .box:hover .mic, .mic:has(:global(:focus-visible)), .mic.on { opacity: 1; pointer-events: auto; }
-  .mic :global(.dictate) { width: 30px; height: 30px; background: var(--field); color: var(--ink-2); }
+  .mic :global(.dictate) { width: 30px; height: 30px; --btn: var(--field); color: var(--ink-2); }
   .mic :global(.dictate.listening) { color: var(--link); }
   .rejected { color: var(--ink-3); }
   .paste-hint { color: var(--bad); }

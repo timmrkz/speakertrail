@@ -15,6 +15,7 @@ import (
 // memory, and what was done to it, in order.
 type fakeIssues struct {
 	jobs   map[int64][]job // a run to its jobs that failed
+	lost   map[int64][]job // a run to its jobs that got no machine
 	issues map[string]int  // the open issues a workflow opened, by title
 	down   bool
 	did    []string
@@ -29,6 +30,8 @@ func (f *fakeIssues) failing() error {
 }
 
 func (f *fakeIssues) failedJobs(run int64) ([]job, error) { return f.jobs[run], f.failing() }
+
+func (f *fakeIssues) noMachine(run int64) ([]job, error) { return f.lost[run], f.failing() }
 
 func (f *fakeIssues) openIssue(title string) (int, error) { return f.issues[title], f.failing() }
 
@@ -106,6 +109,25 @@ func TestEachWorkflowFailsInAnIssueOfItsOwn(t *testing.T) {
 	}
 }
 
+// After a merge, a run that got no Mac is no failure to fix, so nothing is
+// told. One in which a test failed too is told, by what failed.
+func TestARunThatGotNoMacIsNotToldAsAFailure(t *testing.T) {
+	t.Parallel()
+	gh := &fakeIssues{
+		jobs: map[int64][]job{6: {{name: "go", url: "https://j/1"}}},
+		lost: map[int64][]job{5: {{name: "macos"}}, 6: {{name: "macos"}}},
+	}
+	for _, run := range []string{"5", "6"} {
+		if err := failed(gh, "CI", "https://github.com/o/r/actions/runs/"+run, "c", night, &strings.Builder{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(gh.did) != 1 || !strings.HasPrefix(gh.did[0], `open #1 "CI failed on main" [tests priority/important size/medium]`) ||
+		!strings.Contains(gh.did[0], "failed [`go`](https://j/1)\n") {
+		t.Errorf("GitHub was asked %q, want one issue, for the run whose test failed", gh.did)
+	}
+}
+
 // The command fails with GitHub down, so the run stays red and its log
 // says why, and refuses an address that names no run.
 func TestTellingAFailureFailsLoudly(t *testing.T) {
@@ -151,7 +173,7 @@ func TestTheRESTClientTellsAFailure(t *testing.T) {
 	}))
 	defer srv.Close()
 	gh := &restGitHub{api: srv.URL, repo: "o/r", token: "token", client: srv.Client()}
-	if jobs, err := gh.failedJobs(6); err != nil || fmt.Sprint(jobs) != "[{go https://j/1} {image https://j/3}]" {
+	if jobs, err := gh.failedJobs(6); err != nil || fmt.Sprint(jobs) != "[{0 go https://j/1} {0 image https://j/3}]" {
 		t.Errorf("the failed jobs are %v, %v", jobs, err)
 	}
 	if n, err := gh.openIssue("Security failed on main"); err != nil || n != 7 {

@@ -17,6 +17,7 @@ type calling struct {
 	On          any               `yaml:"on"`
 	Permissions map[string]string `yaml:"permissions"`
 	Jobs        map[string]struct {
+		Name        string            `yaml:"name"`
 		Needs       any               `yaml:"needs"`
 		If          string            `yaml:"if"`
 		Uses        string            `yaml:"uses"`
@@ -73,7 +74,12 @@ var tellsItself = map[string]string{
 // failed.go in cmd/speakertrail-release. Ported from FrameFairy, but for
 // tellsItself: publish.yml runs twice an hour here and tells of a publish
 // that failed itself.
-func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
+//
+// ci.yml tells of itself the same way, though it runs on every push:
+// after a merge nobody waits on main's run either. On 9 December 2026 two
+// pull requests, each green alone, left main with a test that did not
+// compile, and it stayed so for three days.
+func TestARunOnMainThatFailsTellsOfItself(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", ".github", "workflows")
 	tellYML := readCalling(t, filepath.Join(root, "tell.yml"))
@@ -95,11 +101,11 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 	for _, f := range files {
 		wf := readCalling(t, f)
 		on, _ := wf.On.(map[string]any)
-		if _, ok := on["schedule"]; !ok {
+		name := filepath.Base(f)
+		if _, ok := on["schedule"]; !ok && name != "ci.yml" {
 			continue
 		}
 		scheduled++
-		name := filepath.Base(f)
 		tell, ok := wf.Jobs["tell"]
 		if tellsItself[name] != "" {
 			if ok {
@@ -109,7 +115,7 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 			continue
 		}
 		if !ok {
-			t.Errorf("%s runs on a schedule and has no job tell, so a failure on main reaches nobody", name)
+			t.Errorf("%s runs on main where nobody waits on it and has no job tell, so a failure on main reaches nobody", name)
 			continue
 		}
 		needs := words(tell.Needs)
@@ -136,7 +142,7 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 		t.Errorf("tellsItself names %d workflows, and %d of them run on a schedule", len(tellsItself), exempt)
 	}
 	if scheduled == exempt {
-		t.Error("found no workflow on a schedule that tells of itself, and security.yml is one")
+		t.Error("found no workflow that tells of itself, and security.yml is one")
 	}
 }
 

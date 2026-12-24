@@ -7,8 +7,9 @@
 # also tests every Go package on the Mac, see the job macos. Ported from
 # FrameFairy, which works the same way.
 #
-# No branch rule requires a check, so nothing waits on a job that was
-# never started.
+# Main's branch rule requires one check, CI passed, the job passed below,
+# which stands for every job but macos and is there whichever of them a
+# change started. A run that fails on main opens an issue, the job tell.
 name: CI
 
 on:
@@ -327,3 +328,33 @@ jobs:
           key: go-v1-macos-${{ runner.os }}-${{ github.sha }}
           save: ${{ github.ref == 'refs/heads/main' }}
 
+  # Whether a pull request may go in, by one name, which main's branch
+  # rule requires. Skipped when nothing failed, which GitHub counts as
+  # passed, so a run that passed, and a change that starts no job, waits
+  # for no runner here. It runs, and fails, when a job before it failed or
+  # was stopped, by its limit too. Not macos: a Mac is scarce, and a run
+  # that gets none in 15 minutes would hold up a change that is fine. See
+  # internal/workflows/ci_test.go, which holds it to every other job.
+  passed:
+    name: CI passed
+    needs: [changes, web, image, bridge, go]
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: A job failed or was stopped
+        run: exit 1
+
+  # After a merge nobody waits on main's run, so one that fails tells of
+  # itself in an issue, see tell.yml. A run that a newer push stopped is
+  # no failure, and one that got no Mac is not told either: night.yml
+  # makes up for it.
+  tell:
+    needs: [changes, web, image, bridge, go, macos, passed]
+    if: failure() && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      attestations: read
+    uses: ./.github/workflows/tell.yml

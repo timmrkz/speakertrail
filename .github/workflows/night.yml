@@ -1,0 +1,62 @@
+# Runs main's Mac tests again when they got no Mac.
+#
+# GitHub's Apple silicon Macs are scarce. A job that gets none in 15
+# minutes is cancelled, and main's run is red with nothing wrong in the
+# code: 8 of main's 15 red runs of December 2026. The job macos is also
+# what tests every Go package on a Mac after a merge, so without it a
+# failure only a Mac shows goes unseen. Trying again at once rarely helps,
+# since a shortage lasts hours, so this tries at night, twice.
+#
+# speakertrail-release mac-again decides, see macagain.go: only main's
+# newest run, and only when its macos got no Mac. GitHub runs that job
+# again in the same run, which turns green, or tells of itself in an
+# issue when the tests fail, by the run's own job tell. Ours, FrameFairy
+# tests on a Mac every night.
+name: Night
+
+on:
+  schedule:
+    # Off the full hour, when GitHub starts the most and drops some.
+    - cron: "23 1 * * *"
+    - cron: "53 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: night
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To run a job again.
+      actions: write
+      # To check main's signature on the release tool.
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # main's signed build of the tool, since the token here writes, see
+      # .github/actions/release-tool.
+      - uses: ./.github/actions/release-tool
+      - name: Main's Mac tests again, when they got no Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: speakertrail-release mac-again
+
+  tell:
+    needs: [mac]
+    if: failure() && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      attestations: read
+    uses: ./.github/workflows/tell.yml

@@ -250,16 +250,14 @@
 {/if}
 
 <style>
-  .group { display: grid; gap: 10px; }
-  .group h2 { font-size: 15px; margin: 0; }
   .headrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .headrow .ask { align-self: flex-start; margin: 1px 1px 0 0; }
-  .paste { display: grid; gap: var(--gap-control); padding: 0 0 12px; min-width: 0; }
+  .paste { display: grid; gap: var(--gap-control); padding: var(--row-top) 0 var(--row-bottom); min-width: 0; }
   /* Claude's block reads as it was written, line for line. */
   .paste .textarea, .text { font-family: var(--mono); font-size: 13px; line-height: 1.55; }
   .paste .textarea { display: block; width: 100%; resize: vertical; }
   .end { display: flex; justify-content: flex-end; }
-  .pad { padding: 12px 0; margin: 0; }
+  .pad { padding: var(--row-top) 0 var(--row-bottom); margin: 0; }
   .tab { font-variant-numeric: tabular-nums; }
   /* A round is one line: its number, what it did, and the day at the end. */
   .round summary { display: flex; align-items: center; gap: 8px; padding-block: 10px; cursor: pointer; list-style: none; min-width: 0; }
@@ -281,7 +279,7 @@
   /* All rounds leads on to the sheet, the way a row in the Mac's own
      settings leads on, as Downloaded models does. */
   .disclose { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 10px; border: none; background: transparent; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer; }
-  .now { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 0; min-width: 0; }
+  .now { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: var(--row-top) 0 var(--row-bottom); min-width: 0; }
   .now .what { display: grid; gap: 1px; min-width: 0; flex: 1 1 220px; }
   .now .what b { font-weight: 600; }
   .now .sub { color: var(--ink-2); overflow-wrap: anywhere; }

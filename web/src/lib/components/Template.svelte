@@ -365,7 +365,6 @@
 </section>
 
 <style>
-  .template h2 { font-size: 15px; margin: 0; }
   .headrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .headrow .ask { align-self: flex-start; margin: 1px 1px 0 0; }
   .example { display: grid; gap: 8px; min-width: 0; }
@@ -392,7 +391,7 @@
   .variation .btn { flex: none; }
   /* The new box lines up with those above, where their × is. */
   .variation .room { flex: none; width: var(--control-h); }
-  .add-part { display: flex; gap: var(--gap-control); padding: 6px 0; min-width: 0; }
+  .add-part { display: flex; gap: var(--gap-control); padding: 6px 0 0; min-width: 0; }
   .add-part .input { flex: 1; min-width: 0; }
   .add-part .btn { flex: none; }
   .reset { justify-self: start; }

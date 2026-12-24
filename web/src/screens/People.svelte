@@ -908,6 +908,12 @@
      step up, or they would go under in it. */
   .prow[aria-current="true"] .fit.fair { background: color-mix(in srgb, var(--chosen-ink) 16%, var(--chosen)); }
   .prow:is([aria-current="true"], :active) .fit.weak { color: var(--ink-2); }
+  /* A phone-wide row has no room to spare beside its line, so there the
+     badge stands on the name's row alone. */
+  @media (max-width: 520px) {
+    .prow > .sub { grid-column: 1 / -1; }
+    .prow .fit { grid-row: 1; }
+  }
   .dot.new { width: 7px; height: 7px; background: var(--accent); }
   .sub { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .connected { color: var(--good); font-weight: 600; }

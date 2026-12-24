@@ -294,15 +294,13 @@
 {/if}
 
 <style>
-  .group { display: grid; gap: 10px; }
-  .group h2 { font-size: 15px; margin: 0; }
   /* The heading with its info mark at the far end, as in FrameFairy. */
   .headrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .headrow .ask { align-self: flex-start; margin: 1px 1px 0 0; }
   /* The same row as every other setting, see SettingRow, with the mark
      before it that LogsRow's toasts have. */
   .setting {
-    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; padding-block: 12px; align-items: center;
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; padding-block: var(--row-top) var(--row-bottom); align-items: center;
   }
   .info { display: grid; gap: 2px; min-width: 0; }
   .desc { font-weight: 500; font-size: 14px; }

@@ -274,14 +274,17 @@ tokens at the top of `app.css`.
   Downloaded models in Settings, reaches `--row-in` out past its words
   with the class `out`, so its ground under the pointer stands clear of
   them and the words still line up with the page.
-- **One solid accent button in a place.** Connect on a person, Add on
-  Searches. Run stands beside a person with Connect in it, so it wears
-  `soft`, the accent's quiet sibling. Every other button is plain.
+- **One solid accent button in a place.** The one thing done there, like
+  Connect on a person, Add on Searches, Relaunch on Updates or Report.
+  Run stands beside a person with Connect in it, so it wears `soft`, the
+  accent's quiet sibling. The other buttons are plain.
 - **The fit is a badge.** At the right end of a row on People the number
   stands in the accent when the fit is strong, in `--soft` when it is
   fair, and plain below, so the ones worth opening are seen before a
   number is read. The app says which it is, `fit_level`, see
-  [api.md](api.md#people), and the window only colours it.
+  [api.md](api.md#people), and the window only colours it. It stands in
+  the middle of the row's two lines, and in a phone-wide window on the
+  name's line alone, so the line under it keeps its width.
 - **Dark has one warm colour.** Its greys have no colour of their own, and
   what is chosen is a grey too, since a tint of the amber over a dark
   ground turns brown. A warning is a yellow well away from the amber.
@@ -373,23 +376,27 @@ tokens at the top of `app.css`.
   and the first section on the line the first name starts on. A row has
   no box, so what counts as its edge is its words: what stands over a
   list of people takes `--row-pad`, the row's own room over its name, off
-  its `--gap-page`. Tim marked each
+  its `--gap-page`. In a list with hairlines the first row has no room
+  over its words and the last none under them, see `--row-y`, so every
+  space on a page runs from words to words, as the walk measures it. Tim marked each
   place it was off on a screenshot testing #60 on 21 November 2026, and
   `walks/bridge/look.mjs` measures them at 1280 and 390 px.
-- **Every list looks the same.** People, Searches and Settings read in
-  one centred column, `--col-w`, with the controls above a `.list` of
-  rows, each a name over one line of what is known, with what is
-  connected in green at its start. A person's row is a link as a whole,
+- **Every list looks the same, but for the people.** People,
+  Searches and Settings read in one centred column, `--col-w`, with the
+  controls above a `.list` of rows, each a name over one line of what is
+  known, with what is connected in green at its start. A person's row is a link as a whole,
   so it has a tint with round corners in place of the hairline, and the
   rows stand `--gap-inset` apart, so the one under the pointer never
-  touches the one open. Tim asked for one look for all lists
-  on 14 November 2026.
+  touches the one open. Tim asked for one look for all lists on 14
+  November 2026, and picked the mock-up with this one difference on 24
+  December.
 - **New comes a day at a time.** People opens on New, the newest day
   first and the best fit first within it, with no order to pick. Each
   day is a `.list` of its own, under a line that says how many days ago
   it came in, "1 day", "2 days", centred on a hairline, with
   `--gap-page` from the words over it and the name under it, and from the
-  filters where it comes first (Tim, 7 December 2026). The last 24 hours have no line above them.
+  filters where it comes first (Tim, 7 December 2026). The last 24
+  hours have no line above them.
   New holds everyone open, with no cutoff in days, so every profile can
   be found there. The app gives each person's `day`, see
   [api.md](api.md#people), and `walks/bridge/order.mjs` measures it at
@@ -406,9 +413,8 @@ tokens at the top of `app.css`.
 - **Two gaps between controls, and no others.** Two controls side by
   side or one over the other, the buttons of a row, a field and its
   button, the search, the order and Run, stand `--gap-control` apart.
-  The items that share one ground, the segments of a choice and the
-  pages in the sidebar, stand `--gap-inset` apart and as far in from
-  their ground's edge, so the one under the pointer never touches the
+  The items that belong to one choice, its segments, the pages in the
+  sidebar and the rows of People, stand `--gap-inset` apart, so the one under the pointer never touches the
   one chosen. Tim found them touching, and buttons 6, 8 or 10 px apart,
   testing #46, issue #63. Two rows of controls, like the search, the
   order and Run over the filter on People, stand `--gap-control` apart

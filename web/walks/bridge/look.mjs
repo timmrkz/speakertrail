@@ -652,11 +652,22 @@ walks.push({
       for (const [where, ready] of [['/app/searches', 'main button.btn.primary'], ['/app/settings', '#linkedin-profile:enabled'], ['/app/updates', 'main button.act']]) {
         await page.goto(`${url}${where}`)
         await page.locator(ready).first().waitFor()
+        // From words or a control to the next, since a list has no box and
+        // the room inside its rows would hide a wrong gap. A row that
+        // takes a ground under the pointer, .out, counts by its words, and
+        // a heading with its info mark as one line.
         const m = await page.evaluate(() => {
           const main = document.querySelector('main').getBoundingClientRect()
-          const kids = [...document.querySelector('.page-body').children].filter((k) => k.getBoundingClientRect().height > 0).map((k) => k.getBoundingClientRect())
-          return { top: kids[0].top - main.top, left: kids[0].left - main.left, gaps: kids.slice(1).map((k, i) => k.top - kids[i].bottom) }
+          const seen = (k) => {
+            const parts = [k, ...k.querySelectorAll('*')].filter((e) => (e.matches('button:not(.out), a, input, textarea, .headrow') || !e.childElementCount) && !e.closest('svg')
+              && !e.parentElement.closest('button:not(.out), a, .headrow') && e.checkVisibility() && getComputedStyle(e).position !== 'absolute').map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0)
+            return { top: Math.min(...parts.map((r) => r.top)), bottom: Math.max(...parts.map((r) => r.bottom)), left: Math.min(...parts.map((r) => r.left)) }
+          }
+          const kids = [...document.querySelector('.page-body').children].filter((k) => k.getBoundingClientRect().height > 0).map(seen)
+          const heads = [...document.querySelectorAll('.page-body .group')].filter((g) => g.querySelector('h2') && g.children[1]).map((g) => ({ what: g.querySelector('h2').textContent, gap: seen(g.children[1]).top - g.children[0].getBoundingClientRect().bottom }))
+          return { top: kids[0].top - main.top, left: kids[0].left - main.left, gaps: kids.slice(1).map((k, i) => k.top - kids[i].bottom), heads }
         })
+        for (const h of m.heads) near(`${at} on ${where}, the space under the heading ${h.what}`, h.gap, await token('--gap-group'))
         near(`${at} on ${where}, the space over the first control`, m.top, gap)
         if (size.width === 390) near(`${at} on ${where}, the inset on the left`, m.left, pad)
         m.gaps.forEach((g, i) => near(`${at} on ${where}, the space over section ${i + 2}`, g, gap))

@@ -192,8 +192,8 @@ messages, pull request text, code comments and chat replies.
   (Tim, testing #46 on 21 November 2026).
 - **Controls in one row have the same size.** No one-off sizes.
 - **Two gaps between controls.** `--gap-control` between two controls,
-  `--gap-inset` between items on one ground, like the segments of a
-  choice and the pages in the sidebar (Tim, 21 November 2026, #63).
+  `--gap-inset` between items of one choice, like its segments, the pages
+  in the sidebar and the rows of People (Tim, 21 November 2026, #63).
 - **What cannot be taken back asks first.** Everything else saves at once
   and is undone with a click. No save buttons, except a form that adds
   something new.
@@ -222,7 +222,7 @@ messages, pull request text, code comments and chat replies.
   themes. Tabular figures for times and counts.
 - **Flat.** No shadows, no blur, no glassy edges, solid colours in both
   themes (Tim, 21 November 2026). No box round a list and no line round a
-  button or a field, they are fills (Tim, 24 December 2026). Hover, pressed, chosen and greyed out
+  button or a field, as in the mock-up Tim picked on 24 December 2026. Hover, pressed, chosen and greyed out
   come from the state tokens in `app.css`, the same for every control.
 - **Quiet marks.** No lines or patterns in the background. A button in
   focus wears a ring in its own colour, a field in use keeps the grey

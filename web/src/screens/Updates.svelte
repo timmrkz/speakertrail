@@ -246,7 +246,7 @@
 </div>
 
 <style>
-  .item { display: flex; align-items: center; gap: 12px; padding: 14px 0; min-height: 64px; box-sizing: border-box; min-width: 0; }
+  .item { display: flex; align-items: center; gap: 12px; padding: var(--row-top) 0 var(--row-bottom); min-width: 0; }
   .words { display: grid; gap: 3px; min-width: 0; flex: 1; }
   /* The build is the head of the page, so its version is set larger. */
   .version { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

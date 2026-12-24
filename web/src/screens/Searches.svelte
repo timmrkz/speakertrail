@@ -200,7 +200,7 @@
   .summary { font-size: 13px; color: var(--ink-2); }
   .search {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center;
-    padding: 10px 0;
+    padding: var(--row-top) 0 var(--row-bottom);
   }
   .what { display: grid; gap: 1px; min-width: 0; }
   .what b { font-weight: 600; }

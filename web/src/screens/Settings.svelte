@@ -136,7 +136,6 @@
 </div>
 
 <style>
-  .group h2 { font-size: 15px; margin: 0; }
   /* The heading with its info mark at the far end, as on the model rows. */
   .headrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .headrow .ask { align-self: flex-start; margin: 1px 1px 0 0; }

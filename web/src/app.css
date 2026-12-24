@@ -101,8 +101,8 @@
   /* Two gaps and no others between controls. --gap-control stands between
      two controls side by side or one over the other: the buttons of a
      row, a field and its button, the search, the order and Run over a
-     list. --gap-inset stands between the items that share one ground and
-     round them, the segments of a choice and the pages in the sidebar, so
+     list. --gap-inset stands between the items that belong to one choice,
+     its segments, the pages in the sidebar and the rows of People, so
      the one under the pointer never touches the one chosen. Tim asked for
      one gap everywhere on 21 November 2026, see walks/bridge/look.mjs. */
   --gap-control: 8px;
@@ -113,6 +113,8 @@
      stands over or under a list takes --row-pad off its --gap-page. */
   --row-pad: 8px;
   --row-in: 12px;
+  /* And over and under the words of a row with hairlines. */
+  --row-y: 12px;
 
   /* The states of every control, mixed from the theme's own colours so
      the one rule holds in light and in dark.
@@ -335,6 +337,13 @@ button { -webkit-tap-highlight-color: transparent; }
   pointer-events: none;
 }
 .list > * + * { margin-top: var(--line-w); }
+/* A row keeps --row-y over and under its words, from the hairlines. The
+   first has none over it and the last none under it, since no box is
+   there to hold it: what stands over and under a list is measured from
+   its words, on every page. */
+.list > * { --row-top: var(--row-y); --row-bottom: var(--row-y); }
+.list > :first-child { --row-top: 0px; }
+.list > :last-child { --row-bottom: 0px; }
 /* A row that can be pressed reaches out past its words, so its ground
    under the pointer stands clear of them while they line up with the rest
    of the page. */
@@ -342,6 +351,8 @@ button { -webkit-tap-highlight-color: transparent; }
   --out: var(--row-in); width: calc(100% + 2 * var(--row-in)); margin-inline: calc(-1 * var(--row-in)); padding-inline: var(--row-in);
   border-radius: 8px;
 }
+/* Its ground is seen, so it keeps its room, and gives it back outside. */
+.list > .out:last-child { --row-bottom: var(--row-y); margin-bottom: calc(-1 * var(--row-y)); }
 .row-btn {
   display: grid; width: 100%; padding: 12px 16px; border: 0; background: none; text-align: left; cursor: pointer;
   gap: 12px; align-items: center; color: inherit; font: inherit; text-decoration: none;
@@ -456,7 +467,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .chip[aria-pressed="true"] { background: var(--chosen); color: var(--chosen-ink); }
 .chip[aria-pressed="true"]:hover { background: var(--chosen-hover); }
 .chip[aria-pressed="true"]:active { background: var(--chosen-press); }
-.chip .num { font-size: 12px; opacity: .7; }
+.chip .num { font-size: 12px; }
 @media (max-width: 760px) {
   .chips.scroll {
     flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;

@@ -42,6 +42,6 @@
   .lines { display: grid; gap: 8px; }
   .lines .skel { height: 14px; }
   .lines .skel.sm { height: 11px; }
-  .line-row { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding: 10px 0; align-items: center; }
+  .line-row { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding: var(--row-top) 0 var(--row-bottom); align-items: center; }
   .dot { width: 36px; height: 36px; border-radius: 50%; }
 </style>

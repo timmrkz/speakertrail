@@ -127,7 +127,7 @@
     height: 32px; padding: 0 2px 0 12px; border-radius: 999px; background: var(--btn);
     font-size: 13px; font-weight: 600; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
   }
-  .phrase .num { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
+  .phrase .num { font-size: 12px; font-variant-numeric: tabular-nums; }
   .remove {
     width: 28px; height: 28px; border-radius: 50%; border: 0; background: none; color: var(--ink-3); cursor: pointer;
     display: inline-grid; place-items: center; flex: none;

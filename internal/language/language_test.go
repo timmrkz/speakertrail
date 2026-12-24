@@ -219,6 +219,43 @@ func TestReadStream(t *testing.T) {
 	}
 }
 
+// A server that is gone, or goes in the middle of an answer, is one that
+// stopped answering, so a draft and the judging let go of it and the next
+// ask has a new one. One that answers with an error is not.
+func TestAServerThatIsGoneStoppedAnswering(t *testing.T) {
+	const hi = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\n"
+	for _, tc := range []struct {
+		name    string
+		answer  http.HandlerFunc
+		stalled bool
+	}{
+		{"gone", nil, true},
+		{"gone before it answers", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, true},
+		{"gone in the middle", func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, hi)
+			w.(http.Flusher).Flush()
+			panic(http.ErrAbortHandler)
+		}, true},
+		{"ends without an end", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, hi) }, true},
+		{"an error", func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, `{"error":{"message":"too long"}}`, http.StatusBadRequest)
+		}, false},
+		{"an error in the stream", func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, "data: {\"error\":{\"message\":\"out of memory\"}}\n\n")
+		}, false},
+	} {
+		srv := httptest.NewServer(tc.answer)
+		if tc.answer == nil {
+			srv.Close()
+		}
+		_, err := AskFor(t.Context(), nil, &Server{URL: srv.URL}, []Message{{Role: "user", Content: "?"}}, nil, nil)
+		srv.Close()
+		if err == nil || errors.Is(err, ErrStalled) != tc.stalled {
+			t.Errorf("%s: %v, stopped answering %v, want %v", tc.name, err, !tc.stalled, tc.stalled)
+		}
+	}
+}
+
 // The host from several goroutines at once: one load for one model, every
 // holder gets the same server, and the server stops only once the last
 // let go and the wait ran out, or the app quits.

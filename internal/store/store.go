@@ -53,10 +53,10 @@ const TextsName = "profile-texts.json"
 // another pull request Tim tries, saves the one file without them, and
 // whom the model rejected or Tim took back from it would be judged again.
 // Such a build never touches this file, so opening the app's file brings
-// back what it dropped, see readJudgements. Builds since 24 December 2026
-// keep what they do not know, so this is for those before. Tim chose it on 4 December
-// 2026, after one evening of trying builds lost 34 rejections and 10
-// verdicts.
+// back what it dropped, see readJudgements. A build with
+// internal/unknown drops nothing, so this is for those without. Tim
+// chose it on 4 December 2026, after one evening of trying builds lost 34
+// rejections and 10 verdicts.
 const JudgementsName = "judgements.json"
 
 // judgementsFile is what JudgementsName holds.

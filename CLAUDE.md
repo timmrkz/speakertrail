@@ -298,7 +298,8 @@ messages, pull request text, code comments and chat replies.
 - **A build keeps what it does not know.** Every struct in the app's
   files holds `Unknown`, see `internal/unknown`, held by
   `TestEverySavedStructKeepsUnknownFields`. Whoever takes a saved field
-  away drops it by name where the file is read.
+  away drops it by name where the file is read. A saved field never
+  changes its type or meaning under the same name, it gets a new name.
 - **Short updates.** The file is written on every change, so nothing
   slow, above all no call to Exa, happens inside `Store.Update`.
 - `make lint` must pass: `gofmt`, `go vet` and `.golangci.yml`. Our code

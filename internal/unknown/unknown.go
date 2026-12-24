@@ -23,7 +23,10 @@ import (
 //
 // A field a newer build took away on purpose stays in them for good, so
 // whoever takes a saved field away drops it with Without where the file is
-// read.
+// read. So does one a pull request saved that never came to main, which is
+// why a saved field never changes its type or its meaning under the same
+// name: a file that holds the other one could not be read. It gets a new
+// name.
 type Fields map[string]json.RawMessage
 
 // Without gives f without the named fields.

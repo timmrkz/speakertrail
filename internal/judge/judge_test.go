@@ -486,6 +486,36 @@ func TestAModelThatAnswersNobodyEndsTheJob(t *testing.T) {
 	}
 }
 
+// Only people in a row end the job, so some here and there on a long list,
+// more of them than giveUpAfter, never do.
+func TestPeopleWithoutAnAnswerApartDoNotEndTheJob(t *testing.T) {
+	r := newRig(t)
+	var ids []int64
+	if err := r.st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Gründer Köln", 0, t0)
+		for i := range 4 * giveUpAfter {
+			name := "Probe " + strings.Repeat("a", i+1)
+			text := "# " + name
+			if i%giveUpAfter == 0 {
+				text += "\n\nZu lang"
+			}
+			p, _ := d.AddFound(store.Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-%d", i), Name: name, Headline: name, Text: text}, s, 1, t0)
+			ids = append(ids, p.ID)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.refuse = map[string]error{"Zu lang": errors.New("the language model reported an error: too long")}
+	if _, err := r.j.Start("open", ids); err != nil {
+		t.Fatal(err)
+	}
+	r.j.Wait()
+	if now := r.j.Now(); now.State != "done" || now.Done != 12 || now.Failed != 4 {
+		t.Errorf("ended as %+v, want 12 done and 4 of them failed", now)
+	}
+}
+
 // A very long note is cut, so it never pushes the profile out of what the
 // model can read.
 func TestALongNoteIsCut(t *testing.T) {

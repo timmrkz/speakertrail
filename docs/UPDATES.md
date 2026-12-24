@@ -356,12 +356,14 @@ build before and the copies go.
   not say they started, puts the build before and the files back the
   same way, and opens it.
 
-The files go back with the build, because a build made before 24
-December 2026 drops the fields it does not know when it writes, and any
-build refuses a file of a newer `store.Version`. A build made since keeps
-what it does not know and writes it back, `internal/unknown`, so trying a
-pull request without a field main has loses nothing. Only the files on that list go back, and one it had
-none of is removed. A build before without the list looked for the
+The files go back with the build, because a build without
+`internal/unknown` (#243) drops the fields it does not know when it
+writes, and any build refuses a file of a newer `store.Version`. A build
+that has it writes them back as they are, so trying a pull request that
+lacks a field of main's loses nothing. A pull request is built as its
+branch is, not merged with main, so an open one has it only once main is
+merged into it. Only the files on that list go back, and one it had none
+of is removed. A build before without the list looked for the
 first two alone, so `judgements.json` stays as the build on trial left
 it, rather than lose every judgement. A build that did not start is written down in
 `update-failed.json`, and the app never takes it again by itself. Check

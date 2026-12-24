@@ -360,15 +360,15 @@ func TestTheCIImageAndCloudSessionsBringTheGoOfGoMod(t *testing.T) {
 	}
 }
 
-// The CI image carries golangci-lint at the version the Makefile pins,
-// and CI refuses to fetch one the image lacks. So a version raised in one
-// place and not the other turns this test red on the pull request that
-// raises it, rather than the go job after the merge. Ported from
-// FrameFairy.
+// The CI image carries the checkers at the versions the Makefile and
+// security.yml need, and CI refuses to fetch one the image lacks. So a
+// version raised in one place and not the other turns this test red on
+// the pull request that raises it, rather than the go job or the weekly
+// scan after the merge. Ported from FrameFairy.
 //
-// On the real disk: what is read is the repository's own Makefile and CI
-// image.
-func TestTheCIImageCarriesTheGolangciLintTheMakefilePins(t *testing.T) {
+// On the real disk: what is read is the repository's own Makefile, CI
+// image and workflow.
+func TestTheCIImageCarriesTheCheckersCIRuns(t *testing.T) {
 	t.Parallel()
 	read := func(name ...string) string {
 		b, err := os.ReadFile(filepath.Join(append([]string{"..", ".."}, name...)...))
@@ -379,18 +379,24 @@ func TestTheCIImageCarriesTheGolangciLintTheMakefilePins(t *testing.T) {
 	}
 	docker := read("docker", "ci", "Dockerfile")
 	if !regexp.MustCompile(`(?m)^ENV SPEAKERTRAIL_CI_TOOLS=/opt/ci-tools$`).MatchString(docker) {
-		t.Error("the CI image does not say where golangci-lint is, ENV SPEAKERTRAIL_CI_TOOLS=/opt/ci-tools")
+		t.Error("the CI image does not say where its checkers are, ENV SPEAKERTRAIL_CI_TOOLS=/opt/ci-tools")
 	}
-	carries := "none"
-	if m := regexp.MustCompile(`/opt/ci-tools/golangci-lint-(\d+\.\d+\.\d+)/golangci-lint`).FindStringSubmatch(docker); m != nil {
-		carries = m[1]
+	carries := map[string]string{}
+	for _, m := range regexp.MustCompile(`/opt/ci-tools/([a-z-]+)-(\d+\.\d+\.\d+)/`).FindAllStringSubmatch(docker, -1) {
+		carries[m[1]] = m[2]
 	}
-	pins := "none"
-	if m := regexp.MustCompile(`(?m)^GOLANGCI_LINT_VERSION := (\S+)$`).FindStringSubmatch(read("Makefile")); m != nil {
-		pins = m[1]
-	}
-	if carries != pins {
-		t.Errorf("the Makefile pins golangci-lint %s, and the CI image carries %s", pins, carries)
+	for _, need := range []struct{ tool, where, text, pin string }{
+		{"golangci-lint", "the Makefile", read("Makefile"), `(?m)^GOLANGCI_LINT_VERSION := (\S+)$`},
+		{"osv-scanner", "security.yml", read(".github", "workflows", "security.yml"), `\$SPEAKERTRAIL_CI_TOOLS/osv-scanner-(\d+\.\d+\.\d+)/osv-scanner`},
+	} {
+		m := regexp.MustCompile(need.pin).FindStringSubmatch(need.text)
+		if m == nil {
+			t.Errorf("%s pins no %s, so this test reads it wrong", need.where, need.tool)
+			continue
+		}
+		if carries[need.tool] != m[1] {
+			t.Errorf("%s needs %s %s, and the CI image carries %q", need.where, need.tool, m[1], carries[need.tool])
+		}
 	}
 }
 
@@ -559,7 +565,7 @@ func TestOnlyTheImageJobWritesPackages(t *testing.T) {
 		}
 		check(name, wf.Permissions, name == "ci-image.yml")
 		for job, j := range wf.Jobs {
-			check(name+"'s job "+job, j.Permissions, name == "ci-image.yml" || name == "ci.yml" && job == "image")
+			check(name+"'s job "+job, j.Permissions, name == "ci-image.yml" || (name == "ci.yml" || name == "security.yml") && job == "image")
 		}
 	}
 }

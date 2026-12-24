@@ -1,0 +1,131 @@
+# Keeping up with what is found in the code we ship but did not write.
+#
+# On a pull request that changes the Go modules, the interface's
+# packages or the CI image, whose Go it scans with, and on main every
+# Monday: govulncheck over the Go code, which
+# reports only what the code really calls, npm audit over the
+# interface's packages, through audit-ci, which lets through only the
+# warnings web/audit-ci.jsonc names, and osv-scanner over both,
+# which fails on a package known to be malicious. Any failing is a red
+# check. A run that fails on main opens an issue, which is what reaches
+# Tim: GitHub tells whoever watches the repository.
+#
+# Ported from FrameFairy's security.yml. What differs: every job has a
+# limit, as all of ours do. No step makes an interface to embed, since
+# web/dist/.keep is in the repository. What osv-scanner found is read by
+# speakertrail-release malicious, not by grep in a step, and a change to
+# it starts the check. The Node comes from the Actions cache by its
+# version, as in ci.yml's job web. Its job upstream, which says when what
+# Dependabot cannot move is behind, is not ported yet, #240.
+# See Keeping up in docs/BUILD.md.
+name: Security
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - go.mod
+      - go.sum
+      - web/package.json
+      - web/package-lock.json
+      - web/audit-ci.jsonc
+      - docker/ci/Dockerfile
+      - cmd/speakertrail-release/malicious.go
+      - .github/workflows/security.yml
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the check of the one before. The
+# weekly run is never stopped.
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/ci-image.yml
+
+  # In the CI image with the checkers, see ci-image.yml, because
+  # govulncheck compiles the app's package, which needs GTK and WebKit,
+  # and the image carries osv-scanner.
+  go:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    container:
+      image: ${{ needs.image.outputs.checkers }}
+      options: --init
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The Go the CI image brings, the one go.mod names, and the modules
+      # from their cache. The build cache is the one ci.yml's go job saved
+      # on main, in the same image, which compiles what govulncheck reads.
+      - uses: ./.github/actions/prepare
+        with:
+          key: go-v1-go-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v1-go-${{ runner.os }}-
+      # Pinned like everything else here. Raising it is a line in a pull
+      # request, where it can be read first.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+      # OSV's database lists the packages known to be malicious, the MAL
+      # entries, which govulncheck and npm audit do not read. After
+      # govulncheck even when that failed. A flaw is govulncheck's and npm
+      # audit's to judge, see malicious.go in cmd/speakertrail-release. A
+      # release from GitHub, in the CI image, checked against its sha256
+      # there. The version here is the one the image must have.
+      - name: osv-scanner
+        if: ${{ !cancelled() }}
+        run: go run ./cmd/speakertrail-release malicious -scanner "$SPEAKERTRAIL_CI_TOOLS/osv-scanner-2.7.1/osv-scanner" go.mod web/package-lock.json
+
+  npm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Node as ci.yml's job web takes it.
+      - id: node
+        run: echo "version=$(cat .node-version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+          key: node-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.version }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # Everything, not only what ships: the build tools make the bundle
+      # that does. Every warning fails, low ones too, but for the ones
+      # audit-ci.jsonc lets through by number and path, each with why.
+      # audit-ci is IBM's, one of the interface's packages, so
+      # package-lock.json locks it with everything it brings. Installed
+      # without running any package's scripts, since only audit-ci runs.
+      - name: npm audit
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install audit-ci --config audit-ci.jsonc
+
+  # A run that fails on main tells of itself, in an issue of its own, see
+  # tell.yml. A run by hand on a branch is its session's to read, and a
+  # run that was stopped is no failure.
+  tell:
+    needs: [image, go, npm]
+    if: failure() && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      attestations: read
+    uses: ./.github/workflows/tell.yml

@@ -207,7 +207,7 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
 `connected` says whether Tim connected with the person on LinkedIn.
 `run_id` is the run that brought them in, by a search or a link, or 0.
 People marks whom the going run, or the one that just ended, brought.
-`age` in `linkedin` is about how old they are now, from `born_about`, as
+`age` in `linkedin` is about how old they are now, `store.Person.Age`, as
 the fit counts it, null when not known. Once the language model judged
 them, `born_about`, `age` and `age_reason` are its age, see
 [Judging](#judging), and `age_from_model` is true. `age_at_least` is true

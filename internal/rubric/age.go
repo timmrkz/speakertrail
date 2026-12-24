@@ -645,9 +645,9 @@ func aboutOf(text string) string {
 }
 
 // agePassage says how old a person likely is and why.
-func agePassage(born int, reason string, year int) string {
+func agePassage(age int, reason string) string {
 	if OnlyYounger(reason) {
-		return fmt.Sprintf("%s, so at least %d", reason, year-born)
+		return fmt.Sprintf("%s, so at least %d", reason, age)
 	}
-	return fmt.Sprintf("%s, so about %d", reason, year-born)
+	return fmt.Sprintf("%s, so about %d", reason, age)
 }

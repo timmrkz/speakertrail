@@ -311,7 +311,7 @@ func listPerson(p *store.Person, fit int, verdict string, now time.Time) Person 
 			born, why := p.Born()
 			lj := &LinkedInFacts{URL: l.URL, AgeReason: why, AgeFromModel: p.AgeFromModel(), AgeAtLeast: rubric.OnlyYounger(why), Roles: l.Roles, LastActive: ptrTime(l.LastActive)}
 			if born != 0 {
-				age := rubric.Age(born, now)
+				age := p.Age(now)
 				lj.BornAbout, lj.Age = &born, &age
 			}
 			out.LinkedIn = lj

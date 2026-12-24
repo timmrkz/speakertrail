@@ -275,6 +275,50 @@ func TestAPickedFolderIsUsedAndAFailureIsSaid(t *testing.T) {
 	}
 }
 
+// A folder of Google Drive that Tim renamed, or that is gone since Drive
+// is signed out, is not made again: backups in it would go nowhere, and
+// Settings would say all is well.
+func TestAPickedFolderThatIsGoneIsSaidAndNeverMadeAgain(t *testing.T) {
+	k, _ := keeper(t)
+	add(t, k, "ada")
+	picked := filepath.Join(t.TempDir(), "My Drive", "Backups")
+	if err := os.MkdirAll(picked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.SetFolder(picked); err != nil {
+		t.Fatal(err)
+	}
+	if _, made, err := k.Daily(); err != nil || !made {
+		t.Fatalf("the first daily backup: made %v, %v", made, err)
+	}
+	away := picked + " away"
+	if err := os.Rename(picked, away); err != nil {
+		t.Fatal(err)
+	}
+	if _, made, err := k.Daily(); made || !errors.Is(err, ErrFolderGone) || !Refused(err) {
+		t.Errorf("the daily backup without its folder: made %v, %v", made, err)
+	}
+	if _, err := k.BackUp(); !errors.Is(err, ErrFolderGone) {
+		t.Errorf("Back up now without its folder: %v", err)
+	}
+	if _, err := os.Stat(picked); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder was made again: %v", err)
+	}
+	if got := k.State().Failed; got != ErrFolderGone.Error() {
+		t.Errorf("Settings says %q", got)
+	}
+	// Once it is back, with nothing new to back up, nothing failed.
+	if err := os.Rename(away, picked); err != nil {
+		t.Fatal(err)
+	}
+	if _, made, err := k.Daily(); err != nil || made {
+		t.Errorf("the daily backup with nothing new: made %v, %v", made, err)
+	}
+	if got := k.State().Failed; got != "" {
+		t.Errorf("Settings still says %q", got)
+	}
+}
+
 // Back up now pressed while the hourly backup runs makes one at a time,
 // and no half written file is ever in the folder.
 func TestBackupsAskedFromSeveralGoroutinesAreMadeOneAtATime(t *testing.T) {

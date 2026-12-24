@@ -150,6 +150,18 @@ func TestAReportHoldsTheLogAndTheSettings(t *testing.T) {
 	}
 }
 
+// A backup that fails logs its path, and Google Drive names its folder
+// after the account.
+func TestAReportNamesNeitherTheHomeFolderNorTheDriveAccount(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	line := `{"err":"open ` + home + `/Library/CloudStorage/GoogleDrive-ada@example.com/My Drive/x: input/output error"}`
+	want := `{"err":"open ~/Library/CloudStorage/GoogleDrive/My Drive/x: input/output error"}`
+	if got := string(homeless([]byte(line))); got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
 // With People switched on, a report holds people.json, every person
 // with the profile text and without their name or link. Without it, it
 // holds no person at all, and the next report starts with People off.

@@ -57,6 +57,10 @@ var ErrBusy = errors.New("a backup is being made already")
 // ErrClosed says the app is on its way out and makes no more backups.
 var ErrClosed = errors.New("the app is quitting")
 
+// ErrFolderGone says the folder Tim picked is not there, renamed say, or
+// in a cloud whose app is signed out.
+var ErrFolderGone = errors.New("the folder is not there any more, pick it again with Change")
+
 // maxFile is the largest file Look and Restore read as a backup. One of
 // Tim's is a few megabytes, packed. A larger file named like a backup is
 // refused before it is read, so it is never held in memory.
@@ -74,7 +78,7 @@ func (r refused) Unwrap() error { return r.error }
 // that is no backup.
 func Refused(err error) bool {
 	var r refused
-	return errors.Is(err, ErrBusy) || errors.Is(err, ErrClosed) || errors.As(err, &r)
+	return errors.Is(err, ErrBusy) || errors.Is(err, ErrClosed) || errors.Is(err, ErrFolderGone) || errors.As(err, &r)
 }
 
 // Keeper makes the backups. It is safe to use from several goroutines.
@@ -290,6 +294,18 @@ func (k *Keeper) end(err error) {
 	k.tell()
 }
 
+// settled takes back what failed, once the folder can be read again and
+// holds all there is to back up.
+func (k *Keeper) settled() {
+	k.mu.Lock()
+	was := k.failed
+	k.failed = ""
+	k.mu.Unlock()
+	if was != "" {
+		k.tell()
+	}
+}
+
 // BackUp makes a backup now, whether one is due or not.
 func (k *Keeper) BackUp() (Entry, error) {
 	if err := k.start(); err != nil {
@@ -315,6 +331,7 @@ func (k *Keeper) Daily() (Entry, bool, error) {
 	}
 	now := k.now()
 	if len(list) > 0 && sameDay(list[0].Made, now) {
+		k.settled()
 		return Entry{}, false, nil
 	}
 	current, err := k.Store.Current()
@@ -325,6 +342,7 @@ func (k *Keeper) Daily() (Entry, bool, error) {
 		return Entry{}, false, err
 	}
 	if s := k.settings(); len(list) > 0 && s.LastFolder == folder && s.Sum == current.Sum {
+		k.settled()
 		return Entry{}, false, nil
 	}
 	// On a new Mac, before Tim restores, the app holds nobody yet. A
@@ -342,8 +360,14 @@ func (k *Keeper) Daily() (Entry, bool, error) {
 // backUp writes the backup into the folder, whole or not at all, and lets
 // the old ones go that are no longer kept.
 func (k *Keeper) backUp() (Entry, error) {
-	folder, _ := k.Folder()
-	if err := os.MkdirAll(folder, 0o700); err != nil {
+	folder, chosen := k.Folder()
+	if chosen {
+		// One Tim picked is never made again: in a cloud's folder that is
+		// gone, backups would go nowhere without a word.
+		if _, err := os.Stat(folder); errors.Is(err, fs.ErrNotExist) {
+			return Entry{}, ErrFolderGone
+		}
+	} else if err := os.MkdirAll(folder, 0o700); err != nil {
 		return Entry{}, err
 	}
 	var buf bytes.Buffer

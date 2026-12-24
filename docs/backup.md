@@ -64,6 +64,11 @@ The folder picked is kept in `backups.json` in the app's folder, with the
 SHA-256 of the last backup. It is a file of its own, as `updates.json`
 is, so a build Tim tries that knows no backups never drops it.
 
+A picked folder that is gone, renamed say, or in Google Drive while it is
+signed out, is never made again. Settings says it is not there any more,
+and Change picks it again. Once it is back, the next hourly look takes
+that back.
+
 The default folder is on the same Mac, so it covers the app breaking,
 not a lost Mac or disk. A folder in Google Drive, picked with Change,
 covers that too, and then Tim's people leave the Mac, into his own
@@ -115,6 +120,12 @@ first, saying how many people and searches the backup holds. Then:
 
 The data in memory is never swapped under a run or a judgement. The app
 starts again with the backup.
+
+Restore needs an app that opens. With its file gone the app opens empty,
+and Restore works. With its file damaged, so that it cannot be read, the
+app does not open: move `speakertrail.json` out of the app's folder
+first, then it opens empty. The app replaces that file whole on every
+save, so a crash does not leave half of one.
 
 ## Backups of another build
 

@@ -5,8 +5,8 @@
 // changes are walked in person.mjs beside it, the template's in
 // template.mjs. The exclusions show Go's order and counts after
 // adding and removing one, #105. `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // Undo or Redo from the Edit menu, which the app hands the page as the
 // event undo, see menu.go.
@@ -20,7 +20,7 @@ async function searches(page) {
   await page.locator('li.search').first().waitFor()
 }
 
-const walks0 = [
+const walks = [
   {
     name: 'Pausing a search is taken back by Undo in the Edit menu, which opens Searches, and Redo pauses it again',
     async run(page) {
@@ -175,9 +175,9 @@ const walks0 = [
       const state = page.locator('#linkedin .state')
       await state.filter({ hasText: /\S/ }).waitFor()
       const was = await state.innerText()
-      await page.evaluate(() => window.__call('SetLinkedin', 'Google Chrome', 'Profile 1'))
+      await page.evaluate(() => window.__call('SetLinkedin', '~/Library/Application Support/Google/Chrome/Profile 1'))
       await page.reload()
-      await state.filter({ hasText: 'Arbeit' }).waitFor()
+      await state.filter({ hasText: 'Google Chrome · Profile 1' }).waitFor()
       await menu(page, 'undo')
       await state.filter({ hasText: was }).waitFor()
       if ((await state.innerText()) !== was) return `after Undo it says ${await state.innerText()}, it said ${was}`
@@ -186,25 +186,5 @@ const walks0 = [
   },
 ]
 
-const walks = walks0.filter((w) => !process.env.ONLY || w.name.includes(process.env.ONLY))
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const context = await browser.newContext({ viewport: w.viewport ?? { width: 1440, height: 860 } })
-  const page = await context.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await context.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: w.viewport ?? { width: 1440, height: 860 } })
+await end()

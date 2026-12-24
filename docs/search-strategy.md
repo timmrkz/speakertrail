@@ -668,19 +668,29 @@ person were as old as most people in Germany are at that step:
 | Step | Age at its start | Age at its end |
 | --- | --- | --- |
 | School, like the Abitur | | 19 |
+| Realschule | | 16 |
 | Apprenticeship | 17 | 20 |
-| Bachelor, or a degree of unknown kind | 19 | 22 |
-| Master or Diplom | 23 | 25 |
+| Service after school, like a Freiwilliges Soziales Jahr | 19 | 20 |
+| Bachelor, a training in health, or studies with no degree named | 19 | 22 |
+| Diplom | 20 | 25 |
+| Meister | 22 | 25 |
+| Master | 23 | 25 |
 | Doctorate | 26 | 29 |
 | Student job, internship | 19 | |
-| Apprentice | 17 | |
+| Job shortly before studying | 17 | |
 | First other job | 22 | |
+| First job in a business of their own | 25 | |
 
-An age the headline gives, like "19 year old student" or "23 Jahre
-alt", beats all of these. It is shown as "Headline says 19 in 2026".
+An age or a year of birth people state themselves, like "19 year old
+student", "23 Jahre alt" or "(*1981)", beats all of these. It is shown as
+"Headline says 19 in 2026" or "Profile says born in 1981".
 
-The earliest year counts, because a late degree makes someone look
-younger than they are and an early start never does. Jobs count only
+The end of school counts first, then the start of studies or a training,
+then the first job, see [fit-score.md](fit-score.md#4-younger). Of the
+same kind the earliest year counts, because a late degree makes someone
+look younger than they are and an early start never does. With only jobs
+shown, the age is the least they can be, so it says "at least" and is no
+signal for. Jobs count only
 when the profile lists two or more, because a single job held now is no
 first job. An MBA, a course or a certificate says nothing, since they
 come at any age. The passage is that one step and the age it gives, like

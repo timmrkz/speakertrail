@@ -3,8 +3,8 @@
 // bridge's home has no iCloud Drive, so the default folder is in
 // Documents, and the open box picks Picked in the home folder. See
 // docs/backup.md. `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, isAnswer } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 const section = (page) => page.locator('section.group', { has: page.locator('h2', { hasText: /^Backups$/ }) })
 
@@ -101,23 +101,5 @@ const walks = [
   },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await page.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: { width: 1440, height: 860 } })
+await end()

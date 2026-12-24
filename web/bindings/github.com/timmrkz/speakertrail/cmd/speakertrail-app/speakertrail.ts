@@ -354,7 +354,7 @@ export function Language(): $CancellablePromise<$models.LanguageState> {
 }
 
 /**
- * Linkedin answers where LinkedIn opens and the choices there are.
+ * Linkedin answers where LinkedIn opens.
  */
 export function Linkedin(): $CancellablePromise<api$0.LinkedinWhere> {
     return $Call.ByName("main.SpeakerTrail.Linkedin").then(($result: any) => {
@@ -674,12 +674,12 @@ export function SetKey(key: string): $CancellablePromise<void> {
 }
 
 /**
- * SetLinkedin chooses the browser profile LinkedIn opens in, the folder
- * of a profile of app. Only a profile that is there now can be chosen, so
- * the choice never names a folder Chrome would quietly make anew.
+ * SetLinkedin chooses the browser profile LinkedIn opens in, by its
+ * Profile Path as Tim pasted it from chrome://version. An empty one takes
+ * the choice back.
  */
-export function SetLinkedin(app: string, folder: string): $CancellablePromise<api$0.LinkedinWhere> {
-    return $Call.ByName("main.SpeakerTrail.SetLinkedin", app, folder).then(($result: any) => {
+export function SetLinkedin(path: string): $CancellablePromise<api$0.LinkedinWhere> {
+    return $Call.ByName("main.SpeakerTrail.SetLinkedin", path).then(($result: any) => {
         return $$createType20($result);
     });
 }

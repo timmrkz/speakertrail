@@ -42,6 +42,7 @@ Start with [README.md](README.md). In short:
 | the walks on the real Go side, the bridge | `cmd/speakertrail-app/bridge_test.go`, `routes.go`, `web/bridge/`, `web/walks/bridge/` | [docs/INTERFACE.md](docs/INTERFACE.md#the-bridge) |
 | build, the .app bundle | `Makefile`, `cmd/speakertrail-release/`, `scripts/` | [docs/BUILD.md](docs/BUILD.md) |
 | CI, its image, how every job sets up, Dependabot | `.github/workflows/ci.yml`, `ci-image.yml`, `docker/ci/`, `.github/actions/`, `.github/dependabot.yml`, `internal/workflows/` | [docs/BUILD.md](docs/BUILD.md#ci) |
+| the scans for known flaws in what we depend on, the issue a failed weekly run opens | `.github/workflows/security.yml`, `tell.yml`, `web/audit-ci.jsonc`, `cmd/speakertrail-release/malicious.go`, `failed.go` | [docs/BUILD.md](docs/BUILD.md#keeping-up) |
 | who to look for, and where, the fit rubric | `internal/rubric/` | [docs/search-strategy.md](docs/search-strategy.md), [docs/fit-score.md](docs/fit-score.md) |
 | working with Claude, telling a pull request that conflicts with main | `.github/workflows/conflicts.yml`, `cmd/speakertrail-release/conflicts.go` | [docs/WORKFLOW.md](docs/WORKFLOW.md) |
 
@@ -195,8 +196,8 @@ messages, pull request text, code comments and chat replies.
   (Tim, testing #46 on 21 November 2026).
 - **Controls in one row have the same size.** No one-off sizes.
 - **Two gaps between controls.** `--gap-control` between two controls,
-  `--gap-inset` between items on one ground, like the segments of a
-  choice and the pages in the sidebar (Tim, 21 November 2026, #63).
+  `--gap-inset` between items of one choice, like its segments, the pages
+  in the sidebar and the rows of People (Tim, 21 November 2026, #63).
 - **What cannot be taken back asks first.** Everything else saves at once
   and is undone with a click. No save buttons, except a form that adds
   something new.
@@ -224,7 +225,8 @@ messages, pull request text, code comments and chat replies.
 - Colours and sizes come from the tokens in `web/src/app.css`, in both
   themes. Tabular figures for times and counts.
 - **Flat.** No shadows, no blur, no glassy edges, solid colours in both
-  themes (Tim, 21 November 2026). Hover, pressed, chosen and greyed out
+  themes (Tim, 21 November 2026). No box round a list and no line round a
+  button or a field, as in the mock-up Tim picked on 24 December 2026. Hover, pressed, chosen and greyed out
   come from the state tokens in `app.css`, the same for every control.
 - **Quiet marks.** No lines or patterns in the background. A button in
   focus wears a ring in its own colour, a field in use keeps the grey

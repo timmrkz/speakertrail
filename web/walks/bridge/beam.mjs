@@ -5,8 +5,8 @@
 // November 2026, issue #29. Ported from FrameFairy's beamsOff, its #795.
 // Each walk holds the call the control waits on, so nothing waits on the
 // clock. `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, call, ask, callPath } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // What is wrong with where the beam of work in hand lies, for every beam
 // on screen, said in words, or nothing when every beam is right. The
@@ -317,23 +317,5 @@ const walks = [
   },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const page = await browser.newPage({ viewport: w.viewport })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await page.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: w.viewport })
+await end()

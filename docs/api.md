@@ -187,10 +187,11 @@ counts, unless Tim connected with them, see [Exclusions](#exclusions).
       "first_seen": "2026-11-10T18:00:00Z",
       "run_id": 3,
       "fit_score": 64,
+      "fit_level": "strong",
       "connected": false,
       "signals": [{ "key": "founder", "label": "Founded something", "for": true, "passage": "Gründerin", "found_in": "LinkedIn" }],
       "profiles": [{ "id": 7, "platform": "linkedin", "url": "https://www.linkedin.com/in/lea-beispiel", "review": "" }],
-      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age": 25, "age_reason": "Bachelor finished 2022", "age_from_model": false, "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
+      "linkedin": { "url": "https://www.linkedin.com/in/lea-beispiel", "born_about": 2001, "age": 25, "age_reason": "Bachelor finished 2022", "age_from_model": false, "age_at_least": false, "roles": "Gründerin, Studio Beispiel", "last_active": "2026-10-10T00:00:00Z" },
       "snoozed_until": null,
       "back": false,
       "back_from_rejected": false,
@@ -209,9 +210,13 @@ People marks whom the going run, or the one that just ended, brought.
 `age` in `linkedin` is about how old they are now, from `born_about`, as
 the fit counts it, null when not known. Once the language model judged
 them, `born_about`, `age` and `age_reason` are its age, see
-[Judging](#judging), and `age_from_model` is true.
+[Judging](#judging), and `age_from_model` is true. `age_at_least` is true
+when the profile shows only how old they are at least, by their later
+jobs or an age they once wrote, `rubric.OnlyYounger`, and People says "at least 31".
 `fit_score` is their fit from 0 to 100, worked out as of now and never
-kept, see [fit-score.md](fit-score.md).
+kept, see [fit-score.md](fit-score.md). `fit_level` is how good that is,
+`strong` from 60, `fair` from 40 and `weak` under that, `rubric.LevelOf`,
+which colours the badge at the end of their row.
 `linkedin` is null once the profile is rejected. Its link stays in
 `profiles`, and the LinkedIn button still opens it.
 `snoozed_until` is when someone Tim snoozed comes back to `new`, null
@@ -514,29 +519,25 @@ in to LinkedIn, with `open -n -a <browser> --args
 --profile-directory=<folder> <link>`. The app never asks LinkedIn for
 anything itself. See `internal/browser`.
 
-`Linkedin()` answers the choice and what this Mac has, read from
-each Chromium browser's `Local State` every time:
+`Linkedin()` answers the choice, each empty until Tim made one:
 
 ```json
-{
-  "app": "Google Chrome", "folder": "Profile 1", "known": true,
-  "browsers": [{ "app": "Google Chrome", "profiles": [{ "folder": "Default", "name": "Privat" }, { "folder": "Profile 1", "name": "Arbeit" }] }]
-}
+{ "app": "Google Chrome", "folder": "Profile 1", "path": "~/Library/Application Support/Google/Chrome/Profile 1" }
 ```
 
-`known` is false when nothing is chosen or the chosen profile is gone. One
-browser with one profile counts as chosen.
-
-`SetLinkedin('Google Chrome', 'Profile 1')`
-chooses. A browser or profile that is not on this Mac is refused.
+`SetLinkedin(path)` chooses, by the Profile Path that chrome://version
+shows, as it was pasted: whole, in quotes or with its name before it. One
+that is no profile of Chrome, Brave, Edge, Vivaldi or Chromium is refused,
+and an empty one takes the choice back. The app reads nothing of a
+browser's, see [open-in-profile.md](open-in-profile.md#the-path-is-pasted-never-read).
 
 `OpenLinkedin(id)` opens that person's LinkedIn
 profile there. The interface names the person and the
 app takes the link from its file, so it opens nothing else. A rejected
 profile opens too, so Tim can look at it again. A person without a
 profile is not found. With nothing
-chosen, or a browser that is gone, it is refused with what to do and
-`"choose": true`, and the interface leads to Settings.
+chosen it is refused with what to do and `"choose": true`, and the
+interface leads to Settings.
 
 ## Updates
 
@@ -911,8 +912,9 @@ drawn to the app's age. An age with no why is asked for once more. Tim, 9 Decemb
 during judgment [...] The estimation just has to be as good as possible
 in an automated fashion." The model's age then wins over the guess,
 for the fit, the age cut and what People shows, `store.Person.Born`,
-with a reason that begins "The language model: ". An age the headline
-states still wins over both. A build without the age, main or another
+with a reason that begins "The language model: ". An age or a year of
+birth they state themselves still wins over both, and the guess wins
+where its dated step rules the model's age out, `rubric.Latest`. A build without the age, main or another
 pull request, saves the judgement without it, and back on a build with
 it the person is judged again.
 Tim, 2 December 2026: matching words "is not good enough. There needs

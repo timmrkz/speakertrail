@@ -469,6 +469,34 @@ func TestRecoverReadsTheAgeFromTheSteps(t *testing.T) {
 	})
 }
 
+// A first job an older rubric kept, which the text does not show, may not
+// be their first, so it says only how old they are at least (#208).
+func TestAFirstJobOfAnOlderRubricIsOnlyTheFirstShown(t *testing.T) {
+	e, st := newEngine(t, &finder{})
+	_ = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Tanzschule Köln", 0, t0)
+		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/rike-probe", Name: "Rike Probe", Headline: "Inhaberin Tanzschule",
+			BornAbout: 1995, AgeReason: "First job from 2017", Text: "# Rike Probe\n\nTanz."}, s, 0, t0)
+		p.Rubric = 10
+		// One of a later rubric, as after going back to an older build,
+		// says what it means.
+		p, _ = d.AddFound(store.Found{URL: "https://www.linkedin.com/in/ida-probe", Name: "Ida Probe", Headline: "Inhaberin Tanzschule",
+			BornAbout: 1995, AgeReason: "First job from 2017", Text: "# Ida Probe\n\nTanz."}, s, 0, t0)
+		p.Rubric = rubric.Version + 1
+		return nil
+	})
+	if err := e.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		for i, want := range []string{"First job shown from 2017", "First job from 2017"} {
+			if l := d.People[i].LinkedIn; l.BornAbout != 1995 || l.AgeReason != want {
+				t.Errorf("born %d, %q, want %q", l.BornAbout, l.AgeReason, want)
+			}
+		}
+	})
+}
+
 // An age the years of work gave is read again by a newer rubric, so one
 // a rubric read wrongly, from a team's years, becomes not known again
 // rather than stay as old as it was (the review of 29 November 2026).
@@ -507,6 +535,79 @@ func TestAPastedPageGivesAnAgeFromYearsOfWork(t *testing.T) {
 	st.Read(func(d *store.Data) {
 		if l := d.Person(out.New[0]).LinkedIn; l.BornAbout != t0.Year()-23-rubric.WorkStart || l.AgeReason != "About says 23 years of work" {
 			t.Errorf("born %d, %q", l.BornAbout, l.AgeReason)
+		}
+	})
+}
+
+// A page Tim pasted gives an age from its headline, its jobs and its
+// education, and keeps it when a search finds the person again with
+// Exa's older copy, as it keeps its text (#232).
+func TestAPastedPageGivesAnAgeFromItsSteps(t *testing.T) {
+	const link = "https://www.linkedin.com/in/ida-probe"
+	for _, c := range []struct {
+		headline, reason string
+		born             int
+	}{
+		{"Gründerin | Probe Werkstatt", "Bachelor from 2010", 1991},
+		{"33 Jahre alt, Gründerin", "Headline says 33 in 2026", 1993},
+	} {
+		e, st := newEngine(t, &finder{})
+		out, err := e.Add(link)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.Wait()
+		page := "Ida Probe\n· 1st\n" + c.headline + "\nExperience\nGründerin\nProbe Werkstatt · Self-employed\nJan 2021 - Present · 5 yrs 11 mos\nEducation\nHochschule Beispiel\nBachelor of Arts, Design\n2010 – 2014\nActivity\nIda Probe\n1w •\nIch drechsle."
+		if _, err := e.Paste(out.New[0], page, nil, false); err != nil {
+			t.Fatal(err)
+		}
+		check := func(when string) {
+			t.Helper()
+			st.Read(func(d *store.Data) {
+				if l := d.Person(out.New[0]).LinkedIn; l.BornAbout != c.born || l.AgeReason != c.reason {
+					t.Errorf("%s: born %d, %q, want %d, %q", when, l.BornAbout, l.AgeReason, c.born, c.reason)
+				}
+			})
+		}
+		check("pasted")
+		_ = st.Update(func(d *store.Data) error {
+			s, _ := d.AddSearch("Drechslerin Köln", 0, t0)
+			d.AddFound(store.Found{URL: link, Name: "Ida Probe", Headline: "Gründerin", BornAbout: 1999, AgeReason: "First job shown from 2021", Text: "# Ida Probe\n\nGründerin"}, s, 0, t0)
+			return nil
+		})
+		check("found again")
+	}
+}
+
+// What a profile says of an age counts from the year it was read in, so
+// a newer rubric that reads it years later does not make them younger.
+func TestAnAgeCountsFromTheYearItWasRead(t *testing.T) {
+	e, st := newEngine(t, &finder{})
+	then := t0.AddDate(-2, 0, 0)
+	_ = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Tanzschule Köln", 0, then)
+		for i, headline := range []string{"Gründerin (23)", "Inhaberin Tanzschule"} {
+			p, _ := d.AddFound(store.Found{URL: fmt.Sprintf("https://www.linkedin.com/in/rike-probe-%d", i), Name: fmt.Sprintf("Rike Probe%d", i), Headline: headline,
+				Text: fmt.Sprintf("# Rike Probe%d\n\n## About\n\nSeit 15 Jahren selbstständig.\n\n## Experience", i)}, s, 0, then)
+			p.Rubric = rubric.Version - 1
+		}
+		return nil
+	})
+	if err := e.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	// Found again two years on, a headline that still says 23 is as old
+	// as it was.
+	_ = st.Update(func(d *store.Data) error {
+		d.AddFound(store.Found{URL: "https://www.linkedin.com/in/rike-probe-0", Name: "Rike Probe0", Headline: "Gründerin (23)", BornAbout: 2003, AgeReason: "Headline says 23 in 2026"}, d.Searches[0], 0, t0)
+		return nil
+	})
+	st.Read(func(d *store.Data) {
+		if l := d.People[0].LinkedIn; l.BornAbout != 2001 || l.AgeReason != "Headline says 23 in 2024" {
+			t.Errorf("by the headline: born %d, %q", l.BornAbout, l.AgeReason)
+		}
+		if l := d.People[1].LinkedIn; l.BornAbout != 1989 || l.AgeReason != "About says 15 years of work" {
+			t.Errorf("by the About: born %d, %q", l.BornAbout, l.AgeReason)
 		}
 	})
 }
@@ -679,6 +780,30 @@ func TestTheAgeTheHeadlineGivesWins(t *testing.T) {
 	born, _, _ = careerOf(invented[0], t0)
 	if born == 0 || born == 2007 {
 		t.Errorf("without an age in the headline, born %d", born)
+	}
+}
+
+// The steps a search answers count beside those of the text, which often
+// lacks them, and one both show counts once. 103 of the 293 people in
+// Tim's report of 9 December 2026 whose age rests on a school or a degree
+// have a text without it (the review of #233).
+func TestTheStepsASearchAnswersCountBesideTheText(t *testing.T) {
+	text := "# Rike Probe\n\n## Experience\n\n### Inhaberin - Probe Studio (Current)\n\n2018 - Present\n"
+	own := search.Step{Title: "Inhaberin", Org: "Probe Studio", From: 2018}
+	for _, c := range []struct {
+		career []search.Step
+		born   int
+		reason string
+	}{
+		{[]search.Step{own, {Education: true, Title: "Anglistik", Org: "Universität Beispiel", From: 1997, To: 2003}}, 1978, "Studies from 1997"},
+		{[]search.Step{own, {Education: true, Title: "Mittlere Reife", To: 2004}}, 1988, "School until 2004"},
+		{[]search.Step{own, {Title: "Verkäuferin", From: 2007, To: 2010}, {Education: true, Title: "Bachelor of Arts", From: 2010, To: 2013}}, 1990, "Job before studying from 2007"},
+		{[]search.Step{own}, 0, ""},
+	} {
+		born, reason, roles := careerOf(search.Profile{Career: c.career, Text: text}, t0)
+		if born != c.born || reason != c.reason || roles != "Inhaberin, Probe Studio" {
+			t.Errorf("born %d, %q, %q, want %d, %q", born, reason, roles, c.born, c.reason)
+		}
 	}
 }
 
@@ -2121,17 +2246,17 @@ func TestMovedFromSeveralGoroutines(t *testing.T) {
 // An age whose step the profile text shows is read again from the text,
 // so a newer rubric makes the person younger too, and whom it rejected
 // for that age is open again. Tim's report of 9 December 2026 had a cook
-// guessed at 41 from his "Ausbildung zum Koch" of 2007, read as a first
+// guessed at over 40 from his "Ausbildung zum Koch", read as a first
 // job at 22, and rejected before Tim saw him.
 func TestRecoverMakesAnAgeYoungerWhereTheTextShowsItsStep(t *testing.T) {
 	e, st := newEngine(t, &finder{})
-	text := "# Rike Probe\n\n## About\n\nKöchin.\n\n## Experience\n\n### Küchenchefin - Probe Bistro (Current)\n\nJan 2014 - Present\n\n### Ausbildung zur Köchin - Muster Hotel\n\nAug 2007 - Jul 2010 (3 years)"
+	text := "# Rike Probe\n\n## About\n\nKöchin.\n\n## Experience\n\n### Küchenchefin - Probe Bistro (Current)\n\nJan 2012 - Present\n\n### Ausbildung zur Köchin - Muster Hotel\n\nAug 2005 - Jul 2008 (3 years)"
 	_ = st.Update(func(d *store.Data) error {
 		s, _ := d.AddSearch("Restaurant Gründerin Köln", 0, t0)
 		p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/rike-probe", Name: "Rike Probe", Headline: "Küchenchefin",
-			BornAbout: 1985, AgeReason: "First job from 2007", Text: text}, s, 0, t0)
+			BornAbout: 1983, AgeReason: "First job from 2005", Text: text}, s, 0, t0)
 		p.Rubric = rubric.Version - 1
-		p.AutoRejected = &store.AutoRejection{Because: "Likely 41, over 40", At: t0}
+		p.AutoRejected = &store.AutoRejection{Because: "Likely 43, over 40", At: t0}
 		return nil
 	})
 	if err := e.Recover(); err != nil {
@@ -2139,7 +2264,7 @@ func TestRecoverMakesAnAgeYoungerWhereTheTextShowsItsStep(t *testing.T) {
 	}
 	st.Read(func(d *store.Data) {
 		p := d.People[0]
-		if l := p.LinkedIn; l.BornAbout != 1990 || l.AgeReason != "Apprenticeship from 2007" {
+		if l := p.LinkedIn; l.BornAbout != 1988 || l.AgeReason != "Apprenticeship from 2005" {
 			t.Errorf("born %d, %q", l.BornAbout, l.AgeReason)
 		}
 		if p.Rejected() {

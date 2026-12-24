@@ -297,6 +297,7 @@
   .nav .word { flex: 1; }
   /* What is being tested stands at the far end of its row, whole. */
   .nav .build { flex: none; margin-left: auto; font-size: 12px; color: var(--ink-3); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .nav[aria-current="page"] .build { color: inherit; }
   .mark { position: relative; display: flex; flex: none; }
   /* A dot in the corner of an icon, whatever its colour. */
   .mark .dot { position: absolute; top: -2px; right: -3px; width: 7px; height: 7px; }

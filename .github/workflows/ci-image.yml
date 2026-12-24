@@ -1,8 +1,9 @@
 # The machines the go job and the walks run on in CI, docker/ci/Dockerfile:
 # Ubuntu with every system package they use, so none of them downloads
 # from Ubuntu's mirror. Two images of one file: checkers, the base with
-# golangci-lint, for the go job, and walks, the base with Playwright's
-# Chromium, for the walks. Called by ci.yml. Ported from FrameFairy's
+# golangci-lint, for the go job, and osv-scanner, for security.yml, and
+# walks, the base with Playwright's
+# Chromium, for the walks. Called by ci.yml and security.yml. Ported from FrameFairy's
 # ci-image.yml, which also pushes the base, for jobs Speaker Trail has
 # none of, and an image with WebKit for its nightly walks.
 #
@@ -33,7 +34,7 @@ on:
   workflow_call:
     outputs:
       checkers:
-        description: The image with golangci-lint, by its tag and digest in the registry.
+        description: The image with golangci-lint and osv-scanner, by its tag and digest in the registry.
         value: ${{ jobs.image.outputs.checkers }}
       walks:
         description: The image with Chromium, by its tag and digest in the registry.

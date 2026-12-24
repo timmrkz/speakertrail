@@ -228,7 +228,6 @@ export {
 export {
   Added,
   Agreement,
-  Browser,
   Check,
   Exclusion,
   ExclusionAdded,
@@ -283,10 +282,6 @@ export {
   Entry as BackupEntry,
   State as BackupsState,
 } from '../../bindings/github.com/timmrkz/speakertrail/internal/backups/models'
-
-export {
-  Profile as BrowserProfile,
-} from '../../bindings/github.com/timmrkz/speakertrail/internal/browser/models'
 
 export {
   Fix as DraftFix,

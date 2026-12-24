@@ -8,74 +8,40 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/updater"
 )
 
-// flaky serves the channel list, answering with code for the first misses
-// asks and with the list after that, the way the release file is missing
-// for a moment while the publish workflow replaces it.
-func flaky(t *testing.T, list []byte, code int, misses int32) (*httptest.Server, *atomic.Int32) {
+// answering serves nothing but an answer with the code.
+func answering(t *testing.T, code int) *httptest.Server {
 	t.Helper()
-	var asked atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if asked.Add(1) <= misses {
-			http.Error(w, http.StatusText(code), code)
-			return
-		}
-		_, _ = w.Write(list)
+		http.Error(w, http.StatusText(code), code)
 	}))
 	t.Cleanup(srv.Close)
-	return srv, &asked
+	return srv
 }
 
-var quick = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
-
-func TestAListBeingReplacedIsWaitedOut(t *testing.T) {
+// What the check says when neither copy can be had. One that is missing
+// may only be on its way, so what the other one answers is the news.
+func TestWithNoCopyToReadTheCheckSaysWhy(t *testing.T) {
 	t.Parallel()
-	key := testKey(t)
-	list := listJSON(t, build(t, key, "main", "0.3.0-main.1", "https://example.com/main.zip", appZip(t, "x")))
-	srv, asked := flaky(t, list, http.StatusNotFound, 2)
-	src := &Source{URL: srv.URL, Client: srv.Client(), Retries: quick}
-	got, err := src.Fetch(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Channels) != 1 || got.Channels[0].Channel != "main" {
-		t.Errorf("got %+v", got.Channels)
-	}
-	if n := asked.Load(); n != 3 {
-		t.Errorf("asked %d times, want 3", n)
-	}
-}
-
-func TestAListThatStaysMissingGivesUp(t *testing.T) {
-	t.Parallel()
-	srv, asked := flaky(t, nil, http.StatusNotFound, 1000)
-	src := &Source{URL: srv.URL, Client: srv.Client(), Retries: quick}
-	_, err := src.Fetch(context.Background())
-	if err == nil || err.Error() != "the channel list answered 404 Not Found" {
-		t.Errorf("got %v", err)
-	}
-	if n := asked.Load(); n != int32(len(quick)+1) {
-		t.Errorf("asked %d times, want %d", n, len(quick)+1)
-	}
-}
-
-// Only a missing list is the moment it is replaced. Anything else is said
-// at once.
-func TestOtherAnswersAreNotTriedAgain(t *testing.T) {
-	t.Parallel()
-	srv, asked := flaky(t, nil, http.StatusInternalServerError, 1000)
-	src := &Source{URL: srv.URL, Client: srv.Client(), Retries: quick}
-	if _, err := src.Fetch(context.Background()); err == nil {
-		t.Error("no error")
-	}
-	if n := asked.Load(); n != 1 {
-		t.Errorf("asked %d times, want 1", n)
+	gone, busy := answering(t, http.StatusNotFound), answering(t, http.StatusBadGateway)
+	client := gone.Client()
+	for _, c := range []struct {
+		copies []string
+		says   string
+	}{
+		{[]string{gone.URL, gone.URL}, "the channel list answered 404 Not Found"},
+		{[]string{gone.URL, busy.URL}, "the channel list answered 502 Bad Gateway"},
+		{[]string{busy.URL, gone.URL}, "the channel list answered 502 Bad Gateway"},
+	} {
+		src := &Source{Copies: c.copies, Client: client}
+		if _, err := src.Fetch(context.Background()); err == nil || err.Error() != c.says {
+			t.Errorf("got %v, want %s", err, c.says)
+		}
 	}
 }
 
@@ -84,76 +50,10 @@ func TestOtherAnswersAreNotTriedAgain(t *testing.T) {
 // read "The channel list answered 618 .".
 func TestACodeNobodyKnowsSaysSo(t *testing.T) {
 	t.Parallel()
-	srv, _ := flaky(t, nil, 618, 1000)
-	src := &Source{URL: srv.URL, Client: srv.Client(), Retries: quick}
+	srv := answering(t, 618)
+	src := &Source{Copies: []string{srv.URL}, Client: srv.Client()}
 	if _, err := src.Fetch(context.Background()); err == nil || err.Error() != "the channel list answered 618, a code HTTP does not define" {
 		t.Errorf("got %v", err)
-	}
-}
-
-// The check is called off by the very answer that sends it to wait an
-// hour, so what is called off is the wait, and the error it gives is the
-// list's own. A wait that did not hear the cancel would hold the test for
-// the hour, and go test's -timeout would end it.
-func TestACheckCalledOffStopsWaiting(t *testing.T) {
-	t.Parallel()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	missing := &missingThenOff{cancel: cancel}
-	src := &Source{URL: "https://example.com/channels.json", Client: &http.Client{Transport: missing}, Retries: []time.Duration{time.Hour}}
-	_, err := src.Fetch(ctx)
-	if err == nil || err.Error() != "the channel list answered 404 Not Found" {
-		t.Errorf("got %v, not the list's 404 from the wait", err)
-	}
-	if n := missing.asked.Load(); n != 1 {
-		t.Errorf("asked %d times, want 1", n)
-	}
-}
-
-// missingThenOff answers every ask with 404 and calls the check off as it
-// answers, before the check has begun to wait.
-type missingThenOff struct {
-	cancel context.CancelFunc
-	asked  atomic.Int32
-}
-
-func (m *missingThenOff) RoundTrip(r *http.Request) (*http.Response, error) {
-	m.asked.Add(1)
-	m.cancel()
-	return &http.Response{
-		StatusCode: http.StatusNotFound, Status: "404 Not Found",
-		Header: http.Header{}, Body: http.NoBody, Request: r,
-	}, nil
-}
-
-// Several checks at once, while the list is missing and after it is back.
-func TestChecksAtOnceWhileTheListIsReplaced(t *testing.T) {
-	t.Parallel()
-	key := testKey(t)
-	list := listJSON(t, build(t, key, "main", "0.3.0-main.1", "https://example.com/main.zip", appZip(t, "x")))
-	srv, _ := flaky(t, list, http.StatusNotFound, 5)
-	var seen atomic.Int32
-	src := &Source{
-		URL: srv.URL, Client: srv.Client(),
-		Retries: []time.Duration{time.Millisecond, 5 * time.Millisecond, 20 * time.Millisecond, 50 * time.Millisecond},
-		Seen:    func(List) { seen.Add(1) },
-	}
-	var wg sync.WaitGroup
-	errs := make(chan error, 8)
-	for range 8 {
-		wg.Go(func() {
-			if _, err := src.Fetch(context.Background()); err != nil {
-				errs <- err
-			}
-		})
-	}
-	wg.Wait()
-	close(errs)
-	for err := range errs {
-		t.Error(err)
-	}
-	if n := seen.Load(); n != 8 {
-		t.Errorf("seen %d lists, want 8", n)
 	}
 }
 
@@ -215,10 +115,8 @@ func writtenList(t *testing.T, key ed25519.PrivateKey, version string, written t
 
 func copiesOf(srv *httptest.Server) *Source {
 	return &Source{
-		URL:     srv.URL + "/channels.json",
-		Copies:  []string{srv.URL + "/channels-a.json", srv.URL + "/channels-b.json"},
-		Client:  srv.Client(),
-		Retries: quick,
+		Copies: []string{srv.URL + "/channels-a.json", srv.URL + "/channels-b.json"},
+		Client: srv.Client(),
 	}
 }
 
@@ -245,9 +143,6 @@ func TestTheNewerCopyOfTheListIsRead(t *testing.T) {
 	if got, err = copiesOf(srv).Fetch(context.Background()); err != nil || got.Channels[0].Version != "0.3.0-main.2" {
 		t.Errorf("got %+v, %v", got.Channels, err)
 	}
-	if n := r.asks("/channels.json"); n != 0 {
-		t.Errorf("the list itself was asked for %d times with both copies there", n)
-	}
 }
 
 // The copy being replaced is missing, for however long GitHub takes, and
@@ -258,9 +153,6 @@ func TestACopyBeingReplacedIsNoGap(t *testing.T) {
 	r, srv := serveRelease(t)
 	r.set("/channels-b.json", writtenList(t, key, "0.3.0-main.1", publishedAt))
 	src := copiesOf(srv)
-	// A wait would be an hour, so a check that waited never ends, and go
-	// test's -timeout says so.
-	src.Retries = []time.Duration{time.Hour}
 	got, err := src.Fetch(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -268,38 +160,12 @@ func TestACopyBeingReplacedIsNoGap(t *testing.T) {
 	if got.Channels[0].Version != "0.3.0-main.1" {
 		t.Errorf("got %+v", got.Channels)
 	}
-	if n := r.asks("/channels.json"); n != 0 {
-		t.Errorf("the list itself was asked for %d times", n)
-	}
-}
-
-// A release from before the copies has only the list, and it is read the
-// way it always was, its 404 waited out.
-func TestWithNoCopiesTheListIsRead(t *testing.T) {
-	t.Parallel()
-	key := testKey(t)
-	r, srv := serveRelease(t)
-	r.set("/channels.json", writtenList(t, key, "0.3.0-main.1", time.Time{}))
-	got, err := copiesOf(srv).Fetch(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Channels[0].Version != "0.3.0-main.1" {
-		t.Errorf("got %+v", got.Channels)
-	}
-	r.set("/channels.json", nil)
-	if _, err := copiesOf(srv).Fetch(context.Background()); err == nil || err.Error() != "the channel list answered 404 Not Found" {
-		t.Errorf("with nothing there, got %v", err)
-	}
-	if n := r.asks("/channels.json"); n != 1+len(quick)+1 {
-		t.Errorf("the list was asked for %d times, want %d", n, 1+len(quick)+1)
-	}
 }
 
 // Checks at once at every step of the workflow writing the list again
 // and again, always to the older copy: while that copy is missing and
-// once it is back. No check ever fails or waits, each reads the newest
-// list there is, and the list itself is never needed. The workflow writes
+// once it is back. No check ever fails, and each reads the newest list
+// there is. The workflow writes
 // once at a time and each writing takes half a minute, far longer than a
 // check, so the steps are taken in turn here rather than raced.
 func TestChecksAtOnceWhileTheCopiesAreReplaced(t *testing.T) {
@@ -313,7 +179,6 @@ func TestChecksAtOnceWhileTheCopiesAreReplaced(t *testing.T) {
 	}
 	r.set("/channels-a.json", lists[0])
 	src := copiesOf(srv)
-	src.Retries = []time.Duration{time.Hour}
 	checks := func(want int) {
 		t.Helper()
 		var wg sync.WaitGroup
@@ -341,9 +206,6 @@ func TestChecksAtOnceWhileTheCopiesAreReplaced(t *testing.T) {
 		checks(i - 1)
 		r.set(name, lists[i])
 		checks(i)
-	}
-	if n := r.asks("/channels.json"); n != 0 {
-		t.Errorf("the list itself was asked for %d times", n)
 	}
 }
 

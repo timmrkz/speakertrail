@@ -466,15 +466,21 @@ func (p *Person) AgeFromModel() bool {
 // and why. The language model's age wins once it judged them, since it
 // reads the whole profile, the About, the posts and what the years leave
 // out, where the rules read only the dated steps, see rubric.BornAbout.
-// An age the headline states beats both. Tim, 9 December 2026: "We just
-// need to get better at getting the age right."
+// An age they state themselves beats both, see rubric.IsStated, and an
+// age of the model's that a dated step rules out does not count, see
+// rubric.Latest: it once made someone 2 when their training began
+// (#232). Tim, 9 December 2026: "We just need to get better at getting
+// the age right."
 func (p *Person) Born() (int, string) {
 	l := p.LinkedIn
-	if strings.HasPrefix(l.AgeReason, "Headline says") {
+	if rubric.IsStated(l.AgeReason) {
 		return l.BornAbout, l.AgeReason
 	}
 	if j := p.Judgement; j != nil && j.Checks != nil && j.Checks.AgeOf() > 0 {
-		return j.At.Year() - j.Checks.AgeOf(), ModelSays + j.Checks.AgeWhy
+		born, latest := j.At.Year()-j.Checks.AgeOf(), rubric.Latest(l.BornAbout, l.AgeReason)
+		if latest == 0 || born <= latest {
+			return born, ModelSays + j.Checks.AgeWhy
+		}
 	}
 	return l.BornAbout, l.AgeReason
 }

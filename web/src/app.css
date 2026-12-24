@@ -2,29 +2,48 @@
 
    The look is flat, Tim asked on 21 November 2026, issue #45: solid
    colours, no shadows, no frosted glass, no bright edge on what is
-   chosen. Depth is said by colour and a line, never by a shadow. Every
+   chosen. Depth is said by colour and a line, never by a shadow. Since
+   24 December 2026 nothing stands in a box it does not need: rows lie
+   straight on the page, and a button or a field is a fill with no line
+   round it. Every
    control takes its states from the same few tokens below, so a hover,
    a press, a choice and a control that cannot be pressed look the same
    wherever they are. */
 
 :root {
   color-scheme: light;
-  /* Morning Mist: a cool morning, in solid colours. */
-  --bg: #e9eef2;
-  /* The sidebar and the title bar, a shade lighter than the page. */
-  --side: #f1f4f6;
-  --surface: #f7f9fa;
-  --surface-2: #e6ecf0;
-  --ink: #1e2a33;
-  --ink-2: #4a5864;
-  --ink-3: #56636f;
-  --line: rgba(30, 42, 51, .1);
-  --line-strong: rgba(30, 42, 51, .2);
-  --accent: #326674;
-  --accent-soft: rgba(62, 124, 140, .13);
+  /* Teal on a pale cool ground, Tim's light theme since 14 November 2026,
+     cleaner since 24 December 2026. */
+  --bg: #f3f6f8;
+  /* The sidebar and the title bar, a shade darker than the page. */
+  --side: #e9eef2;
+  /* What lies over or beside the page: the person open, a sheet, a list
+     to pick from, a dialog. */
+  --surface: #ffffff;
+  /* A quiet ground: a placeholder, a pill, a button that cannot be
+     pressed. */
+  --surface-2: #edf1f4;
+  /* A button, and a field on the page and on --surface. Each is filled
+     and has no line of its own. --field is the one a field wears where it
+     stands, see Controls. */
+  --btn: #e4ebf0;
+  --field-page: #ffffff;
+  --field-surface: #f1f4f7;
+  --ink: #17232c;
+  --ink-2: #46545f;
+  --ink-3: #5a6873;
+  --line: #d9e1e7;
+  --line-strong: #b9c5ce;
+  --accent: #1d6376;
   --accent-ink: #ffffff;
-  --good: #2a6c4d;
-  --good-soft: rgba(59, 132, 98, .14);
+  /* Words that lead somewhere, and words in the accent. */
+  --link: #1d6376;
+  /* The accent's quiet sibling: Run, and the badge of a fair fit. */
+  --soft: #d3e5ea;
+  --chosen: #d3e5ea;
+  --chosen-ink: #17505f;
+  --good: #1b6342;
+  --good-soft: #dcefe5;
   --warn: #8a5100;
   --warn-soft: #f6ead4;
   /* A clear red, Tim, 1 December 2026: #b3261e read as dark brown on the
@@ -32,8 +51,6 @@
      --bg, --surface, --surface-2, --side and --bad-soft still. */
   --bad: #d11c1c;
   --bad-soft: #fbeceb;
-  --series-1: #326674;
-  --series-2: #d9824a;
   --scrim: rgba(20, 32, 42, .35);
   --radius: 10px;
   /* FrameFairy's, for the one layer that came over from it, the question
@@ -84,26 +101,36 @@
   /* Two gaps and no others between controls. --gap-control stands between
      two controls side by side or one over the other: the buttons of a
      row, a field and its button, the search, the order and Run over a
-     list. --gap-inset stands between the items that share one ground and
-     round them, the segments of a choice and the pages in the sidebar, so
+     list. --gap-inset stands between the items that belong to one choice,
+     its segments, the pages in the sidebar and the rows of People, so
      the one under the pointer never touches the one chosen. Tim asked for
      one gap everywhere on 21 November 2026, see walks/bridge/look.mjs. */
   --gap-control: 8px;
   --gap-inset: 4px;
+  /* How far a row's words stand in from the row's own edges, over and
+     under them and at the sides. A row lies on the page with no box round
+     it, so the space a person sees runs from words to words, and what
+     stands over or under a list takes --row-pad off its --gap-page. */
+  --row-pad: 8px;
+  --row-in: 12px;
+  /* And over and under the words of a row with hairlines. */
+  --row-y: 12px;
 
   /* The states of every control, mixed from the theme's own colours so
      the one rule holds in light and in dark.
      Under the pointer a control darkens by a little of the ink, pressed
      by a little more. A control with no ground of its own, a row, a page
-     in the sidebar, a quiet button, takes the mix as its ground. One on
-     --surface takes the same mix laid on it, so the two look alike side
-     by side. */
+     in the sidebar, a quiet button, takes the mix as its ground. One with a
+     ground takes the same mix laid on it, so the two look alike side by
+     side. */
   --hover-mix: 6%;
   --press-mix: 11%;
   --hover: color-mix(in srgb, var(--ink) var(--hover-mix), transparent);
   --press: color-mix(in srgb, var(--ink) var(--press-mix), transparent);
-  --surface-hover: color-mix(in srgb, var(--ink) var(--hover-mix), var(--surface));
-  --surface-press: color-mix(in srgb, var(--ink) var(--press-mix), var(--surface));
+  --btn-hover: color-mix(in srgb, var(--ink) var(--hover-mix), var(--btn));
+  --btn-press: color-mix(in srgb, var(--ink) var(--press-mix), var(--btn));
+  --soft-hover: color-mix(in srgb, var(--ink) var(--hover-mix), var(--soft));
+  --soft-press: color-mix(in srgb, var(--ink) var(--press-mix), var(--soft));
   /* A control in the colour of what it says, a toggle that is on in green
      or red, a button that removes, takes a wash of its own words under
      the pointer and a stronger one pressed, read at 4.5 to 1. */
@@ -112,14 +139,15 @@
   /* The edge of a field under the pointer. */
   --line-hover: color-mix(in srgb, var(--ink) 32%, transparent);
   /* What is chosen, a page in the sidebar, a filter, the person open,
-     a chip pressed, is one flat tint of the accent. Under the pointer the
-     tint deepens, pressed a little more. */
-  --chosen: color-mix(in srgb, var(--accent) 18%, transparent);
-  --chosen-hover: color-mix(in srgb, var(--accent) 22%, transparent);
-  --chosen-press: color-mix(in srgb, var(--accent) 26%, transparent);
-  /* The words on it are the accent a shade toward the ink, so they read
-     at 4.5 to 1 on the tint in every state, see walks/bridge/look.mjs. */
-  --chosen-ink: color-mix(in srgb, var(--accent) 85%, var(--ink));
+     a chip pressed, is one flat tint, --chosen, which each theme sets with
+     the words on it, --chosen-ink. Under the pointer it moves toward the
+     ink, pressed a little more, and the words read at 4.5 to 1 in every
+     state, see walks/bridge/look.mjs. */
+  --chosen-hover: color-mix(in srgb, var(--ink) 4%, var(--chosen));
+  --chosen-press: color-mix(in srgb, var(--ink) 8%, var(--chosen));
+  /* The red for words on a row, a shade toward the ink, since a row takes
+     tints --bad alone does not read on. */
+  --bad-ink: color-mix(in srgb, var(--bad) 80%, var(--ink));
   /* The accent under the pointer and pressed moves toward the ink: darker
      in light, lighter in dark, so it reads as a change in both. */
   --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--ink));
@@ -149,54 +177,72 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    /* Dusk Fog: deep night blue, a warm amber for what matters. */
-    --bg: #12141f;
-    --side: #171a28;
-    --surface: #1c2030;
-    --surface-2: #252a3d;
-    --ink: #eef0f6;
-    --ink-2: #b4b9cc;
-    --ink-3: #8c92a8;
-    --line: rgba(255, 255, 255, .09);
-    --line-strong: rgba(255, 255, 255, .17);
-    --accent: #f0a868;
-    --accent-soft: rgba(240, 168, 104, .14);
-    --accent-ink: #2a1a08;
-    --good: #7fd1a8;
-    --good-soft: rgba(127, 209, 168, .14);
-    --warn: #e9c46a;
-    --warn-soft: rgba(233, 196, 106, .14);
-    --bad: #ff6262;
-    --bad-soft: rgba(255, 98, 98, .14);
-    --series-1: #f0a868;
-    --series-2: #7fa8f0;
+    /* Graphite and amber, which Tim picked from five palettes on 24 December
+       2026: greys with no colour of their own, so the one warm colour stays
+       clean. What is chosen is a grey as well, since a tint of the amber over
+       a dark ground turns brown. */
+    --bg: #131314;
+    --side: #0c0c0d;
+    --surface: #1c1c1e;
+    --surface-2: #222224;
+    --btn: #29292b;
+    --field-page: #29292b;
+    --field-surface: #29292b;
+    --ink: #f2f2f1;
+    --ink-2: #b8b8ba;
+    --ink-3: #99999c;
+    --line: #29292b;
+    --line-strong: #48484b;
+    --accent: #ffb63d;
+    --accent-ink: #231600;
+    --link: #ffc566;
+    --soft: #3b3b3e;
+    --chosen: #313134;
+    --chosen-ink: #ffffff;
+    --good: #7ed6a0;
+    --good-soft: #203b2c;
+    /* A yellow well away from the accent's amber, so a warning is never taken
+       for something new. */
+    --warn: #ede574;
+    --warn-soft: #38361f;
+    --bad: #ff7b7b;
+    --bad-soft: #3d2526;
     --scrim: rgba(0, 0, 0, .55);
     --sheen: color-mix(in srgb, var(--bg) 26%, var(--accent));
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  /* Dusk Fog: deep night blue, a warm amber for what matters. */
-  --bg: #12141f;
-  --side: #171a28;
-  --surface: #1c2030;
-  --surface-2: #252a3d;
-  --ink: #eef0f6;
-  --ink-2: #b4b9cc;
-  --ink-3: #8c92a8;
-  --line: rgba(255, 255, 255, .09);
-  --line-strong: rgba(255, 255, 255, .17);
-  --accent: #f0a868;
-  --accent-soft: rgba(240, 168, 104, .14);
-  --accent-ink: #2a1a08;
-  --good: #7fd1a8;
-  --good-soft: rgba(127, 209, 168, .14);
-  --warn: #e9c46a;
-  --warn-soft: rgba(233, 196, 106, .14);
-  --bad: #ff6262;
-  --bad-soft: rgba(255, 98, 98, .14);
-  --series-1: #f0a868;
-  --series-2: #7fa8f0;
+  /* Graphite and amber, which Tim picked from five palettes on 24 December
+     2026: greys with no colour of their own, so the one warm colour stays
+     clean. What is chosen is a grey as well, since a tint of the amber over
+     a dark ground turns brown. */
+  --bg: #131314;
+  --side: #0c0c0d;
+  --surface: #1c1c1e;
+  --surface-2: #222224;
+  --btn: #29292b;
+  --field-page: #29292b;
+  --field-surface: #29292b;
+  --ink: #f2f2f1;
+  --ink-2: #b8b8ba;
+  --ink-3: #99999c;
+  --line: #29292b;
+  --line-strong: #48484b;
+  --accent: #ffb63d;
+  --accent-ink: #231600;
+  --link: #ffc566;
+  --soft: #3b3b3e;
+  --chosen: #313134;
+  --chosen-ink: #ffffff;
+  --good: #7ed6a0;
+  --good-soft: #203b2c;
+  /* A yellow well away from the accent's amber, so a warning is never taken
+     for something new. */
+  --warn: #ede574;
+  --warn-soft: #38361f;
+  --bad: #ff7b7b;
+  --bad-soft: #3d2526;
   --scrim: rgba(0, 0, 0, .55);
   --sheen: color-mix(in srgb, var(--bg) 26%, var(--accent));
 }
@@ -218,7 +264,7 @@ h2 { font-size: 17px; font-weight: 600; }
 h3 { font-size: 15px; font-weight: 600; }
 p { margin: 0; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
-a { color: var(--accent); text-decoration: none; }
+a { color: var(--link); text-decoration: none; }
 a:hover { text-decoration: underline; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
@@ -247,11 +293,12 @@ button { -webkit-tap-highlight-color: transparent; }
 :is(.btn, .chip, .switch):focus-visible { outline: 2px solid var(--ring, currentColor); outline-offset: 1px; background-image: none; }
 .btn.primary { --ring: var(--accent); }
 [hidden] { display: none !important; }
-.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+/* Figures stand in the one font of the page, each as wide as the next. */
+.num { font-variant-numeric: tabular-nums; }
 .muted { color: var(--ink-2); }
 .faint { color: var(--ink-3); }
 .small { font-size: 13px; }
-.label { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -272,18 +319,40 @@ button { -webkit-tap-highlight-color: transparent; }
 .stack { display: grid; gap: 10px; min-width: 0; }
 
 /* Panels and lists */
-/* A panel and a list lie on the page in the solid --surface, set off by
-   their line alone. */
+/* A panel is a solid --surface on the page. A list has no ground and no
+   box: its rows lie straight on the page, a hairline between two. The
+   hairline is drawn over the row and not as its border, so a row that
+   takes a ground under the pointer, which reaches --row-in out on either
+   side, keeps its own corners, see .out. */
 .panel {
-  background: var(--surface);
-  border: var(--line-w) solid var(--line); border-radius: var(--radius); padding: 18px;
+  background: var(--surface); border-radius: var(--radius); padding: 18px;
   display: grid; gap: 14px; min-width: 0; align-content: start;
 }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
-.list { background: var(--surface); border: var(--line-w) solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.list > * + * { border-top: var(--line-w) solid var(--line); }
+.list > * + * { position: relative; }
+.list > * + *::before {
+  content: ""; position: absolute; top: calc(-1 * var(--line-w)); left: var(--out, 0px); right: var(--out, 0px); border-top: var(--line-w) solid var(--line);
+  pointer-events: none;
+}
+.list > * + * { margin-top: var(--line-w); }
+/* A row keeps --row-y over and under its words, from the hairlines. The
+   first has none over it and the last none under it, since no box is
+   there to hold it: what stands over and under a list is measured from
+   its words, on every page. */
+.list > * { --row-top: var(--row-y); --row-bottom: var(--row-y); }
+.list > :first-child { --row-top: 0px; }
+.list > :last-child { --row-bottom: 0px; }
+/* A row that can be pressed reaches out past its words, so its ground
+   under the pointer stands clear of them while they line up with the rest
+   of the page. */
+.out {
+  --out: var(--row-in); width: calc(100% + 2 * var(--row-in)); margin-inline: calc(-1 * var(--row-in)); padding-inline: var(--row-in);
+  border-radius: 8px;
+}
+/* Its ground is seen, so it keeps its room, and gives it back outside. */
+.list > .out:last-child { --row-bottom: var(--row-y); margin-bottom: calc(-1 * var(--row-y)); }
 .row-btn {
   display: grid; width: 100%; padding: 12px 16px; border: 0; background: none; text-align: left; cursor: pointer;
   gap: 12px; align-items: center; color: inherit; font: inherit; text-decoration: none;
@@ -293,20 +362,27 @@ button { -webkit-tap-highlight-color: transparent; }
 .row-btn[aria-current="true"] { background: var(--chosen); }
 
 /* Controls. Everything in one row shares --control-h.
-   A button has four kinds and the same states in each: at rest, under
+   A button has five kinds and the same states in each: at rest, under
    the pointer a shade darker, pressed a shade darker again, and grey
-   when it cannot be pressed. No shadow, no glow, no change of size. */
+   when it cannot be pressed. No shadow, no glow, no change of size. Its
+   border is there and clear, so its fill reaches the edge and the beam of
+   work in hand still has a line to run on. */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--control-h); padding: 0 14px;
-  border-radius: 8px; border: var(--line-w) solid var(--line-strong); background: var(--surface); cursor: pointer; color: var(--ink);
+  border-radius: 8px; border: var(--line-w) solid transparent; background: var(--btn); cursor: pointer; color: var(--ink);
   font-weight: 600; font-size: 14px; white-space: nowrap; text-decoration: none; flex: none;
 }
-.btn:hover:enabled:not([aria-disabled="true"]), a.btn:hover { background: var(--surface-hover); text-decoration: none; }
-.btn:active:enabled:not([aria-disabled="true"]), a.btn:active { background: var(--surface-press); }
+.btn:hover:enabled:not([aria-disabled="true"]), a.btn:hover { background: var(--btn-hover); text-decoration: none; }
+.btn:active:enabled:not([aria-disabled="true"]), a.btn:active { background: var(--btn-press); }
 /* The one primary action of a place, in the accent. */
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover:enabled:not([aria-disabled="true"]), a.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn.primary:active:enabled:not([aria-disabled="true"]), a.btn.primary:active { background: var(--accent-press); border-color: var(--accent-press); }
+/* The accent's quiet sibling, for what matters beside a primary one, as
+   Run does beside Connect. */
+.btn.soft { background: var(--soft); color: var(--chosen-ink); }
+.btn.soft:hover:enabled:not([aria-disabled="true"]) { background: var(--soft-hover); }
+.btn.soft:active:enabled:not([aria-disabled="true"]) { background: var(--soft-press); }
 /* A toggle that is on wears the colour of what it says. */
 .btn.good[aria-pressed="true"] { background: var(--good-soft); border-color: var(--good); color: var(--good); }
 .btn.bad[aria-pressed="true"] { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
@@ -317,10 +393,9 @@ button { -webkit-tap-highlight-color: transparent; }
 .btn.quiet:hover:enabled:not([aria-disabled="true"]), a.btn.quiet:hover { background: var(--hover); color: var(--ink); }
 .btn.quiet:active:enabled:not([aria-disabled="true"]), a.btn.quiet:active { background: var(--press); }
 /* What cannot be taken back, in the colour of something going wrong. */
-.btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.btn.danger { color: var(--bad); }
 .btn.danger:hover:enabled:not([aria-disabled="true"]) { background: var(--tone-hover); }
 .btn.danger:active:enabled:not([aria-disabled="true"]) { background: var(--tone-press); }
-.btn.quiet.danger { border-color: transparent; }
 /* A button that cannot be pressed is the same grey in every kind, so it
    never reads as one that can. One with work running in it is the
    exception: it is still seen working at full strength, and its words
@@ -347,8 +422,13 @@ button { -webkit-tap-highlight-color: transparent; }
 .field-head > :first-child { flex: none; }
 .field-head > :last-child:not(:first-child) { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 
+/* A field is a fill with no line until the pointer is on it or it is in
+   use. On the page it is --field-page, and on what lies over the page,
+   which is --surface, --field-surface, so it stands out from either. */
+:root { --field: var(--field-page); }
+:is(.detail-pane, .sheet, .panel, .card, dialog) { --field: var(--field-surface); }
 .input, .textarea {
-  width: 100%; min-width: 0; border: var(--line-w) solid var(--line-strong); border-radius: 8px; background: var(--surface);
+  width: 100%; min-width: 0; border: var(--line-w) solid var(--field); border-radius: 8px; background: var(--field);
   color: var(--ink);
 }
 .input { height: var(--control-h); padding: 0 12px; }
@@ -378,16 +458,16 @@ button { -webkit-tap-highlight-color: transparent; }
 /* Chips and segmented choices */
 .chips { display: flex; gap: var(--gap-control); flex-wrap: wrap; min-width: 0; }
 .chip {
-  height: 32px; padding: 0 12px; border-radius: 999px; border: var(--line-w) solid var(--line-strong); background: var(--surface);
+  height: 32px; padding: 0 12px; border-radius: 999px; border: 0; background: var(--btn);
   cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); display: inline-flex; align-items: center;
   gap: 6px; white-space: nowrap; flex: none;
 }
-.chip:hover { background: var(--surface-hover); color: var(--ink); }
-.chip:active { background: var(--surface-press); }
-.chip[aria-pressed="true"] { background: var(--chosen); border-color: transparent; color: var(--chosen-ink); }
+.chip:hover { background: var(--btn-hover); color: var(--ink); }
+.chip:active { background: var(--btn-press); }
+.chip[aria-pressed="true"] { background: var(--chosen); color: var(--chosen-ink); }
 .chip[aria-pressed="true"]:hover { background: var(--chosen-hover); }
 .chip[aria-pressed="true"]:active { background: var(--chosen-press); }
-.chip .num { font-size: 12px; opacity: .7; }
+.chip .num { font-size: 12px; }
 @media (max-width: 760px) {
   .chips.scroll {
     flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
@@ -397,14 +477,14 @@ button { -webkit-tap-highlight-color: transparent; }
   .chips.scroll::-webkit-scrollbar { display: none; }
 }
 
-/* A choice of a few, in a field like every other control, the chosen
-   one in the tint every chosen thing wears. */
+/* A choice of a few, straight on the page with no box round it, the
+   chosen one in the tint every chosen thing wears. */
 .segmented {
-  display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: var(--control-h); padding: var(--gap-inset);
-  gap: var(--gap-inset); border-radius: 9px; background: var(--surface); border: var(--line-w) solid var(--line-strong); min-width: 0;
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: var(--control-h);
+  gap: var(--gap-inset); min-width: 0;
 }
 .segmented button {
-  border: 0; background: none; border-radius: 6px; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--ink-2);
+  border: 0; background: none; border-radius: 8px; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--ink-2);
   cursor: pointer; white-space: nowrap;
 }
 .segmented button:hover { background: var(--hover); color: var(--ink); }
@@ -418,7 +498,7 @@ button { -webkit-tap-highlight-color: transparent; }
   display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px;
   font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; flex: none;
 }
-.pill.accent { background: var(--accent-soft); color: var(--accent); }
+.pill.accent { background: var(--soft); color: var(--chosen-ink); }
 .pill.good { background: var(--good-soft); color: var(--good); }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .pill.bad { background: var(--bad-soft); color: var(--bad); }
@@ -516,7 +596,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .bar h1 { font-size: 15px; font-weight: 650; letter-spacing: 0; flex: 1 1 auto; min-width: 0; }
 /* A person's name, at the head of the pane or the sheet that shows them,
    on the row of the cross that closes it. */
-.person-name { font-size: 22px; font-weight: 650; letter-spacing: -.01em; min-width: 0; }
+.person-name { font-size: 24px; font-weight: 650; letter-spacing: -.01em; min-width: 0; }
 .bar .num-count { font-size: 13px; color: var(--ink-3); font-weight: 500; margin-left: 6px; font-variant-numeric: tabular-nums; }
 a, button, input, select, textarea, label, [tabindex] { --wails-draggable: no-drag; }
 /* A page of its own: the bar runs the width of the window, and what is in

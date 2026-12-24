@@ -219,11 +219,8 @@ func entryOf(gh releaseHub, public ed25519.PublicKey, all []hubAsset, channel st
 		return updates.Build{}, err
 	}
 	b, err := goodEntry(public, data)
-	if err != nil || b.Channel != channel || b.Claim == "" {
+	if err != nil || b.Channel != channel {
 		return updates.Build{}, nil
-	}
-	if updates.VerifyOrder(public, b) != nil {
-		b.Made = time.Time{}
 	}
 	return b, nil
 }

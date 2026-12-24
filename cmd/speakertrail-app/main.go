@@ -28,7 +28,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
-	"github.com/timmrkz/speakertrail/internal/browser"
 	"github.com/timmrkz/speakertrail/internal/engine"
 	"github.com/timmrkz/speakertrail/internal/keys"
 	"github.com/timmrkz/speakertrail/internal/language"
@@ -330,7 +329,7 @@ func open() (*apipkg.API, *engine.Engine, string, error) {
 		return nil, nil, "", err
 	}
 	a := apipkg.New(st, e, exa, theLog.slog("api", zerolog.TraceLevel))
-	a.Browsers = apipkg.Mac{Support: browser.Support()}
+	a.Browsers = apipkg.Mac{}
 	return a, e, dir, nil
 }
 

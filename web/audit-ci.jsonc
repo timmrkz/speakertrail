@@ -1,0 +1,8 @@
+{
+  "$schema": "https://github.com/IBM/audit-ci/raw/main/docs/schema.json",
+  // Every warning npm audit finds fails the check, low ones too, in what
+  // ships and in the build tools that make it, but for the ones let
+  // through here by number, each with why. See docs/BUILD.md, Keeping up.
+  "low": true,
+  "allowlist": []
+}

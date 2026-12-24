@@ -70,6 +70,12 @@
 //	    find or build the CI image, and on main take only one main's
 //	    ci-image.yml attested, and write each image by its digest for
 //	    $GITHUB_OUTPUT, see ciimage.go
+//	speakertrail-release malicious -scanner P LOCKFILE...
+//	    fail when a lock file names a package known to be malicious, by
+//	    osv-scanner at P, for security.yml, see malicious.go
+//	speakertrail-release failed -workflow W -run U -commit C
+//	    tell of a run on a schedule that failed on main, in the
+//	    workflow's one open issue, for tell.yml, see failed.go
 package main
 
 import (
@@ -156,6 +162,10 @@ func main() {
 		err = macPackagesCommand(os.Args[2:], os.Stdout)
 	case "ci-image":
 		err = ciImageCommand(os.Args[2:], os.Stdout)
+	case "malicious":
+		err = maliciousCommand(os.Args[2:], os.Stdout)
+	case "failed":
+		err = failedCommand(os.Args[2:], gitHubFromEnv(), time.Now(), os.Stdout)
 	default:
 		usage()
 	}
@@ -166,7 +176,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: speakertrail-release key | pack -zip FILE -out DIR [-list FILE -assets FILE] | check -zip FILE | release-now -channel C -out DIR | signed-before -list FILE -assets FILE -channel C -out DIR | harden -zip FILE [-kept DIR] | sign ... | publish-waiting [-retry] | publish-next -channel C [-retry] | publish ... | not-published -commit C | channels | unstick | needs-build -channel C -commit C | self -out FILE [-goos S -goarch P] | fits | keep FILE... | conflicts [-branch B -pushed X] | build-plan -event E -commit C ... | carry-libs PROGRAM LIBDIR | bundle BINDIR VERSION | toolchain [-all] | mac-packages -event E")
+	fmt.Fprintln(os.Stderr, "usage: speakertrail-release key | pack -zip FILE -out DIR [-list FILE -assets FILE] | check -zip FILE | release-now -channel C -out DIR | signed-before -list FILE -assets FILE -channel C -out DIR | harden -zip FILE [-kept DIR] | sign ... | publish-waiting [-retry] | publish-next -channel C [-retry] | publish ... | not-published -commit C | channels | unstick | needs-build -channel C -commit C | self -out FILE [-goos S -goarch P] | fits | keep FILE... | conflicts [-branch B -pushed X] | build-plan -event E -commit C ... | carry-libs PROGRAM LIBDIR | bundle BINDIR VERSION | toolchain [-all] | mac-packages -event E | ci-image -repo R | malicious -scanner P LOCKFILE... | failed -workflow W -run U -commit C")
 	os.Exit(2)
 }
 

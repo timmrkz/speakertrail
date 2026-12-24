@@ -17,7 +17,7 @@
      accent inside it. Never in the way of the pointer. */
   .landing {
     position: fixed; inset: var(--gap); z-index: 999; pointer-events: none;
-    border: 2px solid var(--accent); border-radius: var(--radius); background: var(--accent-soft);
+    border: 2px solid var(--accent); border-radius: var(--radius); background: var(--accent-fill);
     opacity: 0; transition: opacity 120ms;
   }
   :global(:root.file-drop-target-active) .landing, .landing.lit { opacity: 1; }

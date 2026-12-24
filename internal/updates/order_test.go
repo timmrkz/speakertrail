@@ -65,10 +65,10 @@ func TestABuildMadeBeforeOneTakenIsRefused(t *testing.T) {
 		return made(key, build(t, key, channel, version, "https://example.com/"+channel+".zip", zip), when)
 	}
 	o := &Order{Path: path}
-	// Before anything with a time was taken, an entry from before orders
-	// is taken, so the builds published before this change still work.
-	if err := o.Take(public, build(t, key, "main", "0.1.0-main.1", "https://example.com/main.zip", zip)); err != nil {
-		t.Fatalf("an entry from before orders was refused: %v", err)
+	// Before anything was taken too, so an entry without a time is no way
+	// round it on a Mac that knows no build yet.
+	if err := o.Take(public, build(t, key, "main", "0.1.0-main.1", "https://example.com/main.zip", zip)); err == nil {
+		t.Error("a build without a signed time was taken")
 	}
 	if err := o.Take(public, of("main", "0.1.0-main.2", at)); err != nil {
 		t.Fatal(err)
@@ -115,7 +115,7 @@ func TestTheSourceOffersNoBuildOlderThanOneTaken(t *testing.T) {
 	order := &Order{}
 	var behind []string
 	src := func(own string) *Source {
-		return &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: own,
+		return &Source{Copies: []string{srv.URL + "/dev/channels.json"}, Client: srv.Client(), Own: own,
 			Key: key.Public().(ed25519.PublicKey), Order: order, Picked: func() string { return "main" },
 			Behind: func(listed Build, newest time.Time) {
 				behind = append(behind, listed.Version+" "+newest.Format(time.RFC3339))

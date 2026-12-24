@@ -373,7 +373,7 @@
     if (p.read === 'not_indexed') return PASTE_LINE
     if (p.read === 'failed') return p.read_error || 'The profile could not be read'
     const a = age(p)
-    return [p.headline || 'No headline yet', p.city, a ? `about ${a}` : ''].filter(Boolean).join(' · ')
+    return [p.headline || 'No headline yet', p.city, a ? `${p.linkedin?.age_at_least ? 'at least' : 'about'} ${a}` : ''].filter(Boolean).join(' · ')
   }
   // How far the read of a profile is, from how long reads took before,
   // never quite full until it is done, or -1 while that is not known.
@@ -668,7 +668,7 @@
     <div class="controls">
       <div class="toolbar tight">
         <SearchInput bind:value={q} placeholder="Search or paste LinkedIn links" label="Search people" title="Search names, work, profiles and your notes, or paste LinkedIn links" onsearch={setQuery} onenter={enter} />
-        <button class="btn start" class:primary={!going || mode !== 'run'} type="button" onclick={act}
+        <button class="btn start" class:soft={!going || mode !== 'run'} type="button" onclick={act}
           disabled={runWatch.busy !== '' || mode === 'none'}
           title={runTitle} aria-label={runLabel}>
           {#if runWatch.working}<Busy fraction={runShare(going)} />{/if}
@@ -726,9 +726,9 @@
                   <span class="who">
                     <b class="ellipsis">{p.name}</b>
                     {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
-                    {#if !p.read}<span class="fit num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
-                  </span>
-                  <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? (p.linkedin?.age_from_model ? 'The language model estimated the age from the LinkedIn profile' : 'The age is a guess from the LinkedIn profile') : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{:else if p.back_from_rejected && !p.read}<span class="back">Back from Rejected</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title={verdictTitle(p.judgement, p.rejected_because)}>{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={p.rejected_because ? `${NO_TEXT}. Rejected automatically: ${p.rejected_because}` : NO_TEXT}>Not judged</span>{' · '}{:else if p.rejected_because && !p.read}<span class="verdict none" title="Rejected automatically: {p.rejected_because}. Judge under Rejected has the language model estimate their age">Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
+                    </span>
+                  {#if !p.read}<span class="fit {p.fit_level} num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
+                  <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? (p.linkedin?.age_from_model ? 'The language model estimated the age from the LinkedIn profile' : p.linkedin?.age_at_least ? 'The LinkedIn profile shows only how old they are at least, so they may well be older' : 'The age is a guess from the LinkedIn profile') : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{:else if p.back_from_rejected && !p.read}<span class="back">Back from Rejected</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title={verdictTitle(p.judgement, p.rejected_because)}>{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={p.rejected_because ? `${NO_TEXT}. Rejected automatically: ${p.rejected_because}` : NO_TEXT}>Not judged</span>{' · '}{:else if p.rejected_because && !p.read}<span class="verdict none" title="Rejected automatically: {p.rejected_because}. Judge under Rejected has the language model estimate their age">Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
                 </a>
               </li>
             {/each}
@@ -829,7 +829,9 @@
      of what is known. The column is the same with a person open or not,
      only narrower when the list is, so nothing moves when one opens. */
   .list-pane { --x: max(var(--pad), calc((100% - var(--col-w)) / 2)); }
-  .controls { display: grid; gap: var(--gap-control); padding: var(--gap-page) var(--x); }
+  /* The first name stands --gap-page under the filters, as the person's
+     first line does beside it, so the row's own --row-pad is left out. */
+  .controls { display: grid; gap: var(--gap-control); padding: var(--gap-page) var(--x) calc(var(--gap-page) - var(--row-pad)); }
   /* The filters stand in one row, each at least as wide as its words
      and as even as the room allows. Where the row runs out of room, as
      beside a person open at half the window or at 390 px, it scrolls
@@ -841,7 +843,7 @@
     overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
   }
   .filters::-webkit-scrollbar { display: none; }
-  .filters .n { margin-left: 6px; color: var(--ink-3); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .filters .n { margin-left: 6px; font-weight: 500; font-variant-numeric: tabular-nums; }
   .controls .toolbar { flex-wrap: nowrap; }
   .controls .toolbar > :global(.search) { flex: 1 1 0; }
   /* A phone-wide window gives the search field a line of its own, and
@@ -856,22 +858,32 @@
   .stale { opacity: .6; transition: opacity .2s; }
   /* The line between one day and the next under New: the list ends, the
      days stand in the middle of a hairline, and the next list starts.
-     It stands --gap-page from what is over it and from the list under
-     it, the space between the controls and a list, so the first line
-     under the filters and every line between two days sit alike, the
-     hairline in the middle (Tim, 7 December 2026). The first has the
-     controls' own inset over it. */
+     It stands --gap-page from the filters or the words over it and from
+     the name under it, so the first line under the filters and every line
+     between two days sit alike, the hairline in the middle (Tim, 7
+     December 2026). The rows' own --row-pad is a part of that. */
   .day {
-    display: flex; align-items: center; gap: var(--gap-control); margin: var(--gap-page) 0;
+    display: flex; align-items: center; gap: var(--gap-control); margin: calc(var(--gap-page) - var(--row-pad)) var(--row-in);
     color: var(--ink-3); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
   }
-  .day:first-child { margin-top: 0; }
+  .day:first-child { margin-top: var(--row-pad); }
   .day::before, .day::after { content: ""; flex: 1; border-top: var(--line-w) solid var(--line); }
-  /* A row as Searches has one: 12 by 16 in, the name over its line. */
-  .prow { display: grid; gap: 1px; padding: 12px 16px; color: inherit; text-decoration: none; min-width: 0; }
+  /* The rows stand --gap-inset apart, as the pages in the sidebar do, so
+     the one under the pointer never touches the one open. No hairline
+     between them, the two lines of a row hold together by themselves. */
+  .rows { display: grid; gap: var(--gap-inset); }
+  .rows > li { min-width: 0; margin: 0; }
+  .rows > li::before { content: none; }
+  /* The name over its line, and at the right end, in the middle of the
+     two, the fit. */
+  .prow {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 0; padding: var(--row-pad) var(--row-in);
+    border-radius: 8px; color: inherit; text-decoration: none; min-width: 0;
+  }
+  .who, .prow > .sub { grid-column: 1; }
   /* A profile being read fills its row the way a clip being worked on
      fills its card in FrameFairy, several rows at once. The row holds the
-     beam, see Busy, inside the lines between the rows. */
+     beam, see Busy, inside its own edge. */
   .prow.reading { position: relative; isolation: isolate; --beam-edge: 0px; }
   .prow:hover { background: var(--hover); text-decoration: none; }
   .prow:active { background: var(--press); }
@@ -882,27 +894,45 @@
   .prow[aria-current="true"]:focus-visible { background-image: none; outline: none; }
   .who { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .who b { font-weight: 600; }
-  .who .fit { margin-inline-start: auto; flex: none; font-size: 13px; color: var(--ink-3); }
+  /* A badge, so the ones worth opening are seen running down the list
+     before a number is read: the accent for a strong fit, its quiet
+     sibling for a fair one and nothing round the rest. The app says which
+     it is, see rubric.LevelOf. */
+  .prow .fit {
+    grid-area: 1 / 2 / 3; align-self: center; margin-left: 12px; min-width: 34px; height: 22px; padding: 0 6px; border-radius: 6px;
+    text-align: center; font-size: 13px; font-weight: 600; line-height: 22px; color: var(--ink-3);
+  }
+  .prow .fit.strong { background: var(--accent); color: var(--accent-ink); }
+  .prow .fit.fair { background: var(--soft); color: var(--chosen-ink); }
+  /* On the tint of the open row, and of one pressed, the quiet ones take a
+     step up, or they would go under in it. */
+  .prow[aria-current="true"] .fit.fair { background: color-mix(in srgb, var(--chosen-ink) 16%, var(--chosen)); }
+  .prow:is([aria-current="true"], :active) .fit.weak { color: var(--ink-2); }
+  /* A phone-wide row has no room to spare beside its line, so there the
+     badge stands on the name's row alone. */
+  @media (max-width: 520px) {
+    .prow > .sub { grid-column: 1 / -1; }
+    .prow .fit { grid-row: 1; }
+  }
   .dot.new { width: 7px; height: 7px; background: var(--accent); }
   .sub { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .connected { color: var(--good); font-weight: 600; }
   /* Whom Tim snoozed says when they come back, and once back says so in
      the accent, like the dot of someone new. */
   .snoozed { color: var(--ink); font-weight: 600; }
-  .back { color: var(--accent); font-weight: 600; }
+  .back { color: var(--link); font-weight: 600; }
   /* The language model's verdict leads the line, in the colour of a
      tick, of a cross, or of the line itself for maybe. */
   .verdict { font-weight: 600; }
   .verdict.ask { color: var(--good); }
-  .verdict.no { color: var(--bad); }
-  .sub.bad { color: var(--bad); }
+  .verdict.no { color: var(--bad-ink); }
+  .sub.bad { color: var(--bad-ink); }
   /* The word of the search where the profile or the notes have it, in
      the weight of the name, never a colour of its own. */
   .sub mark { background: none; color: var(--ink); font-weight: 600; }
   /* Over the fill the line takes the colour of the name, so it reads as
      well as the name does, see walks/bridge/look.mjs. */
   .reading .sub { color: var(--ink); }
-  @media (max-width: 520px) { .prow { padding: 12px 14px; } }
   /* The person mirrors the list beside it: the same inset at the sides
      and over the top, the name and the cross on the row of the search
      field, and the person's buttons on the row of the filter, a

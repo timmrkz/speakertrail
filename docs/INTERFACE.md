@@ -77,11 +77,68 @@ once as the machine has cores but one. More at once was slower, since
 the walks keep every core busy. The walks of one file share a bridge and
 leave it as the next one expects. A file the page cannot load ends the
 walk file at once, saying which, see `walks/bridge/harness.mjs`. Run one
-file with `make bridge-walks WALKS=walks/bridge/look.mjs`.
+file with `make bridge-walks WALKS=walks/bridge/look.mjs`, and of its
+walks only those whose name holds some words with `ONLY="Snoozed for"`
+before it. A walk may build on what those before it in its file left, so
+one that fails alone is run again with its whole file.
+
+A walk file hands each of its walks to `walk` in `web/walks/lib/walk.mjs`,
+or to `browserWalk` when the walk opens its own pages, and ends with
+`end()`. That one place opens the browser, says how each walk went, fails
+one whose page threw, and keeps what a failed one leaves, so ESLint
+refuses a walk file that takes Playwright itself.
 
 Look at every change at 390 by 844, the narrowest window, and at 1280 by 900, in
 light and in dark. Probes and screenshots go in the scratchpad, not in the
 repository.
+
+### Finding why a walk failed
+
+A walk that failed says what it waited for and at which of its lines,
+and keeps three files, named after its file and itself. Read them before
+running anything, as section 7 of the [testing
+skill](../.claude/skills/testing/SKILL.md) says: a walk that fails now
+and then met an order of events it did not expect, and they show the
+order.
+
+- **`.requests.txt`**, first: every request the page made, a line each
+  with the milliseconds since the walk began, `667  25  ask POST
+  /bridge/call/PatchPerson [1000,{"connected":true}]`, then `676  25
+  answer 200`, or `failed` with why. The window logs every click through
+  the same calls, as `Acted`, and what it says as `Said`, so clicks and
+  calls read in the order they happened. #236 reads straight from it: a
+  second press on Connected, then `CancelDraft` where the walk wanted
+  `PatchPerson`. The events the Go side sends come on one request that
+  stays open, so they are not in it.
+- **`.png`**: the page as the walk left it.
+- **`.zip`**: Playwright's trace, every call of the walk with when it
+  began and ended, and what the page logged and threw. A person opens it
+  at [trace.playwright.dev](https://trace.playwright.dev), which reads
+  it in the browser and sends it nowhere. A session unpacks it and reads
+  `trace.trace`, one JSON object a line. It has no film and no snapshots
+  of the page, which made FrameFairy's walks 15 % and 41 % longer, so
+  `trace.network` is empty.
+
+They lie in `.build/walk-traces`, or the folder `WALKTRACES` names, and
+the walk says where. A walk that passed keeps nothing. One that hangs
+until `WALK_LIMIT` keeps them too, since the test runner stops its file
+with SIGTERM and waits for it. What the file says then is lost, so the
+log names only the file, and the files it kept the walk. In CI a
+`bridge` job whose walks failed keeps the folder with the run, as
+`walk-traces-1` or `walk-traces-2`, one for each half, for 14 days. It
+is at the foot of the run's page. The zip lies on a host of GitHub's
+under `blob.core.windows.net`, which a cloud session reaches only when
+its environment's network allows it. So the job's log ends with the last
+40 lines of each walk's requests, under the walk's name, which a session
+reads with `gh api repos/timmrkz/speakertrail/actions/jobs/JOB/logs`.
+For more it says so to Tim, who can download the zip.
+
+Ported from FrameFairy, with these differences: each walk is a trace of
+its own, since the walks here have no named steps, a picture is kept
+beside it, CI's log has the last requests, a walk that hangs is stopped
+with SIGTERM, as Node's test runner does, not with an interrupt, it is
+always on, and there is no list of walks to film. Add FrameFairy's
+`filmed.mjs` once a failure needs a film to be explained.
 
 ## The bridge
 
@@ -102,9 +159,8 @@ walk.
   `/report`, Finder only counts what it was asked to show, the folder
   picked for backups is `Picked` in the home folder, opening the app
   again after Restore is only counted, the title bar
-  is where macOS put it on Tim's Mac, Chrome has three invented
-  profiles, which the app reads where Chrome keeps them, and only counts
-  the links it opens, and the microphone and the speech model hear
+  is where macOS put it on Tim's Mac, Chrome only counts the
+  links it is asked to open, and the microphone and the speech model hear
   whatever is said as one invented sentence. The speech model is not
   downloaded at first, as on a new Mac. The clipboard takes what it is
   given, unless a walk makes it fail. Cmd+Q is timed by a clock that
@@ -262,14 +318,44 @@ grows and the time left only shrinks.
 
 ## The look
 
-Tim picked Morning Mist on 14 November 2026, with Dusk Fog as its dark
-mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
+Tim asked on 24 December 2026 for a look that is fresh, professional and
+lean, and picked Today, polished from four directions, and Graphite and
+amber as its dark theme from five palettes. The light theme keeps the
+teal it had since 14 November 2026, on a cleaner ground. Both are the
+tokens at the top of `app.css`.
 
+- **No box where none is needed.** The rows of a list lie straight on the
+  page, with a hairline between two and no frame round them. A button and
+  a field are a fill with no line round it. A field gets its edge under
+  the pointer and in use. `--field` is its fill, white on the page in
+  light and a pale grey on the white of a person, a sheet or a dialog, so
+  it stands out from either. A row that can be pressed as a whole, like
+  Downloaded models in Settings, reaches `--row-in` out past its words
+  with the class `out`, so its ground under the pointer stands clear of
+  them and the words still line up with the page.
+- **One solid accent button in a place.** The one thing done there, like
+  Connect on a person, Add on Searches, Relaunch on Updates or Report.
+  Run stands beside a person with Connect in it, so it wears `soft`, the
+  accent's quiet sibling. The other buttons are plain.
+- **The fit is a badge.** At the right end of a row on People the number
+  stands in the accent when the fit is strong, in `--soft` when it is
+  fair, and plain below, so the ones worth opening are seen before a
+  number is read. The app says which it is, `fit_level`, see
+  [api.md](api.md#people), and the window only colours it. It stands in
+  the middle of the row's two lines, and in a phone-wide window on the
+  name's line alone, so the line under it keeps its width.
+- **Dark has one warm colour.** Its greys have no colour of their own, and
+  what is chosen is a grey too, since a tint of the amber over a dark
+  ground turns brown. A warning is a yellow well away from the amber.
+- **One font.** Figures are Instrument Sans with every digit as wide as the
+  next, `.num`. JetBrains Mono is for code, a round pasted from Claude and
+  what the system said on Updates. A label over a field, `.label`, is
+  written like any other word, never in capitals.
 - **Flat, in solid colours.** Tim asked for it on 21 November 2026,
   issue #45: no shadows, no frosted glass, no mist behind the window and
   no bright edge on what is chosen. He disliked the 3D look of the chosen
   page in the sidebar. A pane, a list, a panel and a control lie on the
-  page in a solid `--surface` or `--side`, set apart by colour and a line.
+  page in solid colours, set apart by colour or a line.
   A layer over the page, a list to pick from, a bubble, a dialog, a sheet,
   has a `--line-strong` edge instead of a shadow. A toast needs none: it
   is the ink with the page's colour for words, the other way round from
@@ -282,10 +368,10 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   bubble, the question before removing and a download running.
 - **Every control takes its states from the same tokens.** Under the
   pointer `--hover`, pressed `--press`, both a little of the ink over what
-  is there, `--hover-mix` and `--press-mix` of it, or `--surface-hover`
-  and `--surface-press` for a control on `--surface`, so the two look
-  alike side by side. A control on another ground mixes the same two
-  shares into it. The primary button moves toward the ink, `--accent-hover`
+  is there, `--hover-mix` and `--press-mix` of it, or `--btn-hover` and
+  `--btn-press` for a button, which has a ground, so the two look alike
+  side by side. A control on another ground mixes the same two shares
+  into it, as `--soft-hover` and `--soft-press` do. The primary button moves toward the ink, `--accent-hover`
   and `--accent-press`, darker in light and lighter in dark. A control in
   the colour of what it says, a toggle that is on or a button that
   removes, takes `--tone-hover` and `--tone-press`, a wash of its own
@@ -298,9 +384,9 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   read on the toast's dark ground.
 - **What is chosen is one flat tint.** The page in the sidebar, the
   filter shown, the theme chosen, a pressed chip and the open person all
-  wear `--chosen`, deeper under the pointer and pressed, with their words
-  in `--chosen-ink`, the accent a shade toward the ink so they read at
-  4.5 to 1 in every state. A list to pick from marks its choice the way
+  wear `--chosen`, a pale teal in light and a grey in dark, deeper under
+  the pointer and pressed, with their words in `--chosen-ink`, which read
+  at 4.5 to 1 in every state. A list to pick from marks its choice the way
   a Mac menu does, with a tick and the words in `--chosen-ink`, since a
   tint there would read as the row under the pointer.
 - **A failure is a clear red.** `--bad` marks what went wrong, the
@@ -309,7 +395,9 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   alone and still 4.5 to 1 on `--bg`, `--surface`, `--surface-2`,
   `--side` and `--bad-soft`. Tim found `#b3261e` too dark to tell on 1
   December 2026. Over a red fill it would not read, so the word Removed
-  on a picture in Report is in the ink, on its red tile.
+  on a picture in Report is in the ink, on its red tile. On a row of
+  People, which takes tints it does not read on, red words are
+  `--bad-ink`, a shade toward the ink.
 - **A button in focus wears a ring, a field its edge.** A button, a
   chip or a switch reached with the keyboard wears FrameFairy's ring,
   2 px wide and 1 px out from its edge, in the button's own colour,
@@ -344,20 +432,30 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   measures it.
   The person beside the list mirrors it: the name and the cross on the
   row of the search field, the person's buttons on the row of the filter,
-  and the first section on the line the list starts on. Tim marked each
+  and the first section on the line the first name starts on. A row has
+  no box, so what counts as its edge is its words: what stands over a
+  list of people takes `--row-pad`, the row's own room over its name, off
+  its `--gap-page`. In a list with hairlines the first row has no room
+  over its words and the last none under them, see `--row-y`, so every
+  space on a page runs from words to words, as the walk measures it. Tim marked each
   place it was off on a screenshot testing #60 on 21 November 2026, and
   `walks/bridge/look.mjs` measures them at 1280 and 390 px.
-- **Every list looks the same.** People, Searches and Settings read in
-  one centred column, `--col-w`, with the controls above a `.list` of
-  rows, each a name over one line of what is known, with what is
-  connected in green at its start. Tim asked for one look for all lists
-  on 14 November 2026.
+- **Every list looks the same, but for the people.** People,
+  Searches and Settings read in one centred column, `--col-w`, with the
+  controls above a `.list` of rows, each a name over one line of what is
+  known, with what is connected in green at its start. A person's row is a link as a whole,
+  so it has a tint with round corners in place of the hairline, and the
+  rows stand `--gap-inset` apart, so the one under the pointer never
+  touches the one open. Tim asked for one look for all lists on 14
+  November 2026, and picked the mock-up with this one difference on 24
+  December.
 - **New comes a day at a time.** People opens on New, the newest day
   first and the best fit first within it, with no order to pick. Each
   day is a `.list` of its own, under a line that says how many days ago
   it came in, "1 day", "2 days", centred on a hairline, with
-  `--gap-page` over and under it, the first under the filters too
-  (Tim, 7 December 2026). The last 24 hours have no line above them.
+  `--gap-page` from the words over it and the name under it, and from the
+  filters where it comes first (Tim, 7 December 2026). The last 24
+  hours have no line above them.
   New holds everyone open, with no cutoff in days, so every profile can
   be found there. The app gives each person's `day`, see
   [api.md](api.md#people), and `walks/bridge/order.mjs` measures it at
@@ -374,9 +472,8 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
 - **Two gaps between controls, and no others.** Two controls side by
   side or one over the other, the buttons of a row, a field and its
   button, the search, the order and Run, stand `--gap-control` apart.
-  The items that share one ground, the segments of a choice and the
-  pages in the sidebar, stand `--gap-inset` apart and as far in from
-  their ground's edge, so the one under the pointer never touches the
+  The items that belong to one choice, its segments, the pages in the
+  sidebar and the rows of People, stand `--gap-inset` apart, so the one under the pointer never touches the
   one chosen. Tim found them touching, and buttons 6, 8 or 10 px apart,
   testing #46, issue #63. Two rows of controls, like the search, the
   order and Run over the filter on People, stand `--gap-control` apart
@@ -422,7 +519,7 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   built on bits-ui, so a list looks the same in the window on a Mac as it
   does in the harness, and a row can say more than a name: a size, a
   group, whether a model is downloaded. Never a native `<select>`, which
-  the Mac draws in its own box. The People order, the LinkedIn profile,
+  the Mac draws in its own box. The People order,
   the Updates channel and the language model all use it, and
   `walks/bridge/pick.mjs` walks it.
 - **A button whose work is done one of two ways is a `Split.svelte`.** Its
@@ -502,8 +599,9 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   back. `web/walks/bridge/person.mjs` checks it.
 - **Every colour has a light and a dark value.** Check both, and check that
   small text keeps a contrast of at least 4.5 to 1 on `--bg` and `--surface`,
-  in every state. `walks/bridge/look.mjs` measures the words of the controls at
-  rest, under the pointer and pressed, that a run's fill stands out from
+  in every state. `walks/bridge/look.mjs` measures the words of the controls
+  and everything on a row of People, open or not, at rest, under the
+  pointer and pressed, that a run's fill stands out from
   its track by 3 to 1, and that the band travelling over it, `--sheen`,
   shows on the fill by 1.5 to 1 and stays on it.
 

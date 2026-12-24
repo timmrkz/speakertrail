@@ -6,8 +6,8 @@
 //
 // No walk waits on the clock: each takes a step and waits for the
 // sidebar to be still, its transitions finished, before it looks.
-import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // On the rail, under the title bar, and well off it over the page.
 const RAIL = [20, 500]
@@ -223,26 +223,12 @@ const walks = [
   },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
 for (const w of walks) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  await page.goto(`${url}/app/people`)
-  await page.locator('aside').waitFor()
-  await page.locator('.prow').first().waitFor()
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e)
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await page.close()
+  await walk(w.name, async (page) => {
+    await page.goto(`${url}/app/people`)
+    await page.locator('aside').waitFor()
+    await page.locator('.prow').first().waitFor()
+    return w.run(page)
+  }, { viewport: { width: 1440, height: 860 } })
 }
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+await end()

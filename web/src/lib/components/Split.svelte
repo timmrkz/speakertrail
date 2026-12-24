@@ -60,9 +60,11 @@
 
 <style>
   .split { display: flex; flex: none; }
-  /* The halves meet with no corners and share one line. */
+  /* The halves meet with no corners and share one line, drawn where they
+     meet since a button has none of its own. */
   .split:not(.whole) > :global(.btn:first-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
   .flip { display: grid; margin-left: calc(-1 * var(--line-w)); border-top-left-radius: 0; border-bottom-left-radius: 0; overflow: hidden; }
+  .split:not(.whole) > .flip { border-left-color: var(--line-strong); }
   .flip > span { grid-area: 1 / 1; place-self: center; }
   /* The shared line is the primary button's where one half is. */
   .split > :global(.btn.primary) { z-index: 1; }

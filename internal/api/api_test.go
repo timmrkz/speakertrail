@@ -13,6 +13,7 @@ import (
 
 	"github.com/timmrkz/speakertrail/internal/engine"
 	"github.com/timmrkz/speakertrail/internal/keys"
+	"github.com/timmrkz/speakertrail/internal/rubric"
 	"github.com/timmrkz/speakertrail/internal/search"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
@@ -169,6 +170,9 @@ func TestARunFromStartToPeople(t *testing.T) {
 	}
 	if len(detail.FitParts) != 4 || detail.FitScore != sum || p.FitScore != sum || sum <= 0 {
 		t.Errorf("fit %d in the list, %d on the person, parts %+v", p.FitScore, detail.FitScore, detail.FitParts)
+	}
+	if want := rubric.LevelOf(sum); p.FitLevel != want || detail.FitLevel != want {
+		t.Errorf("a fit of %d is %q in the list and %q on the person, want %q", sum, p.FitLevel, detail.FitLevel, want)
 	}
 	// Connecting keeps her fit and place, first of one, and Searches says
 	// so in its line.
@@ -427,6 +431,31 @@ func TestExclusionsAnswerTheirOrderAndCounts(t *testing.T) {
 	into(&list)(a.Exclusions(), nil)
 	if len(list.Exclusions) != 13 || list.Exclusions[2].Phrase != "Ölmalerei 0" || list.Exclusions[7].Phrase != "Ölmalerei 5" {
 		t.Errorf("after six at once: %s", phrases())
+	}
+}
+
+// People says at least 31, not about 31, of someone whose profile shows
+// only their later jobs (#208).
+func TestAnAgeThatIsOnlyTheLeastSaysSo(t *testing.T) {
+	a, st, _ := newAPI(t)
+	want := map[string]bool{"First job shown from 2017": true, "Bachelor from 2014": false}
+	_ = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramik Köln", 0, t0)
+		for why := range want {
+			name := strings.ReplaceAll(strings.ToLower(why), " ", "-")
+			d.AddFound(store.Found{URL: "https://www.linkedin.com/in/" + name, Name: "Probe " + why, Headline: "Inhaberin, Probe Keramik", City: "Köln", BornAbout: 1995, AgeReason: why}, s, 0, t0)
+		}
+		return nil
+	})
+	var people struct{ People []Person }
+	into(&people)(a.People(PeopleQuery{Filter: "new"}))
+	if len(people.People) != len(want) {
+		t.Fatalf("%d people", len(people.People))
+	}
+	for _, p := range people.People {
+		if l := p.LinkedIn; l == nil || l.Age == nil || *l.Age != 31 || l.AgeAtLeast != want[l.AgeReason] {
+			t.Errorf("%s: %+v", p.Name, l)
+		}
 	}
 }
 

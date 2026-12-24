@@ -134,7 +134,7 @@
             onclick={() => folder(true)}>Use default</button>
         {/if}
         <button class="btn" type="button" disabled={pressing !== ''} title="Choose the folder the backups go in" onclick={() => folder(false)}>Change</button>
-        <button class="btn primary" type="button" disabled={!st || backing} onclick={now}>
+        <button class="btn" type="button" disabled={!st || backing} onclick={now}>
           {#if backing}<Busy />{/if}{backing ? 'Backing up' : 'Back up now'}
         </button>
       </div>
@@ -157,9 +157,11 @@
       </div>
     {/each}
     {#if st && st.backups.length > FEW}
-      <button class="btn quiet more" type="button" onclick={() => (all = !all)}>
-        {all ? 'Show fewer' : `Show all ${st.backups.length}`}
-      </button>
+      <div class="setting">
+        <button class="btn quiet more" type="button" onclick={() => (all = !all)}>
+          {all ? 'Show fewer' : `Show all ${st.backups.length}`}
+        </button>
+      </div>
     {/if}
   </div>
 </section>
@@ -186,11 +188,9 @@
 {/if}
 
 <style>
-  .group { display: grid; gap: 10px; }
-  .group h2 { font-size: 15px; margin: 0; }
   /* The same row as every other setting, see LogsRow. */
   .setting {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: 14px 16px; align-items: center;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: var(--row-top) 0 var(--row-bottom); align-items: center;
   }
   .info { display: grid; gap: 2px; min-width: 0; }
   .desc { font-weight: 500; font-size: 14px; }
@@ -203,7 +203,8 @@
      Logs. */
   .kept .restore { opacity: 0; }
   .kept:hover .restore, .kept .restore:focus-visible { opacity: 1; }
-  .more { justify-self: start; margin: 4px 12px 8px; }
+  /* Its words, not its box, start where the rows' words do. */
+  .more { justify-self: start; margin-left: calc(-14px - var(--line-w)); }
   @media (max-width: 760px) {
     .setting { grid-template-columns: minmax(0, 1fr); }
     .actions { justify-content: flex-start; }

@@ -28,10 +28,11 @@ toss to avoid.
 
 ## How Chrome does it
 
-Chrome keeps its profiles in `~/Library/Application Support/Google/Chrome/Local State`,
-under `profile.info_cache`. Each entry is a folder name, like `Default` or
-`Profile 1`, with the name Tim gave it. The app reads that file, shows Tim the
-names, and keeps the folder he picks.
+Chrome keeps each profile in a folder of its own under
+`~/Library/Application Support/Google/Chrome`, like `Default` or
+`Profile 1`. Its page chrome://version shows the whole path of the profile
+it is open in, beside Profile Path. Tim pastes that into Settings, and the
+app keeps the browser and the folder it names.
 
 To open a link, the app starts a second copy of Chrome with `open -n` and the
 profile's folder. That copy finds the Chrome already running, hands it the
@@ -57,8 +58,8 @@ way the app does it.
 Two things to get right in the app:
 
 - An unknown folder name makes Chrome create a new, logged out profile without
-  a word. The app only uses folders it read from `Local State`, and says so
-  when the chosen one has gone.
+  a word. The app only uses a folder out of a Profile Path the browser
+  showed. It cannot see that a profile was deleted since.
 - The link is untrusted. A link that starts with `--` would reach Chrome as a
   command line switch. The app only passes links that start with `https://`
   and contain no spaces.
@@ -66,61 +67,29 @@ Two things to get right in the app:
 The app is not sandboxed, it is not sold through the App Store, so it may
 start other apps with arguments.
 
-## How the app will do it
+## The path is pasted, never read
 
-This is the plan for the Mac app. Follow it when building the LinkedIn button.
+The app used to read the names of the profiles from Chrome's `Local State`.
+macOS 27 may deny an app the files of other developers' apps, without asking,
+and after Tim updated in December 2026 no LinkedIn link opened. The
+switch that allows it did not stay on. So the app reads nothing of a
+browser's any more, as in The Ether Times, see
+[the decision](decisions/2026-12-24-the-linkedin-profile-is-pasted.md).
 
-### Settings
-
-- Settings has one entry, **LinkedIn opens in**, a menu of Chrome's profiles by
-  the names Tim gave them, read from `Local State` each time Settings opens.
-- The app keeps the profile's **folder**, like `Profile 1`, not its name.
-  Names can change, folders do not.
-- With only one profile, it is chosen without asking.
-- If the kept folder is gone from `Local State`, the setting shows that and
-  asks for a new choice.
-
-### The Go side
-
-A small package, `internal/browser`, with no knowledge of the interface:
-
-- `Profiles(app string) ([]Profile, error)` reads
-  `~/Library/Application Support/<folder>/Local State` and returns each
-  profile's folder and name. The folder for each browser is the table
-  `Apps` in `internal/browser/browser.go`, Chrome first.
-- `CheckLink(link string) error` passes only a link that parses with
-  `net/url`, uses `https`, and has no spaces. A crawled link is untrusted, see
-  the warning above.
-- `Command(app, folder, link string, background bool) []string` builds the
-  arguments: `-n`, `-a`, the app, `-g` when in the background, `--args`,
-  `--profile-directory=<folder>`, the link. A pure function, so tests can
-  check every argument.
-- `Open(ctx, app, folder, link string, background bool) error` checks the
-  link, checks the folder against `Profiles` again, then runs
-  `exec.CommandContext(ctx, programs.Open, Command(...)...)`, `/usr/bin/open`
-  by its full path. Never through a shell.
-
-Never plain `open <link>`, and never AppleScript window lookups. Chrome's
-AppleScript does not say which profile a window belongs to.
-
-### Tests
-
-- `Profiles` against a `Local State` in `testdata/`, with invented profile
-  names, including a broken file and one without profiles.
-- `CheckLink` as a table: a LinkedIn link passes, `--remote-debugging-port=1`,
-  `http://`, `javascript:`, `file://` and a link with a space fail.
-- `Command` as a table, foreground and background.
+- Settings has one field, **LinkedIn opens in**, for the Profile Path. It
+  takes the path whole, in quotes or with its name before it, of Chrome,
+  Brave, Edge, Vivaldi or Chromium, and the line beside it says which
+  browser and folder it stands for. Its info mark says where to find it.
+- `internal/browser` holds the rules: `Profile` takes the path apart and
+  refuses what is none, and the profile of a guest. `CheckLink` passes
+  only an https link without spaces. `Open` checks both once more and
+  starts `/usr/bin/open` by its full path, never through a shell.
+- With nothing chosen, the LinkedIn button does not guess. It says so and
+  leads to the field in Settings, because guessing is the coin toss this
+  whole page avoids.
+- Never plain `open <link>`, and never AppleScript window lookups.
+  Chrome's AppleScript does not say which profile a window belongs to.
 - Nothing in the tests starts a browser or touches the network.
-
-### The interface
-
-- The LinkedIn button in the person's detail opens their profile link with
-  `Open`. A click shows at once: the button says it is opening until `open`
-  returns, which takes well under a second.
-- When no profile is chosen, the button does not guess. It says so and leads
-  to Settings, because guessing is the coin toss this whole page avoids.
-- An error from `Open` shows beside the button in plain words, like "Chrome
-  has no profile Profile 1 any more".
 
 ## Why a click starts a second Chrome
 
@@ -150,7 +119,7 @@ opens the profile, pastes it and sends it himself.
 
 ## Try it on the Mac
 
-Settings, **LinkedIn opens in**, lists the profiles of the browsers on the
-Mac. Pick the one logged in to LinkedIn, then open a person and press
-LinkedIn. The profile shows Tim's own photo top left when it landed in the
-right place.
+In the Chrome profile logged in to LinkedIn, open chrome://version and copy
+the path beside Profile Path. Paste it in Settings, **LinkedIn opens in**.
+Then open a person and press LinkedIn. The profile shows Tim's own photo
+top left when it landed in the right place.

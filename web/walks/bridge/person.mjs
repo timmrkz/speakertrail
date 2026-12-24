@@ -1,8 +1,8 @@
 // Walks through the person view against the real Go side, in Chromium.
 // `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, ask, call, callPath, argsOf, isAnswer, isCall, failCall } from '../lib/bridge.mjs'
 import { drawn, quiet } from '../lib/settled.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 const review = (page, id) => page.evaluate((id) => window.__call('Person', id).then((p) => p.profiles[0].review), id)
 
@@ -70,6 +70,28 @@ const walks = [
       const order = row.map(([what]) => what).join(', ')
       if (order !== 'Connect, LinkedIn, Snooze, Not this person') return `the row reads ${order}`
       if (new Set(row.map(([, top]) => top)).size !== 1) return 'the buttons are not in one row'
+      return ''
+    },
+  },
+  {
+    // People of about 50 stood at 31 to 38, by the last jobs they list
+    // (#208).
+    name: 'An age that only later jobs show says at least, in the list and in the fit, and any other says about',
+    async run(page) {
+      await page.goto(`${url}/app/people/1001`)
+      await page.locator('.person .actions a.btn').waitFor()
+      const line = (id) => page.locator(`#person-row-${id} .sub`)
+      const facts = async (id) => (await person(page, id)).linkedin
+      await page.locator('main .filters button', { hasText: 'Connected' }).click()
+      await line(1001).waitFor()
+      const older = await facts(1001)
+      if (!(await line(1001).innerText()).endsWith(` · at least ${older.age}`)) return `the row reads ${await line(1001).innerText()}`
+      if (!/may well be older/.test(await line(1001).getAttribute('title'))) return `its title reads ${await line(1001).getAttribute('title')}`
+      const why = (await person(page, 1001)).fit_parts.find((p) => p.key === 'younger')
+      if (!why.why.endsWith(`so at least ${older.age}`) || why.points > 0) return `Younger says ${why.points}, ${why.why}`
+      await page.locator('main .filters button', { hasText: 'New' }).click()
+      await line(1003).waitFor()
+      if (!(await line(1003).innerText()).endsWith(` · about ${(await facts(1003)).age}`)) return `another row reads ${await line(1003).innerText()}`
       return ''
     },
   },
@@ -872,7 +894,9 @@ const walks = [
       await connect.click()
       await page.locator('.actions button.connect[aria-pressed="true"]').waitFor()
       if (await line.count()) return 'the line stays after Connect worked'
-      await connect.click()
+      // Left as the walks after it expect, not connected, from the app's
+      // side: Connect pressed while it drafts stops the draft instead.
+      await call('PatchPerson', 1003, { connected: false })
       return ''
     },
   },
@@ -1574,28 +1598,59 @@ const walks = [
       return wrong.join('\n\t')
     },
   },
+  {
+    // Tim, 24 December 2026: after macOS 27, which keeps apps out of each
+    // other's folders, LinkedIn opened no more. He pastes the Profile Path,
+    // as in The Ether Times. Last of the walks, since it chooses a profile.
+    name: 'The Profile Path pasted in Settings is where LinkedIn opens, and one that is none is refused at the field',
+    async run(page) {
+      const wrong = []
+      const state = page.locator('#linkedin .state')
+      const field = page.locator('#linkedin-profile')
+      const chosen = async () => { if ((await state.innerText()) !== 'Google Chrome · Profile 1') wrong.push(`Settings says ${await state.innerText()}`) }
+      // The line on the person leads to the field, ready for the path.
+      await page.goto(`${url}/app/people/1002`)
+      await page.locator('.actions a.btn').click()
+      await page.locator('.top .problem').getByRole('link', { name: 'Settings' }).click()
+      await page.waitForFunction(() => document.activeElement?.id === 'linkedin-profile')
+      if ((await state.innerText()) !== 'Not chosen yet') wrong.push(`with nothing chosen, Settings says ${await state.innerText()}`)
+      await page.keyboard.insertText('Profile 1')
+      await field.press('Enter')
+      const refusal = page.locator('#linkedin .field-error')
+      await refusal.waitFor()
+      if (!(await refusal.innerText()).startsWith('This is no Profile Path of Chrome')) wrong.push(`a name for a path says ${await refusal.innerText()}`)
+      if ((await field.inputValue()) !== '') wrong.push(`refused, the field holds ${await field.inputValue()}`)
+      // Pasted and left, as Tim goes on to the next thing.
+      await field.fill('Profile Path /Users/someone/Library/Application Support/Google/Chrome/Profile 1')
+      await field.blur()
+      await state.filter({ hasText: 'Google Chrome' }).waitFor()
+      await chosen()
+      if ((await field.inputValue()) !== '~/Library/Application Support/Google/Chrome/Profile 1') wrong.push(`saved, the field holds ${await field.inputValue()}`)
+      const before = (await bridge.made()).opened.length
+      await page.goto(`${url}/app/people/1002`)
+      const answered = page.waitForResponse((r) => isAnswer(r, 'OpenLinkedin'))
+      await page.locator('.actions a.btn').click()
+      await answered
+      await drawn(page)
+      const opened = (await bridge.made()).opened.slice(before)
+      if (opened.length !== 1 || !opened[0].startsWith('Google Chrome Profile 1 https://')) wrong.push(`LinkedIn opened ${JSON.stringify(opened)}`)
+      if (await page.locator('.top .problem').count()) wrong.push(`the person says ${await page.locator('.top .problem').innerText()}`)
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 860 })
+        await page.goto(`${url}/app/settings`)
+        await state.filter({ hasText: 'Google Chrome' }).waitFor()
+        await chosen()
+        await page.getByRole('button', { name: 'About the browser profile' }).click()
+        const bubble = page.locator('.bubble.placed')
+        await bubble.waitFor()
+        if (!(await bubble.innerText()).includes('open chrome://version, copy the path beside Profile Path')) wrong.push(`at ${width} px the info mark says ${await bubble.innerText()}`)
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        if (over > 0) wrong.push(`at ${width} px Settings scrolls sideways by ${over} px`)
+      }
+      return wrong.join('\n\t')
+    },
+  },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  // A context of its own, so a walk can open a second page beside it to
-  // copy from.
-  const context = await browser.newContext({ viewport: { width: 1440, height: 860 } })
-  const page = await context.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await context.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: { width: 1440, height: 860 } })
+await end()

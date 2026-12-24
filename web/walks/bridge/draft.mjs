@@ -4,9 +4,9 @@
 // bridge_language_test.go. A walk that has to see a step on its way holds
 // Exa or the model and lets it go, so nothing waits on the clock.
 // `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, call, callPath, isCall, argsOf, failCall } from '../lib/bridge.mjs'
 import { drawn, reads } from '../lib/settled.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // The template the walks draft with, one variation each, so a message is
 // known before it is written. The first is what most walks draft, the
@@ -730,27 +730,10 @@ const walks = [
 // Every draft is written with the first template, one variation of each
 // part, so its message is known.
 await origin(firstOrigin)
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const context = await browser.newContext({ viewport: w.viewport ?? { width: 1440, height: 860 } })
-  const page = await context.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await context.close()
-  // Whatever a walk held, the next starts with the model and Exa free.
+// Whatever a walk held, the next starts with the model and Exa free.
+const after = async () => {
   await bridge.language('release')
   await bridge.releaseExa()
 }
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: w.viewport ?? { width: 1440, height: 860 }, after })
+await end()

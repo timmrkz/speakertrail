@@ -278,14 +278,16 @@ func (b bases) readParts(names []string, log io.Writer) map[string]updates.Parts
 }
 
 // The files release-now writes, which signed-before, pack and sign read.
+// The list is the newer of its two copies in the release.
 const (
 	assetsNow   = "assets.json"
 	channelsNow = "channels.json"
 )
 
 // releaseNow writes what the release dev holds now into out, for the
-// steps of publish.yml after it: its files, as assetsNow, the channel
-// list, as channelsNow, and the channel's entry, under its own name.
+// steps of publish.yml after it: its files, as assetsNow, the newer copy
+// of the channel list, as channelsNow, and the channel's entry, under its
+// own name.
 // What cannot be had is a warning and left out, never an error, since it
 // costs only the copies kept, the patches and the order of entries, and
 // the steps that read it say so. It was gh in two steps of publish.yml,
@@ -314,7 +316,9 @@ func releaseNow(gh releaseHub, channel, out string, log io.Writer) error {
 	if err := writeJSON(filepath.Join(out, assetsNow), files); err != nil {
 		return err
 	}
-	for _, name := range []string{channelsNow, "channel-" + channel + ".json"} {
+	newer, _ := listCopies(all)
+	entry := "channel-" + channel + ".json"
+	for name, as := range map[string]string{newer: channelsNow, entry: entry} {
 		i := slices.IndexFunc(all, func(a hubAsset) bool { return a.name == name })
 		if i < 0 {
 			fmt.Fprintf(log, "The release holds no %s.\n", name)
@@ -325,7 +329,7 @@ func releaseNow(gh releaseHub, channel, out string, log io.Writer) error {
 			fmt.Fprintf(log, "::warning::%s could not be downloaded: %v\n", name, err)
 			continue
 		}
-		if err := os.WriteFile(filepath.Join(out, name), data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(out, as), data, 0o644); err != nil {
 			return err
 		}
 	}

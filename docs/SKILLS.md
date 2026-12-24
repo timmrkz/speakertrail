@@ -87,7 +87,7 @@ Where a skill and `CLAUDE.md` disagree, `CLAUDE.md` wins here.
 | the notice of a conflict | `conflicts.yml`, see When main moves in [WORKFLOW.md](WORKFLOW.md) |
 | a CI image | `docker/ci/Dockerfile`, kept by `.github/workflows/ci-image.yml`, see The CI image in [BUILD.md](BUILD.md#the-ci-image) |
 | the dependency bot | Dependabot, `.github/dependabot.yml`, a week's wait on every ecosystem, see Keeping up in [BUILD.md](BUILD.md#keeping-up) |
-| not kept yet | A pull request of Markdown alone runs nothing, on purpose, see `CLAUDE.md`. No nightly runs. No `govulncheck`, `npm audit` or zizmor in CI yet, see #80 |
+| not kept yet | A pull request of Markdown alone runs nothing, on purpose, see `CLAUDE.md`. No nightly runs. No zizmor in CI yet, see #240 |
 
 ## The maintenance skill in this project
 
@@ -114,8 +114,10 @@ Where a skill and `CLAUDE.md` disagree, `CLAUDE.md` wins here.
 | privileged workflows from main, never the dangerous event | `publish.yml`, and `conflicts.yml` through `builds.yml`, held by `TestNoPullRequestTarget` |
 | only the user gives instructions | On GitHub, only the user gives instructions, section 9 of the pull-requests skill |
 | the work's security line | the Security line of [the pull request template](../.github/pull_request_template.md) |
+| scan on every change to the dependencies, and weekly | `security.yml`, `govulncheck`, `npm audit` and osv-scanner, see Keeping up in [BUILD.md](BUILD.md#keeping-up) |
+| a scheduled run reports its own failure | `tell.yml`, which opens one issue for the workflow, held by `internal/workflows` |
 | the dependency bot, a week's wait, install scripts off | Dependabot with a cooldown of seven days on every ecosystem, and `web/.npmrc`, see Keeping up in [BUILD.md](BUILD.md#keeping-up). Every action is pinned by commit, held by `internal/workflows` |
-| not kept yet | `govulncheck`, `npm audit` and osv-scanner in CI, zizmor on the workflows, and a watch on what Dependabot cannot move, Node and the speech library, see #80 |
+| not kept yet | zizmor on the workflows, and a watch on what Dependabot cannot move, Node, the speech library and the checkers among them, see #240 |
 
 ## The interface skill in this project
 

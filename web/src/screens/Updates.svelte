@@ -246,7 +246,7 @@
 </div>
 
 <style>
-  .item { display: flex; align-items: center; gap: 12px; padding: 14px 16px; min-height: 64px; box-sizing: border-box; min-width: 0; }
+  .item { display: flex; align-items: center; gap: 12px; padding: var(--row-top) 0 var(--row-bottom); min-width: 0; }
   .words { display: grid; gap: 3px; min-width: 0; flex: 1; }
   /* The build is the head of the page, so its version is set larger. */
   .version { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -259,7 +259,7 @@
   /* The list is as wide as the channel it names and no wider, up to
      --pick-max, see Pick. It hangs from its right edge. */
   .channel { display: flex; align-items: center; gap: 12px; flex: none; margin-left: auto; }
-  .link { border: 0; padding: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; font-variant-numeric: tabular-nums; }
+  .link { border: 0; padding: 0; background: none; color: var(--link); cursor: pointer; font: inherit; font-variant-numeric: tabular-nums; }
   .link:hover { text-decoration: underline; }
   .ask { display: flex; align-items: center; height: 20px; flex: none; }
   /* The mark before the words of the line. */
@@ -288,7 +288,7 @@
      button that copies them at its end. */
   .detail {
     display: flex; align-items: center; flex: 1; height: var(--control-h); min-width: 0; box-sizing: border-box;
-    border: var(--line-w) solid var(--line-strong); border-radius: var(--radius-m); background: var(--surface);
+    border: var(--line-w) solid var(--field); border-radius: var(--radius-m); background: var(--field);
   }
   .detail code {
     flex: 1; min-width: 0; overflow-x: auto; white-space: pre; padding: 0 12px; user-select: text;

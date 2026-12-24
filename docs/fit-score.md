@@ -292,7 +292,9 @@ half, which showed +10 beside "City not known" (#91).
 
 An age not known gives no points, as a city not known does. Until 27
 November 2026 it gave half, and Tim saw +5 under Younger beside "Age not
-known" (#91). An age the headline gives beats the guess, as today. The
+known" (#91). An age people state themselves beats the guess, see below.
+A guess that only says how old they are at least gives no points either,
+but takes them away from 36 on, `rubric.OnlyYounger` (#208). The
 fit leaves nobody out for age, but the app rejects whoever is likely
 over 40, since 5 December 2026, see [api.md](api.md#judging). Until 4
 December 2026 it gave none at 40 and minus twice
@@ -302,7 +304,8 @@ picked none from 35.
 The steps are what the search answered when the person was found, and
 the jobs and the education of their profile text, `rubric.StepsOf`, read
 again whenever the rubric changes, so a degree the answer lacked counts
-too. A Diplom, a Magister or a Staatsexamen is a first degree, begun at
+too. Several jobs at one company, single years and a page Tim pasted are
+read as well. A Diplom, a Magister or a Staatsexamen is a first degree, begun at
 about 20 and ended at about 25, so a Diplom from 2001 is a person born
 about 1981, not 1978 as a master's would make them. A Fachwirt,
 Betriebswirt or Kommunikationswirt counts like a bachelor's, a Meister
@@ -345,9 +348,10 @@ be some years too old:
 
 On that report, 17 of the 197 rejected for age get a new guess, and 3
 of them are 40 or younger now, 38 to 40, so they are open again. The
-guesses that are far too young stay, #208: a profile that lists only
-its latest years, like a yoga teacher's 9 years, looks 31 for someone
-of about 50, and nothing on it says more.
+guesses that were far too young stayed: a profile that lists only its
+latest years, like a yoga teacher's 9 years, looks 31 for someone of
+about 50, and nothing on it says more. Since 23 December 2026 such a
+guess says "at least 31" (#208).
 
 So since 9 December 2026 the language model says the age too, when it
 judges, from everything on the profile: the About, the posts, a long
@@ -358,13 +362,55 @@ text lost it, see
 profile either [...] The estimation just has to be as good as possible
 in an automated fashion." Once it judged, its age counts here and for
 the age cut, and Younger says why as "The language model: " and its
-words. Until it judged, the guess from the dated steps counts. An age
-the headline states beats both. Whom the age cut is judged once under
-Rejected, so the model's age can open them again.
+words. Until it judged, the guess from the dated steps counts. An age or
+a year of birth they state themselves beats both, `rubric.Stated`. So
+does the guess where a dated step rules the model's age out,
+`rubric.Latest`: nobody begins an apprenticeship before 15 or a Diplom
+before 17, and it had put 6 of 134 people at 14 or younger at such a step
+(#232). Whom the age cut is judged once under Rejected, so the model's
+age can open them again.
 
-The guess takes the oldest age any step on the profile points to: a
-degree, a school, a student job, or a first job when there are two or
-more. A profile often lists only its latest jobs, so the years of work
+Tim, 23 December 2026, on all "where the app may make a mistake
+interpreting how old a potential podcast guest is" (#232). His report of
+9 December 2026 holds 1034 people, and read against it the age now comes
+from these, the better one first, `rubric.Likely`:
+
+1. What they state for sure: a year of birth in the headline or the
+   About, like "(*1981)" or "Jahrgang 1988", then an age in the headline,
+   like "23 Jahre alt", "Gründerin (17)" or "52 | Keramikerin". It is as old
+   as the year it was first read in, so it grows with them, and it stays
+   when the headline drops it. A birth of a child, a parent, a firm or an
+   idea does not count.
+2. The end of school, 19 after the Abitur, 16 after a Realschule. A
+   pupil's "job", like "Schüler", is their school, and jobs beside it are
+   no first jobs. How old someone still at school is, with no end given,
+   the app does not guess.
+3. The start of studies, a training, an apprenticeship or a service after
+   school, and jobs before it. Jobs begun after it say nothing more. A
+   trade like "Elektroniker" counts from 2 years on, a job in health like
+   "Physiotherapeutin" too, and a university with no degree named from 3.
+   A course, or a training people take later in life, never counts.
+   An English diploma is no Diplom (#209): of a high school or an
+   International Baccalaureate it is a school, any other says nothing.
+4. The first job, at 22. A "Wissenschaftliche Hilfskraft" is one, since
+   most have a bachelor's by then. With no school, training or studies shown it is only
+   how old they are at least, "First job shown from 2017, so at least 31".
+
+An age in their own words elsewhere, like "Ich bin 33 Jahre alt", has no
+date, so it only corrects a guess that it rules out, `rubric.Said`, and
+is at least their age too. The years of jobs Exa sums count where no
+school, training or studies is shown, or where they make someone 5 years
+older than those, since then the profile leaves out what came first. Not
+where the first job shown is a business of their own.
+
+The search answers steps the profile text may lack, and only the one that
+decided the age is kept, in its reason. Read again, `rubric.Likely` counts
+that step as the kind it was. Of the 1034, 170 get another age: 47 an
+older one, 123 a younger one. 9 more are over 40 and 4 no longer are. 331
+say at least.
+
+Of the steps of one kind the guess takes the one that makes them oldest.
+A first job counts when there are two jobs or more. A profile often lists only its latest jobs, so the years of work
 it states count too, from a start at 20: "Total Experience: 18 years"
 as Exa's index sums the jobs, or what the About says, like "23 Jahre
 war ich bei …", "mit 20 Jahren Erfahrung", "über 15 Jahre
@@ -436,7 +482,8 @@ unlike anyone before still gets seen.
 
 ### How it reads on screen
 
-A row in People shows the fit as a small figure in tabular figures. The
+A row in People shows the fit as a badge at its right end, in the accent
+from 60, quieter from 40 and plain below, `rubric.LevelOf`. The
 person shows it as one list under Fit, each part with its points and its
 why. Who they are is whole there and the other parts are one line each,
 so the most important things show at once. A click on Fit opens every

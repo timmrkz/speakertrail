@@ -4,9 +4,9 @@
 // bridge-walks` runs it, and so does CI. The bridge measures the title
 // bar where macOS put it on Tim's Mac: 30 high, the buttons from 12 to
 // 72.
-import { chromium } from 'playwright'
 import { url, bridge, callPath, isAnswer } from '../lib/bridge.mjs'
 import { drawn, reads } from '../lib/settled.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // What the bar and the name are on screen, once the page has read what
 // macOS laid out and drawn it. A bar that does not take the answer is
@@ -86,23 +86,5 @@ walks.push({
   },
 })
 
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 860 }, colorScheme: w.dark ? 'dark' : 'light' })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await page.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: { width: 1440, height: 860 }, colorScheme: w.dark ? 'dark' : 'light' })
+await end()

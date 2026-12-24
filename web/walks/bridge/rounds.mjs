@@ -5,8 +5,8 @@
 // whole history in All rounds, and the line on Searches after connecting
 // with the best fit (#68), and a round that rejects people by their id.
 // `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, call } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 const ROUND = `Speaker Trail round 1
 add search: Jungunternehmerin Köln
@@ -226,25 +226,7 @@ const walks = [
   },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
 for (const w of walks) {
-  for (const width of [390, 1280]) {
-    const page = await browser.newPage({ viewport: { width, height: 860 } })
-    const errors = []
-    page.on('pageerror', (e) => { if (!e.message.includes('a walk threw this')) errors.push(e.message) })
-    let wrong
-    try {
-      wrong = await w.run(page)
-    } catch (e) {
-      wrong = String(e).split('\n')[0]
-    }
-    if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-    console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}, ${width} px${wrong ? `\n\t${wrong}` : ''}`)
-    if (wrong) failed++
-    await page.close()
-  }
+  for (const width of [390, 1280]) await walk(`${w.name}, ${width} px`, w.run, { viewport: { width, height: 860 } })
 }
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+await end()

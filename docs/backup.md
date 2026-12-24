@@ -32,7 +32,7 @@ Left out on purpose, since each is pasted once or comes back by itself:
 | builds, `~/Library/Caches/Speaker Trail` | downloaded again on Updates |
 | the log, `~/Library/Logs/Speaker Trail` | about this Mac, not about Tim's work |
 | `updates.json`, `backups.json`, `update-before/`, `report/` | this Mac's own state. The new Mac follows main and backs up to iCloud Drive until told otherwise |
-| where LinkedIn opens | it is in `speakertrail.json`, so it comes along. A new Mac may name its Chrome profile folders otherwise, then pick it again in Settings |
+| where LinkedIn opens | it is in `speakertrail.json`, so it comes along. A new Mac may name its Chrome profile folders otherwise, then paste the Profile Path again in Settings |
 
 ## When a backup is made
 

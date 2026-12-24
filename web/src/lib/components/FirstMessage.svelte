@@ -22,6 +22,7 @@
   import { said } from '../said'
   import { stepOut } from '../keys'
   import { errorText, Problem } from '../problem.svelte'
+  import { Typed } from '../typed.svelte'
   import Icon from './Icon.svelte'
   import ProblemNote from './ProblemNote.svelte'
 
@@ -35,23 +36,36 @@
   // Without a model here, or llama-server to run it, nothing is drafted,
   // and the box says why and leads to the model in Settings.
   const noModel = $derived(languageWatch.loaded && languageWatch.state.standing.mark !== 'ok')
-  const job = $derived(draftWatch.of(person.id))
+  // The parent keys this by the person, so it stays theirs. The prop may
+  // say somebody else by the time an answer comes, see PersonDetail.
+  // svelte-ignore state_referenced_locally
+  const id = person.id
+  const job = $derived(draftWatch.of(id))
   const running = $derived(underWay(job) ? job : undefined)
   const busy = $derived(!!running)
 
-  // The parent keys this by the person, so the first values hold.
-  // svelte-ignore state_referenced_locally
-  let text = $state(person.draft)
-  // svelte-ignore state_referenced_locally
-  let saved = $state(person.draft)
   // svelte-ignore state_referenced_locally
   let draftedAt = $state(person.drafted_at)
-  let saveState = $state<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
   // What went wrong with the message, a save or a copy, says so over the
   // top of the box, where the click was (Tim, testing #60 on 22 November
   // 2026, #72).
   const boxProblem = new Problem()
+  // The message, which saves by itself, see lib/typed.svelte.ts.
+  // svelte-ignore state_referenced_locally
+  const box = new Typed(person.draft, {
+    write: async (text) => {
+      const updated = await api.PatchPerson(id, { draft: text })
+      // An emptied message was drafted at no time, as the app says.
+      draftedAt = updated.drafted_at
+      onsaved?.(updated)
+      return updated.draft
+    },
+    refused: (e) => boxProblem.failed(e),
+    clear: () => boxProblem.clear(),
+    what: () => 'A first message',
+    of: `person-${id}`,
+  })
 
   // A draft that ends done is kept by the app: take it from there, the
   // way it was saved.
@@ -70,37 +84,13 @@
   // it was drafted, follows. Typed in meanwhile, the box keeps what was
   // typed.
   async function take(written: string) {
-    if (written) {
-      text = saved = written
-      saveState = 'idle'
-    }
+    if (written) box.put(written)
     try {
-      const p = await api.Person(person.id)
-      if (text === written) text = saved = p.draft
+      const p = await api.Person(id)
+      if (box.text === written) box.put(p.draft)
       draftedAt = p.drafted_at
       onsaved?.(p)
     } catch (e) {
-      boxProblem.failed(e)
-    }
-  }
-
-  async function keep(value: string) {
-    const updated = await api.PatchPerson(person.id, { draft: value })
-    text = saved = updated.draft
-    // An emptied message was drafted at no time, as the app says.
-    draftedAt = updated.drafted_at
-    onsaved?.(updated)
-  }
-
-  async function save() {
-    if (text === saved) return
-    saveState = 'saving'
-    boxProblem.clear()
-    try {
-      await keep(text)
-      saveState = 'saved'
-    } catch (e) {
-      saveState = 'error'
       boxProblem.failed(e)
     }
   }
@@ -125,7 +115,7 @@
     clearTimeout(refusedTimer)
     copiedTimer = setTimeout(() => (copied = false), 1500)
     try {
-      await api.Copy(text)
+      await api.Copy(box.text)
     } catch (e) {
       clearTimeout(copiedTimer)
       copied = false
@@ -169,7 +159,7 @@
     running?.seconds_left == null ? 'measuring the time left' : fmtLeft(running.seconds_left - (now - toldAt) / 1000),
   )
   // While the model writes, the box shows what it wrote so far.
-  const shown = $derived(running ? (running.text ?? '').trimStart() : text)
+  const shown = $derived(running ? (running.text ?? '').trimStart() : box.text)
   // The box grows with every piece the model writes and every key Tim
   // types, measured once the text is in it, see lib/fit.ts.
   let field = $state<HTMLTextAreaElement>()
@@ -195,7 +185,7 @@
   // as it comes and goes (Tim, 4 December 2026). Typing in the box puts a
   // hook that did not fit away: the message is Tim's to finish.
   let putAway = $state('')
-  const noDraft = $derived(noModel && person.connected && !text && !busy && !failed)
+  const noDraft = $derived(noModel && person.connected && !box.text && !busy && !failed)
   const says = new Problem()
   $effect(() => {
     says.text = failed || (problem && putAway !== job?.id ? problem : '') || (noDraft ? languageWatch.state.standing.why : '')
@@ -207,7 +197,7 @@
   // save that failed lies over the box as it is, so nothing moves.
   const rows = $derived(person.connected || busy || says.text ? 3 : 1)
   const stateText = $derived(
-    saveState === 'saving' ? 'Saving' : saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Not saved'
+    box.state === 'saving' ? 'Saving' : box.state === 'saved' ? 'Saved' : box.state === 'error' ? 'Not saved'
       : draftedAt && !busy ? `Drafted ${fmtAgo(draftedAt)}` : '',
   )
 </script>
@@ -231,9 +221,9 @@
   </div>
   <div class="box">
     <textarea id="message-text-{person.id}" class="textarea" {rows} value={shown} readonly={busy}
-      bind:this={field} use:fit use:pasteAsShown aria-busy={busy} oninput={(e) => { text = e.currentTarget.value; saveState = 'idle'; boxProblem.clear(); if (problem && job) putAway = job.id }} onblur={save}
+      bind:this={field} use:fit use:pasteAsShown aria-busy={busy} oninput={(e) => { box.text = e.currentTarget.value; box.typed(); if (problem && job) putAway = job.id }} onblur={box.save}
       onkeydown={(e) => stepOut(e, `person-row-${person.id}`)}></textarea>
-    {#if text && !busy}
+    {#if box.text && !busy}
       <button class="btn icon copy" class:copied type="button" onclick={copy} aria-label={copied ? 'Copied' : 'Copy'}
         title={copied ? 'Copied' : 'Copy the whole message'}>
         <Icon name={copied ? 'check' : 'copy'} />

@@ -1617,7 +1617,7 @@ const walks = [
       const refusal = page.locator('#linkedin .field-error')
       await refusal.waitFor()
       if (!(await refusal.innerText()).startsWith('This is no Profile Path of Chrome')) wrong.push(`a name for a path says ${await refusal.innerText()}`)
-      if ((await field.inputValue()) !== '') wrong.push(`refused, the field holds ${await field.inputValue()}`)
+      if ((await field.inputValue()) !== 'Profile 1') wrong.push(`refused, the field holds ${await field.inputValue()}`)
       // Pasted and left, as Tim goes on to the next thing.
       await field.fill('Profile Path /Users/someone/Library/Application Support/Google/Chrome/Profile 1')
       await field.blur()

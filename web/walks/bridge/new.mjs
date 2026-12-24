@@ -63,7 +63,7 @@ const walks0 = [
     },
   },
   {
-    name: 'A part of a day is refused, and the setting keeps what it had',
+    name: 'A part of a day is refused, the field keeps it to be put right, and the setting keeps what it had',
     async run(page) {
       await page.goto(`${url}/app/settings`)
       const field = page.locator('#set-profile_search_check_days')
@@ -71,7 +71,9 @@ const walks0 = [
       await field.fill('2.5')
       await field.blur()
       await page.locator('.setting').filter({ has: field }).locator('.field-error', { hasText: 'whole number' }).waitFor()
-      if ((await field.inputValue()) !== was) return `after 2.5 the field says ${await field.inputValue()}`
+      if ((await field.inputValue()) !== '2.5') return `after 2.5 the field says ${await field.inputValue()}`
+      const holds = (await call('Settings')).find((s) => s.key === 'profile_search_check_days').value
+      if (String(holds) !== was) return `after 2.5 the setting is ${holds}, not ${was}`
       return ''
     },
   },

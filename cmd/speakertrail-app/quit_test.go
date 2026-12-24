@@ -23,13 +23,18 @@ type leaveProbe struct {
 // asked is quitting asked for in the app already, the way Relaunch does.
 func newLeaving(asked bool) (*leaving, *leaveProbe) {
 	p := &leaveProbe{quit: make(chan struct{}, 4)}
-	l := &leaving{
+	var l *leaving
+	l = &leaving{
 		asked:  func() bool { return asked },
 		system: func() bool { return false },
 		say: func(what QuitWord) {
 			p.mu.Lock()
 			p.said = append(p.said, string(what))
 			p.mu.Unlock()
+			// The window saves what was being typed and says so.
+			if what == quitGoing {
+				go l.saved()
+			}
 		},
 		stop: func() { p.stopped.Add(1) },
 	}
@@ -137,15 +142,87 @@ func TestTheSecondCmdQIsTimedByTheClockHandedIn(t *testing.T) {
 	})
 }
 
-// Closing the app's window quits without asking: there is no window left to
-// press Cmd+Q into a second time.
+// Closing the app's window quits without asking, and the window stays
+// until the app goes, so what is typed in it can be saved. Closed again
+// meanwhile, it still stays, and the app stops once.
 func TestClosingTheWindowQuitsWithoutAsking(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l, p := newLeaving(false)
-		l.closing()
+		if l.closeWindow() || l.closeWindow() {
+			t.Fatal("the window went before the app had stopped")
+		}
+		<-p.quit
+		if got := p.words(); len(got) != 1 || got[0] != "going" {
+			t.Errorf("the interface heard %v", got)
+		}
+		if n := p.stopped.Load(); n != 1 {
+			t.Errorf("stopped %d times", n)
+		}
+		if !l.closeWindow() {
+			t.Error("the window was kept once the app was on its way out")
+		}
+	})
+}
+
+// A note is saved as its field is left. Cmd+Q with the caret in it quit
+// before the window had left it, and the note was gone. So nothing stops
+// and nothing quits until the window says all of it is saved. Closing the
+// window waits the same.
+func TestQuittingWaitsUntilWhatWasTypedIsSaved(t *testing.T) {
+	for name, leave := range map[string]func(*leaving){
+		"Cmd+Q twice":       func(l *leaving) { l.shouldQuit(); l.shouldQuit() },
+		"the window closed": func(l *leaving) { l.closeWindow() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				l, p := newLeaving(false)
+				l.say = func(QuitWord) {}
+				leave(l)
+				synctest.Wait()
+				if p.stopped.Load() != 0 {
+					t.Fatal("the app stopped before the window had saved")
+				}
+				(&SpeakerTrail{leave: l}).TypedSaved()
+				synctest.Wait()
+				if p.stopped.Load() != 1 || len(p.quit) != 1 {
+					t.Errorf("once saved, stopped %d times and quit %d times", p.stopped.Load(), len(p.quit))
+				}
+				// Said again, it changes nothing.
+				l.saved()
+			})
+		})
+	}
+}
+
+// A window that hangs never says it has saved, and the app quits all the
+// same.
+func TestAWindowThatHangsDoesNotKeepTheAppOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, p := newLeaving(true)
+		l.say = func(QuitWord) {}
 		l.shouldQuit()
+		synctest.Wait()
+		if p.stopped.Load() != 0 {
+			t.Fatal("the app did not wait for the window")
+		}
+		// The bubble's clock moves on to typedWait. Without that end the
+		// bubble says at once that nothing can ever come.
 		<-p.quit
 	})
+}
+
+// The View menu has no Reload: Cmd+R with the caret in a note threw the
+// note away.
+func TestTheMenuHasNoReload(t *testing.T) {
+	menu := appMenu(nil)
+	for _, label := range []string{"Reload", "Force Reload"} {
+		if menu.FindByLabel(label) != nil {
+			t.Errorf("the menu has %s", label)
+		}
+	}
+	if menu.FindByLabel("Undo") == nil {
+		t.Error("the menu has no Undo, so the labels are not read as they are")
+	}
 }
 
 // Relaunch on the Updates page quits into the new build without asking: it

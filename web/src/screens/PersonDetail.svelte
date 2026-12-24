@@ -22,6 +22,7 @@
   import { Dictate } from '../lib/dictate.svelte'
   import { dictated } from '../lib/fieldundo'
   import { fit, fitNow } from '../lib/fit'
+  import { settled, Typed } from '../lib/typed.svelte'
   import DictateButton from '../lib/components/DictateButton.svelte'
   import Busy from '../lib/components/Busy.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
@@ -38,28 +39,44 @@
   // reject and the note with it, so the list opens whom it shows next,
   // and the answer says whether it did. initial is the person as the
   // list already read them, so they open drawn, with no skeleton first.
-  let { id, initial, onmoved, onname }: {
+  let { id: opened, initial, onmoved, onname }: {
     id: number
     initial?: PersonDetail
     onmoved?: (next?: boolean) => Promise<boolean> | void
     onname?: (id: number, name: string) => void
   } = $props()
 
+  // Who this page is for, for as long as it lives. The parent keys it by
+  // id, but the prop says who is open now, which is somebody else by the
+  // time an answer comes or this page goes: a note was saved on the next
+  // person, over theirs.
+  // svelte-ignore state_referenced_locally
+  const id = opened
+
   const person = new Load<PersonDetail>()
-  let notes = $state('')
-  let savedNotes = $state('')
-  let noteState = $state<'idle' | 'saving' | 'saved' | 'error'>('idle')
   // What went wrong with the row of buttons says so under it, and with
   // the notes over them, see lib/problem.svelte.ts.
   const rowProblem = new Problem()
   const noteProblem = new Problem()
+  // The notes, which save by themselves, see lib/typed.svelte.ts.
+  const of = `person-${id}`
+  const notes = new Typed('', {
+    write: async (text) => {
+      const updated = await api.PatchPerson(id, { notes: text })
+      if (person.data) person.data = { ...person.data, notes: updated.notes }
+      return updated.notes
+    },
+    refused: (e) => noteProblem.failed(e),
+    clear: () => noteProblem.clear(),
+    what: () => 'A note',
+    of,
+  })
 
-  // The parent keys this by id, so the id never changes here.
   function load() {
     person.run(() => api.Person(id)).then(shown)
   }
   function shown() {
-    notes = savedNotes = person.data?.notes ?? ''
+    notes.hold(person.data?.notes ?? '')
     // The person's own id goes with the name, so an answer that comes
     // after another person opened is told apart.
     if (person.data) onname?.(person.data.id, person.data.name)
@@ -69,6 +86,9 @@
     person.data = initial
     shown()
   } else load()
+  // Closed and opened again while their last words are still written down
+  // or saved, they are read again once those are in.
+  void settled(of)?.then(() => reread()).then(afresh)
 
   // A LinkedIn page pasted as their profile shows at once, with the
   // name, headline and city the page gave. Only a change after it opened
@@ -118,23 +138,23 @@
   let undone = $state(0)
   $effect(() => {
     if (undoHistory.changed === undoneAt) return
-    untrack(() => reread().then(async () => {
-      // A field the caret was in keeps it where it was, the first message
-      // too, which starts again.
-      const on = document.activeElement
-      const held = on?.id
-      const [from, to] = on instanceof HTMLTextAreaElement ? [on.selectionStart, on.selectionEnd] : [0, 0]
-      notes = savedNotes = person.data?.notes ?? ''
-      noteState = 'idle'
-      undone++
-      await tick()
-      const back = held ? document.getElementById(held) : null
-      if (back instanceof HTMLTextAreaElement && document.activeElement !== back) {
-        back.focus()
-        back.setSelectionRange(Math.min(from, back.value.length), Math.min(to, back.value.length))
-      }
-    }))
+    untrack(() => reread().then(afresh))
   })
+  async function afresh() {
+    // A field the caret was in keeps it where it was, the first message
+    // too, which starts again.
+    const on = document.activeElement
+    const held = on?.id
+    const [from, to] = on instanceof HTMLTextAreaElement ? [on.selectionStart, on.selectionEnd] : [0, 0]
+    notes.hold(person.data?.notes ?? '')
+    undone++
+    await tick()
+    const back = held ? document.getElementById(held) : null
+    if (back instanceof HTMLTextAreaElement && document.activeElement !== back) {
+      back.focus()
+      back.setSelectionRange(Math.min(from, back.value.length), Math.min(to, back.value.length))
+    }
+  }
 
   // The LinkedIn profile the search found, and whether it is theirs, as
   // it is until Tim says it is not them. Only theirs gets a draft. The
@@ -167,7 +187,7 @@
     rowProblem.clear()
     needsChoice = false
     try {
-      const noted = await saveNotes()
+      const noted = await notes.save()
       await api.PatchProfile(of.id, next)
       // The app says what follows from it, the link and the facts.
       const fresh = await api.Person(id)
@@ -215,7 +235,7 @@
   // The notes are as tall as what is in them, up to a share of the window,
   // see .notes, and fitted again with every change, see lib/fit.ts.
   $effect(() => {
-    void notes
+    void notes.text
     if (notesField) fitNow(notesField)
   })
   const heard = new Problem()
@@ -224,13 +244,14 @@
     heard.report = false
   })
   const dictate = new Dictate({
-    field: () => notesField!,
-    steps: () => dictated(notesField!),
-    changed: () => {
-      notes = notesField!.value
-      noteState = 'idle'
+    field: () => notesField,
+    steps: (field) => dictated(field),
+    changed: (field) => {
+      notes.text = field.value
+      notes.typed()
     },
-    ended: () => void saveNotes(),
+    ended: () => void notes.save(),
+    of,
     problem: (text) => noteProblem.say(text),
     pressed: () => noteProblem.clear(),
     home: () => {
@@ -247,39 +268,8 @@
   // A key in the notes, which a dictation in hand hears of, see
   // Dictate.typed.
   function notesTyped() {
-    noteState = 'idle'
-    noteProblem.clear()
-    dictate.typed(notes)
-  }
-
-  // The notes save when the field lets go of the caret, and before a
-  // reject. A save on its way is waited for, so the two never cross, and
-  // the answer says whether what the field holds is saved.
-  let noteSave: Promise<boolean> | null = null
-  async function saveNotes(): Promise<boolean> {
-    while (noteSave) await noteSave
-    if (!person.data || notes === savedNotes) return true
-    noteSave = writeNotes(notes)
-    try {
-      return await noteSave
-    } finally {
-      noteSave = null
-    }
-  }
-  async function writeNotes(text: string): Promise<boolean> {
-    noteState = 'saving'
-    noteProblem.clear()
-    try {
-      const updated = await api.PatchPerson(id, { notes: text })
-      savedNotes = updated.notes
-      if (person.data) person.data = { ...person.data, notes: updated.notes }
-      noteState = 'saved'
-      return true
-    } catch (e) {
-      noteState = 'error'
-      noteProblem.failed(e)
-      return false
-    }
+    notes.typed()
+    dictate.typed(notes.text)
   }
 
   // LinkedIn opens in the browser profile chosen in Settings, the one
@@ -448,11 +438,11 @@
       <section class="section">
         <div class="field-head">
           <label class="label" for="notes-{p.id}">Notes</label>
-          <span class="small note-state" aria-live="polite">{noteState === 'saving' ? 'Saving' : noteState === 'saved' ? 'Saved' : noteState === 'error' ? 'Not saved' : ''}</span>
+          <span class="small note-state" aria-live="polite">{notes.state === 'saving' ? 'Saving' : notes.state === 'saved' ? 'Saved' : notes.state === 'error' ? 'Not saved' : ''}</span>
         </div>
         <div class="box">
-          <textarea id="notes-{p.id}" class="textarea notes" rows="2" bind:this={notesField} bind:value={notes} use:fit use:pasteAsShown
-            oninput={notesTyped} onbeforeinput={(e) => dictate.spacing(e)} onblur={saveNotes}
+          <textarea id="notes-{p.id}" class="textarea notes" rows="2" bind:this={notesField} bind:value={notes.text} use:fit use:pasteAsShown
+            oninput={notesTyped} onbeforeinput={(e) => dictate.spacing(e)} onblur={notes.save}
             oncompositionstart={dictate.compose} oncompositionend={dictate.composed}
             onkeydown={(e) => stepOut(e, `person-row-${p.id}`)}
             placeholder={dictate.listening ? '' : 'Where you met, what to ask'}></textarea>

@@ -6,23 +6,9 @@
 // a pick that names the model at once, here or not, a trigger as wide as
 // what is picked, a list that lets go of the keyboard as it closes, and a row
 // that still fits a window 390 px wide. `make bridge-walks` runs it.
-import { chromium } from 'playwright'
 import { url, bridge } from '../lib/bridge.mjs'
 import { drawn } from '../lib/settled.mjs'
-
-let failed = 0
-async function walk(name, fn) {
-  const browser = await chromium.launch()
-  try {
-    await fn(browser)
-    console.log(`ok    ${name}`)
-  } catch (err) {
-    failed++
-    console.log(`FAIL  ${name}\n      ${err.message.split('\n').join('\n      ')}`)
-  } finally {
-    await browser.close()
-  }
-}
+import { browserWalk, end } from '../lib/walk.mjs'
 
 function expect(what, ok) {
   if (!ok) throw new Error(what)
@@ -49,7 +35,7 @@ async function settings(browser, width) {
   return page
 }
 
-await walk('The list names every model, largest first, with whether it is downloaded', async (browser) => {
+await browserWalk('The list names every model, largest first, with whether it is downloaded', async (browser) => {
   const page = await settings(browser, 900)
   await trigger(page).click()
   await page.locator('.pick-list').waitFor()
@@ -65,7 +51,7 @@ await walk('The list names every model, largest first, with whether it is downlo
   expect('the one that drafts is not the one chosen', rows[0].chosen && rows.slice(1).every((r) => !r.chosen))
 })
 
-await walk('A model picked is named at once, and Download fetches it', async (browser) => {
+await browserWalk('A model picked is named at once, and Download fetches it', async (browser) => {
   const page = await settings(browser, 900)
   const before = (await trigger(page).boundingBox()).width
   await trigger(page).click()
@@ -91,7 +77,7 @@ await walk('A model picked is named at once, and Download fetches it', async (br
   expect('Download stayed for a model that is here', !(await page.locator('#language button.act', { hasText: 'Download' }).count()))
 })
 
-await walk('The list lets go of the keyboard as Escape closes it', async (browser) => {
+await browserWalk('The list lets go of the keyboard as Escape closes it', async (browser) => {
   const page = await settings(browser, 900)
   await trigger(page).focus()
   await page.keyboard.press('Enter')
@@ -104,7 +90,7 @@ await walk('The list lets go of the keyboard as Escape closes it', async (browse
   expect('Escape picked something', (await shown(page)) === 'Gemma 4 26B A4B')
 })
 
-await walk('Checking FrameFairy’s copy says how far it is, on Cancel', async (browser) => {
+await browserWalk('Checking FrameFairy’s copy says how far it is, on Cancel', async (browser) => {
   // FrameFairy has Qwen3 14B, which Download reads through before it
   // takes it.
   await bridge.frameFairy('Qwen3 14B')
@@ -126,7 +112,7 @@ await walk('Checking FrameFairy’s copy says how far it is, on Cancel', async (
   await page.waitForFunction(() => document.querySelector('#language button.pick .said > span:not(.room)')?.textContent === 'Gemma 4 26B A4B')
 })
 
-await walk('The model loading ahead, and one that could not, say so in Settings', async (browser) => {
+await browserWalk('The model loading ahead, and one that could not, say so in Settings', async (browser) => {
   // Picking a model loads it ahead, which waits while the model is held.
   await bridge.language('hold')
   await bridge.language('unload')
@@ -148,7 +134,7 @@ await walk('The model loading ahead, and one that could not, say so in Settings'
   await bridge.language('release')
 })
 
-await walk('At 390 px the row fits, with the list under the words', async (browser) => {
+await browserWalk('At 390 px the row fits, with the list under the words', async (browser) => {
   const page = await settings(browser, 390)
   const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(`the page scrolls sideways by ${sideways} px`, sideways <= 0)
@@ -160,8 +146,4 @@ await walk('At 390 px the row fits, with the list under the words', async (brows
   expect(`the open list runs off the window: ${JSON.stringify(open)}`, open.x >= 0 && open.x + open.width <= 390)
 })
 
-await bridge.close()
-if (failed) {
-  console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
-  process.exit(1)
-}
+await end()

@@ -6,8 +6,8 @@
 // everywhere. The light of work in hand, the beam of Busy.svelte, glows
 // on purpose and is left out. `make bridge-walks` runs them, and so does
 // CI.
-import { chromium } from 'playwright'
 import { url, bridge, callPath, failCall, ask } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // The helpers the page needs, put on window once it has loaded: a colour
 // in any CSS syntax as the four bytes a canvas paints it with, the solid
@@ -721,24 +721,5 @@ for (const theme of ['light', 'dark']) {
   })
 }
 
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, colorScheme: w.theme })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await page.close()
-  await bridge.releaseExa()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: { width: 1280, height: 860 }, colorScheme: w.theme, after: () => bridge.releaseExa() })
+await end()

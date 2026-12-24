@@ -3,27 +3,10 @@
 // field holds selected, and a / typed in a field stays in the field.
 // Tim asked for it on 27 November 2026, issue #117. `make bridge-walks` runs
 // it, and so does CI.
-import { chromium } from 'playwright'
-import { url, bridge } from '../lib/bridge.mjs'
+import { url } from '../lib/bridge.mjs'
+import { end, walk as pageWalk } from '../lib/walk.mjs'
 
-const browser = await chromium.launch()
-let failed = 0
-async function walk(name, fn) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await fn(page)
-    if (!wrong && errors.length) wrong = `the page threw: ${errors[0]}`
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  } finally {
-    await page.close()
-  }
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-}
+const walk = (name, fn) => pageWalk(name, fn, { viewport: { width: 1280, height: 900 } })
 
 // The label of the field that has the keyboard, and what of it is
 // selected.
@@ -273,9 +256,4 @@ await walk('The arrow keys leave People alone while a person is open in a sheet 
   return at === '/app/people/1003' ? '' : `ArrowDown under the sheet went to ${at}`
 })
 
-await browser.close()
-await bridge.close()
-if (failed) {
-  console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
-  process.exit(1)
-}
+await end()

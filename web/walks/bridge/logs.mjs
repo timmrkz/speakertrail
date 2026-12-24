@@ -1,8 +1,8 @@
 // Walks through the app's log against the real Go side, in Chromium: what
 // the window tells the log, read from the log's file, and Settings, Logs.
 // `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, call, isAnswer, isCall, argsOf } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // What the log holds of the window since the walk began: its acts, one
 // line each written the moment the window tells of it, before any line it
@@ -177,24 +177,10 @@ const walks = [
   },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
 for (const w of walks) {
-  since = (await bridge.log()).length
-  const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
-  const errors = []
-  page.on('pageerror', (e) => { if (!e.message.includes('a walk threw this')) errors.push(e.message) })
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await page.close()
+  await walk(w.name, async (page) => {
+    since = (await bridge.log()).length
+    return w.run(page)
+  }, { viewport: { width: 1440, height: 860 }, throws: 'a walk threw this' })
 }
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+await end()

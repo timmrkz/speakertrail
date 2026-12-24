@@ -3,27 +3,10 @@
 // a slip, and the row says where the word was found. Tim asked for it on
 // 4 December 2026, after a person he remembered by their profile could
 // not be found by it. `make bridge-walks` runs it, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, call, isAnswer, argsOf } from '../lib/bridge.mjs'
+import { end, walk as pageWalk } from '../lib/walk.mjs'
 
-const browser = await chromium.launch()
-let failed = 0
-async function walk(name, fn) {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await fn(page)
-    if (!wrong && errors.length) wrong = `the page threw: ${errors[0]}`
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  } finally {
-    await page.close()
-  }
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-}
+const walk = (name, fn) => pageWalk(name, fn, { viewport: { width: 390, height: 844 } })
 
 // search types words into the search on People and waits for the list
 // they find, which holds only the person named.
@@ -111,9 +94,4 @@ await walk('A search shows the first filter with someone, and goes back once emp
   }
 })
 
-await browser.close()
-await bridge.close()
-if (failed) {
-  console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
-  process.exit(1)
-}
+await end()

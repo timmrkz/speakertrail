@@ -4,22 +4,8 @@
 // adding links shows them on top of Connected, and a search a run made
 // from another says so on Searches, and so does one that paused itself.
 // `make bridge-walks` runs it.
-import { chromium } from 'playwright'
-import { url, bridge, call, callPath, isAnswer } from '../lib/bridge.mjs'
-
-let failed = 0
-async function walk(name, fn) {
-  const browser = await chromium.launch()
-  try {
-    await fn(browser)
-    console.log(`ok    ${name}`)
-  } catch (err) {
-    failed++
-    console.log(`FAIL  ${name}\n      ${err.message.split('\n').join('\n      ')}`)
-  } finally {
-    await browser.close()
-  }
-}
+import { url, call, callPath, isAnswer } from '../lib/bridge.mjs'
+import { browserWalk, end } from '../lib/walk.mjs'
 
 function expect(what, ok) {
   if (!ok) throw new Error(what)
@@ -43,7 +29,7 @@ const days = (page) => page.locator('main .rows-wrap').evaluate((wrap) => {
 // day first, the best fit first within a day, and a line between the
 // days says how many days ago the list below it came in.
 for (const width of [1280, 390]) {
-  await walk(`At ${width} px, New comes first, with no order to pick, a day at a time, the best fit first in each`, async (browser) => {
+  await browserWalk(`At ${width} px, New comes first, with no order to pick, a day at a time, the best fit first in each`, async (browser) => {
     const page = await browser.newPage({ viewport: { width, height: 800 } })
     const answer = page.waitForResponse((r) => isAnswer(r, 'People'))
     await page.goto(`${url}/app/people`)
@@ -106,7 +92,7 @@ const gapPage = (page) => page.evaluate(() => {
 // 8 under it. Every line stands --gap-page from the words over it, or the
 // filters when it comes first, and from the name under it.
 for (const width of [1280, 390]) {
-  await walk(`At ${width} px, every line between days has the same space over and under it, the first under the filters too`, async (browser) => {
+  await browserWalk(`At ${width} px, every line between days has the same space over and under it, the first under the filters too`, async (browser) => {
     const page = await browser.newPage({ viewport: { width, height: 800 } })
     await page.goto(`${url}/app/people`)
     await page.locator('main .day').first().waitFor()
@@ -130,7 +116,7 @@ for (const width of [1280, 390]) {
   })
 }
 
-await walk('Adding links shows them on top of Connected, the last connected first', async (browser) => {
+await browserWalk('Adding links shows them on top of Connected, the last connected first', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
@@ -144,7 +130,7 @@ await walk('Adding links shows them on top of Connected, the last connected firs
   expect('Connected draws lines between days', !(await page.locator('main .day').count()))
 })
 
-await walk('A search that paused itself says why on its row', async (browser) => {
+await browserWalk('A search that paused itself says why on its row', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
   await page.goto(`${url}/app/searches`)
   const row = page.locator('li.search').filter({ has: page.locator('b:text-is("Tanzschule Inhaberin Essen")') })
@@ -156,7 +142,7 @@ await walk('A search that paused itself says why on its row', async (browser) =>
   expect('the page scrolled sideways', !wide)
 })
 
-await walk('A search a run made says which search it was made from', async (browser) => {
+await browserWalk('A search a run made says which search it was made from', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
   await page.goto(`${url}/app/searches`)
   const row = page.locator('li.search').filter({ has: page.locator('b:text-is("Gründerin direkt nach dem Studium Leverkusen")') })
@@ -173,7 +159,7 @@ await walk('A search a run made says which search it was made from', async (brow
 // Issue #106: Searches drew an order of its own, which put the searches
 // that never ran near the bottom while runs take them first. It draws the
 // order the Go side sends, the order runs take them in.
-await walk('Searches shows the searches in the order runs take them', async (browser) => {
+await browserWalk('Searches shows the searches in the order runs take them', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   await page.goto(`${url}/app/searches`)
   await page.locator('li.search').first().waitFor()
@@ -188,7 +174,7 @@ await walk('Searches shows the searches in the order runs take them', async (bro
   expect('the counts are missing', sent.all === sent.sources.length && typeof sent.paused === 'number' && typeof sent.led_to_connections === 'number')
 })
 
-await walk('Searches opened on some words shows only the searches that hold them, and the count of every search', async (browser) => {
+await browserWalk('Searches opened on some words shows only the searches that hold them, and the count of every search', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
   const every = await call('Searches', '')
   await page.goto(`${url}/app/searches?q=k%C3%B6ln`)
@@ -202,8 +188,4 @@ await walk('Searches opened on some words shows only the searches that hold them
   await page.waitForFunction(() => [...document.querySelectorAll('li.search b')].every((b) => b.textContent.toLowerCase().includes('düsseldorf')))
 })
 
-await bridge.close()
-if (failed) {
-  console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
-  process.exit(1)
-}
+await end()

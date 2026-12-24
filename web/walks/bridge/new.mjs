@@ -4,12 +4,12 @@
 // shrinks as Tim connects with people or rejects them. It walks the
 // number fields of Settings too. `make bridge-walks` runs it, and so
 // does CI.
-import { chromium } from 'playwright'
 import { url, bridge, call, isAnswer } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 const newButton = (page) => page.locator('main .filters button').filter({ hasText: /^New/ })
 
-const walks0 = [
+const walks = [
   {
     name: 'New holds everyone open, found long ago too, and Settings has no days for it',
     async run(page) {
@@ -92,6 +92,7 @@ const walks0 = [
       await newButton(page).click()
       await page.locator('main .filters button[aria-pressed="true"]').filter({ hasText: /^New/ }).waitFor()
       await page.locator('main .prow').nth(1).waitFor()
+      await page.evaluate(() => window.__listening)
       const before = await count()
       const pane = page.locator('.detail-pane')
       for (const [what, button] of [['connected', pane.locator('button.connect')], ['rejected', pane.getByRole('button', { name: 'Not this person' })]]) {
@@ -102,9 +103,19 @@ const walks0 = [
         await page.locator(`#${id}`).waitFor({ state: 'detached' })
         await newButton(page).locator('.n').filter({ hasText: new RegExp(`^${before - 1}$`) }).waitFor()
         if (!(await pane.isVisible())) return `${what}, the person closed`
-        // Taken back, they are new again.
-        if (what === 'connected') await button.click()
-        else await bridge.menu(page, 'undo')
+        // Taken back, they are new again. Connect drafts their first
+        // message, and pressed while it is written it stops the draft and
+        // leaves them connected, which draft.mjs walks. So it is pressed
+        // again once the page took the event that the draft is over (#236).
+        if (what === 'connected') {
+          await page.waitForFunction((id) => {
+            const draft = window.__said.draft
+            return draft && `person-row-${draft.person_id}` === id && draft.ended
+          }, id)
+          await button.click()
+        } else {
+          await bridge.menu(page, 'undo')
+        }
         await page.locator(`#${id}`).waitFor()
         await newButton(page).locator('.n').filter({ hasText: new RegExp(`^${before}$`) }).waitFor()
         await page.keyboard.press('Escape')
@@ -114,25 +125,5 @@ const walks0 = [
   },
 ]
 
-const walks = walks0.filter((w) => !process.env.ONLY || w.name.includes(process.env.ONLY))
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const context = await browser.newContext({ viewport: w.viewport ?? { width: 1440, height: 860 } })
-  const page = await context.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await context.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: { width: 1440, height: 860 } })
+await end()

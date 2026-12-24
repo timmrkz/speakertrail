@@ -2,22 +2,8 @@
 // Tim found different is walked here: a channel named by what it is,
 // never by its pull request's title, a list only as wide as that name,
 // and a row that still fits a window 390 px wide. `make bridge-walks` runs it.
-import { chromium } from 'playwright'
 import { url, bridge, callPath } from '../lib/bridge.mjs'
-
-let failed = 0
-async function walk(name, fn) {
-  const browser = await chromium.launch()
-  try {
-    await fn(browser)
-    console.log(`ok    ${name}`)
-  } catch (err) {
-    failed++
-    console.log(`FAIL  ${name}\n      ${err.message.split('\n').join('\n      ')}`)
-  } finally {
-    await browser.close()
-  }
-}
+import { browserWalk, end } from '../lib/walk.mjs'
 
 function expect(what, ok) {
   if (!ok) throw new Error(what)
@@ -46,7 +32,7 @@ async function withList(how, fn) {
   }
 }
 
-await walk('The list names each channel by what it is, never by the title of its pull request', async (browser) => {
+await browserWalk('The list names each channel by what it is, never by the title of its pull request', async (browser) => {
   const page = await updates(browser, 1280)
   await trigger(page).click()
   await page.locator('.pick-list').waitFor()
@@ -54,7 +40,7 @@ await walk('The list names each channel by what it is, never by the title of its
   expect(`the rows say ${JSON.stringify(rows)}`, JSON.stringify(rows) === JSON.stringify(['Branch main', 'PR #12, conflicts', 'PR #9']))
 })
 
-await walk('The list is as wide as the channel it names, with How updates work beside it', async (browser) => {
+await browserWalk('The list is as wide as the channel it names, with How updates work beside it', async (browser) => {
   const page = await updates(browser, 1280)
   const list = await trigger(page).boundingBox()
   expect(`the list is ${list.width} px wide for PR #9`, list.width < 140)
@@ -62,7 +48,7 @@ await walk('The list is as wide as the channel it names, with How updates work b
   expect(`the info mark ${JSON.stringify(mark)} is not just left of the list ${JSON.stringify(list)}`, mark.x + mark.width <= list.x && list.x - (mark.x + mark.width) <= 16)
 })
 
-await walk('At 390 px the build fits on one line, and the list stays in its card', async (browser) => {
+await browserWalk('At 390 px the build fits on one line, and the list stays in its card', async (browser) => {
   const page = await updates(browser, 390)
   const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(`the page scrolls sideways by ${sideways} px`, sideways <= 0)
@@ -74,7 +60,7 @@ await walk('At 390 px the build fits on one line, and the list stays in its card
 })
 
 // GitHub is busy, and the app says what it answered.
-await walk('What the system said is a field under the words, with Try again beside it', async (browser) => withList('failed', async () => {
+await browserWalk('What the system said is a field under the words, with Try again beside it', async (browser) => withList('failed', async () => {
   for (const width of [1280, 390]) {
     const page = await updates(browser, width)
     await page.locator('.detail code').waitFor()
@@ -93,7 +79,7 @@ await walk('What the system said is a field under the words, with Try again besi
 // the build called it closed. A merged pull request is said to be merged,
 // in the colour of a warning, and one closed without a merge closed, in
 // the colour of an error, on the list's edge and the line's mark alike.
-await walk('A pull request followed that was merged says merged in amber, one closed says closed in red', async (browser) => {
+await browserWalk('A pull request followed that was merged says merged in amber, one closed says closed in red', async (browser) => {
   for (const [ended, word, colour] of [['merged', 'merged', '--warn'], ['closed', 'closed', '--bad']]) await withList(ended, async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
     await page.goto(`${url}/app/updates`)
@@ -129,7 +115,7 @@ await walk('A pull request followed that was merged says merged in amber, one cl
 // said, in the colour of a warning, on the line's mark and as the dot on
 // Updates in the sidebar.
 // The newest commit of PR #9, which the app runs, did not build.
-await walk('A newest commit that did not build is said in amber, on the page and in the sidebar', async (browser) => withList('unbuilt', async () => {
+await browserWalk('A newest commit that did not build is said in amber, on the page and in the sidebar', async (browser) => withList('unbuilt', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
   await page.goto(`${url}/app/updates`)
   await page.waitForFunction(() => /did not build/.test(document.querySelector('.status .words')?.textContent ?? ''))
@@ -152,7 +138,7 @@ await walk('A newest commit that did not build is said in amber, on the page and
 // Mac to sign it, said as being built, as a build that slow (#162). The
 // newest commit of PR #9 was built at 15:21 UTC that day, and the page
 // counts the minutes since on its own clock.
-await walk('A newer commit that is built and waits to be signed says so, and since when', async (browser) => withList('signing', async () => {
+await browserWalk('A newer commit that is built and waits to be signed says so, and since when', async (browser) => withList('signing', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
   await page.goto(`${url}/app/updates`)
   await page.waitForFunction(() => /being signed/.test(document.querySelector('.status .words')?.textContent ?? ''))
@@ -164,7 +150,7 @@ await walk('A newer commit that is built and waits to be signed says so, and sin
 // Tim found the whole version beside Updates in the sidebar ugly on 23
 // December 2026. The row names the channel the build came from, and its
 // title and the head of the page the whole version.
-await walk('The sidebar names the channel of the build running, and the page the whole version from the card\'s edge', async (browser) => {
+await browserWalk('The sidebar names the channel of the build running, and the page the whole version from the card\'s edge', async (browser) => {
   const page = await updates(browser, 1280)
   const row = page.locator('a.nav[href="/app/updates"]')
   await row.hover()
@@ -178,7 +164,7 @@ await walk('The sidebar names the channel of the build running, and the page the
   expect(`the version starts ${version.x - card.x} px into the card`, version.x - card.x <= 17)
 })
 
-await walk('A pull request with no build yet is on the list and can be followed', async (browser) => withList('waiting', async () => {
+await browserWalk('A pull request with no build yet is on the list and can be followed', async (browser) => withList('waiting', async () => {
   const page = await updates(browser, 390)
   await trigger(page).click()
   await page.locator('.pick-row', { hasText: 'PR #14, no build yet' }).click()
@@ -190,7 +176,7 @@ await walk('A pull request with no build yet is on the list and can be followed'
 
 // The icon beside Check turns how a newer build comes over at once, and
 // stays under the pointer as the words beside it change.
-await walk('The icon beside Check builds the newest commit here, says how long, and turns back', async (browser) => withList('pushed', async () => {
+await browserWalk('The icon beside Check builds the newest commit here, says how long, and turns back', async (browser) => withList('pushed', async () => {
   for (const width of [1280, 390]) {
     const page = await updates(browser, width)
     const flip = page.locator('.split .flip')
@@ -220,8 +206,4 @@ await walk('The icon beside Check builds the newest commit here, says how long, 
   }
 }))
 
-await bridge.close()
-if (failed) {
-  console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
-  process.exit(1)
-}
+await end()

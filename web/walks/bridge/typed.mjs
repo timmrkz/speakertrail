@@ -4,9 +4,9 @@
 // refuses them, Escape, Cmd+Q. The front end audit of 24 December 2026
 // lost words in each of them, or saved them on the wrong person. `make
 // bridge-walks` runs it, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, call, callPath, argsOf, isAnswer } from '../lib/bridge.mjs'
 import { drawn } from '../lib/settled.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 const lea = 1005
 const paul = (await call('People', { q: 'paul' })).people[0].id
@@ -270,24 +270,8 @@ const walks = [
   },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
 for (const w of walks) {
   await bridge.reset()
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await page.close()
+  await walk(w.name, w.run, { viewport: { width: 1280, height: 900 } })
 }
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+await end()

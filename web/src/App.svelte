@@ -90,7 +90,7 @@
   /* Cmd+Q heard. The dim is the one a sheet over the app brings,
      Sheet.svelte, so the app looks the same whenever it is waiting on an
      answer. FrameFairy's is the dim of its box, and the same as --scrim
-     in Dusk Fog. The words are FrameFairy's, the size of its box's title. */
+     in dark. The words are FrameFairy's, the size of its box's title. */
   .leaving {
     position: fixed;
     inset: 0;

@@ -39,8 +39,8 @@ import (
 // may show a hair of --bg. The theme lives only in the page, so the page
 // tells the window, which is a copy of client state, issue #191.
 var (
-	groundLight = application.NewRGB(0xe9, 0xee, 0xf2)
-	groundDark  = application.NewRGB(0x12, 0x14, 0x1f)
+	groundLight = application.NewRGB(0xf3, 0xf6, 0xf8)
+	groundDark  = application.NewRGB(0x13, 0x13, 0x14)
 )
 
 // ground is the window's colour in light or dark.

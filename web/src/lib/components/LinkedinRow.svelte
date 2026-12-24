@@ -102,11 +102,10 @@
 </section>
 
 <style>
-  .group { display: grid; gap: 10px; scroll-margin-top: 16px; }
-  .group h2 { font-size: 15px; margin: 0; }
+  .group { scroll-margin-top: 16px; }
   /* The same row as every other setting, see SettingRow. */
   .setting {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: 14px 16px; align-items: center;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: var(--row-top) 0 var(--row-bottom); align-items: center;
   }
   .info { display: grid; gap: 2px; min-width: 0; }
   .desc { font-weight: 500; font-size: 14px; }

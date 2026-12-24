@@ -8,7 +8,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// cssColour is a colour the way app.css writes it, #12141f.
+// cssColour is a colour the way app.css writes it, #131314.
 func cssColour(c application.RGBA) string {
 	return fmt.Sprintf("#%02x%02x%02x", c.Red, c.Green, c.Blue)
 }
@@ -22,7 +22,7 @@ func TestGroundGivesTheWindowThePagesGround(t *testing.T) {
 	s.Ground("app", true)
 	s.Ground("report", false)
 	s.Ground("other", false)
-	want := []string{"app #12141f", "report #e9eef2", "app #e9eef2"}
+	want := []string{"app #131314", "report #f3f6f8", "app #f3f6f8"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the windows were given %v, want %v", got, want)
 	}

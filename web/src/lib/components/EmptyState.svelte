@@ -21,11 +21,10 @@
 <style>
   .empty {
     display: grid; justify-items: center; gap: 8px; text-align: center; padding: 40px 20px;
-    background: var(--surface); border: 1px dashed var(--line-strong); border-radius: var(--radius);
   }
   .mark {
     width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center;
-    background: var(--accent-soft); color: var(--accent); margin-bottom: 4px;
+    background: var(--soft); color: var(--chosen-ink); margin-bottom: 4px;
   }
   .bad .mark { background: var(--bad-soft); color: var(--bad); }
   p { color: var(--ink-2); max-width: 40ch; }

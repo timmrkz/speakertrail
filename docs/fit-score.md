@@ -482,7 +482,8 @@ unlike anyone before still gets seen.
 
 ### How it reads on screen
 
-A row in People shows the fit as a small figure in tabular figures. The
+A row in People shows the fit as a badge at its right end, in the accent
+from 60, quieter from 40 and plain below, `rubric.LevelOf`. The
 person shows it as one list under Fit, each part with its points and its
 why. Who they are is whole there and the other parts are one line each,
 so the most important things show at once. A click on Fit opens every

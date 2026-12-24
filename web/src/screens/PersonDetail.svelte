@@ -573,9 +573,7 @@
   .found li:not(:last-child)::after { content: ", "; }
   .fit { row-gap: var(--gap-inset); }
   .fit .part { align-items: start; font-size: 13px; line-height: 20px; }
-  /* The figures' own font stands a pixel higher in its line than the
-     words beside it. */
-  .fit .pts { color: var(--ink-2); text-align: end; position: relative; top: 1px; }
+  .fit .pts { color: var(--ink-2); text-align: end; }
   .fit .part-label { font-weight: 600; }
   .part-label.for { color: var(--good); }
   .part-label.against { color: var(--bad); }
@@ -600,8 +598,8 @@
   .box:has(.notes) { --problem-end: 38px; }
   .mic { position: absolute; right: 4px; top: 4px; opacity: 0; pointer-events: none; }
   .box:hover .mic, .mic:has(:global(:focus-visible)), .mic.on { opacity: 1; pointer-events: auto; }
-  .mic :global(.dictate) { width: 30px; height: 30px; border-color: transparent; color: var(--ink-2); }
-  .mic :global(.dictate.listening) { color: var(--accent); }
+  .mic :global(.dictate) { width: 30px; height: 30px; --btn: var(--field); color: var(--ink-2); }
+  .mic :global(.dictate.listening) { color: var(--link); }
   .rejected { color: var(--ink-3); }
   .paste-hint { color: var(--bad); }
   .note-state { color: var(--ink-3); }

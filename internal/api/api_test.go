@@ -13,6 +13,7 @@ import (
 
 	"github.com/timmrkz/speakertrail/internal/engine"
 	"github.com/timmrkz/speakertrail/internal/keys"
+	"github.com/timmrkz/speakertrail/internal/rubric"
 	"github.com/timmrkz/speakertrail/internal/search"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
@@ -169,6 +170,9 @@ func TestARunFromStartToPeople(t *testing.T) {
 	}
 	if len(detail.FitParts) != 4 || detail.FitScore != sum || p.FitScore != sum || sum <= 0 {
 		t.Errorf("fit %d in the list, %d on the person, parts %+v", p.FitScore, detail.FitScore, detail.FitParts)
+	}
+	if want := rubric.LevelOf(sum); p.FitLevel != want || detail.FitLevel != want {
+		t.Errorf("a fit of %d is %q in the list and %q on the person, want %q", sum, p.FitLevel, detail.FitLevel, want)
 	}
 	// Connecting keeps her fit and place, first of one, and Searches says
 	// so in its line.

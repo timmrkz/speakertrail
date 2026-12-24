@@ -40,7 +40,7 @@
   .problem { margin: 0; overflow-wrap: anywhere; }
   .over {
     position: absolute; top: 4px; left: 4px; right: var(--problem-end, 4px); z-index: 1; padding: 5px 9px;
-    background: var(--surface); border: var(--line-w) solid var(--bad); border-radius: 6px;
+    background: var(--field); border: var(--line-w) solid var(--bad); border-radius: 6px;
   }
   /* Report reads as a word of the line, underlined, as the action on a
      toast does. Greyed out, it is its own words at less strength. */

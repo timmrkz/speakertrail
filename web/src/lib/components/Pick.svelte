@@ -212,17 +212,17 @@
 </Select.Root>
 
 <style>
-  /* The trigger is a field to choose in, the height, border and corners of
-     every field in the app, with what is picked and the mark that says it
-     is a list. */
+  /* The trigger is pressed like a button, so it has the height, fill and
+     corners of one, with what is picked and the mark that says it is a
+     list. */
   .pick {
     display: flex; align-items: center; gap: 8px; width: max-content; min-width: 0;
     height: var(--control-h); padding: 0 8px 0 12px; max-width: min(100%, var(--pick-max));
-    border: var(--line-w) solid var(--line-strong); border-radius: 8px; background: var(--surface);
-    color: var(--ink); text-align: left; cursor: pointer;
+    border: var(--line-w) solid transparent; border-radius: 8px; background: var(--btn);
+    color: var(--ink); font-size: 14px; font-weight: 500; text-align: left; cursor: pointer;
   }
-  .pick:hover:not(:disabled) { background: var(--surface-hover); }
-  .pick:active:not(:disabled) { background: var(--surface-press); }
+  .pick:hover:not(:disabled) { background: var(--btn-hover); }
+  .pick:active:not(:disabled) { background: var(--btn-press); }
   .pick:disabled { background: var(--disabled); color: var(--disabled-ink); border-color: transparent; cursor: default; }
   .pick.warn { border-color: var(--warn); }
   .pick.err { border-color: var(--bad); }

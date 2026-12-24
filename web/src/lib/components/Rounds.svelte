@@ -128,7 +128,7 @@
      the sheet. -->
 {#snippet row(r: Round)}
   <details class="round" class:back={!!r.taken_back} open={open === r.n && !r.taken_back} data-round={r.n}>
-    <summary title={fmtDateTime(r.at)}>
+    <summary class="out" title={fmtDateTime(r.at)}>
       <span class="turn" aria-hidden="true"><Icon name="chevron" size={14} /></span>
       <b class="tab">Round {r.n}</b>
       <span class="said">{r.taken_back ? 'Taken back' : said(r)}</span>
@@ -200,7 +200,7 @@
       {@render row(r)}
     {/each}
     {#if list.length > SHOWN}
-      <button class="disclose" type="button" aria-haspopup="dialog" onclick={() => (all = true)}>
+      <button class="disclose out" type="button" aria-haspopup="dialog" onclick={() => (all = true)}>
         <span>All {list.length} rounds</span>
         <span class="chev" aria-hidden="true"><Icon name="chevron" size={14} /></span>
       </button>
@@ -250,19 +250,17 @@
 {/if}
 
 <style>
-  .group { display: grid; gap: 10px; }
-  .group h2 { font-size: 15px; margin: 0; }
   .headrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .headrow .ask { align-self: flex-start; margin: 1px 1px 0 0; }
-  .paste { display: grid; gap: var(--gap-control); padding: 12px 16px; min-width: 0; }
+  .paste { display: grid; gap: var(--gap-control); padding: var(--row-top) 0 var(--row-bottom); min-width: 0; }
   /* Claude's block reads as it was written, line for line. */
   .paste .textarea, .text { font-family: var(--mono); font-size: 13px; line-height: 1.55; }
   .paste .textarea { display: block; width: 100%; resize: vertical; }
   .end { display: flex; justify-content: flex-end; }
-  .pad { padding: 12px 16px; margin: 0; }
+  .pad { padding: var(--row-top) 0 var(--row-bottom); margin: 0; }
   .tab { font-variant-numeric: tabular-nums; }
   /* A round is one line: its number, what it did, and the day at the end. */
-  .round summary { display: flex; align-items: center; gap: 8px; padding: 10px 16px; cursor: pointer; list-style: none; min-width: 0; }
+  .round summary { display: flex; align-items: center; gap: 8px; padding-block: 10px; cursor: pointer; list-style: none; min-width: 0; }
   .round summary::-webkit-details-marker { display: none; }
   .round summary:hover, .disclose:hover { background: var(--hover); }
   .round summary:active, .disclose:active { background: var(--press); }
@@ -272,7 +270,7 @@
   .turn, .chev { display: inline-flex; color: var(--ink-3); transition: transform .15s; }
   .round[open] .turn { transform: rotate(90deg); }
   .back b, .back .said { opacity: .6; }
-  .body { display: grid; gap: 8px; padding: 0 16px 14px 38px; min-width: 0; font-size: 14px; }
+  .body { display: grid; gap: 8px; padding: 0 0 14px 22px; min-width: 0; font-size: 14px; }
   .body p { margin: 0; overflow-wrap: anywhere; }
   .body .label { margin-right: 6px; }
   .pts { display: flex; justify-content: space-between; gap: 12px; }
@@ -280,8 +278,8 @@
   .text { margin: 0; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-sm, 8px); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   /* All rounds leads on to the sheet, the way a row in the Mac's own
      settings leads on, as Downloaded models does. */
-  .disclose { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px 16px; border: none; border-radius: 0; background: transparent; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer; }
-  .now { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; min-width: 0; }
+  .disclose { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 10px; border: none; background: transparent; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer; }
+  .now { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: var(--row-top) 0 var(--row-bottom); min-width: 0; }
   .now .what { display: grid; gap: 1px; min-width: 0; flex: 1 1 220px; }
   .now .what b { font-weight: 600; }
   .now .sub { color: var(--ink-2); overflow-wrap: anywhere; }

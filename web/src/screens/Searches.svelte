@@ -200,7 +200,7 @@
   .summary { font-size: 13px; color: var(--ink-2); }
   .search {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center;
-    padding: 12px 16px;
+    padding: var(--row-top) 0 var(--row-bottom);
   }
   .what { display: grid; gap: 1px; min-width: 0; }
   .what b { font-weight: 600; }
@@ -210,6 +210,4 @@
   .note.bad { color: var(--bad); }
   .paused .what { opacity: .5; }
   .failed { grid-column: 1 / -1; min-width: 0; }
-  /* Room for the longer word, so the button keeps its width. */
-  @media (max-width: 520px) { .search { padding: 12px 14px; } }
 </style>

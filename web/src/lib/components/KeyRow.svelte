@@ -76,19 +76,20 @@
 </section>
 
 <style>
-  .group { display: grid; gap: 10px; }
-  .group h2 { font-size: 15px; margin: 0; }
   .setting {
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 6px 20px; padding: 16px; align-items: start;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 0 20px; padding: var(--row-top) 0 var(--row-bottom); align-items: start;
   }
   .info { display: grid; gap: 2px; min-width: 0; }
-  .desc { font-weight: 600; font-size: 14px; }
+  .desc { font-weight: 500; font-size: 14px; }
   .key { color: var(--ink-3); }
   .editor { display: flex; gap: var(--gap-control); align-items: flex-start; min-width: 0; }
   .editor .input { flex: 1; min-width: 0; }
   .foot { grid-column: 2; min-height: 0; margin: 0; }
+  /* The room over the words, which an empty line does not take. */
+  .foot span { display: block; margin-top: 6px; }
   @media (max-width: 760px) {
-    .setting { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+    .setting { grid-template-columns: minmax(0, 1fr); }
+    .editor { margin-top: 6px; }
     .foot { grid-column: 1; }
   }
 </style>

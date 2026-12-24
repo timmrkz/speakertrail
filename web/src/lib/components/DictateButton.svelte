@@ -73,5 +73,5 @@
     transform: scale(calc(16 / 28)); transform-origin: 50% 50%;
   }
   .dictate :global(svg) { width: auto; height: auto; }
-  .dictate.listening { color: var(--accent); }
+  .dictate.listening { color: var(--link); }
 </style>

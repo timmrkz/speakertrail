@@ -648,7 +648,7 @@
 
   .card {
     display: grid; gap: var(--gap); padding: var(--gap);
-    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--surface); border-radius: var(--radius);
   }
 
   .box { position: relative; min-width: 0; }
@@ -657,7 +657,7 @@
   .telling {
     width: 100%; height: calc(10 * 19px + 2 * 8px + 2px); box-sizing: border-box; overflow-y: auto;
     white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 14px; line-height: 19px; color: var(--ink);
-    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 12px; margin: 0; resize: none;
+    background: var(--field); border: 1px solid var(--field); border-radius: 8px; padding: 8px 12px; margin: 0; resize: none;
   }
   .telling:hover, .telling:focus { border-color: var(--line-hover); }
   .telling::placeholder { color: var(--ink-3); }

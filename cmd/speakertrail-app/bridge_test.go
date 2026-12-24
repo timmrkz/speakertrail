@@ -171,7 +171,7 @@ type bridge struct {
 	// opened every link opened in Chrome.
 	shown, opened []string
 	// grounds every colour a window was given, its name and the colour,
-	// "app #12141f", see ground.go.
+	// "app #131314", see ground.go.
 	grounds []string
 	// showFails is why the next file Finder is asked to show is not
 	// shown, when a walk asked for that, see /bridge/show-fails.

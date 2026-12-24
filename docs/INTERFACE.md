@@ -259,14 +259,44 @@ grows and the time left only shrinks.
 
 ## The look
 
-Tim picked Morning Mist on 14 November 2026, with Dusk Fog as its dark
-mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
+Tim asked on 24 December 2026 for a look that is fresh, professional and
+lean, and picked Today, polished from four directions, and Graphite and
+amber as its dark theme from five palettes. The light theme keeps the
+teal it had since 14 November 2026, on a cleaner ground. Both are the
+tokens at the top of `app.css`.
 
+- **No box where none is needed.** The rows of a list lie straight on the
+  page, with a hairline between two and no frame round them. A button and
+  a field are a fill with no line round it. A field gets its edge under
+  the pointer and in use. `--field` is its fill, white on the page in
+  light and a pale grey on the white of a person, a sheet or a dialog, so
+  it stands out from either. A row that can be pressed as a whole, like
+  Downloaded models in Settings, reaches `--row-in` out past its words
+  with the class `out`, so its ground under the pointer stands clear of
+  them and the words still line up with the page.
+- **One solid accent button in a place.** The one thing done there, like
+  Connect on a person, Add on Searches, Relaunch on Updates or Report.
+  Run stands beside a person with Connect in it, so it wears `soft`, the
+  accent's quiet sibling. The other buttons are plain.
+- **The fit is a badge.** At the right end of a row on People the number
+  stands in the accent when the fit is strong, in `--soft` when it is
+  fair, and plain below, so the ones worth opening are seen before a
+  number is read. The app says which it is, `fit_level`, see
+  [api.md](api.md#people), and the window only colours it. It stands in
+  the middle of the row's two lines, and in a phone-wide window on the
+  name's line alone, so the line under it keeps its width.
+- **Dark has one warm colour.** Its greys have no colour of their own, and
+  what is chosen is a grey too, since a tint of the amber over a dark
+  ground turns brown. A warning is a yellow well away from the amber.
+- **One font.** Figures are Instrument Sans with every digit as wide as the
+  next, `.num`. JetBrains Mono is for code, a round pasted from Claude and
+  what the system said on Updates. A label over a field, `.label`, is
+  written like any other word, never in capitals.
 - **Flat, in solid colours.** Tim asked for it on 21 November 2026,
   issue #45: no shadows, no frosted glass, no mist behind the window and
   no bright edge on what is chosen. He disliked the 3D look of the chosen
   page in the sidebar. A pane, a list, a panel and a control lie on the
-  page in a solid `--surface` or `--side`, set apart by colour and a line.
+  page in solid colours, set apart by colour or a line.
   A layer over the page, a list to pick from, a bubble, a dialog, a sheet,
   has a `--line-strong` edge instead of a shadow. A toast needs none: it
   is the ink with the page's colour for words, the other way round from
@@ -279,10 +309,10 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   bubble, the question before removing and a download running.
 - **Every control takes its states from the same tokens.** Under the
   pointer `--hover`, pressed `--press`, both a little of the ink over what
-  is there, `--hover-mix` and `--press-mix` of it, or `--surface-hover`
-  and `--surface-press` for a control on `--surface`, so the two look
-  alike side by side. A control on another ground mixes the same two
-  shares into it. The primary button moves toward the ink, `--accent-hover`
+  is there, `--hover-mix` and `--press-mix` of it, or `--btn-hover` and
+  `--btn-press` for a button, which has a ground, so the two look alike
+  side by side. A control on another ground mixes the same two shares
+  into it, as `--soft-hover` and `--soft-press` do. The primary button moves toward the ink, `--accent-hover`
   and `--accent-press`, darker in light and lighter in dark. A control in
   the colour of what it says, a toggle that is on or a button that
   removes, takes `--tone-hover` and `--tone-press`, a wash of its own
@@ -295,9 +325,9 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   read on the toast's dark ground.
 - **What is chosen is one flat tint.** The page in the sidebar, the
   filter shown, the theme chosen, a pressed chip and the open person all
-  wear `--chosen`, deeper under the pointer and pressed, with their words
-  in `--chosen-ink`, the accent a shade toward the ink so they read at
-  4.5 to 1 in every state. A list to pick from marks its choice the way
+  wear `--chosen`, a pale teal in light and a grey in dark, deeper under
+  the pointer and pressed, with their words in `--chosen-ink`, which read
+  at 4.5 to 1 in every state. A list to pick from marks its choice the way
   a Mac menu does, with a tick and the words in `--chosen-ink`, since a
   tint there would read as the row under the pointer.
 - **A failure is a clear red.** `--bad` marks what went wrong, the
@@ -306,7 +336,9 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   alone and still 4.5 to 1 on `--bg`, `--surface`, `--surface-2`,
   `--side` and `--bad-soft`. Tim found `#b3261e` too dark to tell on 1
   December 2026. Over a red fill it would not read, so the word Removed
-  on a picture in Report is in the ink, on its red tile.
+  on a picture in Report is in the ink, on its red tile. On a row of
+  People, which takes tints it does not read on, red words are
+  `--bad-ink`, a shade toward the ink.
 - **A button in focus wears a ring, a field its edge.** A button, a
   chip or a switch reached with the keyboard wears FrameFairy's ring,
   2 px wide and 1 px out from its edge, in the button's own colour,
@@ -341,20 +373,30 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   measures it.
   The person beside the list mirrors it: the name and the cross on the
   row of the search field, the person's buttons on the row of the filter,
-  and the first section on the line the list starts on. Tim marked each
+  and the first section on the line the first name starts on. A row has
+  no box, so what counts as its edge is its words: what stands over a
+  list of people takes `--row-pad`, the row's own room over its name, off
+  its `--gap-page`. In a list with hairlines the first row has no room
+  over its words and the last none under them, see `--row-y`, so every
+  space on a page runs from words to words, as the walk measures it. Tim marked each
   place it was off on a screenshot testing #60 on 21 November 2026, and
   `walks/bridge/look.mjs` measures them at 1280 and 390 px.
-- **Every list looks the same.** People, Searches and Settings read in
-  one centred column, `--col-w`, with the controls above a `.list` of
-  rows, each a name over one line of what is known, with what is
-  connected in green at its start. Tim asked for one look for all lists
-  on 14 November 2026.
+- **Every list looks the same, but for the people.** People,
+  Searches and Settings read in one centred column, `--col-w`, with the
+  controls above a `.list` of rows, each a name over one line of what is
+  known, with what is connected in green at its start. A person's row is a link as a whole,
+  so it has a tint with round corners in place of the hairline, and the
+  rows stand `--gap-inset` apart, so the one under the pointer never
+  touches the one open. Tim asked for one look for all lists on 14
+  November 2026, and picked the mock-up with this one difference on 24
+  December.
 - **New comes a day at a time.** People opens on New, the newest day
   first and the best fit first within it, with no order to pick. Each
   day is a `.list` of its own, under a line that says how many days ago
   it came in, "1 day", "2 days", centred on a hairline, with
-  `--gap-page` over and under it, the first under the filters too
-  (Tim, 7 December 2026). The last 24 hours have no line above them.
+  `--gap-page` from the words over it and the name under it, and from the
+  filters where it comes first (Tim, 7 December 2026). The last 24
+  hours have no line above them.
   New holds everyone open, with no cutoff in days, so every profile can
   be found there. The app gives each person's `day`, see
   [api.md](api.md#people), and `walks/bridge/order.mjs` measures it at
@@ -371,9 +413,8 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
 - **Two gaps between controls, and no others.** Two controls side by
   side or one over the other, the buttons of a row, a field and its
   button, the search, the order and Run, stand `--gap-control` apart.
-  The items that share one ground, the segments of a choice and the
-  pages in the sidebar, stand `--gap-inset` apart and as far in from
-  their ground's edge, so the one under the pointer never touches the
+  The items that belong to one choice, its segments, the pages in the
+  sidebar and the rows of People, stand `--gap-inset` apart, so the one under the pointer never touches the
   one chosen. Tim found them touching, and buttons 6, 8 or 10 px apart,
   testing #46, issue #63. Two rows of controls, like the search, the
   order and Run over the filter on People, stand `--gap-control` apart
@@ -499,8 +540,9 @@ mode, from the mockups on https://claude.ai/artifact/U93dDSXobhvZGMmdYAPHec.
   back. `web/walks/bridge/person.mjs` checks it.
 - **Every colour has a light and a dark value.** Check both, and check that
   small text keeps a contrast of at least 4.5 to 1 on `--bg` and `--surface`,
-  in every state. `walks/bridge/look.mjs` measures the words of the controls at
-  rest, under the pointer and pressed, that a run's fill stands out from
+  in every state. `walks/bridge/look.mjs` measures the words of the controls
+  and everything on a row of People, open or not, at rest, under the
+  pointer and pressed, that a run's fill stands out from
   its track by 3 to 1, and that the band travelling over it, `--sheen`,
   shows on the fill by 1.5 to 1 and stays on it.
 

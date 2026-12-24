@@ -1,6 +1,7 @@
-# Tells of a run on a schedule that failed on main, in an issue of its
-# own. Called by the job tell of every workflow on a schedule, which needs
-# every other job of it and runs only when one of them failed on main.
+# Tells of a run that failed on main where nobody waits on it, in an issue
+# of its own. Called by the job tell of ci.yml, for the runs after a
+# merge, and of every workflow on a schedule, which needs every other job
+# of it and runs only when one of them failed on main.
 # The github context here is the caller's, so the workflow, the run and
 # the commit named are the ones that failed. Ported from FrameFairy, see
 # its docs/decisions/2026-11-21-a-failed-night-tells-of-itself.md.

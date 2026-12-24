@@ -82,12 +82,12 @@ Where a skill and `CLAUDE.md` disagree, `CLAUDE.md` wins here.
 | one command a developer runs | the parts of `make test`: `make lint`, `make unit`, `make interface` and `make bridge-walks` |
 | the path filters, and the test that holds them | the job `changes` in `.github/workflows/ci.yml`, held by `internal/workflows`, see CI in [BUILD.md](BUILD.md#ci) |
 | a decision CI makes, in a tested program | `cmd/speakertrail-release`, which decides what is built and what is published and finds the pull requests that conflict |
-| a scarce runner | a Mac, the job `macos`. On a pull request it tests only the Go packages that differ on a Mac, by their files for darwin or a read of `runtime.GOOS` or `runtime.GOARCH`, which `speakertrail-release mac-packages` finds. A push to main tests every package there, so what no file marks is tried on a Mac after every merge, with no nightly run. Run workflow on GitHub does the same on a branch, by hand |
+| a scarce runner | a Mac, the job `macos`. On a pull request it tests only the Go packages that differ on a Mac, by their files for darwin or a read of `runtime.GOOS` or `runtime.GOARCH`, which `speakertrail-release mac-packages` finds. A push to main tests every package there, so what no file marks is tried on a Mac after every merge, and `night.yml` tries again when GitHub had no Mac for it. Run workflow on GitHub does the same on a branch, by hand |
 | a job's limit | five minutes, the `timeout-minutes` of every job of `ci.yml` but `macos`, of `conflicts.yml` and of the first job of `builds.yml`. `macos` has 30, for llama-server built anew. `internal/workflows` fails a job with none. `make unit` and the walks stop a test after two minutes, inside it |
 | the notice of a conflict | `conflicts.yml`, see When main moves in [WORKFLOW.md](WORKFLOW.md) |
 | a CI image | `docker/ci/Dockerfile`, kept by `.github/workflows/ci-image.yml`, see The CI image in [BUILD.md](BUILD.md#the-ci-image) |
 | the dependency bot | Dependabot, `.github/dependabot.yml`, a week's wait on every ecosystem, see Keeping up in [BUILD.md](BUILD.md#keeping-up) |
-| not kept yet | A pull request of Markdown alone runs nothing, on purpose, see `CLAUDE.md`. No nightly runs. No zizmor in CI yet, see #240 |
+| not kept yet | A pull request of Markdown alone runs nothing, on purpose, see `CLAUDE.md`. No nightly tests but main's Mac tests that got no Mac. No zizmor in CI yet, see #240 |
 
 ## The maintenance skill in this project
 

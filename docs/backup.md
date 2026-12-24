@@ -136,8 +136,9 @@ then had saved them.
   build did not know starts empty.
 - **Of a newer build, or of another pull request's:** as long as
   `store.Version` is the same it is restored, and what this build does
-  not know is kept as it is and saved again, see `internal/unknown`. A
-  build that knows it finds it there.
+  not know in the three files is kept as it is and saved again, see
+  `internal/unknown`. A build that knows it finds it there. A fourth
+  file would not be: a build before it leaves it out without a word.
 
 A build made from a branch without `internal/unknown` (#243) saves only
 the fields it knows, and it saves as it opens. Restoring a backup in one,

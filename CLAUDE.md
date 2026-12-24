@@ -300,8 +300,8 @@ messages, pull request text, code comments and chat replies.
   with invented people. Run `make test` before every push that
   touches Go. A change only to `web/` or `docs/` runs `make interface`
   and `make bridge-walks`.
-- **A build keeps what it does not know.** Every struct in the app's
-  files holds `Unknown`, see `internal/unknown`, held by
+- **A build keeps what it does not know.** Every struct in the files
+  of `store.Files` holds `Unknown`, see `internal/unknown`, held by
   `TestEverySavedStructKeepsUnknownFields`. Whoever takes a saved field
   away drops it by name where the file is read. A saved field never
   changes its type or meaning under the same name, it gets a new name.

@@ -294,7 +294,9 @@ func (s *UpdateState) standing() UpdateStanding {
 			return UpdateStanding{Mark: "warn", Head: "The newest commit did not build",
 				More: unbuilt + ". GitHub did not finish its build, and " + none + " The next push is built again.", Checked: checked}
 		case s.hasNoBuild():
-			return UpdateStanding{Mark: "idle", Head: "No build yet", More: none + " Its first comes in once GitHub has made it.", Checked: checked}
+			// The list names the commit of a build on its way, and one that
+			// did not build, so here none is coming.
+			return UpdateStanding{Mark: "idle", Head: "No build", More: name + " gets no build from GitHub. It changes only the docs, or Dependabot opened it.", Checked: checked}
 		case !built.IsZero():
 			return UpdateStanding{Mark: "look", Head: "A newer commit is being signed",
 				More:  building + " waits for a Mac on GitHub to sign and publish it. This is the build before it, the newest of " + name + " so far.",

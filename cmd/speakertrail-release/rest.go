@@ -91,7 +91,14 @@ type openPull struct {
 	number      int
 	title, head string
 	branch      string
+	// dependabot says Dependabot opened it, so nobody has read what is
+	// new in it, and it is built but never published.
+	dependabot bool
 }
+
+// dependabotLogin is who a pull request Dependabot opened belongs to. No
+// person can have it, since a login holds no brackets.
+const dependabotLogin = "dependabot[bot]"
 
 type endedPull struct {
 	number int
@@ -388,6 +395,7 @@ func (g *restGitHub) openPulls() ([]openPull, error) {
 		var got []struct {
 			Number int
 			Title  string
+			User   struct{ Login string }
 			Head   struct {
 				Ref, SHA string
 				Repo     *struct {
@@ -402,7 +410,8 @@ func (g *restGitHub) openPulls() ([]openPull, error) {
 			if p.Head.Repo == nil || p.Head.Repo.FullName != g.repo {
 				continue
 			}
-			all = append(all, openPull{number: p.Number, title: p.Title, head: p.Head.SHA, branch: p.Head.Ref})
+			all = append(all, openPull{number: p.Number, title: p.Title, head: p.Head.SHA, branch: p.Head.Ref,
+				dependabot: p.User.Login == dependabotLogin})
 		}
 		if len(got) < 100 {
 			return all, nil

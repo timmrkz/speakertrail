@@ -57,7 +57,9 @@
 #    build of the first, whose result nobody wants any more. It leaves the
 #    zip as an artifact called build, and nothing else.
 #
-# Only branches of this repository are built.
+# Only branches of this repository are built. A pull request of
+# Dependabot's is built too, since macos in ci.yml leaves the making of
+# the app to this, and publish.yml leaves its build unpublished.
 name: Builds to update to
 
 on:

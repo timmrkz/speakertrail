@@ -26,7 +26,8 @@
 # every decision in Go, with tests, the way FrameFairy's publish does it,
 # #57.
 #
-# Each run looks at every channel, main and each open pull request, and
+# Each run looks at every channel, main and each open pull request but
+# Dependabot's, whose new code nobody has read yet, and
 # publishes the newest finished build of each that is not up yet, whatever
 # started the run, as The Ether Times does it. It once published only the
 # build whose end started it, so one GitHub dropped the event of, or

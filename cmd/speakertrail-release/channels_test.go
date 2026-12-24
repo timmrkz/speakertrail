@@ -175,6 +175,40 @@ func TestTheListHoldsOpenPullRequestsWithNoBuild(t *testing.T) {
 	}
 }
 
+// A pull request Dependabot opened is in the list with no build and none
+// on its way, however far its build is, since it is never published. An
+// entry it has from before that goes, and its signed build with it.
+//
+// On the real disk: the entry is signed as a file, see signed.
+func TestTheListOffersNoBuildOfDependabots(t *testing.T) {
+	key := release(t)
+	gh := newFakeHub(at)
+	gh.main = "abc1234def56"
+	gh.put("channel-pr-59.json", entryUp(t, key, "pr-59", at.Add(-time.Hour)), at.Add(-time.Hour))
+	gh.open = []openPull{
+		{number: 60, title: "Bump two", head: oldSHA, branch: "dependabot/npm", dependabot: true},
+		{number: 59, title: "Bump the go group", head: headSHA, branch: "dependabot/go", dependabot: true},
+	}
+	gh.bases[oldSHA] = "ba5e"
+	tr := fakeTrees{{"ba5e", oldSHA}: {"internal/x.go"}}
+	gh.runs["dependabot/npm"] = []buildsRun{{id: "1", commit: oldSHA, status: "in_progress"}}
+	none := func([]string) map[string]updates.Parts { return map[string]updates.Parts{} }
+	if err := writeChannels(gh, tr, key.Public().(ed25519.PublicKey), none, at, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	l, err := updates.Parse(gh.files["channels-a.json"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []updates.Waiting{{Channel: "pr-60", Name: "#60 Bump two"}, {Channel: "pr-59", Name: "#59 Bump the go group"}}
+	if len(l.Channels) != 0 || !slices.Equal(l.Waiting, want) {
+		t.Errorf("the list offers %+v and says waiting\n%+v\nwant\n%+v", l.Channels, l.Waiting, want)
+	}
+	if _, there := gh.files["channel-pr-59.json"]; there {
+		t.Error("the entry of a build of Dependabot's stayed")
+	}
+}
+
 // A build whose publish GitHub or Apple failed is still coming, until it
 // failed publishTries times. One that was refused is not, and a build run
 // again after that is.

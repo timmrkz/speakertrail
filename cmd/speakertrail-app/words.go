@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -51,9 +52,15 @@ func tidyName(name string) string {
 	return cut(name, 120)
 }
 
-// homeless writes the home folder as ~ wherever it is named, so the Mac's
-// user name does not travel in a report.
+// driveAccount is the folder Google Drive makes for an account, named
+// after its email address, like GoogleDrive-ada@example.com.
+var driveAccount = regexp.MustCompile(`GoogleDrive-[^/\\"\s:]+`)
+
+// homeless writes the home folder as ~ wherever it is named, and Google
+// Drive's folder without its account, so neither the Mac's user name nor
+// Tim's email address travels in a report.
 func homeless(b []byte) []byte {
+	b = driveAccount.ReplaceAll(b, []byte("GoogleDrive"))
 	home, err := os.UserHomeDir()
 	if err != nil || len(home) < 2 {
 		return b

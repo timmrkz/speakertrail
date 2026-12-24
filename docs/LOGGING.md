@@ -263,7 +263,9 @@ and shows it in Finder. In it:
 | `recordings/` | the screen recordings, `1.mov` and on, byte for byte as they were attached, so with whatever their files say about themselves, a place or a device too |
 
 Paths under the home folder are written as `~` in every file but the
-pictures and recordings, so the Mac's user name does not travel. The report never holds
+pictures and recordings, so the Mac's user name does not travel. Google
+Drive's folder is written without the account's email address in its
+name. The report never holds
 the app's file.
 
 ### People

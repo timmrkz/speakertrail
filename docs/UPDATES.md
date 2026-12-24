@@ -6,7 +6,8 @@ Updates page lists main and the open pull requests, by what they are,
 Branch main and PR #44, as FrameFairy's does. Pick one, and the app
 downloads its newest build by itself. How updates work is behind the
 info mark beside the list. **Relaunch** restarts the app into
-it, and if the app is quit instead, the build goes in on the way out. No
+it, and if the app is quit instead, the build goes in on the way out,
+except when Restore quits it, see [backup.md](backup.md#restore). No
 terminal, no `git pull`, no `make run`.
 
 The sidebar names the channel the app runs, Branch main or PR #44, and

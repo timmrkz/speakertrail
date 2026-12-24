@@ -678,7 +678,7 @@ After the round the four parts add up to 100, each gives more than the
 next, and a signal gives at most what Who they are gives.
 A search has only letters, digits, spaces and hyphens, never names
 LinkedIn, and is not there already. A round adds at most 10 searches, has
-at most 40 lines of 120 characters, and a kind it pauses is asked for by
+at most 60 lines of 120 characters, and a kind it pauses is asked for by
 some search. A round with the number of one in place is refused.
 
 `TakeBackRound(n)` undoes the newest round and answers

@@ -16,6 +16,9 @@ add search: Gründerin nach dem Master Köln`
 // event undo, see menu.go.
 const menu = (page, how) => bridge.menu(page, how)
 
+// Someone under New, whose id a round cut short would name.
+const paulId = (await call('People', { q: 'paul' })).people[0].id
+
 const walks = [
   {
     name: 'A round is refused whole, applied whole, listed, and taken back',
@@ -38,6 +41,15 @@ const walks = [
       await note.waitFor()
       if (!(await note.innerText()).includes('Line 2: the app does not know this line')) return `refused with "${await note.innerText()}"`
       if ((await page.locator('details.round').count()) !== listed) return 'a refused round is listed'
+
+      // One too long is refused whole too, and the field keeps all of it.
+      // The field once cut a round at 4000 characters without a word, in
+      // the middle of an id, and the app rejected whoever had the id left.
+      const long = `Speaker Trail round 1\n${'reject: 90001 90002 90003\n'.repeat(400)}reject: ${paulId}7`
+      await field.fill(long)
+      if ((await field.inputValue()) !== long) return `the field holds ${(await field.inputValue()).length} of the ${long.length} characters pasted`
+      await apply.click()
+      await note.filter({ hasText: 'at most' }).waitFor()
 
       await field.fill(ROUND)
       await apply.click()

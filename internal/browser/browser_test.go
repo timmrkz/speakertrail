@@ -42,6 +42,7 @@ func TestWhatIsNoProfilePathIsRefused(t *testing.T) {
 		chrome + "-x",
 		chrome + "Pro\nfile",
 		chrome + "Guest Profile",
+		chrome + "System Profile",
 		"/Users/someone/Library/Application Support/Google/Chrome Canary/Default",
 		"/Users/someone/Library/Application Support/Firefox/Profiles/a.default",
 	} {

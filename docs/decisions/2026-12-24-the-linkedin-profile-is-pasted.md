@@ -12,13 +12,14 @@ record
 ## The problem
 
 The app read the names of the profiles from Chrome's `Local State`, for
-the list in Settings and again before every link. From macOS 27 on, access
-to other developers' app data is denied without asking, the
+the list in Settings and again before every link. From macOS 27 on, reading
+files another developer's app made "may be denied by default", where they
+are often a target of malware, the
 [release notes](https://developer.apple.com/documentation/macos-release-notes/macos-27-release-notes)
-say under System Integrity Protection. After Tim updated, no LinkedIn link
-opened, and Settings said the profile chosen was gone. The switch that
-allows it, under Files & Folders in System Settings, went back off each
-time he tried it.
+say under System Integrity Protection. Tim's Mac showed "Data Access
+Blocked" for the app. After he updated, no LinkedIn link opened, and
+Settings said the profile chosen was gone. The switch that allows it,
+under Files & Folders in System Settings, went back off when he tried it.
 
 ## Five simulations
 
@@ -51,14 +52,20 @@ profile's folder, and the path Chrome shows holds both.
 - The window shows the path in a field and what it stands for, and holds
   no rule about it.
 
-What differs from The Ether Times: with nothing chosen LinkedIn does not
-open anywhere else, it asks for the path, because a profile that is logged
-out is no use here.
+What differs from The Ether Times:
+
+- With nothing chosen LinkedIn does not open anywhere else, it asks for the
+  path, because a profile that is logged out is no use here.
+- The field saves on Enter or when it is left, and one that is refused
+  goes back to what is saved, as every setting here does. There it saves a
+  moment after the paste and keeps what was refused.
+- A test sees what is handed to the Mac's `open`, so starting it stays in
+  the one file.
 
 ## What follows
 
 - It needs no leave, holds for every build however it is signed, and takes
-  away the one read outside the app's own folder, with its parser.
+  away the one read of a browser's files, with its parser.
 - Settings says the profile by its folder, Profile 1, not by the name Tim
   gave it.
 - A profile deleted in Chrome is made anew by Chrome, empty and logged

@@ -70,7 +70,7 @@ start other apps with arguments.
 ## The path is pasted, never read
 
 The app used to read the names of the profiles from Chrome's `Local State`.
-macOS 27 denies apps the files of other developers' apps, without asking,
+macOS 27 may deny an app the files of other developers' apps, without asking,
 and after Tim updated in December 2026 no LinkedIn link opened. The
 switch that allows it did not stay on. So the app reads nothing of a
 browser's any more, as in The Ether Times, see

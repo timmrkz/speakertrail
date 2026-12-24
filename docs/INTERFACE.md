@@ -100,9 +100,8 @@ walk.
   the window around it is a stand-in: the open box hands over a
   screenshot it made, the report window is the page the walk opens at
   `/report`, Finder only counts what it was asked to show, the title bar
-  is where macOS put it on Tim's Mac, Chrome has three invented
-  profiles, which the app reads where Chrome keeps them, and only counts
-  the links it opens, and the microphone and the speech model hear
+  is where macOS put it on Tim's Mac, Chrome only counts the
+  links it is asked to open, and the microphone and the speech model hear
   whatever is said as one invented sentence. The speech model is not
   downloaded at first, as on a new Mac. The clipboard takes what it is
   given, unless a walk makes it fail. Cmd+Q is timed by a clock that

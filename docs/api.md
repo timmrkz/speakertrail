@@ -519,35 +519,25 @@ in to LinkedIn, with `open -n -a <browser> --args
 --profile-directory=<folder> <link>`. The app never asks LinkedIn for
 anything itself. See `internal/browser`.
 
-`Linkedin()` answers the choice and what this Mac has, read from
-each Chromium browser's `Local State` every time. Here macOS keeps the
-app from reading Edge's:
+`Linkedin()` answers the choice, each empty until Tim made one:
 
 ```json
-{
-  "app": "Google Chrome", "folder": "Profile 1", "known": true,
-  "browsers": [{ "app": "Google Chrome", "profiles": [{ "folder": "Default", "name": "Privat" }, { "folder": "Profile 1", "name": "Arbeit" }] }],
-  "blocked": ["Microsoft Edge"]
-}
+{ "app": "Google Chrome", "folder": "Profile 1", "path": "~/Library/Application Support/Google/Chrome/Profile 1" }
 ```
 
-`known` is false when nothing is chosen, the chosen profile is gone, or
-macOS keeps the app from looking. `blocked` names the browsers whose
-folder macOS keeps the app from, as macOS 27 does until Tim allows it, see
-[open-in-profile.md](open-in-profile.md#what-macos-27-changed). A profile
-chosen in one of them still opens. One browser with one profile counts as
-chosen, unless macOS hides another.
-
-`SetLinkedin('Google Chrome', 'Profile 1')`
-chooses. A browser or profile that is not on this Mac is refused.
+`SetLinkedin(path)` chooses, by the Profile Path that chrome://version
+shows, as it was pasted: whole, in quotes or with its name before it. One
+that is no profile of Chrome, Brave, Edge, Vivaldi or Chromium is refused,
+and an empty one takes the choice back. The app reads nothing of a
+browser's, see [open-in-profile.md](open-in-profile.md#the-path-is-pasted-never-read).
 
 `OpenLinkedin(id)` opens that person's LinkedIn
 profile there. The interface names the person and the
 app takes the link from its file, so it opens nothing else. A rejected
 profile opens too, so Tim can look at it again. A person without a
 profile is not found. With nothing
-chosen, or a browser that is gone, it is refused with what to do and
-`"choose": true`, and the interface leads to Settings.
+chosen it is refused with what to do and `"choose": true`, and the
+interface leads to Settings.
 
 ## Updates
 

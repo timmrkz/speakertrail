@@ -1598,30 +1598,36 @@ const walks = [
   },
   {
     // Tim, 24 December 2026: after macOS 27, which keeps apps out of each
-    // other's folders, LinkedIn opened no more and Settings said the
-    // profile chosen was gone. Last of the walks, since it chooses one.
-    name: 'LinkedIn opens in the profile chosen while macOS hides Chrome\'s profiles, and Settings says how to choose another',
+    // other's folders, LinkedIn opened no more. He pastes the Profile Path,
+    // as in The Ether Times. Last of the walks, since it chooses a profile.
+    name: 'The Profile Path pasted in Settings is where LinkedIn opens, and one that is none is refused at the field',
     async run(page) {
       const wrong = []
-      const state = page.locator('#linkedin .state').first()
-      const allow = page.locator('#linkedin .allow')
-      const trigger = page.locator('#linkedin-profile')
-      // Hidden with nothing chosen, Settings says so and asks for one.
-      await bridge.chrome('hide')
-      await page.goto(`${url}/app/settings`)
-      await allow.waitFor()
-      if ((await state.innerText()) !== 'macOS keeps the profiles from the app') wrong.push(`with nothing chosen, Settings says ${await state.innerText()}`)
-      if (!(await allow.innerText()).startsWith('To choose one, turn on Google Chrome under Speaker Trail in System Settings')) wrong.push(`with nothing chosen, how to allow it is ${await allow.innerText()}`)
-      if ((await trigger.innerText()).trim() !== 'Blocked by macOS') wrong.push(`with nothing chosen, the list says ${await trigger.innerText()}`)
-      // Chosen before macOS hid them, it still opens there.
-      await bridge.chrome('show')
-      await call('SetLinkedin', 'Google Chrome', 'Profile 1')
-      await bridge.chrome('hide')
+      const state = page.locator('#linkedin .state')
+      const field = page.locator('#linkedin-profile')
+      const chosen = async () => { if ((await state.innerText()) !== 'Google Chrome · Profile 1') wrong.push(`Settings says ${await state.innerText()}`) }
+      // The line on the person leads to the field, ready for the path.
       await page.goto(`${url}/app/people/1002`)
+      await page.locator('.actions a.btn').click()
+      await page.locator('.top .problem').getByRole('link', { name: 'Settings' }).click()
+      await page.waitForFunction(() => document.activeElement?.id === 'linkedin-profile')
+      if ((await state.innerText()) !== 'Not chosen yet') wrong.push(`with nothing chosen, Settings says ${await state.innerText()}`)
+      await page.keyboard.insertText('Profile 1')
+      await field.press('Enter')
+      const refusal = page.locator('#linkedin .field-error')
+      await refusal.waitFor()
+      if (!(await refusal.innerText()).startsWith('This is no Profile Path of Chrome')) wrong.push(`a name for a path says ${await refusal.innerText()}`)
+      if ((await field.inputValue()) !== '') wrong.push(`refused, the field holds ${await field.inputValue()}`)
+      // Pasted and left, as Tim goes on to the next thing.
+      await field.fill('Profile Path /Users/someone/Library/Application Support/Google/Chrome/Profile 1')
+      await field.blur()
+      await state.filter({ hasText: 'Google Chrome' }).waitFor()
+      await chosen()
+      if ((await field.inputValue()) !== '~/Library/Application Support/Google/Chrome/Profile 1') wrong.push(`saved, the field holds ${await field.inputValue()}`)
       const before = (await bridge.made()).opened.length
-      const linkedin = page.locator('.actions a.btn')
+      await page.goto(`${url}/app/people/1002`)
       const answered = page.waitForResponse((r) => isAnswer(r, 'OpenLinkedin'))
-      await linkedin.click()
+      await page.locator('.actions a.btn').click()
       await answered
       await drawn(page)
       const opened = (await bridge.made()).opened.slice(before)
@@ -1630,24 +1636,15 @@ const walks = [
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 860 })
         await page.goto(`${url}/app/settings`)
-        await state.filter({ hasText: /\S/ }).waitFor()
-        if ((await state.innerText()).trim() !== 'Google Chrome · Profile 1') wrong.push(`at ${width} px Settings says ${await state.innerText()}`)
-        // LinkedIn opens, so how to choose another waits behind the mark.
-        if (await allow.count()) wrong.push(`at ${width} px Settings keeps saying ${await allow.innerText()}`)
-        await state.getByRole('button', { name: 'About the browser profile' }).click()
+        await state.filter({ hasText: 'Google Chrome' }).waitFor()
+        await chosen()
+        await page.getByRole('button', { name: 'About the browser profile' }).click()
         const bubble = page.locator('.bubble.placed')
         await bubble.waitFor()
-        if (!(await bubble.innerText()).includes('To choose another, turn on Google Chrome under Speaker Trail in System Settings')) wrong.push(`at ${width} px the mark says ${await bubble.innerText()}`)
-        if ((await trigger.innerText()).trim() !== 'Profile 1') wrong.push(`at ${width} px the list says ${await trigger.innerText()}`)
+        if (!(await bubble.innerText()).includes('open chrome://version, copy the path beside Profile Path')) wrong.push(`at ${width} px the info mark says ${await bubble.innerText()}`)
         const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
         if (over > 0) wrong.push(`at ${width} px Settings scrolls sideways by ${over} px`)
-        if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${width}.png` })
       }
-      // Allowed, the name is back and nothing asks to allow it.
-      await bridge.chrome('show')
-      await page.reload()
-      await state.filter({ hasText: 'Google Chrome · Arbeit' }).waitFor()
-      if (await state.getByRole('button').count()) wrong.push('allowed, Settings still explains what macOS hides')
       return wrong.join('\n\t')
     },
   },

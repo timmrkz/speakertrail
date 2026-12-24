@@ -4,16 +4,22 @@
   import { bringIntoView, undoHistory } from '../history.svelte'
   import { errorText } from '../problem.svelte'
   import Info from './Info.svelte'
-  import Pick from './Pick.svelte'
 
-  // Where the LinkedIn button opens a profile: one of the browser profiles
-  // on this Mac, the one logged in to LinkedIn. The list is read from the
-  // browsers each time Settings opens, so a profile made since shows up.
-  // A pick saves at once, and Undo in the Edit menu puts the one before
-  // it back.
+  // Where the LinkedIn button opens a profile: the browser profile logged
+  // in to LinkedIn, named by its Profile Path, which Tim pastes from the
+  // browser's own page chrome://version. The app reads nothing of a
+  // browser's, since macOS 27 refuses it. Ported from The Ether Times'
+  // Links open in. It saves the moment it is left or Enter is pressed, as
+  // SettingRow does, and Undo in the Edit menu puts the one before it back.
   let where = $state<LinkedinWhere | null>(null)
+  let path = $state('')
   let status = $state<'idle' | 'saving' | 'saved'>('idle')
   let error = $state('')
+
+  function show(w: LinkedinWhere) {
+    where = w
+    path = w.path
+  }
 
   // What Undo and Redo took back or did again shows at once. Only a
   // change after Settings opened counts.
@@ -22,7 +28,8 @@
     if (undoHistory.changed === undoneAt) return
     untrack(() => {
       status = 'idle'
-      api.Linkedin().then((w) => (where = w)).catch((e) => (error = errorText(e)))
+      error = ''
+      api.Linkedin().then(show).catch((e) => (error = errorText(e)))
     })
   })
   // Where LinkedIn opens comes into view when Undo or Redo changed it.
@@ -31,104 +38,89 @@
     if (undoHistory.reveal((t) => t.kind === 'setting' && t.key === 'linkedin_opens')) void tick().then(() => section && bringIntoView(section))
   })
 
-  // The LinkedIn button sends here when nothing is chosen, so the menu is
-  // brought into view and focused, ready to pick.
-  let menu = $state<HTMLButtonElement>()
+  // The LinkedIn button sends here when nothing is chosen, so the field is
+  // brought into view and focused, ready for the path.
+  let field = $state<HTMLInputElement>()
   api.Linkedin().then((w) => {
-    where = w
+    show(w)
     if (location.hash === '#linkedin') {
       requestAnimationFrame(() => {
-        menu?.scrollIntoView({ block: 'center' })
-        menu?.focus()
+        field?.scrollIntoView({ block: 'center' })
+        field?.focus()
       })
     }
   }).catch((e) => (error = errorText(e)))
 
-  const value = (app: string, folder: string) => JSON.stringify([app, folder])
-  const chosen = $derived(where?.known ? value(where.app, where.folder) : '')
-  // Every profile, under the browser it belongs to.
-  const options = $derived(
-    (where?.browsers ?? []).flatMap((b) => b.profiles.map((p) => ({ value: value(b.app, p.folder), label: p.name, group: b.app }))),
-  )
-  // macOS 27 keeps apps out of each other's folders until it is told
-  // otherwise. The profile chosen in a browser it hides still opens, and
-  // only its folder is known, not the name it has in the browser.
-  const hidden = $derived(!!where?.folder && where.blocked.includes(where.app))
-  const allow = (which: string) =>
-    `To choose ${which}, turn on ${where?.blocked.join(', ')} under Speaker Trail in System Settings, Privacy & Security, Files & Folders`
-  const profiles = $derived(where?.browsers.reduce((n, b) => n + b.profiles.length, 0) ?? 0)
-  const name = $derived.by(() => {
-    const b = where?.browsers.find((x) => x.app === where?.app)
-    const p = b?.profiles.find((x) => x.folder === where?.folder)
-    return p ? `${where?.app} · ${p.name}` : ''
-  })
-
-  async function choose(v: string) {
-    if (!where || !v) return
-    const [app, folder] = JSON.parse(v) as [string, string]
+  // The app reads the path as it was pasted and says what is wrong with it.
+  async function save(e?: Event) {
+    e?.preventDefault()
+    if (!where || status === 'saving' || path === where.path) return
     status = 'saving'
     error = ''
     try {
-      where = await api.SetLinkedin(app, folder)
+      show(await api.SetLinkedin(path))
       status = 'saved'
-    } catch (e) {
+    } catch (err) {
       status = 'idle'
-      error = errorText(e)
+      path = where.path
+      error = errorText(err)
     }
+  }
+
+  // Escape puts back what is saved.
+  function keydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return
+    path = where?.path ?? ''
+    field?.blur()
   }
 </script>
 
 <section class="group" id="linkedin" bind:this={section}>
   <h2>LinkedIn</h2>
   <div class="list">
-    <div class="setting">
+    <form class="setting" onsubmit={save} novalidate>
       <div class="info">
-        <span class="desc">LinkedIn opens in</span>
-        <span class="state small">
-          {#if !where}&nbsp;
-          {:else if where.known}{name}
-          {:else if hidden}<span class="kept">{where.app} · {where.folder}<Info label="About the browser profile" side="left">LinkedIn opens in this profile. macOS keeps its name, and {where.app}'s other profiles, from the app. {allow('another')}. macOS may turn that off again.</Info></span>
-          {:else if where.folder}The profile chosen is gone. Choose another
-          {:else if profiles}Not chosen yet. Pick the profile logged in to LinkedIn
-          {:else if where.blocked.length}macOS keeps the profiles from the app
-          {:else}No Chrome, Brave, Edge, Vivaldi or Chromium on this Mac{/if}
+        <span class="name">
+          <label for="linkedin-profile" class="desc">LinkedIn opens in</label>
+          <Info label="About the browser profile" side="left">The browser profile you are logged in to LinkedIn with. In that profile of Chrome, open chrome://version, copy the path beside Profile Path and paste it here. It works the same in Brave, Edge, Vivaldi and Chromium.</Info>
         </span>
-        {#if where && !where.known && where.blocked.length && !where.folder}
-          <!-- LinkedIn cannot open before one is chosen, so it says how. -->
-          <span class="state small allow">{allow('one')}</span>
-        {/if}
+        <span class="state small">
+          {#if !where}&nbsp;{:else if where.folder}{where.app} · {where.folder}{:else}Not chosen yet{/if}
+        </span>
       </div>
       <div class="editor">
-        <Pick bind:trigger={menu} id="linkedin-profile" label="LinkedIn opens in" value={chosen} options={options}
-          placeholder={hidden ? where?.folder : profiles ? 'Choose a profile' : where?.blocked.length ? 'Blocked by macOS' : 'No browser profiles'} disabled={!profiles || status === 'saving'}
-          tone={where && !where.known && where.folder && !hidden ? 'warn' : undefined} align="right"
-          title="The browser profile the LinkedIn button opens profiles in. Pick the one logged in to LinkedIn"
-          onpick={(v) => choose(v)} />
+        <input id="linkedin-profile" class="input" type="text" autocomplete="off" spellcheck="false" bind:this={field} bind:value={path}
+          disabled={!where} placeholder="Paste the Profile Path from chrome://version" aria-invalid={error ? 'true' : undefined}
+          oninput={() => { status = 'idle'; error = '' }} onblur={() => save()} onkeydown={keydown} />
       </div>
       <p class="foot small" aria-live="polite">
         {#if error}<span class="field-error">{error}</span>
         {:else if status === 'saving'}<span class="faint">Saving</span>
         {:else if status === 'saved'}<span class="faint">Saved</span>{/if}
       </p>
-    </div>
+    </form>
   </div>
 </section>
 
 <style>
   .group { scroll-margin-top: 16px; }
-  /* The same row as every other setting, see SettingRow. */
+  /* The same row as the Exa key's above it, a field for a long line, see
+     KeyRow. */
   .setting {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: var(--row-top) 0 var(--row-bottom); align-items: center;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 0 20px; padding: var(--row-top) 0 var(--row-bottom); align-items: start;
   }
   .info { display: grid; gap: 2px; min-width: 0; }
+  .name { display: flex; align-items: center; gap: 4px; }
   .desc { font-weight: 500; font-size: 14px; }
   .state { color: var(--ink-3); overflow-wrap: anywhere; }
-  .kept { display: inline-flex; align-items: center; gap: 4px; }
-  .editor { display: flex; justify-content: flex-end; min-width: 0; }
-  .foot { grid-column: 1 / -1; display: flex; gap: var(--gap-control); justify-content: flex-end; margin: 0; }
-  .foot:empty { display: none; }
+  .editor { display: flex; min-width: 0; }
+  .editor .input { flex: 1; min-width: 0; }
+  .foot { grid-column: 2; min-height: 0; margin: 0; }
+  /* The room over the words, which an empty line does not take. */
+  .foot span { display: block; margin-top: 6px; }
   @media (max-width: 760px) {
     .setting { grid-template-columns: minmax(0, 1fr); }
-    .editor, .foot { justify-content: flex-start; }
+    .editor { margin-top: 6px; }
+    .foot { grid-column: 1; }
   }
 </style>

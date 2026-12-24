@@ -2,80 +2,96 @@ package browser
 
 import (
 	"errors"
-	"io/fs"
-	"os"
 	"reflect"
-	"syscall"
+	"strings"
 	"testing"
 )
 
-func TestProfilesReadsLocalState(t *testing.T) {
-	got, err := Profiles("testdata/support", "Google Chrome")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []Profile{{"Profile 1", "Arbeit"}, {"Default", "Privat"}, {"Profile 3", "Profile 3"}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
+const chrome = "/Users/someone/Library/Application Support/Google/Chrome/"
+
+// The path is copied by hand from chrome://version, so it comes with a
+// space, in quotes, with the words before it, or as Settings shows it.
+func TestAProfilePathNamesItsBrowserAndFolder(t *testing.T) {
+	for _, c := range []struct{ pasted, app, folder string }{
+		{chrome + "Default", "Google Chrome", "Default"},
+		{" " + chrome + "Profile 1/\n", "Google Chrome", "Profile 1"},
+		{`"` + chrome + `Profile 1"`, "Google Chrome", "Profile 1"},
+		{"Profile Path\t" + chrome + "Profile 1", "Google Chrome", "Profile 1"},
+		{"~/Library/Application Support/BraveSoftware/Brave-Browser/Default", "Brave Browser", "Default"},
+		{"~/Library/Application Support/Microsoft Edge/Profile 2", "Microsoft Edge", "Profile 2"},
+		{"  ", "", ""},
+	} {
+		app, folder, err := Profile(c.pasted)
+		if err != nil || app != c.app || folder != c.folder {
+			t.Errorf("%q names %q in %q: %v, want %q in %q", c.pasted, folder, app, err, c.folder, c.app)
+		}
+		if again, back, err := Profile(Path(app, folder)); err != nil || again != app || back != folder {
+			t.Errorf("%q kept as %q names %q in %q: %v", c.pasted, Path(app, folder), back, again, err)
+		}
 	}
 }
 
-func TestProfilesWithoutTheBrowser(t *testing.T) {
-	if _, err := Profiles("testdata/support", "Vivaldi"); !errors.Is(err, ErrNoBrowser) {
-		t.Fatalf("got %v, want ErrNoBrowser", err)
-	}
-	if _, err := Profiles("testdata/support", "Safari"); err == nil {
-		t.Fatal("Safari has no profiles the app can name, want an error")
-	}
-}
-
-func TestProfilesOfABrokenOrEmptyFile(t *testing.T) {
-	if _, err := Profiles("testdata/broken", "Google Chrome"); err == nil {
-		t.Fatal("a broken Local State, want an error")
-	}
-	got, err := Profiles("testdata/empty", "Google Chrome")
-	if err != nil || len(got) != 0 {
-		t.Fatalf("got %v, %v, want no profiles and no error", got, err)
-	}
-}
-
-// refuses is macOS 27 keeping the app out of a browser's folder.
-func refuses(path string) ([]byte, error) {
-	return nil, &fs.PathError{Op: "open", Path: path, Err: syscall.EPERM}
-}
-
-func TestProfilesMacOSKeepsTheAppFrom(t *testing.T) {
-	got, err := profiles(refuses, "testdata/support", "Google Chrome")
-	if !errors.Is(err, ErrBlocked) || errors.Is(err, ErrNoBrowser) || got != nil {
-		t.Fatalf("got %v, %v, want ErrBlocked", got, err)
+func TestWhatIsNoProfilePathIsRefused(t *testing.T) {
+	for _, pasted := range []string{
+		"Profile 1",
+		"https://www.linkedin.com/in/example",
+		chrome,
+		chrome + "Local State/x",
+		chrome + "../../Evil",
+		chrome + "..",
+		chrome + "-x",
+		chrome + "Pro\nfile",
+		chrome + "Guest Profile",
+		"/Users/someone/Library/Application Support/Google/Chrome Canary/Default",
+		"/Users/someone/Library/Application Support/Firefox/Profiles/a.default",
+	} {
+		app, folder, err := Profile(pasted)
+		if err == nil {
+			t.Errorf("%q was taken as %q in %q", pasted, folder, app)
+		} else if strings.Contains(err.Error(), "someone") {
+			t.Errorf("%q is said again in the error, which the log holds: %v", pasted, err)
+		}
 	}
 }
 
-// What a click on LinkedIn starts. Where macOS keeps the app from looking,
-// the profile chosen still opens, and a profile that is gone never does,
-// since Chrome would make a new one.
+// FuzzProfile holds what is pasted to a browser the app knows and a
+// folder that is one plain name.
+func FuzzProfile(f *testing.F) {
+	f.Add(chrome + "Profile 1")
+	f.Add(chrome + "../x")
+	f.Add("Profile Path '" + chrome + "a/b'")
+	f.Fuzz(func(t *testing.T, pasted string) {
+		app, folder, err := Profile(pasted)
+		if err != nil || app == "" && folder == "" {
+			return
+		}
+		if Path(app, folder) == "" || !plainFolder(folder) {
+			t.Fatalf("%q names %q in %q", pasted, folder, app)
+		}
+	})
+}
+
+// What a click on LinkedIn starts. Only what could reach the browser as
+// something else than a profile and a link is stopped, whatever the app's
+// file says.
 func TestOpenStartsTheBrowserInTheProfile(t *testing.T) {
 	const link = "https://www.linkedin.com/in/lea-beispiel"
 	started := []string{"-n", "-a", "Google Chrome", "--args", "--profile-directory=Profile 1", link}
 	for _, c := range []struct {
-		name                       string
-		read                       func(string) ([]byte, error)
-		support, app, folder, link string
-		want                       []string
+		name, app, folder, link string
+		want                    []string
 	}{
-		{"a profile that is there", os.ReadFile, "testdata/support", "Google Chrome", "Profile 1", link, started},
-		{"macOS keeps the app from looking", refuses, "testdata/support", "Google Chrome", "Profile 1", link, started},
-		{"a profile that is gone", os.ReadFile, "testdata/support", "Google Chrome", "Profile 9", link, nil},
-		{"a browser that is gone", os.ReadFile, "testdata/support", "Vivaldi", "Default", link, nil},
-		{"a Local State nobody can read", os.ReadFile, "testdata/broken", "Google Chrome", "Default", link, nil},
-		{"a browser the app cannot name", refuses, "testdata/support", "Safari", "Profile 1", link, nil},
-		{"an unsafe link", refuses, "testdata/support", "Google Chrome", "Profile 1", "--remote-debugging-port=1", nil},
+		{"a profile", "Google Chrome", "Profile 1", link, started},
+		{"a path for a folder", "Google Chrome", "../Evil", link, nil},
+		{"no folder", "Google Chrome", "", link, nil},
+		{"a browser the app cannot name", "Safari", "Default", link, nil},
+		{"an unsafe link", "Google Chrome", "Profile 1", "--remote-debugging-port=1", nil},
 	} {
 		var got []string
-		err := open(c.read, func(args ...string) ([]byte, error) {
+		err := open(func(args ...string) ([]byte, error) {
 			got = args
 			return nil, nil
-		}, c.support, c.app, c.folder, c.link)
+		}, c.app, c.folder, c.link)
 		if !reflect.DeepEqual(got, c.want) || (err == nil) != (c.want != nil) {
 			t.Errorf("%s: started %q, %v, want %q", c.name, got, err, c.want)
 		}
@@ -83,9 +99,9 @@ func TestOpenStartsTheBrowserInTheProfile(t *testing.T) {
 }
 
 func TestOpenSaysWhatTheMacSaid(t *testing.T) {
-	err := open(refuses, func(...string) ([]byte, error) {
+	err := open(func(...string) ([]byte, error) {
 		return []byte("Unable to find application\n"), errors.New("exit status 1")
-	}, "testdata/support", "Google Chrome", "Profile 1", "https://www.linkedin.com/in/lea-beispiel")
+	}, "Google Chrome", "Profile 1", "https://www.linkedin.com/in/lea-beispiel")
 	if err == nil || err.Error() != "Google Chrome did not open: Unable to find application" {
 		t.Errorf("got %v", err)
 	}
@@ -100,12 +116,12 @@ func TestCheckLink(t *testing.T) {
 		{"https://de.linkedin.com/in/max-muster?trk=x", true},
 		{"--remote-debugging-port=1", false},
 		{"-n", false},
-		{"http://www.linkedin.com/in/x", false},
+		{"http://www.linkedin.com/in/example", false},
 		{"javascript:alert(1)", false},
 		{"file:///etc/passwd", false},
 		{"https://www.linkedin.com/in/a b", false},
-		{"https://user:pw@www.linkedin.com/in/x", false},
-		{"https:///in/x", false},
+		{"https://user:pw@x.com/x", false},
+		{"https:///x", false},
 		{"", false},
 	} {
 		if err := CheckLink(c.link); (err == nil) != c.ok {
@@ -115,7 +131,7 @@ func TestCheckLink(t *testing.T) {
 }
 
 func TestCommand(t *testing.T) {
-	link := "https://www.linkedin.com/in/x"
+	link := "https://www.linkedin.com/in/example"
 	got := Command("Google Chrome", "Profile 1", link, false)
 	want := []string{"-n", "-a", "Google Chrome", "--args", "--profile-directory=Profile 1", link}
 	if !reflect.DeepEqual(got, want) {

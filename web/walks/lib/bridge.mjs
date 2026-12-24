@@ -122,12 +122,6 @@ export const bridge = {
     const r = await fetch(`${url}/bridge/framefairy`, { method: 'POST', body: JSON.stringify({ name }) })
     if (!r.ok) throw new Error(`the bridge did not put FrameFairy's copy of ${name} in place: ${r.status}`)
   },
-  // chrome says whether the app may read Chrome's profiles, how being
-  // hide, as macOS 27 does until it is allowed, or show.
-  async chrome(how) {
-    const r = await fetch(`${url}/bridge/chrome/${how}`, { method: 'POST' })
-    if (!r.ok) throw new Error(`the bridge did not ${how} Chrome's profiles: ${r.status}`)
-  },
   // clipboardFails makes the Mac take nothing on the clipboard next time.
   async clipboardFails() {
     const r = await fetch(`${url}/bridge/clipboard-fails`, { method: 'POST' })

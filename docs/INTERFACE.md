@@ -172,8 +172,6 @@ walk.
   `unload` steer the language model, `POST /bridge/framefairy`,
   `{"name": "…"}`, puts a copy of a language model in FrameFairy's
   folder, as large as the real one and not it, `POST
-  /bridge/chrome/hide` and `show` keep the app from reading Chrome's
-  profiles, as macOS 27 does, and let it again, `POST
   /bridge/clipboard-fails` makes the clipboard take nothing once, and
   `GET /bridge/log` gives every line of the app's log. `web/walks/lib/bridge.mjs` has a helper
   for each. Those that make the app send the page an event return once
@@ -462,7 +460,7 @@ tokens at the top of `app.css`.
   built on bits-ui, so a list looks the same in the window on a Mac as it
   does in the harness, and a row can say more than a name: a size, a
   group, whether a model is downloaded. Never a native `<select>`, which
-  the Mac draws in its own box. The People order, the LinkedIn profile,
+  the Mac draws in its own box. The People order,
   the Updates channel and the language model all use it, and
   `walks/bridge/pick.mjs` walks it.
 - **A button whose work is done one of two ways is a `Split.svelte`.** Its

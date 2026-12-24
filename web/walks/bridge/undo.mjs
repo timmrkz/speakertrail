@@ -175,9 +175,9 @@ const walks0 = [
       const state = page.locator('#linkedin .state')
       await state.filter({ hasText: /\S/ }).waitFor()
       const was = await state.innerText()
-      await page.evaluate(() => window.__call('SetLinkedin', 'Google Chrome', 'Profile 1'))
+      await page.evaluate(() => window.__call('SetLinkedin', '~/Library/Application Support/Google/Chrome/Profile 1'))
       await page.reload()
-      await state.filter({ hasText: 'Arbeit' }).waitFor()
+      await state.filter({ hasText: 'Google Chrome · Profile 1' }).waitFor()
       await menu(page, 'undo')
       await state.filter({ hasText: was }).waitFor()
       if ((await state.innerText()) !== was) return `after Undo it says ${await state.innerText()}, it said ${was}`

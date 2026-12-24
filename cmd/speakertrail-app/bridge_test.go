@@ -49,8 +49,6 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	apipkg "github.com/timmrkz/speakertrail/internal/api"
-	"github.com/timmrkz/speakertrail/internal/browser"
 	"github.com/timmrkz/speakertrail/internal/engine"
 	"github.com/timmrkz/speakertrail/internal/fetch"
 	"github.com/timmrkz/speakertrail/internal/keys"
@@ -171,8 +169,6 @@ type bridge struct {
 	// shown is every file shown in Finder, a report among them, and
 	// opened every link opened in Chrome.
 	shown, opened []string
-	// chromeHidden says macOS keeps the app from reading Chrome's profiles.
-	chromeHidden bool
 	// grounds every colour a window was given, its name and the colour,
 	// "app #131314", see ground.go.
 	grounds []string
@@ -225,14 +221,6 @@ func openBridge(t *testing.T) *bridge {
 	if err := inventedModelFile(language.Dir(filepath.Join(home, "app"))); err != nil {
 		t.Fatal(err)
 	}
-	// Chrome has three invented profiles for LinkedIn to open in, which
-	// the app reads where Chrome keeps them, see internal/browser.
-	if err := os.MkdirAll(filepath.Join(home, "Library", "Application Support", "Google", "Chrome"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, "Library", "Application Support", "Google", "Chrome", "Local State"), []byte(inventedChrome), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	answers, e, dir, err := open()
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +237,7 @@ func openBridge(t *testing.T) *bridge {
 		return exa.finder()
 	}
 	b := &bridge{t: t, home: home, dir: dir, bus: newBus(), exa: exa, model: newInventedModel(t), st: e.Store}
-	answers.Browsers = openingChrome{Mac: answers.Browsers.(apipkg.Mac), b: b}
+	answers.Browsers = openingChrome{b}
 	b.wired = wire(answers, e, dir, shell{
 		tell:      b.bus,
 		openURL:   func(string) error { return nil },
@@ -311,28 +299,8 @@ func (b *bridge) speechModel() error {
 // written here.
 var boundAs = "main." + reflect.TypeFor[SpeakerTrail]().Name() + "."
 
-// inventedChrome is Chrome's Local State with three invented profiles.
-const inventedChrome = `{"profile":{"info_cache":{
-	"Default":{"name":"Privat"},
-	"Profile 1":{"name":"Arbeit"},
-	"Profile 2":{"name":"Kunden, Projekte und alles für den Podcast"}}}}`
-
-// openingChrome reads the Mac's browser profiles as the app does, and
-// stands in for Chrome opening a link, which it only counts.
-type openingChrome struct {
-	apipkg.Mac
-	b *bridge
-}
-
-func (c openingChrome) Profiles(app string) ([]browser.Profile, error) {
-	c.b.mu.Lock()
-	hidden := c.b.chromeHidden
-	c.b.mu.Unlock()
-	if hidden && app == "Google Chrome" {
-		return nil, browser.ErrBlocked
-	}
-	return c.Mac.Profiles(app)
-}
+// openingChrome stands in for Chrome opening a link, which it only counts.
+type openingChrome struct{ b *bridge }
 
 func (c openingChrome) Open(_ context.Context, app, folder, link string) error {
 	c.b.mu.Lock()
@@ -737,19 +705,6 @@ func (b *bridge) handler(dist string) http.Handler {
 		}
 		b.mu.Lock()
 		b.showFails = body.Why
-		b.mu.Unlock()
-		w.WriteHeader(http.StatusNoContent)
-	})
-	// macOS keeps the app from reading Chrome's profiles, as macOS 27
-	// does until it is allowed, or lets it again.
-	mux.HandleFunc("POST /bridge/chrome/{how}", func(w http.ResponseWriter, r *http.Request) {
-		how := r.PathValue("how")
-		if how != "hide" && how != "show" {
-			http.Error(w, `{"error":"hide or show"}`, http.StatusBadRequest)
-			return
-		}
-		b.mu.Lock()
-		b.chromeHidden = how == "hide"
 		b.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})

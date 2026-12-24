@@ -2,28 +2,22 @@ package api
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/timmrkz/speakertrail/internal/browser"
 	"github.com/timmrkz/speakertrail/internal/store"
 )
 
-// macs is a Mac with Google Chrome and two invented profiles. It keeps
-// what it was asked to open.
+// macs is a Mac that keeps what it was asked to open.
 type macs struct {
 	mu     sync.Mutex
 	opened []string
 }
 
-func (m *macs) Profiles(app string) ([]browser.Profile, error) {
-	if app != "Google Chrome" {
-		return nil, browser.ErrNoBrowser
-	}
-	return []browser.Profile{{Folder: "Default", Name: "Privat"}, {Folder: "Profile 1", Name: "Arbeit"}}, nil
-}
+// inChrome is the Profile Path of a profile of Google Chrome, as
+// chrome://version shows it.
+const inChrome = "/Users/someone/Library/Application Support/Google/Chrome/"
 
 func (m *macs) Open(ctx context.Context, app, folder, link string) error {
 	m.mu.Lock()
@@ -71,18 +65,14 @@ func TestLinkedInOpensInTheChosenProfile(t *testing.T) {
 	if err := a.OpenLinkedin(context.Background(), 999); !Missing(err) {
 		t.Errorf("nobody: %v", err)
 	}
-	if _, err := a.SetLinkedin("Google Chrome", "Profile 9"); !Refused(err) {
-		t.Errorf("a profile that is not there: %v", err)
+	if _, err := a.SetLinkedin("Profile 1"); !Refused(err) || !strings.HasPrefix(err.Error(), "This is no Profile Path") {
+		t.Errorf("a name for a path: %v", err)
 	}
-	if _, err := a.SetLinkedin("Netscape", "Default"); !Refused(err) {
-		t.Errorf("a browser that is not known: %v", err)
+	if where := a.Linkedin(); where != (LinkedinWhere{}) {
+		t.Errorf("before a profile is chosen: %+v", where)
 	}
-	var where struct {
-		App, Folder string
-		Known       bool
-		Browsers    []Browser
-	}
-	if err := into(&where)(a.SetLinkedin("Google Chrome", "Profile 1")); err != nil || !where.Known || where.Folder != "Profile 1" {
+	where, err := a.SetLinkedin(inChrome + "Profile 1")
+	if want := (LinkedinWhere{App: "Google Chrome", Folder: "Profile 1", Path: "~/Library/Application Support/Google/Chrome/Profile 1"}); err != nil || where != want {
 		t.Errorf("choose: %v %+v", err, where)
 	}
 	if err := a.OpenLinkedin(context.Background(), id); err != nil {
@@ -108,95 +98,20 @@ func TestLinkedInOpensInTheChosenProfile(t *testing.T) {
 	}
 }
 
-// solo is a Mac with one browser and one profile in it.
-type solo struct{ macs }
-
-func (m *solo) Profiles(app string) ([]browser.Profile, error) {
-	if app != "Google Chrome" {
-		return nil, browser.ErrNoBrowser
-	}
-	return []browser.Profile{{Folder: "Default", Name: "Privat"}}, nil
-}
-
-// One browser with one profile counts as chosen, the same for where
-// Settings says LinkedIn opens and for where it opens.
-func TestLinkedInWithOneProfileOpensThere(t *testing.T) {
+// An empty path takes the choice back, and LinkedIn asks for one again
+// rather than landing in whichever profile was used last.
+func TestLinkedInWithTheChoiceTakenBackAsksAgain(t *testing.T) {
 	a, st, _ := newAPI(t)
-	m := &solo{}
+	m := &macs{}
 	a.Browsers = m
-	var where struct{ App, Folder string }
-	into(&where)(a.Linkedin(), nil)
-	if where.App != "Google Chrome" || where.Folder != "Default" {
-		t.Errorf("where = %+v", where)
-	}
-	if err := a.OpenLinkedin(context.Background(), lea(t, st, "confirmed")); err != nil {
-		t.Errorf("open: %v", err)
-	}
-	if len(m.opened) != 1 || m.opened[0] != "Google Chrome|Default|https://www.linkedin.com/in/lea-beispiel" {
-		t.Errorf("opened %v", m.opened)
-	}
-}
-
-// guarded is a Mac on macOS 27, which keeps the app from reading Chrome's
-// profiles, with one profile in Edge that it may read.
-type guarded struct {
-	macs
-	looked []string
-}
-
-func (m *guarded) Profiles(app string) ([]browser.Profile, error) {
-	m.looked = append(m.looked, app)
-	switch app {
-	case "Google Chrome":
-		return nil, browser.ErrBlocked
-	case "Microsoft Edge":
-		return []browser.Profile{{Folder: "Default", Name: "Privat"}}, nil
-	}
-	return nil, browser.ErrNoBrowser
-}
-
-// Tim, 24 December 2026: on macOS 27 LinkedIn opened no more, and Settings
-// said the profile chosen was gone. It opens where he chose, and Settings
-// hears which browser macOS keeps the app from.
-func TestLinkedInOpensWhereMacOSHidesTheProfiles(t *testing.T) {
-	a, st, _ := newAPI(t)
-	a.Browsers = &macs{}
-	if _, err := a.SetLinkedin("Google Chrome", "Profile 1"); err != nil {
+	if _, err := a.SetLinkedin(inChrome + "Default"); err != nil {
 		t.Fatal(err)
 	}
-	m := &guarded{}
-	a.Browsers = m
-	if err := a.OpenLinkedin(context.Background(), lea(t, st, "confirmed")); err != nil {
-		t.Errorf("open: %v", err)
+	if where, err := a.SetLinkedin(" "); err != nil || where != (LinkedinWhere{}) {
+		t.Errorf("taken back: %v %+v", err, where)
 	}
-	if len(m.opened) != 1 || m.opened[0] != "Google Chrome|Profile 1|https://www.linkedin.com/in/lea-beispiel" {
-		t.Errorf("opened %v", m.opened)
-	}
-	// Every look macOS refuses may show Tim a notice, so none is taken
-	// for a profile already chosen.
-	if len(m.looked) != 0 {
-		t.Errorf("a click looked into %v", m.looked)
-	}
-	where := a.Linkedin()
-	if where.App != "Google Chrome" || where.Folder != "Profile 1" || where.Known || !slices.Equal(where.Blocked, []string{"Google Chrome"}) {
-		t.Errorf("where = %+v", where)
-	}
-}
-
-// With nothing chosen, the one profile the app can read is no answer
-// while macOS hides another browser's.
-func TestLinkedInNeverGuessesPastAHiddenBrowser(t *testing.T) {
-	a, st, _ := newAPI(t)
-	m := &guarded{}
-	a.Browsers = m
-	if err := a.OpenLinkedin(context.Background(), lea(t, st, "confirmed")); !Refused(err) {
-		t.Errorf("open: %v, want to be asked to choose", err)
-	}
-	if len(m.opened) != 0 {
-		t.Errorf("opened %v", m.opened)
-	}
-	if where := a.Linkedin(); where.Folder != "" {
-		t.Errorf("where = %+v, want nothing chosen", where)
+	if err := a.OpenLinkedin(context.Background(), lea(t, st, "confirmed")); !Refused(err) || len(m.opened) != 0 {
+		t.Errorf("open: %v, opened %v", err, m.opened)
 	}
 }
 
@@ -205,12 +120,12 @@ func TestLinkedInFromSeveralAtOnce(t *testing.T) {
 	m := &macs{}
 	a.Browsers = m
 	id := lea(t, st, "confirmed")
-	a.SetLinkedin("Google Chrome", "Default")
+	a.SetLinkedin(inChrome + "Default")
 	var wg sync.WaitGroup
 	for i := range 8 {
 		wg.Go(func() {
 			folder := []string{"Default", "Profile 1"}[i%2]
-			a.SetLinkedin("Google Chrome", folder)
+			a.SetLinkedin(inChrome + folder)
 			if err := a.OpenLinkedin(context.Background(), id); err != nil {
 				t.Errorf("open: %v", err)
 			}

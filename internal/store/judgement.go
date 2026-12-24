@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/timmrkz/speakertrail/internal/rubric"
+	"github.com/timmrkz/speakertrail/internal/unknown"
 )
 
 // The language model judges a person: whether Tim should ask them onto
@@ -58,6 +59,8 @@ type Judgement struct {
 	// never rejects them again, also on a new brief.
 	Rejected  bool `json:"rejected,omitempty"`
 	TakenBack bool `json:"taken_back,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // AutoRejection is the app rejecting a person for their age or their
@@ -69,6 +72,8 @@ type AutoRejection struct {
 	Because   string    `json:"because,omitempty"`
 	At        time.Time `json:"at,omitzero"`
 	TakenBack bool      `json:"taken_back,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // OverAge is the age from which the app rejects a person, by the age
@@ -269,6 +274,8 @@ type Checks struct {
 	// person is judged again, see judgedOn.
 	Age    *int   `json:"age"`
 	AgeWhy string `json:"age_why,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // Verdict is what the answers come to, see rubric.Verdict: no for

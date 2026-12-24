@@ -30,10 +30,13 @@ import (
 	"github.com/timmrkz/speakertrail/internal/find"
 	"github.com/timmrkz/speakertrail/internal/linkedin"
 	"github.com/timmrkz/speakertrail/internal/rubric"
+	"github.com/timmrkz/speakertrail/internal/unknown"
 )
 
 // Version is the shape of the file. A file of a newer version is not
-// opened, so an older build never writes over what a newer one kept.
+// opened, so an older build never writes over what it would misread. A
+// new field needs no new version: a build that does not know it keeps it
+// as it is, see internal/unknown.
 const Version = 1
 
 // FileName is the file in the app's folder.
@@ -50,7 +53,8 @@ const TextsName = "profile-texts.json"
 // another pull request Tim tries, saves the one file without them, and
 // whom the model rejected or Tim took back from it would be judged again.
 // Such a build never touches this file, so opening the app's file brings
-// back what it dropped, see readJudgements. Tim chose it on 4 December
+// back what it dropped, see readJudgements. Builds since 24 December 2026
+// keep what they do not know, so this is for those before. Tim chose it on 4 December
 // 2026, after one evening of trying builds lost 34 rejections and 10
 // verdicts.
 const JudgementsName = "judgements.json"
@@ -60,6 +64,8 @@ type judgementsFile struct {
 	Version    int                   `json:"version"`
 	Judgements map[string]*Judgement `json:"judgements"`
 	JudgeTimes []int64               `json:"judge_times,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // Restored is what opening the file brought back from JudgementsName,
@@ -77,6 +83,8 @@ type Restored struct {
 type textsFile struct {
 	Version int                    `json:"version"`
 	Texts   map[string]profileText `json:"texts"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 type profileText struct {
@@ -86,6 +94,8 @@ type profileText struct {
 	// may be taken back, so its undo does not read every profile's words
 	// again. Never written, so empty when the file is opened.
 	vocabulary string
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // Data is everything the app keeps.
@@ -152,6 +162,8 @@ type Data struct {
 	// textsChanged says a profile text arrived since the texts were
 	// written, see SetProfileText.
 	textsChanged bool
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // DraftTime is how long one draft of a first message took: loading the
@@ -159,6 +171,8 @@ type Data struct {
 type DraftTime struct {
 	LoadMS  int64 `json:"load_ms,omitempty"`
 	WriteMS int64 `json:"write_ms"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // KeptDraftTimes is how many of the last drafts are kept to tell the time
@@ -178,12 +192,16 @@ func (d *Data) Drafted(t DraftTime) {
 type Where struct {
 	App    string `json:"app"`
 	Folder string `json:"folder"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // SettingValue is a setting Tim changed, and when.
 type SettingValue struct {
 	Value     json.RawMessage `json:"value"`
 	UpdatedAt time.Time       `json:"updated_at"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // Person is someone a profile search found, or Tim connected with.
@@ -265,6 +283,8 @@ type Person struct {
 	// ReadError says why the last read of their profile failed, like a
 	// profile Exa's index does not hold yet.
 	ReadError string `json:"read_error,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // LinkedIn is what a LinkedIn profile says, as the search provider's
@@ -314,6 +334,11 @@ type LinkedIn struct {
 	// words on People look, see find.Vocabulary. Read from Text with
 	// LastWrote, never kept.
 	vocabulary string
+	// textUnknown is profileText.Unknown of Text, gone with it once
+	// another text comes.
+	textUnknown *unknown.Fields
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // readPosts sets Posts, LastWrote and Wrote from a profile text.
@@ -345,6 +370,8 @@ type Signal struct {
 type Sighting struct {
 	SearchID int64     `json:"search_id"`
 	At       time.Time `json:"at"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // Search is a profile search: a kind of person and a place, like
@@ -380,6 +407,8 @@ type Search struct {
 	// resumed a search the app paused, so the app leaves it to him.
 	PausedWhy string `json:"paused_why,omitempty"`
 	Kept      bool   `json:"kept,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // Run is one pass over the due searches, started by hand.
@@ -398,6 +427,8 @@ type Run struct {
 	// added from links. Reads is what came of each read so far.
 	Links []int64 `json:"links,omitempty"`
 	Reads []Read  `json:"reads,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // Read is one profile read from Exa's index in a run.
@@ -406,6 +437,8 @@ type Read struct {
 	At         time.Time `json:"at"`
 	DurationMS int64     `json:"duration_ms"`
 	Error      string    `json:"error,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // Check is one search's part in a run.
@@ -416,6 +449,8 @@ type Check struct {
 	PeopleFound int       `json:"people_found"`
 	PeopleNew   int       `json:"people_new"`
 	Error       string    `json:"error,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // Store is the open file.
@@ -428,6 +463,9 @@ type Store struct {
 	// opened, and restored what it brought back, see Kept and Restored.
 	kept     int
 	restored Restored
+	// textsUnknown and judgementsUnknown are the fields of those two
+	// files this build does not know.
+	textsUnknown, judgementsUnknown *unknown.Fields
 	// rebuilt is what Rebuilt says.
 	rebuilt []int64
 	mu      sync.Mutex
@@ -525,7 +563,7 @@ func (s *Store) readJudgements() (bool, error) {
 		s.restored.Unreadable = aside
 		return false, nil
 	}
-	s.kept = len(f.Judgements)
+	s.kept, s.judgementsUnknown = len(f.Judgements), f.Unknown
 	for _, p := range s.data.People {
 		if j := f.Judgements[p.LinkedIn.URL]; j != nil && p.Judgement == nil && p.LinkedIn.URL != "" {
 			p.Judgement = j
@@ -574,6 +612,7 @@ func (s *Store) readTexts(raw []byte) error {
 			return fmt.Errorf("%s cannot be read: %w", s.texts, err)
 		}
 	}
+	s.textsUnknown = texts.Unknown
 	var old struct {
 		People []struct {
 			LinkedIn struct {
@@ -601,6 +640,9 @@ func (s *Store) readTexts(raw []byte) error {
 		moved = true
 	}
 	s.data.attach(texts.Texts)
+	for _, p := range s.data.People {
+		p.LinkedIn.Unknown = p.LinkedIn.Unknown.Without("text", "text_at")
+	}
 	if !moved {
 		return nil
 	}
@@ -612,7 +654,7 @@ func (s *Store) readTexts(raw []byte) error {
 func (d *Data) attach(texts map[string]profileText) {
 	for _, p := range d.People {
 		if t, ok := texts[p.LinkedIn.URL]; ok && p.LinkedIn.URL != "" {
-			p.LinkedIn.Text, p.LinkedIn.TextAt = t.Text, t.At
+			p.LinkedIn.Text, p.LinkedIn.TextAt, p.LinkedIn.textUnknown = t.Text, t.At, t.Unknown
 			if t.vocabulary != "" {
 				p.LinkedIn.readPosts(t.Text)
 				p.LinkedIn.vocabulary = t.vocabulary
@@ -628,7 +670,7 @@ func (d *Data) profileTexts() map[string]profileText {
 	out := map[string]profileText{}
 	for _, p := range d.People {
 		if l := p.LinkedIn; l.Text != "" && l.URL != "" {
-			out[l.URL] = profileText{Text: l.Text, At: l.TextAt, vocabulary: l.vocabulary}
+			out[l.URL] = profileText{Text: l.Text, At: l.TextAt, vocabulary: l.vocabulary, Unknown: l.textUnknown}
 		}
 	}
 	return out
@@ -643,7 +685,7 @@ func (d *Data) SetProfileText(p *Person, text string, at time.Time) {
 	if p.LinkedIn.Text == text {
 		return
 	}
-	p.LinkedIn.Text, p.LinkedIn.TextAt = text, at
+	p.LinkedIn.Text, p.LinkedIn.TextAt, p.LinkedIn.textUnknown = text, at, nil
 	p.LinkedIn.readText()
 	d.textsChanged = true
 }
@@ -824,13 +866,15 @@ func (s *Store) save() error {
 	if s.data.textsChanged {
 		// Not indented: nobody reads it by hand, and it is most of the
 		// bytes.
-		if err := write(s.texts, textsFile{Version: Version, Texts: s.data.profileTexts()}, ""); err != nil {
+		if err := write(s.texts, textsFile{Version: Version, Texts: s.data.profileTexts(), Unknown: s.textsUnknown}, ""); err != nil {
 			return err
 		}
 	}
 	// The copy of the judgements, written before the one file like the
 	// texts, and only when it changed.
-	judged, err := json.Marshal(s.data.judgementsOf())
+	of := s.data.judgementsOf()
+	of.Unknown = s.judgementsUnknown
+	judged, err := json.Marshal(of)
 	if err != nil {
 		return err
 	}

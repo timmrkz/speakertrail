@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/unknown"
 )
 
 // The fit is a number from 0 to 100 that orders People, best first. It
@@ -113,6 +115,8 @@ type Points struct {
 	// Signals are the points of a signal of Who they are, by its key,
 	// where a round set them. A signal not here gives a third of Who.
 	Signals map[string]int `json:"signals,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // StartPoints are the points before any round changed them.

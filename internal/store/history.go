@@ -609,6 +609,7 @@ func (b *brought) putBack(d *Data) string {
 		p.LinkedIn.Text = ""
 		d.People = insertByID(d.People, &p, func(o *Person) int64 { return o.ID })
 		d.SetProfileText(&p, g.LinkedIn.Text, g.LinkedIn.TextAt)
+		p.LinkedIn.textUnknown = g.LinkedIn.textUnknown
 		// Someone who waits for their read joins the run that goes now,
 		// as they joined it when added.
 		for _, r := range d.Runs {
@@ -1009,6 +1010,10 @@ func (d *Data) setPersonFields(p *Person, put fields, now time.Time) error {
 	if err := json.Unmarshal(linkedin["text_at"], &at); err != nil {
 		return err
 	}
+	// Neither is a field of the one file, so they are none it does not
+	// know.
+	delete(linkedin, "text")
+	delete(linkedin, "text_at")
 	var np Person
 	if err := from(top, &np); err != nil {
 		return err
@@ -1018,7 +1023,7 @@ func (d *Data) setPersonFields(p *Person, put fields, now time.Time) error {
 	}
 	// The text goes through SetProfileText, which writes it to its own
 	// file, so it starts as it is now.
-	np.LinkedIn.Text, np.LinkedIn.TextAt = p.LinkedIn.Text, p.LinkedIn.TextAt
+	np.LinkedIn.Text, np.LinkedIn.TextAt, np.LinkedIn.textUnknown = p.LinkedIn.Text, p.LinkedIn.TextAt, p.LinkedIn.textUnknown
 	np.LinkedIn.readText()
 	// The texts are kept by link, so a link put back writes them again.
 	if np.LinkedIn.URL != p.LinkedIn.URL {

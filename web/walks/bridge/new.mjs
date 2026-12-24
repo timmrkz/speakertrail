@@ -4,12 +4,12 @@
 // shrinks as Tim connects with people or rejects them. It walks the
 // number fields of Settings too. `make bridge-walks` runs it, and so
 // does CI.
-import { chromium } from 'playwright'
 import { url, bridge, call, isAnswer } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 const newButton = (page) => page.locator('main .filters button').filter({ hasText: /^New/ })
 
-const walks0 = [
+const walks = [
   {
     name: 'New holds everyone open, found long ago too, and Settings has no days for it',
     async run(page) {
@@ -123,25 +123,5 @@ const walks0 = [
   },
 ]
 
-const walks = walks0.filter((w) => !process.env.ONLY || w.name.includes(process.env.ONLY))
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const context = await browser.newContext({ viewport: w.viewport ?? { width: 1440, height: 860 } })
-  const page = await context.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await context.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: { width: 1440, height: 860 } })
+await end()

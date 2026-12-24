@@ -157,6 +157,16 @@ jobs:
       - id: walks
         name: Walks
         run: make bridge-walks WALK_SHARD=${{ matrix.shard }}/2
+      # The trace, the requests and a picture of every walk that failed,
+      # see Finding why a walk failed in docs/INTERFACE.md. People in
+      # them are invented. A failure before any walk ran leaves none, and
+      # upload-artifact only warns of that.
+      - if: failure() && steps.walks.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: walk-traces-${{ matrix.shard }}
+          path: .build/walk-traces
+          retention-days: 14
       # Trimmed to what the job used and saved on main, by the first of
       # the two, since both build the same, see .github/actions/save.
       - if: steps.walks.outcome == 'success' && strategy.job-index == 0

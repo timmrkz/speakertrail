@@ -135,6 +135,8 @@ started by hand, Run workflow on the CI workflow's page on GitHub, on a
 branch, before it is called ready when it touches what no file marks. `bridge`
 runs as two jobs, each half the walk files, `make bridge-walks
 WALK_SHARD=1/2` and `2/2`, since all of them ran past the limit of one.
+One whose walks failed keeps their traces with the run, see
+[Finding why a walk failed](INTERFACE.md#finding-why-a-walk-failed).
 
 ### The CI image
 

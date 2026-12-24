@@ -1,8 +1,8 @@
 // Walks through the person view against the real Go side, in Chromium.
 // `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, ask, call, callPath, argsOf, isAnswer, isCall, failCall } from '../lib/bridge.mjs'
 import { drawn, quiet } from '../lib/settled.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 const review = (page, id) => page.evaluate((id) => window.__call('Person', id).then((p) => p.profiles[0].review), id)
 
@@ -1652,26 +1652,5 @@ const walks = [
   },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  // A context of its own, so a walk can open a second page beside it to
-  // copy from.
-  const context = await browser.newContext({ viewport: { width: 1440, height: 860 } })
-  const page = await context.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await context.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: { width: 1440, height: 860 } })
+await end()

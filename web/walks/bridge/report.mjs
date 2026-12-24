@@ -5,9 +5,9 @@
 // see cmd/speakertrail-app/bridge_test.go. Only the microphone and the
 // speech model stand in: whatever is said is heard as one invented
 // sentence. `make bridge-walks` runs them, and so does CI. Issue #11.
-import { chromium } from 'playwright'
 import { url, bridge, call, ask, callPath, argsOf, failCall } from '../lib/bridge.mjs'
 import { asking, drawn } from '../lib/settled.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // The report window, at its own size, opened from Bugs the way the app
 // opens it, after the bridge closed the last walk's window and let go of
@@ -411,23 +411,5 @@ const walks = [
   },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await page.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: { width: 1440, height: 860 } })
+await end()

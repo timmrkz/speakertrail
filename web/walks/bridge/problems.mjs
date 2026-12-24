@@ -4,8 +4,8 @@
 // refuses with page.route, as it does when it cannot write its file. A
 // person's row of buttons is walked in person.mjs beside it, the first
 // message in walks/bridge/draft.mjs. `make bridge-walks` runs them, and so does CI.
-import { chromium } from 'playwright'
 import { url, bridge, callPath, failCall, argsOf, isAnswer, ask } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // refuse fails every call of method, as the app does when it cannot
 // write its file.
@@ -15,7 +15,7 @@ const refuse = (page, method, error = 'The file could not be written.') =>
 // What a line says, the Report beside it included.
 const words = async (line) => (await line.innerText()).trim()
 
-const walks0 = [
+const walks = [
   {
     name: 'Pausing a search the app refuses says so on its row, with Report and no toast, and goes with the next click',
     async run(page) {
@@ -226,25 +226,5 @@ const walks0 = [
   },
 ]
 
-const walks = walks0.filter((w) => !process.env.ONLY || w.name.includes(process.env.ONLY))
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const context = await browser.newContext({ viewport: w.viewport ?? { width: 1440, height: 860 } })
-  const page = await context.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await context.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: w.viewport ?? { width: 1440, height: 860 } })
+await end()

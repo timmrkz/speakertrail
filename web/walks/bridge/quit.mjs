@@ -5,8 +5,8 @@
 // cmd/speakertrail-app/quit.go, and that tells the page through the
 // event called quit. FrameFairy has stub hooks for this and no walk that
 // uses them, issue #17.
-import { chromium } from 'playwright'
 import { url, bridge, isCall } from '../lib/bridge.mjs'
+import { end, walk } from '../lib/walk.mjs'
 
 // How long the question stays, which the Go side says with it, quitAgain
 // in quit.go. The second press here comes at once, well within it.
@@ -183,23 +183,5 @@ const walks = [
   },
 ]
 
-const browser = await chromium.launch()
-let failed = 0
-for (const w of walks) {
-  const page = await browser.newPage({ viewport: w.viewport ?? { width: 1280, height: 900 }, userAgent: mac })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  let wrong
-  try {
-    wrong = await w.run(page)
-  } catch (e) {
-    wrong = String(e).split('\n')[0]
-  }
-  if (!wrong && errors.length) wrong = `the page threw: ${errors.join(', ')}`
-  console.log(`${wrong ? 'FAIL' : 'ok  '}\t${w.name}${wrong ? `\n\t${wrong}` : ''}`)
-  if (wrong) failed++
-  await page.close()
-}
-await browser.close()
-await bridge.close()
-process.exit(failed ? 1 : 0)
+for (const w of walks) await walk(w.name, w.run, { viewport: w.viewport ?? { width: 1280, height: 900 }, userAgent: mac })
+await end()

@@ -3,22 +3,8 @@
 // leaves New for Snoozed, the last snoozed on top, says there when they come back, and
 // comes back under New as if just found when brought back early. Tim
 // asked for it on 29 November 2026. `make bridge-walks` runs it, and so does CI.
-import { chromium } from 'playwright'
-import { url, bridge, ask, asksPeople } from '../lib/bridge.mjs'
-
-let failed = 0
-async function walk(name, fn) {
-  const browser = await chromium.launch()
-  try {
-    await fn(browser)
-    console.log(`ok    ${name}`)
-  } catch (err) {
-    failed++
-    console.log(`FAIL  ${name}\n      ${err.message.split('\n').join('\n      ')}`)
-  } finally {
-    await browser.close()
-  }
-}
+import { url, ask, asksPeople } from '../lib/bridge.mjs'
+import { browserWalk, end } from '../lib/walk.mjs'
 
 function expect(what, ok) {
   if (!ok) throw new Error(what)
@@ -45,7 +31,7 @@ async function pick(page, label) {
   await page.locator('.pick-row', { hasText: label }).click()
 }
 
-await walk('Snoozed for 6 months, a person leaves New and waits on top of Snoozed, saying when they come back', async (browser) => {
+await browserWalk('Snoozed for 6 months, a person leaves New and waits on top of Snoozed, saying when they come back', async (browser) => {
   const { page, name } = await open(browser, 1280)
   const all = await count(page, 'New')
   const before = await count(page, 'Snoozed')
@@ -77,7 +63,7 @@ await walk('Snoozed for 6 months, a person leaves New and waits on top of Snooze
   expect(`${name} is under New while snoozed`, !(await page.locator('main .prow .who b', { hasText: name }).count()))
 })
 
-await walk('Brought back early, a person is under New on top of the newest, marked back from a snooze', async (browser) => {
+await browserWalk('Brought back early, a person is under New on top of the newest, marked back from a snooze', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
@@ -103,7 +89,7 @@ await walk('Brought back early, a person is under New on top of the newest, mark
   expect(`${name} came back on day ${back.day}`, back.day === 0 && shown[0].day === 0)
 })
 
-await walk('Someone connected has no Snooze, and a snooze outside 3, 6 and 12 months is refused', async (browser) => {
+await browserWalk('Someone connected has no Snooze, and a snooze outside 3, 6 and 12 months is refused', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(`${url}/app/people`)
   await filter(page, 'Connected').click()
@@ -120,7 +106,7 @@ await walk('Someone connected has no Snooze, and a snooze outside 3, 6 and 12 mo
 // Tim, 29 November 2026: Snoozed at the right end, the filters in one
 // even row, and where it runs out of room the row scrolls sideways and
 // Snoozed goes out of sight first, never a second line.
-await walk('At 390 px the filters stand in one row, which scrolls sideways inside itself when out of room, Snoozed last', async (browser) => {
+await browserWalk('At 390 px the filters stand in one row, which scrolls sideways inside itself when out of room, Snoozed last', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
@@ -148,7 +134,7 @@ await walk('At 390 px the filters stand in one row, which scrolls sideways insid
   expect('Snoozed cannot be scrolled into sight', after.snoozedIn && !after.page)
 })
 
-await walk('With room the filters stand even in one row, with no scrolling', async (browser) => {
+await browserWalk('With room the filters stand even in one row, with no scrolling', async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(`${url}/app/people`)
   await page.locator('main .prow').first().waitFor()
@@ -159,8 +145,4 @@ await walk('With room the filters stand even in one row, with no scrolling', asy
   expect(`the filters ${JSON.stringify(row)}`, !row.scrolls && Math.max(...row.widths) - Math.min(...row.widths) <= 1)
 })
 
-await bridge.close()
-if (failed) {
-  console.log(`${failed} walk${failed === 1 ? '' : 's'} failed`)
-  process.exit(1)
-}
+await end()

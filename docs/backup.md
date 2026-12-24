@@ -81,8 +81,10 @@ first, saying how many people and searches the backup holds. Then:
 1. The app refuses while a run goes, as Relaunch does on Updates.
 2. The backup is checked: a file of at most 256 MB, a zip with
    `speakertrail.json` that can be read, of a version this build knows,
-   with texts and judgements that are JSON. A backup made by a newer
-   Speaker Trail is refused, as the app's file is, see `store.Version`.
+   with texts it can read and judgements that are JSON. A backup of a
+   higher `store.Version` is refused, as the app's file is. One of
+   another build with the same version is taken, see
+   [Backups of another build](#backups-of-another-build).
 3. The files as they are now are backed up, so the restore can be taken
    back by restoring that one. If that backup fails, nothing is
    restored. While the app holds nobody, as on a new Mac, there is
@@ -113,12 +115,32 @@ first, saying how many people and searches the backup holds. Then:
 The data in memory is never swapped under a run or a judgement. The app
 starts again with the backup.
 
+## Backups of another build
+
+A backup holds the app's files byte for byte, as the build that ran
+then had saved them.
+
+- **Of an older build:** it opens as an old file does, and what that
+  build did not know starts empty.
+- **Of a newer build, or of another pull request's:** as long as
+  `store.Version` is the same it is restored, but a build saves only the
+  fields it knows, and it saves as it opens. So what only the other build
+  knew is gone from the app's file. The backup still has it, until it
+  thins out. Restoring it again from a build that knows it brings it
+  back.
+
+The same happens with no Restore, when Tim switches to a build that
+knows less. What was put in such a field since the last backup is then
+in none, so Back up now comes before the switch when that matters.
+
 ## On a new Mac
 
 1. Sign in to the same iCloud and let iCloud Drive sync.
 2. Install Speaker Trail and open it.
 3. In Settings, Backups lists the backups in iCloud Drive. Restore the
    newest. The app opens again with everything in it.
-4. Paste the Exa key in Settings, Exa, and download the models.
+4. In Settings, paste the Exa key and the Profile Path LinkedIn opens in,
+   since the old Mac's profile folder may be another one here, and
+   download the models.
 
 A backup kept elsewhere, on a stick say: Change to its folder first.

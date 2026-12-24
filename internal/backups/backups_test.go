@@ -466,14 +466,21 @@ func TestAFileTooLargeToBeABackupIsNotRead(t *testing.T) {
 	}
 }
 
-// A backup whose file cannot be read just now, as one iCloud Drive has
-// not brought to the Mac yet, failed. It is not refused as no backup.
+// unread is a file whose reads fail, as one iCloud Drive has not brought
+// to the Mac yet.
+type unread struct{}
+
+func (unread) ReadAt([]byte, int64) (int, error) {
+	return 0, &fs.PathError{Op: "read", Path: "x.zip", Err: errors.New("operation timed out")}
+}
+
+// A backup whose file cannot be read just now failed. It is not refused
+// as no backup, which a file that is read and is none is.
 func TestAFileThatCannotBeReadIsFailedNotRefused(t *testing.T) {
-	timedOut := fmt.Errorf("the backup could not be read: %w", &fs.PathError{Op: "read", Path: "x.zip", Err: errors.New("operation timed out")})
-	if err := unlessUnread(timedOut); Refused(err) || !errors.Is(err, timedOut) {
+	if _, err := look(unread{}, 4000); err == nil || Refused(err) {
 		t.Errorf("a read that failed: %v, want it failed", err)
 	}
-	if err := unlessUnread(errors.New("this is not a backup of Speaker Trail")); !Refused(err) {
+	if _, err := look(strings.NewReader("no zip"), 6); !Refused(err) {
 		t.Errorf("a file that is no backup: %v, want it refused", err)
 	}
 }

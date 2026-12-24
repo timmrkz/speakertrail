@@ -181,6 +181,7 @@ func TestWhatIsNoBackupIsRefused(t *testing.T) {
 		"a newer version":        {newer, "newer Speaker Trail"},
 		"a broken file":          {replace(t, good, FileName, func([]byte) []byte { return []byte("{") }), "cannot be read"},
 		"broken texts":           {replace(t, good, TextsName, func([]byte) []byte { return []byte("{") }), "cannot be read"},
+		"texts of another shape": {replace(t, good, TextsName, func([]byte) []byte { return []byte(`{"texts": []}`) }), "cannot be read"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

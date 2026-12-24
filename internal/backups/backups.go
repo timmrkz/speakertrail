@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -523,21 +524,23 @@ func (k *Keeper) open(name string) (*os.File, int64, store.About, error) {
 		_ = f.Close()
 		return nil, 0, store.About{}, err
 	}
-	about, err := store.ReadBackup(f, info.Size())
+	about, err := look(f, info.Size())
 	if err != nil {
 		_ = f.Close()
-		return nil, 0, store.About{}, unlessUnread(err)
+		return nil, 0, store.About{}, err
 	}
 	return f, info.Size(), about, nil
 }
 
-// unlessUnread refuses a file store.ReadBackup turned down, unless the Mac
-// could not read it, as one iCloud Drive has not brought to it yet.
-func unlessUnread(err error) error {
-	if unread := (*fs.PathError)(nil); errors.As(err, &unread) {
-		return err
+// look says what the backup in r holds. One that is no backup is refused,
+// but one the Mac could not read, as iCloud Drive has not brought it yet,
+// failed.
+func look(r io.ReaderAt, size int64) (store.About, error) {
+	about, err := store.ReadBackup(r, size)
+	if unread := (*fs.PathError)(nil); err == nil || errors.As(err, &unread) {
+		return about, err
 	}
-	return refused{err}
+	return store.About{}, refused{err}
 }
 
 // Look says what the backup called name holds, for Tim to see before he

@@ -164,8 +164,10 @@ type backup struct {
 // ReadBackup reads the backup in r, size bytes long, and says what it
 // holds.
 // It fails for a file that is not a backup of this app, one whose one
-// file cannot be read, and one a newer build made, which this build
-// would write over with less than it holds.
+// file cannot be read, and one of a higher Version. One of a build that
+// knows more under the same Version is taken, and what this build does
+// not know of it goes from the app's file with the first save, see
+// "Backups of another build" in docs/backup.md.
 func ReadBackup(r io.ReaderAt, size int64) (About, error) {
 	b, err := readBackup(r, size)
 	if err != nil {
@@ -223,10 +225,15 @@ func readBackup(r io.ReaderAt, size int64) (backup, error) {
 	if d.Version > Version {
 		return backup{}, fmt.Errorf("this backup was made by a newer Speaker Trail, version %d. Update the app first", d.Version)
 	}
-	for _, name := range []string{TextsName, JudgementsName} {
-		if body, ok := b.files[name]; ok && !json.Valid(body) {
-			return backup{}, fmt.Errorf("the backup's %s cannot be read", name)
+	// Texts Open could not read would keep the app from opening. Of the
+	// judgements it sets aside what it cannot read.
+	if body, ok := b.files[TextsName]; ok {
+		if err := json.Unmarshal(body, &textsFile{}); err != nil {
+			return backup{}, fmt.Errorf("the backup's %s cannot be read: %w", TextsName, err)
 		}
+	}
+	if body, ok := b.files[JudgementsName]; ok && !json.Valid(body) {
+		return backup{}, fmt.Errorf("the backup's %s cannot be read", JudgementsName)
 	}
 	// What it says of itself, where it says it, and the people and
 	// searches always as its one file has them.

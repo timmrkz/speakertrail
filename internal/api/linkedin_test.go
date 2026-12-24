@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -133,6 +134,60 @@ func TestLinkedInWithOneProfileOpensThere(t *testing.T) {
 	}
 	if len(m.opened) != 1 || m.opened[0] != "Google Chrome|Default|https://www.linkedin.com/in/lea-beispiel" {
 		t.Errorf("opened %v", m.opened)
+	}
+}
+
+// guarded is a Mac on macOS 27, which keeps the app from reading Chrome's
+// profiles, with one profile in Edge that it may read.
+type guarded struct{ macs }
+
+func (m *guarded) Profiles(app string) ([]browser.Profile, error) {
+	switch app {
+	case "Google Chrome":
+		return nil, browser.ErrBlocked
+	case "Microsoft Edge":
+		return []browser.Profile{{Folder: "Default", Name: "Privat"}}, nil
+	}
+	return nil, browser.ErrNoBrowser
+}
+
+// Tim, 24 December 2026: on macOS 27 LinkedIn opened no more, and Settings
+// said the profile chosen was gone. It opens where he chose, and Settings
+// hears which browser macOS keeps the app from.
+func TestLinkedInOpensWhereMacOSHidesTheProfiles(t *testing.T) {
+	a, st, _ := newAPI(t)
+	a.Browsers = &macs{}
+	if _, err := a.SetLinkedin("Google Chrome", "Profile 1"); err != nil {
+		t.Fatal(err)
+	}
+	m := &guarded{}
+	a.Browsers = m
+	if err := a.OpenLinkedin(context.Background(), lea(t, st, "confirmed")); err != nil {
+		t.Errorf("open: %v", err)
+	}
+	if len(m.opened) != 1 || m.opened[0] != "Google Chrome|Profile 1|https://www.linkedin.com/in/lea-beispiel" {
+		t.Errorf("opened %v", m.opened)
+	}
+	where := a.Linkedin()
+	if where.App != "Google Chrome" || where.Folder != "Profile 1" || where.Known || !slices.Equal(where.Blocked, []string{"Google Chrome"}) {
+		t.Errorf("where = %+v", where)
+	}
+}
+
+// With nothing chosen, the one profile the app can read is no answer
+// while macOS hides another browser's.
+func TestLinkedInNeverGuessesPastAHiddenBrowser(t *testing.T) {
+	a, st, _ := newAPI(t)
+	m := &guarded{}
+	a.Browsers = m
+	if err := a.OpenLinkedin(context.Background(), lea(t, st, "confirmed")); !Refused(err) {
+		t.Errorf("open: %v, want to be asked to choose", err)
+	}
+	if len(m.opened) != 0 {
+		t.Errorf("opened %v", m.opened)
+	}
+	if where := a.Linkedin(); where.Folder != "" {
+		t.Errorf("where = %+v, want nothing chosen", where)
 	}
 }
 

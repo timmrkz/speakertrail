@@ -755,13 +755,16 @@ export class LinkedInFacts {
 
 /**
  * LinkedinWhere is where LinkedIn opens, whether that profile is still
- * there, and every browser with its profiles to choose from.
+ * there, every browser with its profiles to choose from, and the browsers
+ * whose profiles macOS keeps the app from reading. A profile chosen in one
+ * of those is not known, and LinkedIn still opens in it.
  */
 export class LinkedinWhere {
     "app": string;
     "folder": string;
     "known": boolean;
     "browsers": Browser[];
+    "blocked": string[];
 
     /** Creates a new LinkedinWhere instance. */
     constructor($$source: Partial<LinkedinWhere> = {}) {
@@ -777,6 +780,9 @@ export class LinkedinWhere {
         if (!("browsers" in $$source)) {
             this["browsers"] = [];
         }
+        if (!("blocked" in $$source)) {
+            this["blocked"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -786,9 +792,13 @@ export class LinkedinWhere {
      */
     static createFrom($$source: any = {}): LinkedinWhere {
         const $$createField3_0 = $$createType17;
+        const $$createField4_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("browsers" in $$parsedSource) {
             $$parsedSource["browsers"] = $$createField3_0($$parsedSource["browsers"]);
+        }
+        if ("blocked" in $$parsedSource) {
+            $$parsedSource["blocked"] = $$createField4_0($$parsedSource["blocked"]);
         }
         return new LinkedinWhere($$parsedSource as Partial<LinkedinWhere>);
     }
@@ -875,7 +885,7 @@ export class PastedProfile {
      * Creates a new PastedProfile instance from a string or object.
      */
     static createFrom($$source: any = {}): PastedProfile {
-        const $$createField0_0 = $$createType18;
+        const $$createField0_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("person" in $$parsedSource) {
             $$parsedSource["person"] = $$createField0_0($$parsedSource["person"]);
@@ -938,10 +948,10 @@ export class PeopleList {
      * Creates a new PeopleList instance from a string or object.
      */
     static createFrom($$source: any = {}): PeopleList {
-        const $$createField0_0 = $$createType20;
-        const $$createField1_0 = $$createType21;
-        const $$createField2_0 = $$createType23;
-        const $$createField3_0 = $$createType24;
+        const $$createField0_0 = $$createType21;
+        const $$createField1_0 = $$createType22;
+        const $$createField2_0 = $$createType24;
+        const $$createField3_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("people" in $$parsedSource) {
             $$parsedSource["people"] = $$createField0_0($$parsedSource["people"]);
@@ -1167,11 +1177,11 @@ export class Person {
      * Creates a new Person instance from a string or object.
      */
     static createFrom($$source: any = {}): Person {
-        const $$createField11_0 = $$createType26;
-        const $$createField14_0 = $$createType28;
-        const $$createField16_0 = $$createType30;
-        const $$createField24_0 = $$createType32;
-        const $$createField28_0 = $$createType34;
+        const $$createField11_0 = $$createType27;
+        const $$createField14_0 = $$createType29;
+        const $$createField16_0 = $$createType31;
+        const $$createField24_0 = $$createType33;
+        const $$createField28_0 = $$createType35;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("signals" in $$parsedSource) {
             $$parsedSource["signals"] = $$createField11_0($$parsedSource["signals"]);
@@ -1421,15 +1431,15 @@ export class PersonDetail {
      * Creates a new PersonDetail instance from a string or object.
      */
     static createFrom($$source: any = {}): PersonDetail {
-        const $$createField11_0 = $$createType26;
-        const $$createField13_0 = $$createType28;
-        const $$createField15_0 = $$createType30;
-        const $$createField23_0 = $$createType32;
-        const $$createField27_0 = $$createType34;
-        const $$createField28_0 = $$createType35;
-        const $$createField31_0 = $$createType35;
-        const $$createField32_0 = $$createType37;
-        const $$createField36_0 = $$createType39;
+        const $$createField11_0 = $$createType27;
+        const $$createField13_0 = $$createType29;
+        const $$createField15_0 = $$createType31;
+        const $$createField23_0 = $$createType33;
+        const $$createField27_0 = $$createType35;
+        const $$createField28_0 = $$createType36;
+        const $$createField31_0 = $$createType36;
+        const $$createField32_0 = $$createType38;
+        const $$createField36_0 = $$createType40;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("signals" in $$parsedSource) {
             $$parsedSource["signals"] = $$createField11_0($$parsedSource["signals"]);
@@ -1528,8 +1538,8 @@ export class PointsNow {
      * Creates a new PointsNow instance from a string or object.
      */
     static createFrom($$source: any = {}): PointsNow {
-        const $$createField0_0 = $$createType41;
-        const $$createField1_0 = $$createType41;
+        const $$createField0_0 = $$createType42;
+        const $$createField1_0 = $$createType42;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("parts" in $$parsedSource) {
             $$parsedSource["parts"] = $$createField0_0($$parsedSource["parts"]);
@@ -1712,10 +1722,10 @@ export class Round {
      * Creates a new Round instance from a string or object.
      */
     static createFrom($$source: any = {}): Round {
-        const $$createField3_0 = $$createType42;
-        const $$createField4_0 = $$createType42;
-        const $$createField7_0 = $$createType42;
-        const $$createField8_0 = $$createType41;
+        const $$createField3_0 = $$createType18;
+        const $$createField4_0 = $$createType18;
+        const $$createField7_0 = $$createType18;
+        const $$createField8_0 = $$createType42;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("adds" in $$parsedSource) {
             $$parsedSource["adds"] = $$createField3_0($$parsedSource["adds"]);
@@ -2572,7 +2582,7 @@ export class TemplatePart {
      * Creates a new TemplatePart instance from a string or object.
      */
     static createFrom($$source: any = {}): TemplatePart {
-        const $$createField1_0 = $$createType42;
+        const $$createField1_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("variations" in $$parsedSource) {
             $$parsedSource["variations"] = $$createField1_0($$parsedSource["variations"]);
@@ -2662,31 +2672,31 @@ const $$createType14 = $Create.Nullable($$createType13);
 const $$createType15 = Agreement.createFrom;
 const $$createType16 = Browser.createFrom;
 const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = PersonDetail.createFrom;
-const $$createType19 = Person.createFrom;
-const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = $Create.Map($Create.Any, $Create.Any);
-const $$createType22 = LinksFound.createFrom;
-const $$createType23 = $Create.Nullable($$createType22);
-const $$createType24 = JudgeCount.createFrom;
-const $$createType25 = store$0.Signal.createFrom;
-const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = Profile.createFrom;
-const $$createType28 = $Create.Array($$createType27);
-const $$createType29 = LinkedInFacts.createFrom;
-const $$createType30 = $Create.Nullable($$createType29);
-const $$createType31 = Judgement.createFrom;
-const $$createType32 = $Create.Nullable($$createType31);
-const $$createType33 = store$0.Match.createFrom;
-const $$createType34 = $Create.Nullable($$createType33);
-const $$createType35 = $Create.Array($Create.Any);
-const $$createType36 = Sighting.createFrom;
-const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = FitPart.createFrom;
-const $$createType39 = $Create.Array($$createType38);
-const $$createType40 = PointsOf.createFrom;
-const $$createType41 = $Create.Array($$createType40);
-const $$createType42 = $Create.Array($Create.Any);
+const $$createType18 = $Create.Array($Create.Any);
+const $$createType19 = PersonDetail.createFrom;
+const $$createType20 = Person.createFrom;
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = $Create.Map($Create.Any, $Create.Any);
+const $$createType23 = LinksFound.createFrom;
+const $$createType24 = $Create.Nullable($$createType23);
+const $$createType25 = JudgeCount.createFrom;
+const $$createType26 = store$0.Signal.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = Profile.createFrom;
+const $$createType29 = $Create.Array($$createType28);
+const $$createType30 = LinkedInFacts.createFrom;
+const $$createType31 = $Create.Nullable($$createType30);
+const $$createType32 = Judgement.createFrom;
+const $$createType33 = $Create.Nullable($$createType32);
+const $$createType34 = store$0.Match.createFrom;
+const $$createType35 = $Create.Nullable($$createType34);
+const $$createType36 = $Create.Array($Create.Any);
+const $$createType37 = Sighting.createFrom;
+const $$createType38 = $Create.Array($$createType37);
+const $$createType39 = FitPart.createFrom;
+const $$createType40 = $Create.Array($$createType39);
+const $$createType41 = PointsOf.createFrom;
+const $$createType42 = $Create.Array($$createType41);
 const $$createType43 = Round.createFrom;
 const $$createType44 = $Create.Array($$createType43);
 const $$createType45 = PointsNow.createFrom;

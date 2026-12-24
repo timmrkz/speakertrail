@@ -32,27 +32,31 @@ type Browser struct {
 }
 
 // browsers lists every Chromium browser on this Mac with its profiles,
-// read anew each time.
-func (a *API) browsers() []Browser {
-	found := []Browser{}
+// read anew each time, and the browsers macOS keeps the app from reading.
+func (a *API) browsers() (found []Browser, blocked []string) {
+	found, blocked = []Browser{}, []string{}
 	if a.Browsers == nil {
-		return found
+		return found, blocked
 	}
 	for _, b := range browser.Apps {
 		ps, err := a.Browsers.Profiles(b.App)
+		if errors.Is(err, browser.ErrBlocked) {
+			blocked = append(blocked, b.App)
+		}
 		if err != nil || len(ps) == 0 {
 			continue
 		}
 		found = append(found, Browser{App: b.App, Profiles: ps})
 	}
-	return found
+	return found, blocked
 }
 
 // opensIn is where LinkedIn opens: the profile Tim chose, or else the
 // only profile of the only browser on this Mac. Empty when it is neither,
-// because guessing is the coin toss this avoids.
-func opensIn(chosen store.Where, found []Browser) store.Where {
-	if chosen.Folder == "" && len(found) == 1 && len(found[0].Profiles) == 1 {
+// because guessing is the coin toss this avoids. A browser the app may not
+// read could have the profile meant, so with one of those it never guesses.
+func opensIn(chosen store.Where, found []Browser, blocked []string) store.Where {
+	if chosen.Folder == "" && len(blocked) == 0 && len(found) == 1 && len(found[0].Profiles) == 1 {
 		return store.Where{App: found[0].App, Folder: found[0].Profiles[0].Folder}
 	}
 	return chosen
@@ -65,18 +69,21 @@ func (a *API) chosen() store.Where {
 }
 
 // LinkedinWhere is where LinkedIn opens, whether that profile is still
-// there, and every browser with its profiles to choose from.
+// there, every browser with its profiles to choose from, and the browsers
+// whose profiles macOS keeps the app from reading. A profile chosen in one
+// of those is not known, and LinkedIn still opens in it.
 type LinkedinWhere struct {
 	App      string    `json:"app"`
 	Folder   string    `json:"folder"`
 	Known    bool      `json:"known"`
 	Browsers []Browser `json:"browsers"`
+	Blocked  []string  `json:"blocked"`
 }
 
 // Linkedin answers where LinkedIn opens and the choices there are.
 func (a *API) Linkedin() LinkedinWhere {
-	found := a.browsers()
-	at := opensIn(a.chosen(), found)
+	found, blocked := a.browsers()
+	at := opensIn(a.chosen(), found, blocked)
 	// Whether the profile is still there, so Settings can say so rather
 	// than Chrome quietly making a new one.
 	known := false
@@ -85,7 +92,7 @@ func (a *API) Linkedin() LinkedinWhere {
 			known = known || (b.App == at.App && p.Folder == at.Folder)
 		}
 	}
-	return LinkedinWhere{App: at.App, Folder: at.Folder, Known: known, Browsers: found}
+	return LinkedinWhere{App: at.App, Folder: at.Folder, Known: known, Browsers: found, Blocked: blocked}
 }
 
 // SetLinkedin chooses the browser profile LinkedIn opens in, the folder
@@ -136,7 +143,13 @@ func (a *API) OpenLinkedin(ctx context.Context, id int64) error {
 	if a.Browsers == nil {
 		return refused("This app cannot open a browser")
 	}
-	at := opensIn(a.chosen(), a.browsers())
+	// Every browser is read only when nothing is chosen, since macOS may
+	// show a notice for a look it refuses.
+	at := a.chosen()
+	if at.Folder == "" {
+		found, blocked := a.browsers()
+		at = opensIn(at, found, blocked)
+	}
 	if at.Folder == "" {
 		return choose("Choose in Settings where LinkedIn opens")
 	}

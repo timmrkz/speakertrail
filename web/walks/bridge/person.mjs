@@ -1596,6 +1596,56 @@ const walks = [
       return wrong.join('\n\t')
     },
   },
+  {
+    // Tim, 24 December 2026: after macOS 27, which keeps apps out of each
+    // other's folders, LinkedIn opened no more and Settings said the
+    // profile chosen was gone. Last of the walks, since it chooses one.
+    name: 'LinkedIn opens in the profile chosen while macOS hides Chrome\'s profiles, and Settings says how to choose another',
+    async run(page) {
+      const wrong = []
+      const state = page.locator('#linkedin .state').first()
+      const allow = page.locator('#linkedin .allow')
+      const trigger = page.locator('#linkedin-profile')
+      // Hidden with nothing chosen, Settings says so and asks for one.
+      await bridge.chrome('hide')
+      await page.goto(`${url}/app/settings`)
+      await allow.waitFor()
+      if ((await state.innerText()) !== 'macOS keeps the profiles from the app') wrong.push(`with nothing chosen, Settings says ${await state.innerText()}`)
+      if (!(await allow.innerText()).startsWith('To choose one, turn on Google Chrome under Speaker Trail in System Settings')) wrong.push(`with nothing chosen, how to allow it is ${await allow.innerText()}`)
+      if ((await trigger.innerText()).trim() !== 'Blocked by macOS') wrong.push(`with nothing chosen, the list says ${await trigger.innerText()}`)
+      // Chosen before macOS hid them, it still opens there.
+      await bridge.chrome('show')
+      await call('SetLinkedin', 'Google Chrome', 'Profile 1')
+      await bridge.chrome('hide')
+      await page.goto(`${url}/app/people/1002`)
+      const before = (await bridge.made()).opened.length
+      const linkedin = page.locator('.actions a.btn')
+      const answered = page.waitForResponse((r) => isAnswer(r, 'OpenLinkedin'))
+      await linkedin.click()
+      await answered
+      await drawn(page)
+      const opened = (await bridge.made()).opened.slice(before)
+      if (opened.length !== 1 || !opened[0].startsWith('Google Chrome Profile 1 https://')) wrong.push(`LinkedIn opened ${JSON.stringify(opened)}`)
+      if (await page.locator('.top .problem').count()) wrong.push(`the person says ${await page.locator('.top .problem').innerText()}`)
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 860 })
+        await page.goto(`${url}/app/settings`)
+        await allow.waitFor()
+        if ((await state.innerText()) !== 'Google Chrome · Profile 1') wrong.push(`at ${width} px Settings says ${await state.innerText()}`)
+        if (!(await allow.innerText()).startsWith('To choose another, turn on Google Chrome')) wrong.push(`at ${width} px how to allow it is ${await allow.innerText()}`)
+        if ((await trigger.innerText()).trim() !== 'Profile 1') wrong.push(`at ${width} px the list says ${await trigger.innerText()}`)
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        if (over > 0) wrong.push(`at ${width} px Settings scrolls sideways by ${over} px`)
+        if (process.env.SHOT) await page.locator('#linkedin').screenshot({ path: `${process.env.SHOT}-${width}.png` })
+      }
+      // Allowed, the name is back and nothing asks to allow it.
+      await bridge.chrome('show')
+      await page.reload()
+      await state.filter({ hasText: 'Google Chrome · Arbeit' }).waitFor()
+      if (await allow.count()) wrong.push('allowed, Settings still says how to allow it')
+      return wrong.join('\n\t')
+    },
+  },
 ]
 
 const browser = await chromium.launch()

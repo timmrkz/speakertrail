@@ -63,6 +63,33 @@ Two things to get right in the app:
   command line switch. The app only passes links that start with `https://`
   and contain no spaces.
 
+### What macOS 27 changed
+
+Since macOS 27 an app may not read files other developers' apps made,
+where Apple guards them, and Chrome's folder is one of those. The
+[release notes](https://developer.apple.com/documentation/macos-release-notes/macos-27-release-notes)
+say it under System Integrity Protection: such access is denied without
+asking, and allowed in System Settings, Privacy & Security, Files &
+Folders. Reading `Local State` then fails with `EPERM`, and macOS shows
+the notice "Data Access Blocked". Tim met it on 24 December 2026: the app
+took it for a profile that was gone, and no LinkedIn link opened.
+
+Opening a link needs no look into that folder, only the profile's own
+folder name, which the app kept when Tim chose it. So `browser.ErrBlocked`
+is not a profile that is gone:
+
+- The LinkedIn button opens the profile chosen, unchecked. The one risk is
+  a profile deleted in Chrome since, which Chrome would make anew, logged
+  out.
+- Settings shows the folder in place of the name, and says where to allow
+  Chrome, which is needed only to choose another profile.
+- With nothing chosen the app does not guess from the browsers it can
+  still read.
+
+On Tim's Mac the switch for Chrome under Speaker Trail went back off by
+itself, 24 December 2026, cause not found. So nothing the app needs may
+rest on it.
+
 The app is not sandboxed, it is not sold through the App Store, so it may
 start other apps with arguments.
 
@@ -78,7 +105,8 @@ This is the plan for the Mac app. Follow it when building the LinkedIn button.
   Names can change, folders do not.
 - With only one profile, it is chosen without asking.
 - If the kept folder is gone from `Local State`, the setting shows that and
-  asks for a new choice.
+  asks for a new choice. If macOS keeps the app from `Local State`, see
+  [What macOS 27 changed](#what-macos-27-changed).
 
 ### The Go side
 
@@ -96,7 +124,7 @@ A small package, `internal/browser`, with no knowledge of the interface:
   `--profile-directory=<folder>`, the link. A pure function, so tests can
   check every argument.
 - `Open(ctx, app, folder, link string, background bool) error` checks the
-  link, checks the folder against `Profiles` again, then runs
+  link, checks the folder against `Profiles` again where macOS lets it, then runs
   `exec.CommandContext(ctx, programs.Open, Command(...)...)`, `/usr/bin/open`
   by its full path. Never through a shell.
 

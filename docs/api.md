@@ -520,17 +520,23 @@ in to LinkedIn, with `open -n -a <browser> --args
 anything itself. See `internal/browser`.
 
 `Linkedin()` answers the choice and what this Mac has, read from
-each Chromium browser's `Local State` every time:
+each Chromium browser's `Local State` every time. Here macOS keeps the
+app from reading Edge's:
 
 ```json
 {
   "app": "Google Chrome", "folder": "Profile 1", "known": true,
-  "browsers": [{ "app": "Google Chrome", "profiles": [{ "folder": "Default", "name": "Privat" }, { "folder": "Profile 1", "name": "Arbeit" }] }]
+  "browsers": [{ "app": "Google Chrome", "profiles": [{ "folder": "Default", "name": "Privat" }, { "folder": "Profile 1", "name": "Arbeit" }] }],
+  "blocked": ["Microsoft Edge"]
 }
 ```
 
-`known` is false when nothing is chosen or the chosen profile is gone. One
-browser with one profile counts as chosen.
+`known` is false when nothing is chosen, the chosen profile is gone, or
+macOS keeps the app from looking. `blocked` names the browsers whose
+folder macOS keeps the app from, as macOS 27 does until Tim allows it, see
+[open-in-profile.md](open-in-profile.md#what-macos-27-changed). A profile
+chosen in one of them still opens. One browser with one profile counts as
+chosen, unless macOS hides another.
 
 `SetLinkedin('Google Chrome', 'Profile 1')`
 chooses. A browser or profile that is not on this Mac is refused.

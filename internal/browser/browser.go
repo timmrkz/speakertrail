@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -51,16 +52,31 @@ func folderOf(app string) (string, bool) {
 // Mac or was never started.
 var ErrNoBrowser = errors.New("this browser has no profiles on this Mac")
 
+// ErrBlocked says macOS keeps the app from reading the browser's folder.
+// Since macOS 27 it does so without asking, until Tim allows it in System
+// Settings, see docs/open-in-profile.md. It says nothing about which
+// profiles there are.
+var ErrBlocked = errors.New("macOS keeps the app from reading this browser's profiles")
+
 // Profiles reads the profiles of app from its Local State under support,
 // which is ~/Library/Application Support on a Mac, sorted by name.
 func Profiles(support, app string) ([]Profile, error) {
+	return profiles(os.ReadFile, support, app)
+}
+
+// profiles is Profiles with the reading of the file handed in, so a test
+// can refuse it as macOS does.
+func profiles(read func(string) ([]byte, error), support, app string) ([]Profile, error) {
 	folder, ok := folderOf(app)
 	if !ok {
 		return nil, fmt.Errorf("%s is not a browser the app can open links in", app)
 	}
-	raw, err := os.ReadFile(filepath.Join(support, folder, "Local State"))
+	raw, err := read(filepath.Join(support, folder, "Local State"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNoBrowser
+	}
+	if errors.Is(err, os.ErrPermission) {
+		return nil, ErrBlocked
 	}
 	if err != nil {
 		return nil, err
@@ -117,9 +133,27 @@ func Command(app, folder, link string, background bool) []string {
 	return append(args, "-a", app, "--args", "--profile-directory="+folder, link)
 }
 
-// Open opens link in the profile folder of app. It checks the link, and
-// that the folder is still one of the browser's profiles, because Chrome
-// makes a new, logged out profile for a folder it does not know.
+// mayOpen says why the profile folder of app cannot be opened: it is no
+// longer one of the browser's profiles, and Chrome makes a new, logged out
+// profile for a folder it does not know. Where macOS keeps the app from
+// looking, the folder counts as there: it came from the browser's own list
+// when Tim chose it, and opening a link needs no look at that list.
+func mayOpen(read func(string) ([]byte, error), support, app, folder string) error {
+	found, err := profiles(read, support, app)
+	if errors.Is(err, ErrBlocked) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(found, func(p Profile) bool { return p.Folder == folder }) {
+		return fmt.Errorf("%s has no profile %q any more. Choose another in Settings", app, folder)
+	}
+	return nil
+}
+
+// Open opens link in the profile folder of app, once the link and the
+// folder are checked, see CheckLink and mayOpen.
 func Open(ctx context.Context, support, app, folder, link string) error {
 	if err := CheckLink(link); err != nil {
 		return err
@@ -127,16 +161,8 @@ func Open(ctx context.Context, support, app, folder, link string) error {
 	if runtime.GOOS != "darwin" {
 		return errors.New("only the Mac app opens links in a browser profile")
 	}
-	profiles, err := Profiles(support, app)
-	if err != nil {
+	if err := mayOpen(os.ReadFile, support, app, folder); err != nil {
 		return err
-	}
-	known := false
-	for _, p := range profiles {
-		known = known || p.Folder == folder
-	}
-	if !known {
-		return fmt.Errorf("%s has no profile %q any more. Choose another in Settings", app, folder)
 	}
 	// Never through a shell: every argument goes to open as it is.
 	if out, err := exec.CommandContext(ctx, programs.Open, Command(app, folder, link, false)...).CombinedOutput(); err != nil {

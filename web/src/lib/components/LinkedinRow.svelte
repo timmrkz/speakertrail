@@ -49,6 +49,10 @@
   const options = $derived(
     (where?.browsers ?? []).flatMap((b) => b.profiles.map((p) => ({ value: value(b.app, p.folder), label: p.name, group: b.app }))),
   )
+  // macOS 27 keeps apps out of each other's folders until it is told
+  // otherwise. The profile chosen in a browser it hides still opens, and
+  // only its folder is known, not the name it has in the browser.
+  const hidden = $derived(!!where?.folder && where.blocked.includes(where.app))
   const profiles = $derived(where?.browsers.reduce((n, b) => n + b.profiles.length, 0) ?? 0)
   const name = $derived.by(() => {
     const b = where?.browsers.find((x) => x.app === where?.app)
@@ -80,15 +84,20 @@
         <span class="state small">
           {#if !where}&nbsp;
           {:else if where.known}{name}
+          {:else if hidden}{where.app} · {where.folder}
           {:else if where.folder}The profile chosen is gone. Choose another
           {:else if profiles}Not chosen yet. Pick the profile logged in to LinkedIn
+          {:else if where.blocked.length}macOS keeps the profiles from the app
           {:else}No Chrome, Brave, Edge, Vivaldi or Chromium on this Mac{/if}
         </span>
+        {#if where && !where.known && where.blocked.length}
+          <span class="state small allow">To choose {where.folder ? 'another' : 'one'}, turn on {where.blocked.join(', ')} under Speaker Trail in System Settings, Privacy &amp; Security, Files &amp; Folders</span>
+        {/if}
       </div>
       <div class="editor">
         <Pick bind:trigger={menu} id="linkedin-profile" label="LinkedIn opens in" value={chosen} options={options}
-          placeholder={profiles ? 'Choose a profile' : 'No browser profiles'} disabled={!profiles || status === 'saving'}
-          tone={where && !where.known && where.folder ? 'warn' : undefined} align="right"
+          placeholder={hidden ? where?.folder : profiles ? 'Choose a profile' : where?.blocked.length ? 'Blocked by macOS' : 'No browser profiles'} disabled={!profiles || status === 'saving'}
+          tone={where && !where.known && where.folder && !hidden ? 'warn' : undefined} align="right"
           title="The browser profile the LinkedIn button opens profiles in. Pick the one logged in to LinkedIn"
           onpick={(v) => choose(v)} />
       </div>

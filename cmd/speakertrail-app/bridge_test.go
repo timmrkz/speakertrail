@@ -50,6 +50,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	apipkg "github.com/timmrkz/speakertrail/internal/api"
+	"github.com/timmrkz/speakertrail/internal/browser"
 	"github.com/timmrkz/speakertrail/internal/engine"
 	"github.com/timmrkz/speakertrail/internal/fetch"
 	"github.com/timmrkz/speakertrail/internal/keys"
@@ -170,6 +171,8 @@ type bridge struct {
 	// shown is every file shown in Finder, a report among them, and
 	// opened every link opened in Chrome.
 	shown, opened []string
+	// chromeHidden says macOS keeps the app from reading Chrome's profiles.
+	chromeHidden bool
 	// grounds every colour a window was given, its name and the colour,
 	// "app #131314", see ground.go.
 	grounds []string
@@ -319,6 +322,16 @@ const inventedChrome = `{"profile":{"info_cache":{
 type openingChrome struct {
 	apipkg.Mac
 	b *bridge
+}
+
+func (c openingChrome) Profiles(app string) ([]browser.Profile, error) {
+	c.b.mu.Lock()
+	hidden := c.b.chromeHidden
+	c.b.mu.Unlock()
+	if hidden && app == "Google Chrome" {
+		return nil, browser.ErrBlocked
+	}
+	return c.Mac.Profiles(app)
 }
 
 func (c openingChrome) Open(_ context.Context, app, folder, link string) error {
@@ -724,6 +737,19 @@ func (b *bridge) handler(dist string) http.Handler {
 		}
 		b.mu.Lock()
 		b.showFails = body.Why
+		b.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// macOS keeps the app from reading Chrome's profiles, as macOS 27
+	// does until it is allowed, or lets it again.
+	mux.HandleFunc("POST /bridge/chrome/{how}", func(w http.ResponseWriter, r *http.Request) {
+		how := r.PathValue("how")
+		if how != "hide" && how != "show" {
+			http.Error(w, `{"error":"hide or show"}`, http.StatusBadRequest)
+			return
+		}
+		b.mu.Lock()
+		b.chromeHidden = how == "hide"
 		b.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})

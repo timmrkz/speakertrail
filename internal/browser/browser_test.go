@@ -2,7 +2,10 @@ package browser
 
 import (
 	"errors"
+	"io/fs"
+	"os"
 	"reflect"
+	"syscall"
 	"testing"
 )
 
@@ -33,6 +36,39 @@ func TestProfilesOfABrokenOrEmptyFile(t *testing.T) {
 	got, err := Profiles("testdata/empty", "Google Chrome")
 	if err != nil || len(got) != 0 {
 		t.Fatalf("got %v, %v, want no profiles and no error", got, err)
+	}
+}
+
+// refuses is macOS 27 keeping the app out of a browser's folder.
+func refuses(path string) ([]byte, error) {
+	return nil, &fs.PathError{Op: "open", Path: path, Err: syscall.EPERM}
+}
+
+func TestProfilesMacOSKeepsTheAppFrom(t *testing.T) {
+	got, err := profiles(refuses, "testdata/support", "Google Chrome")
+	if !errors.Is(err, ErrBlocked) || errors.Is(err, ErrNoBrowser) || got != nil {
+		t.Fatalf("got %v, %v, want ErrBlocked", got, err)
+	}
+}
+
+func TestMayOpen(t *testing.T) {
+	for _, c := range []struct {
+		name            string
+		read            func(string) ([]byte, error)
+		support, folder string
+		app             string
+		ok              bool
+	}{
+		{"a profile that is there", os.ReadFile, "testdata/support", "Profile 1", "Google Chrome", true},
+		{"a profile that is gone", os.ReadFile, "testdata/support", "Profile 9", "Google Chrome", false},
+		{"a browser that is gone", os.ReadFile, "testdata/support", "Default", "Vivaldi", false},
+		{"a Local State nobody can read", os.ReadFile, "testdata/broken", "Default", "Google Chrome", false},
+		{"macOS keeps the app from looking", refuses, "testdata/support", "Profile 1", "Google Chrome", true},
+		{"a browser the app cannot name, whatever macOS says", refuses, "testdata/support", "Profile 1", "Safari", false},
+	} {
+		if err := mayOpen(c.read, c.support, c.app, c.folder); (err == nil) != c.ok {
+			t.Errorf("%s: %v, want ok %v", c.name, err, c.ok)
+		}
 	}
 }
 

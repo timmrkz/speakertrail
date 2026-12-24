@@ -172,6 +172,8 @@ walk.
   `unload` steer the language model, `POST /bridge/framefairy`,
   `{"name": "…"}`, puts a copy of a language model in FrameFairy's
   folder, as large as the real one and not it, `POST
+  /bridge/chrome/hide` and `show` keep the app from reading Chrome's
+  profiles, as macOS 27 does, and let it again, `POST
   /bridge/clipboard-fails` makes the clipboard take nothing once, and
   `GET /bridge/log` gives every line of the app's log. `web/walks/lib/bridge.mjs` has a helper
   for each. Those that make the app send the page an event return once

@@ -94,7 +94,7 @@ func TestFitYounger(t *testing.T) {
 		{2002, 10}, {1996, 10}, {1994, 6}, {1991, 0}, {1987, -8}, {1986, -10}, {1982, -18}, {1981, -20}, {1966, -20}, {1950, -20}, {0, 0},
 	} {
 		// Someone who wrote today, so the other parts have enough to give.
-		p := FitPerson{BornAbout: tc.born, LastActive: now, LastWrote: now, Wrote: true, Now: now}
+		p := FitPerson{Age: Age(tc.born, "", now), LastActive: now, LastWrote: now, Wrote: true, Now: now}
 		fit, parts := Fit(p)
 		if got := part(t, parts, "younger"); got.Points != tc.points {
 			t.Errorf("born %d: %d points, want %d", tc.born, got.Points, tc.points)
@@ -105,14 +105,14 @@ func TestFitYounger(t *testing.T) {
 	}
 	// Younger takes away no more than the other parts give, so the fit
 	// stays 0 or more, and the points under Why add up to it.
-	bonn := FitPerson{BornAbout: 1950, Home: "Köln", City: "Bonn", Km: 25, Near: true, Now: now}
+	bonn := FitPerson{Age: 76, Home: "Köln", City: "Bonn", Km: 25, Near: true, Now: now}
 	fit, parts := Fit(bonn)
 	if got := part(t, parts, "younger").Points; fit != 0 || got != -13 || FitPoints(bonn) != 0 {
 		t.Errorf("with only Near you's 13: fit %d, Younger %d, want 0 and -13", fit, got)
 	}
 	// With Who they are below none too, both take from what is left, in
 	// the order of the parts.
-	older := FitPerson{BornAbout: 1966, Signals: []Signal{{Key: "funded"}}, LastActive: now, LastWrote: now, Wrote: true, Now: now}
+	older := FitPerson{Age: 60, Signals: []Signal{{Key: "funded"}}, LastActive: now, LastWrote: now, Wrote: true, Now: now}
 	fit, parts = Fit(older)
 	if who, younger := part(t, parts, "who").Points, part(t, parts, "younger").Points; fit != 0 || who != -13 || younger != -17 || FitPoints(older) != 0 {
 		t.Errorf("fit %d, who %d, younger %d, want 0, -13, -17", fit, who, younger)
@@ -120,12 +120,12 @@ func TestFitYounger(t *testing.T) {
 	// A 53 year old who shows a third more of Who they are than a 30 year
 	// old, alike in all else, comes after.
 	at := func(born int, sigs ...Signal) int {
-		return FitPoints(FitPerson{BornAbout: born, Signals: sigs, LastActive: now, LastWrote: now, Wrote: true, Now: now})
+		return FitPoints(FitPerson{Age: Age(born, "", now), Signals: sigs, LastActive: now, LastWrote: now, Wrote: true, Now: now})
 	}
 	if old, young := at(1973, Signal{Key: "athlete", For: true}), at(1996); old >= young {
 		t.Errorf("53 with a signal %d, 30 without %d", old, young)
 	}
-	_, parts = Fit(FitPerson{BornAbout: 2000, AgeReason: "Bachelor from 2019", Now: now})
+	_, parts = Fit(FitPerson{Age: 26, AgeReason: "Bachelor from 2019", Now: now})
 	if got := part(t, parts, "younger").Why; got != "Bachelor from 2019, so about 26" {
 		t.Errorf("why %q", got)
 	}
@@ -142,7 +142,7 @@ func TestFitYounger(t *testing.T) {
 		{1993, 0, "Profile says 33 in 2026", "Profile says 33 in 2026, so at least 33"},
 		{1993, 4, "Student job from 2012", "Student job from 2012, so about 33"},
 	} {
-		_, parts := Fit(FitPerson{BornAbout: tc.born, AgeReason: tc.reason, LastActive: now, LastWrote: now, Wrote: true, Now: now})
+		_, parts := Fit(FitPerson{Age: Age(tc.born, tc.reason, now), AgeReason: tc.reason, LastActive: now, LastWrote: now, Wrote: true, Now: now})
 		if got := part(t, parts, "younger"); got.Points != tc.points || got.Why != tc.why {
 			t.Errorf("%s: %d points, %q", tc.reason, got.Points, got.Why)
 		}
@@ -309,8 +309,8 @@ func sumOf(parts []Part) int {
 func TestFitAddsUp(t *testing.T) {
 	now := day("2026-11-21")
 	fit, parts := Fit(FitPerson{
-		Signals:   []Signal{{Key: "works_with_people", For: true}, {Key: "athlete", For: true}},
-		BornAbout: 2000, AgeReason: "Bachelor from 2019",
+		Signals: []Signal{{Key: "works_with_people", For: true}, {Key: "athlete", For: true}},
+		Age:     26, AgeReason: "Bachelor from 2019",
 		LastActive: day("2026-11-17"), LastWrote: day("2026-11-17"), Wrote: true,
 		Home: "Köln", City: "Bonn", Km: 25, Near: true, Now: now,
 	})
@@ -403,7 +403,7 @@ func TestFitPointsIsFit(t *testing.T) {
 					for _, known := range []bool{false, true} {
 						for _, near := range []FitPerson{{}, {Home: "Köln", City: "Bonn", Km: 24.3, Near: true}, {Home: "Köln", City: "Köln", Near: true}, {Home: "Köln", City: "Hückeswagen"}} {
 							p := near
-							p.Signals, p.BornAbout, p.AgeReason, p.LastActive, p.LastWrote, p.Wrote, p.Now = sigs, born, "Bachelor from 2019", active, wrote, known, now
+							p.Signals, p.Age, p.AgeReason, p.LastActive, p.LastWrote, p.Wrote, p.Now = sigs, Age(born, "", now), "Bachelor from 2019", active, wrote, known, now
 							if fit, parts := Fit(p); FitPoints(p) != fit {
 								t.Fatalf("FitPoints %d, Fit %d %v for %+v", FitPoints(p), fit, parts, p)
 							}
@@ -424,10 +424,10 @@ func TestFitPointsIsFit(t *testing.T) {
 // then that they are active and write, then how near, and last how young.
 func TestFitDoingComesBeforeYoung(t *testing.T) {
 	now := day("2026-11-22")
-	young := FitPerson{BornAbout: 2001, AgeReason: "First job from 2023", LastActive: day("2026-11-04"),
+	young := FitPerson{Age: 25, AgeReason: "First job from 2023", LastActive: day("2026-11-04"),
 		Home: "Köln", City: "Düsseldorf", Km: 36, Near: true, Now: now}
 	doing := young
-	doing.BornAbout, doing.Signals = 1988, []Signal{{Key: "works_with_people", For: true}}
+	doing.Age, doing.Signals = 38, []Signal{{Key: "works_with_people", For: true}}
 	doing.LastWrote, doing.Wrote = day("2026-11-04"), true
 	if a, b := FitPoints(young), FitPoints(doing); a >= b {
 		t.Errorf("about 25 and doing nothing known: %d, about 38, coaching and writing: %d", a, b)
@@ -459,10 +459,10 @@ func TestFitMarks(t *testing.T) {
 		{"far", FitPerson{Home: "Köln", City: "Bielefeld", Km: 160, Near: true}, "near", -1},
 		{"city not known", FitPerson{Home: "Köln"}, "near", 0},
 		{"where you are not set", FitPerson{City: "Bonn"}, "near", 0},
-		{"about 26", FitPerson{BornAbout: 2000, Now: now}, "younger", 1},
-		{"about 33", FitPerson{BornAbout: 1993, Now: now}, "younger", 0},
-		{"about 37", FitPerson{BornAbout: 1989, Now: now}, "younger", -1},
-		{"about 45", FitPerson{BornAbout: 1981, Now: now}, "younger", -1},
+		{"about 26", FitPerson{Age: 26, Now: now}, "younger", 1},
+		{"about 33", FitPerson{Age: 33, Now: now}, "younger", 0},
+		{"about 37", FitPerson{Age: 37, Now: now}, "younger", -1},
+		{"about 45", FitPerson{Age: 45, Now: now}, "younger", -1},
 		{"age not known", FitPerson{Now: now}, "younger", 0},
 		{"two signals for", FitPerson{Signals: []Signal{{Key: "makes_things", For: true}, {Key: "author", For: true}}}, "who", 1},
 		{"one signal for", FitPerson{Signals: []Signal{{Key: "author", For: true}}}, "who", 0},
@@ -491,7 +491,7 @@ func TestFitByTheRoundsPoints(t *testing.T) {
 	now := day("2026-11-29")
 	in := FitPerson{
 		Signals:    []Signal{{Key: "works_with_people", For: true}, {Key: "author", For: true}, {Key: "employed", For: false}},
-		BornAbout:  1998,
+		Age:        28,
 		LastActive: day("2026-11-20"), LastWrote: day("2026-11-20"), Wrote: true,
 		City: "Köln", Home: "Köln", Near: true, Now: now,
 	}
@@ -663,6 +663,32 @@ func TestLevelOf(t *testing.T) {
 	}{{0, "weak"}, {39, "weak"}, {40, "fair"}, {59, "fair"}, {60, "strong"}, {100, "strong"}} {
 		if got := string(LevelOf(tc.fit)); got != tc.want {
 			t.Errorf("a fit of %d is %s, want %s", tc.fit, got, tc.want)
+		}
+	}
+}
+
+// Nobody turns a year older on 1 January because only the year of their
+// birth is known. All invented.
+func TestAgeOfAYearOfBirth(t *testing.T) {
+	for _, tc := range []struct {
+		born   int
+		reason string
+		now    string
+		want   int
+	}{
+		{1986, "Profile says born in 1986", "2026-12-31", 40},
+		{1986, "Profile says born in 1986", "2027-01-01", 40},
+		{1986, "Profile says born in 1986", "2027-06-30", 40},
+		{1986, "Profile says born in 1986", "2027-07-01", 41},
+		{1986, "Abitur from 2005", "2027-01-01", 40},
+		// The age they gave this year is theirs, whatever the month.
+		{1987, "Headline says 40 in 2027", "2027-02-01", 40},
+		{1987, "Profile says 40 in 2027", "2027-02-01", 40},
+		{1986, "Headline says 40 in 2026", "2027-02-01", 40},
+		{0, "", "2027-02-01", 0},
+	} {
+		if got := Age(tc.born, tc.reason, day(tc.now)); got != tc.want {
+			t.Errorf("born %d, %q, on %s: %d, want %d", tc.born, tc.reason, tc.now, got, tc.want)
 		}
 	}
 }

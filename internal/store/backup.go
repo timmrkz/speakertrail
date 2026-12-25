@@ -20,6 +20,8 @@ import (
 // profile texts and the copy of the judgements. A backup holds these and
 // nothing else. The Exa key, the models, the builds and the log stay out,
 // since each is pasted once or downloaded again, see docs/backup.md.
+// A build before one added here restores a backup without that file and
+// says nothing, so whoever adds one thinks of raising Version.
 var Files = []string{FileName, TextsName, JudgementsName}
 
 // ErrNothingYet says there is nothing to back up, since the app has
@@ -166,8 +168,8 @@ type backup struct {
 // It fails for a file that is not a backup of this app, one whose one
 // file cannot be read, and one of a higher Version. One of a build that
 // knows more under the same Version is taken, and what this build does
-// not know of it goes from the app's file with the first save, see
-// "Backups of another build" in docs/backup.md.
+// not know in its Files is kept as it is, see "Backups of another build" in
+// docs/backup.md.
 func ReadBackup(r io.ReaderAt, size int64) (About, error) {
 	b, err := readBackup(r, size)
 	if err != nil {

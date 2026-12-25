@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/timmrkz/speakertrail/internal/unknown"
 )
 
 // The fit is a number from 0 to 100 that orders People, best first. It
@@ -113,6 +115,8 @@ type Points struct {
 	// Signals are the points of a signal of Who they are, by its key,
 	// where a round set them. A signal not here gives a third of Who.
 	Signals map[string]int `json:"signals,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // StartPoints are the points before any round changed them.
@@ -276,9 +280,9 @@ const OldUntil = 35
 // FitPerson is what the fit reads of a person.
 type FitPerson struct {
 	Signals []Signal
-	// BornAbout is the likely year of birth, zero when not known, and
-	// AgeReason the step that shows it.
-	BornAbout int
+	// Age is how old they likely are now, zero when not known, and
+	// AgeReason what shows it.
+	Age       int
 	AgeReason string
 	// LastActive is the newest post, comment or reaction, zero when none
 	// is known. LastWrote is the newest post of their own, and Wrote says
@@ -500,15 +504,14 @@ func whoPart(p FitPerson, say bool) Part {
 func youngerPart(p FitPerson, say bool) Part {
 	part := Part{Key: "younger", Label: "Younger"}
 	most := p.points().Younger
-	if p.BornAbout == 0 {
+	if p.Age == 0 {
 		// An unknown gives nothing, so every point has a reason Tim can
 		// read, issue #91. It gave half until 27 November 2026.
 		part.Why = "Age not known"
 		return part
 	}
-	age := Age(p.BornAbout, p.Now)
 	// Points whole first, so no fraction near a half rounds the wrong way.
-	part.Points = int(math.Round(math.Max(float64(-2*most), math.Min(float64(most), float64(most*(OldUntil-age))/float64(OldUntil-YoungUntil)))))
+	part.Points = int(math.Round(math.Max(float64(-2*most), math.Min(float64(most), float64(most*(OldUntil-p.Age))/float64(OldUntil-YoungUntil)))))
 	if OnlyYounger(p.AgeReason) {
 		// They are at least that old, so it never speaks for them (#208).
 		part.Points = min(part.Points, 0)
@@ -517,9 +520,9 @@ func youngerPart(p FitPerson, say bool) Part {
 	if !say {
 		return part
 	}
-	part.Why = fmt.Sprintf("About %d", age)
+	part.Why = fmt.Sprintf("About %d", p.Age)
 	if p.AgeReason != "" {
-		part.Why = agePassage(p.BornAbout, p.AgeReason, p.Now.Year())
+		part.Why = agePassage(p.Age, p.AgeReason)
 	}
 	return part
 }
@@ -807,11 +810,26 @@ func Posts(text string) (posts []time.Time, since, until time.Time, known bool) 
 	return posts, since, until, known
 }
 
-// Age is about how old someone born about bornAbout is now, the age the
-// fit counts and People shows, or 0 when it is not known.
-func Age(bornAbout int, now time.Time) int {
+// Age is about how old someone born about bornAbout is now, for reason,
+// or 0 when it is not known. A year alone does not say the birthday, so a
+// new year counts from July on, when half of all birthdays are past:
+// counted from 1 January, everyone of 40 turned 41 in one night, and the
+// app rejected them as over 40 (the audit of 24 December 2026). An age
+// someone gave this year, like "Headline says 40 in 2026", is theirs now.
+func Age(bornAbout int, reason string, now time.Time) int {
 	if bornAbout <= 0 {
 		return 0
 	}
-	return now.Year() - bornAbout
+	age := now.Year() - bornAbout
+	if now.Month() < time.July && !saidIn(reason, now.Year()) {
+		age--
+	}
+	return age
+}
+
+// saidIn tells whether a reason is an age the person gave in year, see
+// Stated and Said.
+func saidIn(reason string, year int) bool {
+	return !strings.HasPrefix(reason, bornSays) && (strings.HasPrefix(reason, headlineSays) || strings.HasPrefix(reason, saysAge)) &&
+		strings.HasSuffix(reason, fmt.Sprintf(" in %d", year))
 }

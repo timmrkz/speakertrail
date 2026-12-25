@@ -352,6 +352,7 @@ func (p *Person) join(o *Person) {
 	if p.Connected {
 		p.SnoozedUntil, p.SnoozedAt = time.Time{}, time.Time{}
 	}
+	p.Unknown, p.LinkedIn.Unknown = p.Unknown.With(o.Unknown), p.LinkedIn.Unknown.With(o.LinkedIn.Unknown)
 	p.Notes = joinText(p.Notes, o.Notes)
 	switch {
 	case p.Draft == "":
@@ -402,8 +403,9 @@ func (p *Person) join(o *Person) {
 			p.Name = o.Name
 		}
 		p.Headline, p.City = cmp.Or(o.Headline, p.Headline), cmp.Or(o.City, p.City)
-		url, handle, review, also, active := p.LinkedIn.URL, p.LinkedIn.Handle, p.LinkedIn.Review, p.LinkedIn.Also, p.LinkedIn.LastActive
+		url, handle, review, also, active, more := p.LinkedIn.URL, p.LinkedIn.Handle, p.LinkedIn.Review, p.LinkedIn.Also, p.LinkedIn.LastActive, p.LinkedIn.Unknown
 		p.LinkedIn = o.LinkedIn
+		p.LinkedIn.Unknown = o.LinkedIn.Unknown.With(more)
 		p.LinkedIn.URL, p.LinkedIn.Handle, p.LinkedIn.Review, p.LinkedIn.Also = url, handle, review, also
 		p.LinkedIn.LastActive = later(active, o.LinkedIn.LastActive)
 		p.Signals, p.Score, p.Rubric = o.Signals, o.Score, o.Rubric

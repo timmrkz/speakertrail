@@ -62,7 +62,7 @@
 
   // The field is kept as it changes, a moment after the last change, and
   // at once when the window goes.
-  let saving: ReturnType<typeof setTimeout> | null = null
+  let saving: number | null = null
   let loaded = false
   function keepText() {
     if (!loaded) return

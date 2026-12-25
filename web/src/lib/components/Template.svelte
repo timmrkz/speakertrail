@@ -67,6 +67,9 @@
   // with a change, by part.
   let working = $state<string | null>(null)
   let errors = $state<Record<string, string>>({})
+  // How often a part was typed in, so a no that comes after what it is
+  // about was typed over, or taken back with Cmd+Z, is not shown.
+  const typed: Record<string, number> = {}
 
   // Changes go to the app one after another, each from the template the
   // one before it left, so a box left while another saves loses nothing.
@@ -74,6 +77,7 @@
   let gone = false
   onDestroy(() => (gone = true))
   function change(name: string, run: () => Promise<FirstMessageTemplate> | undefined): Promise<boolean> {
+    const at = typed[name]
     const done = queue.then(async () => {
       const asked = run()
       if (!asked) return false
@@ -84,7 +88,7 @@
         showExample()
         return true
       } catch (e) {
-        errors = { ...errors, [name]: errorText(e) }
+        if (typed[name] === at) errors = { ...errors, [name]: errorText(e) }
         // With the page gone there is nowhere else to say it.
         if (gone) toast.show(`The template was not saved. ${errorText(e)}`, 'bad')
         return false
@@ -125,6 +129,7 @@
 
   // What the app said about a part goes as it is typed in again.
   function corrected(name: string) {
+    typed[name] = (typed[name] ?? 0) + 1
     if (errors[name]) errors = { ...errors, [name]: '' }
   }
 

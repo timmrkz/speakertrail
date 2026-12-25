@@ -5,7 +5,7 @@
 // changes in internal/store/template.go. `make bridge-walks` runs them,
 // and so does CI.
 import { url, bridge, callPath, argsOf, isAnswer } from '../lib/bridge.mjs'
-import { drawn } from '../lib/settled.mjs'
+import { drawn, reads } from '../lib/settled.mjs'
 import { end, walk } from '../lib/walk.mjs'
 
 const tpl = (page) => page.locator('section.template')
@@ -168,6 +168,7 @@ const walks = [
   {
     name: 'A variation that uses a part there is not is refused and says why, Escape keeps it, and Cmd+Z puts back the one before',
     async run(page) {
+      const answered = await reads(page)
       await settings(page)
       await part(page, 'ending').locator('summary').click()
       const box = part(page, 'ending').locator('li.variation:not(.add) textarea').first()
@@ -175,13 +176,26 @@ const walks = [
       await box.fill('#nope# kennen zu lernen.')
       await box.blur()
       await part(page, 'ending').locator('.field-error').filter({ hasText: 'uses #nope#, and there is no part of that name' }).waitFor()
+      // Escape leaves the box, which asks the app again. It answers only
+      // after Cmd+Z, and says no to what is no longer in the box.
+      const again = Promise.withResolvers()
+      const held = Promise.withResolvers()
+      await page.route(`**${callPath('PutTemplatePart')}`, async (route) => {
+        again.resolve()
+        await held.promise
+        await route.continue()
+      })
       await box.focus()
       await box.press('Escape')
+      await again.promise
       if ((await box.inputValue()) !== '#nope# kennen zu lernen.') return `Escape left ${JSON.stringify(await box.inputValue())}`
       await box.focus()
       await bridge.menu(page, 'undo')
       if ((await box.inputValue()) !== was) return `Cmd+Z left ${JSON.stringify(await box.inputValue())}`
       if (await part(page, 'ending').locator('.field-error').count()) return 'the error stayed after Cmd+Z'
+      held.resolve()
+      await answered(callPath('PutTemplatePart'), 2)
+      if (await part(page, 'ending').locator('.field-error').count()) return 'the error came back with a late answer about what Cmd+Z took away'
       return ''
     },
   },

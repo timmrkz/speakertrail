@@ -85,7 +85,7 @@ one that fails alone is run again with its whole file.
 A walk file hands each of its walks to `walk` in `web/walks/lib/walk.mjs`,
 or to `browserWalk` when the walk opens its own pages, and ends with
 `end()`. That one place opens the browser, says how each walk went, fails
-one whose page threw, and keeps what a failed one leaves, so ESLint
+one whose page threw or asked another host, and keeps what a failed one leaves, so ESLint
 refuses a walk file that takes Playwright itself.
 
 Look at every change at 390 by 844, the narrowest window, and at 1280 by 900, in
@@ -349,7 +349,10 @@ tokens at the top of `app.css`.
   ground turns brown. A warning is a yellow well away from the amber.
 - **One font.** Figures are Instrument Sans with every digit as wide as the
   next, `.num`. JetBrains Mono is for code, a round pasted from Claude and
-  what the system said on Updates. A label over a field, `.label`, is
+  what the system said on Updates. Both come with the app, in
+  `web/public/fonts/`, each with its licence, so the window never waits
+  on the network to draw (#245). It asks no other host for anything, and
+  a walk whose page does fails, see `walks/lib/walk.mjs`. A label over a field, `.label`, is
   written like any other word, never in capitals.
 - **Flat, in solid colours.** Tim asked for it on 21 November 2026,
   issue #45: no shadows, no frosted glass, no mist behind the window and

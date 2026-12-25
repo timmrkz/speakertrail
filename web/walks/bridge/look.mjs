@@ -721,5 +721,26 @@ for (const theme of ['light', 'dark']) {
   })
 }
 
+// Google Fonts gave the two fonts until #245, and the window waited for
+// it. That no page asks another host is held for every walk, see
+// walks/lib/walk.mjs.
+walks.push({
+  name: 'Both fonts come with the app, in every weight it uses, for German names and for Polish and Turkish ones',
+  async run(page) {
+    await page.goto(`${url}/app/people`)
+    await page.locator('main .prow').first().waitFor()
+    return page.evaluate(async () => {
+      const wrong = []
+      for (const font of ['400 15px "Instrument Sans"', '500 15px "Instrument Sans"', '600 15px "Instrument Sans"', '700 15px "Instrument Sans"', '400 13px "JetBrains Mono"', '500 13px "JetBrains Mono"']) {
+        for (const letters of ['Jörg', 'łğ']) {
+          const faces = await document.fonts.load(font, letters).catch((e) => [e.message])
+          if (faces.length !== 1 || faces[0].status !== 'loaded') wrong.push(`${font} did not load for ${letters}: ${faces.map((f) => f.status ?? f).join(', ') || 'no such font'}`)
+        }
+      }
+      return wrong.join('\n')
+    })
+  },
+})
+
 for (const w of walks) await walk(w.name, w.run, { viewport: { width: 1280, height: 860 }, colorScheme: w.theme, after: () => bridge.releaseExa() })
 await end()

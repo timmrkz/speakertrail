@@ -290,6 +290,13 @@ half, which showed +10 beside "City not known" (#91).
 | 45 or older | minus twice the part |
 | not known | none |
 
+Nobody turns a year older on 1 January. The language model says how old
+someone is on the day it judges, so they are a year older a year later,
+`store.Person.Age`. Where only a year of birth is known, a new year counts
+from July on, when half of all birthdays are past, `rubric.Age`. Before,
+the app counted years alone, so on 1 January 2027 it would have rejected
+everyone of 40 as over 40 (the audit of 24 December 2026).
+
 An age not known gives no points, as a city not known does. Until 27
 November 2026 it gave half, and Tim saw +5 under Younger beside "Age not
 known" (#91). An age people state themselves beats the guess, see below.

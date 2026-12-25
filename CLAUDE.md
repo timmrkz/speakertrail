@@ -25,6 +25,7 @@ Start with [README.md](README.md). In short:
 | --- | --- | --- |
 | the app, its window | `cmd/speakertrail-app/` | |
 | the file: people, searches, runs, settings | `internal/store/` | |
+| the fields a newer build saved, kept as they are | `internal/unknown/` | [docs/UPDATES.md](docs/UPDATES.md#a-build-that-does-not-start) |
 | the daily backups and Restore | `internal/backups/`, `internal/store/backup.go`, `cmd/speakertrail-app/backups.go`, `reopen.go` | [docs/backup.md](docs/backup.md) |
 | runs of profile searches | `internal/engine/` | |
 | the calls the window makes through Wails, the service and its events | `internal/api/`, `cmd/speakertrail-app/routes.go`, `service.go`, `events.go`, `web/src/lib/api.ts`, `web/bindings/`, which Wails writes from Go | [docs/api.md](docs/api.md) |
@@ -299,6 +300,11 @@ messages, pull request text, code comments and chat replies.
   with invented people. Run `make test` before every push that
   touches Go. A change only to `web/` or `docs/` runs `make interface`
   and `make bridge-walks`.
+- **A build keeps what it does not know.** Every struct in the files
+  of `store.Files` holds `Unknown`, see `internal/unknown`, held by
+  `TestEverySavedStructKeepsUnknownFields`. Whoever takes a saved field
+  away drops it by name where the file is read. A saved field never
+  changes its type or meaning under the same name, it gets a new name.
 - **Short updates.** The file is written on every change, so nothing
   slow, above all no call to Exa, happens inside `Store.Update`.
 - `make lint` must pass: `gofmt`, `go vet` and `.golangci.yml`. Our code

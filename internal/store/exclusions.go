@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/timmrkz/speakertrail/internal/rubric"
+	"github.com/timmrkz/speakertrail/internal/unknown"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -21,6 +22,8 @@ type Exclusion struct {
 	ID        int64     `json:"id"`
 	Phrase    string    `json:"phrase"`
 	CreatedAt time.Time `json:"created_at,omitzero"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // startingExclusions are those a new file begins with.

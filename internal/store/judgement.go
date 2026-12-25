@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/timmrkz/speakertrail/internal/rubric"
+	"github.com/timmrkz/speakertrail/internal/unknown"
 )
 
 // The language model judges a person: whether Tim should ask them onto
@@ -58,6 +59,8 @@ type Judgement struct {
 	// never rejects them again, also on a new brief.
 	Rejected  bool `json:"rejected,omitempty"`
 	TakenBack bool `json:"taken_back,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // AutoRejection is the app rejecting a person for their age or their
@@ -69,6 +72,8 @@ type AutoRejection struct {
 	Because   string    `json:"because,omitempty"`
 	At        time.Time `json:"at,omitzero"`
 	TakenBack bool      `json:"taken_back,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // OverAge is the age from which the app rejects a person, by the age
@@ -103,8 +108,8 @@ func (d *Data) RejectedBecause(p *Person, now time.Time) string {
 // overAge is the age the person likely has when it is over OverAge, and
 // 0 when it is not or nobody knows.
 func overAge(p *Person, now time.Time) int {
-	if b, _ := p.Born(); b > 0 && now.Year()-b > OverAge {
-		return now.Year() - b
+	if age := p.Age(now); age > OverAge {
+		return age
 	}
 	return 0
 }
@@ -269,6 +274,8 @@ type Checks struct {
 	// person is judged again, see judgedOn.
 	Age    *int   `json:"age"`
 	AgeWhy string `json:"age_why,omitempty"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // Verdict is what the answers come to, see rubric.Verdict: no for
@@ -483,6 +490,24 @@ func (p *Person) Born() (int, string) {
 		}
 	}
 	return l.BornAbout, l.AgeReason
+}
+
+// Age is about how old the person is now, zero when nobody knows, which
+// the fit counts, the age cut goes by and People shows. The language
+// model says how old they are on the day it judges, so a year counts once
+// it has passed since then. Any other age is a year of birth alone, see
+// rubric.Age.
+func (p *Person) Age(now time.Time) int {
+	born, why := p.Born()
+	if !p.AgeFromModel() {
+		return rubric.Age(born, why, now)
+	}
+	at := p.Judgement.At
+	years := now.Year() - at.Year()
+	if at.AddDate(years, 0, 0).After(now) {
+		years--
+	}
+	return p.Judgement.Checks.AgeOf() + max(years, 0)
 }
 
 // Judge keeps the language model's judgement on the person. A no

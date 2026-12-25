@@ -34,6 +34,13 @@ func appMenu(app *application.App) *application.Menu {
 	if runtime.GOOS != "windows" {
 		menu.AddRole(application.AppMenu)
 	}
+	addMenus(menu, app)
+	return menu
+}
+
+// addMenus adds every menu after the app's own. That one reads the name of
+// the app Wails runs, and no test has one, so the tests ask this.
+func addMenus(menu *application.Menu, app *application.App) {
 	menu.AddRole(application.FileMenu)
 	edit := menu.AddSubmenu("Edit")
 	tell := func(how UndoHow) {
@@ -72,5 +79,4 @@ func appMenu(app *application.App) *application.Menu {
 	view.AddRole(application.ToggleFullscreen)
 	menu.AddRole(application.WindowMenu)
 	menu.AddRole(application.HelpMenu)
-	return menu
 }

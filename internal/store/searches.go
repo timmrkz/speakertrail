@@ -90,9 +90,9 @@ func (s *Search) Resume(at time.Time) {
 	}
 }
 
-// PauseAfterDecided is how many people searches of one kind found Tim
-// must have decided on, connected or rejected, before PauseWeak weighs
-// the kind.
+// PauseAfterDecided is how many of the people searches of one kind found
+// must be decided, connected or rejected, by Tim or by judging, before
+// PauseWeak weighs the kind.
 const PauseAfterDecided = 10
 
 // PauseWeak pauses every running search of a kind of person, like
@@ -107,6 +107,12 @@ const PauseAfterDecided = 10
 // kind goes by its searches together, since in one city a search
 // seldom reaches 10 decided. A kind with a search Tim resumed after it
 // paused itself is left to him.
+//
+// A rejection by judging counts at once, while Tim takes days to
+// connect, so whoever waits for him counts as if he connected with them,
+// see waitsForTim. A kind pauses only when it stays under half the rate
+// even then. Before, a new kind with 10 rejected and 15 worth asking was
+// paused at "0 of 10" before Tim had looked at anyone (#259).
 func (d *Data) PauseWeak(at time.Time) []*Search {
 	overall, _ := d.ConnectRate()
 	if overall == 0 {
@@ -119,10 +125,12 @@ func (d *Data) PauseWeak(at time.Time) []*Search {
 		kindOf[s.ID] = k
 		kept[k] = kept[k] || s.Kept
 	}
-	type count struct{ connected, decided int }
+	type count struct{ connected, decided, waiting int }
 	counts := map[string]*count{}
+	hidden := d.Hidden()
 	for _, p := range d.People {
-		if !p.Connected && !p.Rejected() {
+		decided := p.Connected || p.Rejected()
+		if !decided && !d.waitsForTim(p, at, hidden) {
 			continue
 		}
 		seen := map[string]bool{}
@@ -137,9 +145,14 @@ func (d *Data) PauseWeak(at time.Time) []*Search {
 				c = &count{}
 				counts[k] = c
 			}
-			c.decided++
-			if p.Connected {
+			switch {
+			case !decided:
+				c.waiting++
+			case p.Connected:
 				c.connected++
+				c.decided++
+			default:
+				c.decided++
 			}
 		}
 	}
@@ -150,7 +163,7 @@ func (d *Data) PauseWeak(at time.Time) []*Search {
 		if s.Status == "retired" || kept[k] || c == nil || c.decided < PauseAfterDecided {
 			continue
 		}
-		if float64(c.connected)/float64(c.decided) >= overall/2 {
+		if float64(c.connected+c.waiting)/float64(c.decided+c.waiting) >= overall/2 {
 			continue
 		}
 		name, _ := place.Split(s.Query)
@@ -159,6 +172,16 @@ func (d *Data) PauseWeak(at time.Time) []*Search {
 		out = append(out, s)
 	}
 	return out
+}
+
+// waitsForTim says whether someone under New may still be a connection:
+// the language model finds them worth asking, or has their profile text
+// and is still to judge them, as CutLongTail waits for it too.
+func (d *Data) waitsForTim(p *Person, now time.Time, hidden map[int64]string) bool {
+	if p.Rejected() || !isOpen(p, now, hidden) {
+		return false
+	}
+	return d.VerdictOf(p, now) == Ask || p.Judgement == nil && p.LinkedIn.Text != ""
 }
 
 // Due lists the searches a run takes now: those not paused whose time has

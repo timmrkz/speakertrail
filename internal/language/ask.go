@@ -37,8 +37,9 @@ type Answer struct {
 // few sentences, a few hundred tokens.
 const MaxTokens = 1024
 
-// ErrStalled is a server that stopped answering in the middle of an ask.
-// The draft lets go of it at once, see Host.Hold.
+// ErrStalled is a server that stopped answering in the middle of an ask,
+// or that is gone, rather than one that answers with an error. A draft
+// and the judging let go of it at once, see Host.Hold.
 var ErrStalled = errors.New("the language model stopped answering")
 
 // stall is how long the server may send nothing before the ask is given
@@ -103,7 +104,7 @@ func AskFor(ctx context.Context, client *http.Client, s *Server, messages []Mess
 	req.Header.Set("Authorization", "Bearer "+s.Key)
 	res, err := orDefault(client).Do(req)
 	if err != nil {
-		return Answer{}, gaveUp(fmt.Errorf("the language model did not answer: %w", err))
+		return Answer{}, gaveUp(fmt.Errorf("%w: %w", ErrStalled, err))
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
@@ -206,12 +207,12 @@ func readStream(r io.Reader, came func(), heard func(string)) (Answer, error) {
 		}
 	}
 	if err := lines.Err(); err != nil {
-		return Answer{}, err
+		return Answer{}, fmt.Errorf("%w: %w", ErrStalled, err)
 	}
 	// The last word is the end marker or a reason to stop. Neither means
 	// the connection went before the answer was done.
 	if !finished && a.Finish == "" {
-		return Answer{}, errors.New("the language model's answer stopped before it was finished")
+		return Answer{}, fmt.Errorf("%w before its answer was finished", ErrStalled)
 	}
 	a.Text = text.String()
 	return a, nil

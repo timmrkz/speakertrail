@@ -412,7 +412,21 @@ func (j *Judger) end(state, problem string) {
 	j.changed()
 }
 
-// judgeAll holds the model while it judges one person after another.
+// unanswered is an ask the model gave no answer to, for one person.
+type unanswered struct{ error }
+
+func (e unanswered) Unwrap() error { return e.error }
+
+// giveUpAfter is how many people in a row the model may give no answer
+// for before the job ends. One such person is passed over, since the next
+// Judge goes down the same list and would stop at them again, so nobody
+// below was ever judged (the audit of 24 December 2026). As many in a row
+// is a model that answers nobody.
+const giveUpAfter = 3
+
+// judgeAll holds the model while it judges one person after another. A
+// server that stopped answering is let go of at once, and the next
+// person has a new one.
 func (j *Judger) judgeAll(ctx context.Context) error {
 	m, path, err := j.Model()
 	if err != nil {
@@ -423,30 +437,38 @@ func (j *Judger) judgeAll(ctx context.Context) error {
 			return err
 		}
 	}
-	if !j.Host.Loaded(path) {
-		j.update(func(job *Job) { job.State, job.Model = "loading", m.Title })
-	}
-	s, release, err := j.Host.Hold(ctx, path)
-	if err != nil {
-		return err
-	}
-	stalled := false
-	defer func() {
-		if stalled {
-			release(0)
-			return
-		}
-		release(language.Keep)
-	}()
-	j.update(func(job *Job) { job.State, job.Model = "judging", m.Title })
+	var s *language.Server
+	release := func(time.Duration) {}
+	defer func() { release(language.Keep) }()
+	// passed is how many people the model gave no answer for since it
+	// last gave one, the last of them for refused.
+	passed, answered := 0, false
+	var refused error
 	for {
 		j.mu.Lock()
 		if len(j.queue) == 0 {
-			j.end("done", "")
+			if passed > 0 && !answered {
+				j.end("failed", Sentence(refused.Error()))
+			} else {
+				j.end("done", "")
+			}
 			j.mu.Unlock()
 			j.tell()
 			return nil
 		}
+		j.mu.Unlock()
+		if s == nil {
+			if !j.Host.Loaded(path) {
+				j.update(func(job *Job) { job.State, job.Model = "loading", m.Title })
+			}
+			held, letGo, err := j.Host.Hold(ctx, path)
+			if err != nil {
+				return err
+			}
+			s, release = held, letGo
+			j.update(func(job *Job) { job.State, job.Model = "judging", m.Title })
+		}
+		j.mu.Lock()
 		id := j.queue[0]
 		j.queue = j.queue[1:]
 		j.job.PersonID, j.began = id, j.now()
@@ -454,9 +476,22 @@ func (j *Judger) judgeAll(ctx context.Context) error {
 		j.mu.Unlock()
 		j.tell()
 		ok, err := j.judge(ctx, s, m, id)
-		if err != nil {
-			stalled = errors.Is(err, language.ErrStalled)
+		var none unanswered
+		switch {
+		case err == nil:
+			passed, answered = 0, true
+		case ctx.Err() != nil || !errors.As(err, &none):
 			return err
+		default:
+			passed, refused = passed+1, err
+			if errors.Is(err, language.ErrStalled) {
+				release(0)
+				s = nil
+			}
+			if passed == giveUpAfter {
+				return err
+			}
+			j.log().Warn("the language model gave no answer for a person, who is passed over", "person", id, "model", m.Name, "error", err)
 		}
 		took := j.now().Sub(j.began).Milliseconds()
 		var times []int64
@@ -482,7 +517,8 @@ func (j *Judger) judgeAll(ctx context.Context) error {
 
 // judge judges one person and keeps the verdict on them. ok is false
 // when they are gone, have no profile text, or the model's answer did
-// not fit twice. An error stops the job.
+// not fit twice. An error stops the job, but for unanswered, which
+// passes the person over.
 func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model, id int64) (ok bool, err error) {
 	var brief, decisions, notes, steps, text string
 	found := false
@@ -517,7 +553,7 @@ func (j *Judger) judge(ctx context.Context, s *language.Server, m language.Model
 	for try := 1; try <= tries; try++ {
 		a, err := ask(ctx, s, Messages(brief, decisions, notes, steps, text, j.now()), json.RawMessage(Schema), func(string) {})
 		if err != nil {
-			return false, err
+			return false, unanswered{err}
 		}
 		read, wrote = read+a.PromptTokens, wrote+a.Written
 		if checks, why, err = Parse(a.Text); err == nil {

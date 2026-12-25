@@ -58,7 +58,7 @@ func TestStudiesOrEmployedElsewhere(t *testing.T) {
 // little active. A doubt takes them below an owner who shows nothing more.
 func TestDoubtsComeAfterOwners(t *testing.T) {
 	now := day("2026-11-22")
-	base := FitPerson{BornAbout: 1999, AgeReason: "First job from 2021", LastActive: day("2026-10-23"),
+	base := FitPerson{Age: 27, AgeReason: "First job from 2021", LastActive: day("2026-10-23"),
 		Home: "Leverkusen", City: "Köln", Km: 14, Near: true, Now: now}
 	owner := FitPoints(base)
 	for _, key := range []string{"studies", "employed"} {
@@ -99,7 +99,7 @@ func TestSocialMediaAndAI(t *testing.T) {
 		t.Errorf("left out, %s", why)
 	}
 	now := day("2026-11-22")
-	fit, parts := Fit(FitPerson{Signals: sigs, BornAbout: 2000, AgeReason: "First job from 2022", LastActive: day("2026-11-03"),
+	fit, parts := Fit(FitPerson{Signals: sigs, Age: 26, AgeReason: "First job from 2022", LastActive: day("2026-11-03"),
 		Home: "Köln", City: "Düsseldorf", Km: 36, Near: true, Now: now})
 	if fit > 5 || parts[0].Why != "Studies or in training, Employed elsewhere, Social media work" {
 		t.Errorf("fit %d, %+v", fit, parts[0])

@@ -343,8 +343,8 @@ func Signals(p Person) []Signal {
 	// The years on their profile point to their age. It is a guess, and
 	// says so, and an older person is not counted against. One that is only
 	// how old they are at least does not make them young.
-	if p.BornAbout > 0 && p.AgeReason != "" && !OnlyYounger(p.AgeReason) && p.Now.Year()-p.BornAbout < YoungUntil {
-		add("young", agePassage(p.BornAbout, p.AgeReason, p.Now.Year()), FromProfile)
+	if age := Age(p.BornAbout, p.AgeReason, p.Now); age > 0 && p.AgeReason != "" && !OnlyYounger(p.AgeReason) && age < YoungUntil {
+		add("young", agePassage(age, p.AgeReason), FromProfile)
 	}
 
 	// A post or a profile's activity is dated, so it says for certain

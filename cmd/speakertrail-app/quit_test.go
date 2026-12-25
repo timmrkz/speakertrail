@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // A leaving that records what it said and whether it stopped and quit.
@@ -214,7 +216,8 @@ func TestAWindowThatHangsDoesNotKeepTheAppOpen(t *testing.T) {
 // The View menu has no Reload: Cmd+R with the caret in a note threw the
 // note away.
 func TestTheMenuHasNoReload(t *testing.T) {
-	menu := appMenu(nil)
+	menu := application.NewMenu()
+	addMenus(menu, nil)
 	for _, label := range []string{"Reload", "Force Reload"} {
 		if menu.FindByLabel(label) != nil {
 			t.Errorf("the menu has %s", label)

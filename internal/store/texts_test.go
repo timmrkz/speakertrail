@@ -92,7 +92,7 @@ func TestTextsInTheOneFileMoveOver(t *testing.T) {
 	}
 	open(t, dir)
 	main, _ := os.ReadFile(filepath.Join(dir, FileName))
-	if strings.Contains(string(main), `"Alt"`) {
+	if strings.Contains(string(main), `"Alt"`) || strings.Contains(string(main), `"text_at"`) {
 		t.Error("the text stayed in the one file")
 	}
 	open(t, dir).Read(func(d *Data) {

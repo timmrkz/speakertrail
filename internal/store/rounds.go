@@ -13,6 +13,7 @@ import (
 
 	"github.com/timmrkz/speakertrail/internal/place"
 	"github.com/timmrkz/speakertrail/internal/rubric"
+	"github.com/timmrkz/speakertrail/internal/unknown"
 )
 
 // ---------------------------------------------------------------------------
@@ -81,6 +82,8 @@ type Round struct {
 	PointsAfter  *rubric.Points `json:"points_after,omitempty"`
 	// TakenBack is when Tim took the round back, zero while it holds.
 	TakenBack time.Time `json:"taken_back,omitzero"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // RoundText is what a block asks for, read before anything changes.
@@ -101,6 +104,8 @@ type RoundText struct {
 type PointsLine struct {
 	Key    string `json:"key"`
 	Points int    `json:"points"`
+	// Unknown is what a newer build saved here, see internal/unknown.
+	Unknown *unknown.Fields `json:",embed"`
 }
 
 // The limits on a block. A round is a few lines Claude wrote, so anything

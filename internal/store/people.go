@@ -542,9 +542,9 @@ func (d *Data) Fitter(now time.Time) func(p *Person) int {
 // fitOf is what the fit reads of a person, but for the distance, with
 // their signals appended to sigs.
 func fitOf(p *Person, home string, now time.Time, sigs []rubric.Signal) rubric.FitPerson {
-	born, why := p.Born()
+	_, why := p.Born()
 	in := rubric.FitPerson{
-		BornAbout: born, AgeReason: why,
+		Age: p.Age(now), AgeReason: why,
 		LastActive: p.LinkedIn.LastActive, LastWrote: p.LinkedIn.LastWrote, Wrote: p.LinkedIn.Wrote, Posts: p.LinkedIn.Posts, ActiveSince: p.LinkedIn.ActiveSince, ActiveUntil: p.LinkedIn.ActiveUntil,
 		City: p.City, Home: home, Now: now,
 	}

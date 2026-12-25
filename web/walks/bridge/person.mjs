@@ -391,7 +391,8 @@ const walks = [
       await page.goto(`${url}/app/people/1003`)
       const was = await person(page, 1003)
       await page.locator('.detail-pane .person .actions a.btn').waitFor()
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))))
+      const still = () => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))))
+      await still()
       // The fit opened, so there is something to scroll. The caret in the
       // notes, after what is typed there, and the person scrolled down a
       // little.
@@ -404,6 +405,9 @@ const walks = [
         document.querySelector('.person .rest').scrollTop = 60
       })
       await drawn(page)
+      // The arrow of the fit turns as it opens, which on a busy machine
+      // was still on its way at 900 px and read as the person moving.
+      await still()
       if ((await page.evaluate(() => document.querySelector('.person .rest').scrollTop)) < 30) wrong.push('at 1100 by 520 px the person scrolls too little to tell')
       // Where the person's name, its cross and its edge stand, down from
       // the top of People, and how tall: the same at every width, never

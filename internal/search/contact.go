@@ -21,24 +21,51 @@ func WithoutContact(text string) string {
 
 // LineWithoutContact is WithoutContact for what stands on one line, like
 // a headline or a role. Where it took something out, the marks that stood
-// around it go too, so "Keramikerin | lea@studio.example | Köln" is
-// "Keramikerin | Köln". A line with nothing to take out stays as it is.
+// around it go too, and brackets with nothing left in them, so
+// "Keramikerin | lea@studio.example | Köln" is "Keramikerin | Köln". A line with nothing to take out stays as it is.
 func LineWithoutContact(line string) string {
 	out := takenOut(line)
 	if out == line {
 		return line
 	}
+	out = brackets.ReplaceAllString(out, "")
 	out = marks.ReplaceAllString(spaces.ReplaceAllString(out, " "), "$1 ")
 	return strings.Trim(out, " \t|·•,/-–")
+}
+
+// HasEmail says a text holds an email address. Phone numbers were always
+// taken out of the profile texts, and so were email addresses, but for
+// those with an umlaut, see email.
+func HasEmail(text string) bool {
+	return joinedAt(text) && email.MatchString(text)
+}
+
+// joinedAt says a text holds an @ with something right before and after
+// it, as every email address does and "Founder @ Studio" does not. Looking
+// for one first keeps email off most of the profile texts, which would
+// take a fifth of a second for 1000 people at every start of the app.
+func joinedAt(text string) bool {
+	for i := 1; i < len(text)-1; i++ {
+		if text[i] == '@' && text[i-1] > ' ' && text[i+1] > ' ' {
+			return true
+		}
+	}
+	return false
 }
 
 // takenOut is text with nothing in place of each email address and phone
 // number.
 func takenOut(text string) string {
-	text = email.ReplaceAllString(text, "")
+	if joinedAt(text) {
+		text = email.ReplaceAllString(text, "")
+	}
 	return phone.ReplaceAllStringFunc(text, func(m string) string {
 		if datelike.MatchString(m) || digits(m) < 8 {
 			return m
+		}
+		// "(0171 2345678)" keeps both its brackets, or neither.
+		if strings.HasPrefix(m, "(") && !strings.Contains(m, ")") {
+			return "("
 		}
 		return ""
 	})
@@ -59,7 +86,9 @@ func (p *Profile) withoutContact() {
 
 var (
 	// An address has a dot after its @, so "Founder @ Studio" is none.
-	email = regexp.MustCompile(`[\w.+-]+@[\w-]+(?:\.[\w-]+)+`)
+	// \w is only the letters of English, and info@bäckerei-probe.example is
+	// an address too.
+	email = regexp.MustCompile(`[\p{L}\p{N}_.+-]+@[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+`)
 	// A number starts with + or a 0, the way German and international
 	// numbers are written, and runs on through spaces, slashes, dashes,
 	// dots and brackets.
@@ -70,7 +99,9 @@ var (
 	spaces   = regexp.MustCompile(`[ \t]{2,}`)
 	// Two marks or more with nothing between them, as a contact taken out
 	// leaves them.
-	marks = regexp.MustCompile(`(\s*[|·•])(?:\s*[|·•])+\s*`)
+	marks = regexp.MustCompile(`(\s*[|·•,])(?:\s*[|·•,])+\s*`)
+	// Brackets a contact taken out left empty.
+	brackets = regexp.MustCompile(`\s*\(\s*\)`)
 )
 
 func digits(s string) int {

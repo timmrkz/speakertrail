@@ -580,7 +580,8 @@ starts, and Searches says why on each row, like "Paused itself: 1 of 12
 connected for Tanzschule Inhaberin, under half of your 31 %". Judging
 rejects at once and Tim connects days later, so whoever is under New and
 worth asking, or still to be judged, counts as if he connected with
-them: a kind pauses only when it stays under half even then. Until 25
+them, for 4 weeks after they came in, `store.WaitsFor`: a kind pauses
+only when it stays under half even then. Until 25
 December 2026 a new kind could pause at 0 of 10 while 15 people worth
 asking waited for him (#259). Tim resumes one with one click, and the
 app leaves that kind to him from then on. So does a search he adds for that kind, by hand or in a round:
@@ -591,7 +592,8 @@ paused a search, so in his report of 6 December the Physiotherapie eigene Praxis
 had 40 people rejected and 4 connected before a round paused them by
 hand. One search seldom reaches 10 decided, so the kind decides: no
 single Fitnessstudio Inhaber search did, the kind had 32 and none
-connected. On that report it would pause Fitnessstudio Inhaber, Life
+connected. On that report the rule of that day, which counted nobody
+who waits, would have paused Fitnessstudio Inhaber, Life
 Coach, Ernährungsberaterin, Physiotherapie eigene Praxis,
 Kampfsportschule and Tanzschule Inhaberin. A version made before 6
 December 2026 drops `paused_why` and `kept` when it saves, so a kind Tim

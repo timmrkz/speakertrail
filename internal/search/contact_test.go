@@ -15,6 +15,7 @@ func TestWithoutContact(t *testing.T) {
 		{"Schreib mir: mara@beispiel-keramik.de oder ruf an.", "Schreib mir: oder ruf an."},
 		{"Tel. +49 221 1234567\nKeramik", "Tel.\nKeramik"},
 		{"Mobil 0171-1234567, Studio 0221 / 123 45 67.", "Mobil , Studio ."},
+		{"Schreib an info@bäckerei-probe.example oder jörg@probe.example.", "Schreib an oder ."},
 		{"Inhaberin @ Beispiel Keramik", "Inhaberin @ Beispiel Keramik"},
 		{"Keramikerin\n2019 - 2023 · 4 Jahre", "Keramikerin\n2019 - 2023 · 4 Jahre"},
 		{"01.03.2020 - 31.12.2022", "01.03.2020 - 31.12.2022"},
@@ -36,6 +37,10 @@ func TestLineWithoutContact(t *testing.T) {
 		{"0171 2345678 • Keramikerin · Köln", "Keramikerin · Köln"},
 		{"Keramikerin, +49 171 2345678", "Keramikerin"},
 		{"lea@studio-probe.example", ""},
+		{"Bäckerin | info@bäckerei-probe.example", "Bäckerin"},
+		{"Keramikerin (0171 2345678)", "Keramikerin"},
+		{"Keramikerin (lea@studio-probe.example), Köln", "Keramikerin, Köln"},
+		{"Inhaberin, 0171 2345678, Köln", "Inhaberin, Köln"},
 		{"Inhaberin @ Studio Probe |  Köln |", "Inhaberin @ Studio Probe |  Köln |"},
 		{"Inhaberin seit 01.03.2020 - 31.12.2022", "Inhaberin seit 01.03.2020 - 31.12.2022"},
 	} {

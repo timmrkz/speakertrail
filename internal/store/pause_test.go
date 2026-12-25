@@ -79,6 +79,12 @@ func TestAKindWaitsForTimToLook(t *testing.T) {
 	}{
 		{"worth asking", 10, 15, func(_ *Data, p *Person) { ask(p) }, false},
 		{"still to be judged", 10, 15, func(_ *Data, p *Person) { p.LinkedIn.Text = "# Probe" }, false},
+		{"worth asking, and found almost 4 weeks ago", 10, 15, func(_ *Data, p *Person) { ask(p); p.FirstSeen = t0.AddDate(0, 0, -27) }, false},
+		{"passed over for more than 4 weeks", 10, 15, func(_ *Data, p *Person) { ask(p); p.FirstSeen = t0.AddDate(0, 0, -29) }, true},
+		{"back from a snooze, though found long ago", 10, 15, func(_ *Data, p *Person) {
+			ask(p)
+			p.FirstSeen, p.SnoozedUntil = t0.AddDate(-1, 0, 0), t0.AddDate(0, 0, -1)
+		}, false},
 		{"too few to change the answer", 40, 1, func(_ *Data, p *Person) { ask(p) }, true},
 		{"judged maybe", 10, 15, func(_ *Data, p *Person) { p.Judgement = &Judgement{Verdict: Maybe} }, true},
 		{"no profile text to judge", 10, 15, func(*Data, *Person) {}, true},

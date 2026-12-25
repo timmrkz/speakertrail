@@ -174,11 +174,18 @@ func (d *Data) PauseWeak(at time.Time) []*Search {
 	return out
 }
 
-// waitsForTim says whether someone under New may still be a connection:
-// the language model finds them worth asking, or has their profile text
-// and is still to judge them, as CutLongTail waits for it too.
+// WaitsFor is how long someone under New counts as waiting for Tim, from
+// the day they came in, see Person.Seen. Whom he passes over stays under
+// New, and without an end a few of them would keep a weak kind running for
+// good, while he wants those to pause (6 December 2026).
+const WaitsFor = 4 * 7 * 24 * time.Hour
+
+// waitsForTim says whether someone he has not decided on may still be a
+// connection: they came in within WaitsFor, and the language model finds
+// them worth asking, or has their profile text and is still to judge them,
+// as CutLongTail waits for it too.
 func (d *Data) waitsForTim(p *Person, now time.Time, hidden map[int64]string) bool {
-	if p.Rejected() || !isOpen(p, now, hidden) {
+	if !isOpen(p, now, hidden) || now.Sub(p.Seen(now)) > WaitsFor {
 		return false
 	}
 	return d.VerdictOf(p, now) == Ask || p.Judgement == nil && p.LinkedIn.Text != ""

@@ -205,7 +205,14 @@ func (e *Engine) Recover() error {
 	return e.Store.Update(func(d *store.Data) error {
 		now := e.Store.Now()
 		for _, p := range d.People {
-			if withoutContact(p) {
+			found := withoutContact(p)
+			// The text keeps the day it was read. It is another text now,
+			// so the language model judges them again.
+			if l := &p.LinkedIn; search.HasEmail(l.Text) {
+				d.SetProfileText(p, search.WithoutContact(l.Text), l.TextAt)
+				found = true
+			}
+			if found {
 				score(p, now)
 				cleaned++
 			}
@@ -228,15 +235,20 @@ func (e *Engine) Recover() error {
 }
 
 // withoutContact takes the email addresses and phone numbers out of the
-// headline and the roles of someone saved by a build that cleaned only
-// their profile text (#260), and says whether there were any. It looks at
-// every start, since such a build may have run in between.
+// name, the headline and the roles of someone saved by a build that
+// cleaned only their profile text (#260), and says whether there were any.
+// It looks at every start, since such a build may have run in between. A
+// name that is the handle of their link stays, since its digits are the
+// link's, and so does one that would be left empty.
 func withoutContact(p *store.Person) bool {
 	found := false
-	for _, l := range []*string{&p.Headline, &p.LinkedIn.Headline, &p.LinkedIn.Roles, &p.LinkedIn.AgeReason} {
-		if clean := search.LineWithoutContact(*l); clean != *l {
-			*l, found = clean, true
+	l := &p.LinkedIn
+	for _, line := range []*string{&p.Name, &p.Headline, &l.Headline, &l.Roles, &l.AgeReason} {
+		clean := search.LineWithoutContact(*line)
+		if clean == *line || line == &p.Name && (clean == "" || p.Name == l.Handle) {
+			continue
 		}
+		*line, found = clean, true
 	}
 	return found
 }

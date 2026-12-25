@@ -391,43 +391,55 @@ func TestRecoverScoresAgain(t *testing.T) {
 	})
 }
 
-// Builds before 25 December 2026 cleaned only the profile text, so the
-// headlines and roles they saved lose their email addresses and phone
-// numbers when the app opens (#260). Nobody else changes, and neither
-// does the profile text, or the language model would judge them again.
+// Builds before 25 December 2026 cleaned only the profile text, and not
+// of an address with an umlaut, so what they saved loses its email
+// addresses and phone numbers when the app opens, and is scored again,
+// since the rubric leaves out a line with a contact in it (#260). Nobody
+// else changes, or the language model would judge them again.
 func TestRecoverTakesOutSavedContacts(t *testing.T) {
-	e, st := newEngine(t, &finder{})
-	const text = "# Lea Probe\n\nKeramikerin"
-	_ = st.Update(func(d *store.Data) error {
-		s, _ := d.AddSearch("Keramikerin Köln", 0, t0)
-		for i, f := range []store.Found{
-			{Headline: "Keramikerin | lea@studio-probe.example | 0171 2345678", Roles: "Inhaberin, Studio Probe 0221 1234567 · Dozentin, Beispielschule", AgeReason: "Lehre, lea@studio-probe.example from 2015"},
-			{Headline: "Inhaberin @ Studio Beispiel |", Roles: "Inhaberin, Studio Beispiel", AgeReason: "Lehre from 2015"},
-		} {
-			f.URL, f.Name, f.Text, f.BornAbout = fmt.Sprintf("https://www.linkedin.com/in/lea-probe-%d", i), fmt.Sprintf("Lea Probe %d", i), text, 1999
-			p, _ := d.AddFound(f, s, 0, t0)
-			p.Rubric = rubric.Version
-		}
-		return nil
-	})
-	if err := e.Recover(); err != nil {
-		t.Fatal(err)
-	}
-	st.Read(func(d *store.Data) {
-		if len(d.People) != 2 {
-			t.Fatalf("%d people", len(d.People))
-		}
-		type lines struct{ headline, linkedin, roles, age, text string }
-		for i, want := range []lines{
-			{"Keramikerin", "Keramikerin", "Inhaberin, Studio Probe · Dozentin, Beispielschule", "Lehre, from 2015", text},
-			{"Inhaberin @ Studio Beispiel |", "Inhaberin @ Studio Beispiel |", "Inhaberin, Studio Beispiel", "Lehre from 2015", text},
-		} {
-			p := d.People[i]
-			if got := (lines{p.Headline, p.LinkedIn.Headline, p.LinkedIn.Roles, p.LinkedIn.AgeReason, p.LinkedIn.Text}); got != want {
-				t.Errorf("person %d is saved as %+v, want %+v", i, got, want)
+	type saved struct{ name, headline, roles, age, text string }
+	read := t0.AddDate(0, 0, -9)
+	for _, tc := range []struct {
+		what         string
+		handle       string
+		before, want saved
+	}{
+		{"a contact in every line", "lea-probe",
+			saved{"Lea Probe | 0171 2345678", "Gründerin | lea@studio-probe.example | 0171 2345678", "Inhaberin, Studio Probe 0221 1234567 · Dozentin, Beispielschule", "Lehre, lea@studio-probe.example from 2015", "# Lea Probe\n\nSchreib an lea@töpferei-probe.example"},
+			saved{"Lea Probe", "Gründerin", "Inhaberin, Studio Probe · Dozentin, Beispielschule", "Lehre, from 2015", "# Lea Probe\n\nSchreib an"}},
+		{"none", "ida-beispiel",
+			saved{"Ida Beispiel", "Inhaberin @ Studio Beispiel |", "Inhaberin, Studio Beispiel", "Lehre from 2015", "# Ida Beispiel\n\nInhaberin @ Studio"},
+			saved{"Ida Beispiel", "Inhaberin @ Studio Beispiel |", "Inhaberin, Studio Beispiel", "Lehre from 2015", "# Ida Beispiel\n\nInhaberin @ Studio"}},
+		{"named by the handle in the link", "mara-012345678",
+			saved{"mara-012345678", "", "", "Lehre from 2015", ""}, saved{"mara-012345678", "", "", "Lehre from 2015", ""}},
+	} {
+		t.Run(tc.what, func(t *testing.T) {
+			e, st := newEngine(t, &finder{})
+			_ = st.Update(func(d *store.Data) error {
+				s, _ := d.AddSearch("Keramikerin Köln", 0, t0)
+				b := tc.before
+				p, _ := d.AddFound(store.Found{URL: "https://www.linkedin.com/in/" + tc.handle, Handle: tc.handle, Name: b.name, Headline: b.headline, Roles: b.roles, AgeReason: b.age, BornAbout: 1999, Text: b.text}, s, 0, read)
+				p.Rubric = rubric.Version
+				return nil
+			})
+			if err := e.Recover(); err != nil {
+				t.Fatal(err)
 			}
-		}
-	})
+			st.Read(func(d *store.Data) {
+				p := d.People[0]
+				l := p.LinkedIn
+				if got := (saved{p.Name, p.Headline, l.Roles, l.AgeReason, l.Text}); got != tc.want || l.Headline != tc.want.headline {
+					t.Errorf("saved as %+v, headline %q, want %+v", got, l.Headline, tc.want)
+				}
+				if l.Text != "" && !l.TextAt.Equal(read) {
+					t.Errorf("the text was read at %v, want %v", l.TextAt, read)
+				}
+				if scored := len(p.Signals) > 0; scored != (tc.before != tc.want) {
+					t.Errorf("scored again is %v, signals %+v", scored, p.Signals)
+				}
+			})
+		})
+	}
 }
 
 // A profile Tim rejected keeps what the rubric reads of it, since he

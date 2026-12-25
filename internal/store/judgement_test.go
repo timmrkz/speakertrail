@@ -1081,6 +1081,55 @@ func TestTheModelsAgeDecides(t *testing.T) {
 	}
 }
 
+// The app rejects nobody because a new year began. The language model
+// says how old someone is on the day it judges, so they turn a year older
+// a year later, and a year of birth alone counts from July. On 1 January
+// 2027 everyone of 40 was to be rejected as 41 (the audit of 24 December
+// 2026). All invented.
+func TestNobodyIsRejectedOnNewYearsDay(t *testing.T) {
+	judged := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	d := &Data{}
+	d.fill()
+	s, _ := d.AddSearch("Keramik Köln", 0, judged)
+	add := func(name string, born int, why string) *Person {
+		p, _ := d.AddFound(Found{URL: "https://www.linkedin.com/in/probe-" + strings.ToLower(name), Name: "Probe " + name, Headline: "Inhaberin, Keramik " + name,
+			City: "Köln", BornAbout: born, AgeReason: why, Text: "# Probe " + name + "\n\nKeramik."}, s, 0, judged)
+		return p
+	}
+	model, year := add("Silvester", 0, ""), add("Neujahr", 1986, "Profile says born in 1986")
+	if len(d.People) != 2 {
+		t.Fatalf("%d people, want 2", len(d.People))
+	}
+	for _, p := range []*Person{model, year} {
+		age := 40
+		c := Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes, Age: &age, AgeWhy: "Studium bis 2010"}
+		d.Judge(p, Judgement{Why: "Töpfert.", At: judged, Of: JudgedOf(d.Brief(), p.LinkedIn.Text), Checks: &c}, judged)
+	}
+	for _, tc := range []struct {
+		on          time.Time
+		model, year string
+	}{
+		{judged, "", ""},
+		{time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC), "", ""},
+		{time.Date(2027, 6, 30, 9, 0, 0, 0, time.UTC), "", ""},
+		{time.Date(2027, 7, 1, 9, 0, 0, 0, time.UTC), "", "Likely 41, over 40"},
+		{judged.AddDate(1, 0, -1), "", "Likely 41, over 40"},
+		{judged.AddDate(1, 0, 0), "Likely 41, over 40", "Likely 41, over 40"},
+	} {
+		for _, p := range d.People {
+			// Active on the day, so only the age can reject them.
+			p.LinkedIn.LastActive, p.LinkedIn.LastWrote, p.LinkedIn.Wrote = tc.on, tc.on, true
+		}
+		d.CutLongTail(tc.on)
+		if got := AutoRejectedBecause(model); got != tc.model {
+			t.Errorf("%s: judged to be 40 a while ago: %q, want %q", tc.on.Format(time.DateOnly), got, tc.model)
+		}
+		if got := AutoRejectedBecause(year); got != tc.year {
+			t.Errorf("%s: born in 1986: %q, want %q", tc.on.Format(time.DateOnly), got, tc.year)
+		}
+	}
+}
+
 // Whom the app or the model opens again comes back to New as if just
 // found, at the top, and People marks them as back. Tim, 9 December 2026:
 // "they land right at the top. as if they were just discovered today

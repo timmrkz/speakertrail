@@ -135,15 +135,18 @@ then had saved them.
 - **Of an older build:** it opens as an old file does, and what that
   build did not know starts empty.
 - **Of a newer build, or of another pull request's:** as long as
-  `store.Version` is the same it is restored, but a build saves only the
-  fields it knows, and it saves as it opens. So what only the other build
-  knew is gone from the app's file. The backup still has it, until it
-  thins out. Restoring it again from a build that knows it brings it
-  back.
+  `store.Version` is the same it is restored, and what this build does
+  not know in the three files is kept as it is and saved again, see
+  `internal/unknown`. A build that knows it finds it there. A fourth
+  file would not be: a build before it leaves it out without a word.
 
-The same happens with no Restore, when Tim switches to a build that
-knows less. What was put in such a field since the last backup is then
-in none, so Back up now comes before the switch when that matters.
+A build made from a branch without `internal/unknown` (#243) saves only
+the fields it knows, and it saves as it opens. Restoring a backup in one,
+or only switching to it, takes what it does not know out of the app's
+file. The backup still has it, until it thins out, and restoring it from
+a build that knows it brings it back. What was put in such a field since
+the last backup is then in none, so Back up now comes before the switch
+when that matters.
 
 ## On a new Mac
 

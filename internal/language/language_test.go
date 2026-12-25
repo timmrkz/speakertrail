@@ -208,13 +208,50 @@ func TestStartAndAsk(t *testing.T) {
 func TestReadStream(t *testing.T) {
 	for _, tc := range []struct{ body, want, err string }{
 		{"data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n", "Hi", ""},
-		{"data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n", "", "stopped before it was finished"},
+		{"data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n", "", "before its answer was finished"},
 		{"data: {\"error\":{\"message\":\"out of memory\"}}\n", "", "out of memory"},
 		{"data: nonsense\n", "", "not JSON"},
 	} {
 		a, err := readStream(strings.NewReader(tc.body), func() {}, nil)
 		if a.Text != tc.want || (tc.err == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tc.err)) {
 			t.Errorf("%q: %q %v", tc.body, a.Text, err)
+		}
+	}
+}
+
+// A server that is gone, or goes in the middle of an answer, is one that
+// stopped answering, so a draft and the judging let go of it and the next
+// ask has a new one. One that answers with an error is not.
+func TestAServerThatIsGoneStoppedAnswering(t *testing.T) {
+	const hi = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\n"
+	for _, tc := range []struct {
+		name    string
+		answer  http.HandlerFunc
+		stalled bool
+	}{
+		{"gone", nil, true},
+		{"gone before it answers", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, true},
+		{"gone in the middle", func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, hi)
+			w.(http.Flusher).Flush()
+			panic(http.ErrAbortHandler)
+		}, true},
+		{"ends without an end", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, hi) }, true},
+		{"an error", func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, `{"error":{"message":"too long"}}`, http.StatusBadRequest)
+		}, false},
+		{"an error in the stream", func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, "data: {\"error\":{\"message\":\"out of memory\"}}\n\n")
+		}, false},
+	} {
+		srv := httptest.NewServer(tc.answer)
+		if tc.answer == nil {
+			srv.Close()
+		}
+		_, err := AskFor(t.Context(), nil, &Server{URL: srv.URL}, []Message{{Role: "user", Content: "?"}}, nil, nil)
+		srv.Close()
+		if err == nil || errors.Is(err, ErrStalled) != tc.stalled {
+			t.Errorf("%s: %v, stopped answering %v, want %v", tc.name, err, !tc.stalled, tc.stalled)
 		}
 	}
 }

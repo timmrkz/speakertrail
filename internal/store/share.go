@@ -131,7 +131,7 @@ func (s *Store) Share() []Shared {
 		sh.StepsAgeReason = clean(sh.StepsAgeReason)
 		if sh.Checks != nil {
 			c := *sh.Checks
-			c.AgeWhy = clean(c.AgeWhy)
+			c.AgeWhy, c.Unknown = clean(c.AgeWhy), nil
 			sh.Checks = &c
 		}
 		sh.Draft, sh.VerdictWhy = clean(sh.Draft), clean(sh.VerdictWhy)
@@ -217,7 +217,8 @@ type SharedRounds struct {
 }
 
 // ShareTuning gives the searches and the rounds as a report takes them
-// along. Neither names a person.
+// along. Neither names a person. What a newer build saved in them stays
+// here, as for Share, since this build cannot tell what it says.
 func (s *Store) ShareTuning() ([]SharedSearch, SharedRounds) {
 	var searches []SharedSearch
 	var rounds SharedRounds
@@ -238,17 +239,23 @@ func (s *Store) ShareTuning() ([]SharedSearch, SharedRounds) {
 			n := found[x.ID]
 			searches = append(searches, SharedSearch{Query: x.Query, Status: x.Status, From: x.From, Round: x.Round, People: n[0], Connected: n[1], LastRun: when(x.LastRun)})
 		}
-		rounds = SharedRounds{Points: d.pointsNow(), PointsAtStart: d.Points == nil, Rounds: make([]Round, 0, len(d.Rounds))}
+		points := d.pointsNow()
+		points.Unknown = nil
+		rounds = SharedRounds{Points: points, PointsAtStart: d.Points == nil, Rounds: make([]Round, 0, len(d.Rounds))}
 		for _, r := range d.Rounds {
 			c := *r
 			c.Added, c.Paused, c.Points = slices.Clone(r.Added), slices.Clone(r.Paused), slices.Clone(r.Points)
 			if r.PointsBefore != nil {
 				pt := r.PointsBefore.Copy()
-				c.PointsBefore = &pt
+				pt.Unknown, c.PointsBefore = nil, &pt
 			}
 			if r.PointsAfter != nil {
 				pt := r.PointsAfter.Copy()
-				c.PointsAfter = &pt
+				pt.Unknown, c.PointsAfter = nil, &pt
+			}
+			c.Unknown = nil
+			for i := range c.Points {
+				c.Points[i].Unknown = nil
 			}
 			rounds.Rounds = append(rounds.Rounds, c)
 		}

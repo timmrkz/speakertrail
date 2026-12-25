@@ -30,8 +30,8 @@ const TextChars = 8000
 // menu, LinkedIn's buttons and the blocks of other people are left out.
 // The sections a first message is written from come first, the feed of
 // posts last, so the room of TextChars goes to who they are before what
-// they shared lately. Email addresses and phone numbers are taken out,
-// see WithoutContact. linked says whether the name on the page is the
+// they shared lately. Email addresses and phone numbers are taken out
+// of every field, see WithoutContact. linked says whether the name on the page is the
 // one in the link, which makes sure the page is theirs.
 //
 // at is when the page was pasted. LinkedIn dates the entries of Activity
@@ -57,6 +57,7 @@ func Pasted(text, link string, at time.Time) (p Profile, linked bool) {
 		}
 	}
 	p.Text = Kept(blankless.ReplaceAllString(strings.Join(parts, "\n\n"), "\n\n"))
+	p.withoutContact()
 	return p, linked
 }
 

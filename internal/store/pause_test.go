@@ -58,6 +58,68 @@ func TestAWeakSearchPausesItself(t *testing.T) {
 	}
 }
 
+// Whoever waits under New for Tim may still be a connection, so a kind
+// is paused only when it stays weak even if he connects with all of them.
+// Until then the language model's rejections, which count at once, paused
+// a new kind before Tim had looked at anyone it found (#259).
+func TestAKindWaitsForTimToLook(t *testing.T) {
+	// Every question answered with yes, and nothing that speaks against
+	// them, which VerdictOf counts as worth asking.
+	ask := func(p *Person) {
+		age := 30
+		p.LinkedIn.LastActive, p.LinkedIn.LastWrote, p.LinkedIn.Wrote = t0, t0, true
+		p.Judgement = &Judgement{Verdict: Ask, Checks: &Checks{OwnBusiness: Yes, RealThing: Yes, LivesFromIt: Yes, TellsStory: Yes, ShowsIt: Yes, Age: &age}}
+	}
+	for _, tc := range []struct {
+		name string
+		// rejected by the language model, waiting under New.
+		rejected, waiting int
+		wait              func(d *Data, p *Person)
+		paused            bool
+	}{
+		{"worth asking", 10, 15, func(_ *Data, p *Person) { ask(p) }, false},
+		{"still to be judged", 10, 15, func(_ *Data, p *Person) { p.LinkedIn.Text = "# Probe" }, false},
+		{"worth asking, and found almost 4 weeks ago", 10, 15, func(_ *Data, p *Person) { ask(p); p.FirstSeen = t0.AddDate(0, 0, -27) }, false},
+		{"passed over for more than 4 weeks", 10, 15, func(_ *Data, p *Person) { ask(p); p.FirstSeen = t0.AddDate(0, 0, -29) }, true},
+		{"back from a snooze, though found long ago", 10, 15, func(_ *Data, p *Person) {
+			ask(p)
+			p.FirstSeen, p.SnoozedUntil = t0.AddDate(-1, 0, 0), t0.AddDate(0, 0, -1)
+		}, false},
+		{"too few to change the answer", 40, 1, func(_ *Data, p *Person) { ask(p) }, true},
+		{"judged maybe", 10, 15, func(_ *Data, p *Person) { p.Judgement = &Judgement{Verdict: Maybe} }, true},
+		{"no profile text to judge", 10, 15, func(*Data, *Person) {}, true},
+		{"snoozed", 10, 15, func(_ *Data, p *Person) { ask(p); p.SnoozedUntil = t0.AddDate(0, 3, 0) }, true},
+		{"hidden by an exclusion", 10, 15, func(d *Data, p *Person) { ask(p); p.Headline = "Probewort" }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, good, _ := pauseData(t)
+			d.Exclusions = append(d.Exclusions, &Exclusion{ID: d.NewID(), Phrase: "Probewort"})
+			kind, err := d.AddSearch("Keramikerin Köln", 0, t0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range tc.rejected + tc.waiting {
+				p, _ := d.AddFound(Found{URL: fmt.Sprintf("https://www.linkedin.com/in/probe-neu-%d", i), Name: fmt.Sprintf("Probe Neu %d", i), City: "Köln"}, kind, 0, t0)
+				if i < tc.rejected {
+					p.Judgement = &Judgement{Verdict: No, Rejected: true}
+				} else {
+					tc.wait(d, p)
+				}
+			}
+			d.PauseWeak(t0)
+			if got := kind.Status == "retired"; got != tc.paused {
+				t.Errorf("paused is %v, want %v, %q", got, tc.paused, kind.PausedWhy)
+			}
+			if tc.paused && !strings.Contains(kind.PausedWhy, fmt.Sprintf("0 of %d connected", tc.rejected)) {
+				t.Errorf("why %q, want only whom was decided on in it", kind.PausedWhy)
+			}
+			if good.Status != "active" {
+				t.Errorf("the good search is %s", good.Status)
+			}
+		})
+	}
+}
+
 // Under PauseAfterDecided decided people, a search is too young to
 // judge, however few of them Tim connected with.
 func TestAYoungSearchIsNotPaused(t *testing.T) {

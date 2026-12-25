@@ -323,6 +323,7 @@ func profilesOf(results []exaProfile) []Profile {
 				p.LastActive = t
 			}
 		}
+		p.withoutContact()
 		if p.Name == "" {
 			continue
 		}

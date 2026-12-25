@@ -103,7 +103,7 @@ const walks = [
     },
   },
   {
-    name: 'A walk that fails, as one whose page throws does, says why and keeps its trace, its requests and a picture, and one that passes keeps nothing',
+    name: 'A walk that fails, as one whose page throws or asks another host does, says why and keeps its trace, its requests and a picture, and one that passes keeps nothing',
     async run() {
       const { code, said, files } = await kept('harness-fails', `
         const { url } = await import(${JSON.stringify(lib)})
@@ -120,6 +120,11 @@ const walks = [
           await thrown
           await page.context().close()
         })
+        await walk('Its page asks another host', async (page) => {
+          await people(page)
+          await page.evaluate(() => fetch('https://fonts.invalid/css').catch(() => {}))
+          await page.context().close()
+        })
         await walk('It fails, at 390 px', async (page) => {
           await people(page)
           return 'the walk went wrong'
@@ -129,6 +134,7 @@ const walks = [
       if (code !== 1) return `the walk file ended with ${code}`
       if (!said.includes('the walk went wrong') || !said.includes('harness-fails-It-fails-at-390-px.zip')) return `it did not say what went wrong and where the trace is: ${said}`
       if (!said.includes('FAIL\tIts page throws\n\tthe page threw: thrown in the page')) return `it did not say what the page threw: ${said}`
+      if (!said.includes('FAIL\tIts page asks another host\n\tthe page asked another host: https://fonts.invalid/css')) return `it did not say which other host the page asked: ${said}`
       return wrongKept(files, 'harness-fails-It-fails-at-390-px', 'ask POST /bridge/call/People [{')
     },
   },

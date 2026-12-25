@@ -12,18 +12,49 @@ import (
 // pattern is wider and would take the dates of jobs too, "2019 - 2023",
 // which a first message is written from.
 func WithoutContact(text string) string {
+	lines := strings.Split(takenOut(text), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(spaces.ReplaceAllString(l, " "), " \t")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// LineWithoutContact is WithoutContact for what stands on one line, like
+// a headline or a role. Where it took something out, the marks that stood
+// around it go too, so "Keramikerin | lea@studio.example | Köln" is
+// "Keramikerin | Köln". A line with nothing to take out stays as it is.
+func LineWithoutContact(line string) string {
+	out := takenOut(line)
+	if out == line {
+		return line
+	}
+	out = marks.ReplaceAllString(spaces.ReplaceAllString(out, " "), "$1 ")
+	return strings.Trim(out, " \t|·•,/-–")
+}
+
+// takenOut is text with nothing in place of each email address and phone
+// number.
+func takenOut(text string) string {
 	text = email.ReplaceAllString(text, "")
-	text = phone.ReplaceAllStringFunc(text, func(m string) string {
+	return phone.ReplaceAllStringFunc(text, func(m string) string {
 		if datelike.MatchString(m) || digits(m) < 8 {
 			return m
 		}
 		return ""
 	})
-	lines := strings.Split(text, "\n")
-	for i, l := range lines {
-		lines[i] = strings.TrimRight(spaces.ReplaceAllString(l, " "), " \t")
+}
+
+// withoutContact takes the email addresses and phone numbers out of every
+// line of a profile. Both ways a profile comes in, Exa's answer and a page
+// Tim pasted, end with it. The text is cleaned where it is read, before it
+// is cut to length, and the link stays, since it is who they are.
+func (p *Profile) withoutContact() {
+	for _, l := range []*string{&p.Name, &p.Headline, &p.Location} {
+		*l = LineWithoutContact(*l)
 	}
-	return strings.Join(lines, "\n")
+	for i := range p.Career {
+		p.Career[i].Title, p.Career[i].Org = LineWithoutContact(p.Career[i].Title), LineWithoutContact(p.Career[i].Org)
+	}
 }
 
 var (
@@ -37,6 +68,9 @@ var (
 	// date range, not a number to call.
 	datelike = regexp.MustCompile(`\b\d{1,2}[./]\d{1,2}[./]\d{2,4}\b|\b\d{1,2}/\d{4}\b`)
 	spaces   = regexp.MustCompile(`[ \t]{2,}`)
+	// Two marks or more with nothing between them, as a contact taken out
+	// leaves them.
+	marks = regexp.MustCompile(`(\s*[|·•])(?:\s*[|·•])+\s*`)
 )
 
 func digits(s string) int {

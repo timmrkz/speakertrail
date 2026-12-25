@@ -391,6 +391,45 @@ func TestRecoverScoresAgain(t *testing.T) {
 	})
 }
 
+// Builds before 25 December 2026 cleaned only the profile text, so the
+// headlines and roles they saved lose their email addresses and phone
+// numbers when the app opens (#260). Nobody else changes, and neither
+// does the profile text, or the language model would judge them again.
+func TestRecoverTakesOutSavedContacts(t *testing.T) {
+	e, st := newEngine(t, &finder{})
+	const text = "# Lea Probe\n\nKeramikerin"
+	_ = st.Update(func(d *store.Data) error {
+		s, _ := d.AddSearch("Keramikerin Köln", 0, t0)
+		for i, f := range []store.Found{
+			{Headline: "Keramikerin | lea@studio-probe.example | 0171 2345678", Roles: "Inhaberin, Studio Probe 0221 1234567 · Dozentin, Beispielschule", AgeReason: "Lehre, lea@studio-probe.example from 2015"},
+			{Headline: "Inhaberin @ Studio Beispiel |", Roles: "Inhaberin, Studio Beispiel", AgeReason: "Lehre from 2015"},
+		} {
+			f.URL, f.Name, f.Text, f.BornAbout = fmt.Sprintf("https://www.linkedin.com/in/lea-probe-%d", i), fmt.Sprintf("Lea Probe %d", i), text, 1999
+			p, _ := d.AddFound(f, s, 0, t0)
+			p.Rubric = rubric.Version
+		}
+		return nil
+	})
+	if err := e.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		if len(d.People) != 2 {
+			t.Fatalf("%d people", len(d.People))
+		}
+		type lines struct{ headline, linkedin, roles, age, text string }
+		for i, want := range []lines{
+			{"Keramikerin", "Keramikerin", "Inhaberin, Studio Probe · Dozentin, Beispielschule", "Lehre, from 2015", text},
+			{"Inhaberin @ Studio Beispiel |", "Inhaberin @ Studio Beispiel |", "Inhaberin, Studio Beispiel", "Lehre from 2015", text},
+		} {
+			p := d.People[i]
+			if got := (lines{p.Headline, p.LinkedIn.Headline, p.LinkedIn.Roles, p.LinkedIn.AgeReason, p.LinkedIn.Text}); got != want {
+				t.Errorf("person %d is saved as %+v, want %+v", i, got, want)
+			}
+		}
+	})
+}
+
 // A profile Tim rejected keeps what the rubric reads of it, since he
 // rejects people who are not a fit too, and a round learns from them
 // (Tim, 29 November 2026). It lost its signals until then.

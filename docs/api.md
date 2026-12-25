@@ -314,7 +314,10 @@ LinkedIn's menu and buttons, and its blocks of other people, like
 "People who follow … also follow", Highlights, Interests and "People
 also viewed", are left out, so are LinkedIn's footer, from Accessibility
 on, and the message window open over the page, with Tim's own name in
-it, and so are email addresses and phone numbers. A read of them Exa is still asked for loses to
+it, and so are email addresses and phone numbers, out of the headline
+and every other line too, as with what Exa answers, see
+`search.LineWithoutContact`. What older builds saved in a headline or a
+role goes when the app opens. A read of them Exa is still asked for loses to
 it, and a run that had not begun it drops it. A search that finds them
 later keeps the page and its headline, and takes only what Exa adds,
 like when they were last active, since Exa's copy is older. It answers `{"person": {…},

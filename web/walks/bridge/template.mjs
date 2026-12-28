@@ -5,7 +5,7 @@
 // changes in internal/store/template.go. `make bridge-walks` runs them,
 // and so does CI.
 import { url, bridge, callPath, argsOf, isAnswer } from '../lib/bridge.mjs'
-import { drawn } from '../lib/settled.mjs'
+import { drawn, reads } from '../lib/settled.mjs'
 import { end, walk } from '../lib/walk.mjs'
 
 const tpl = (page) => page.locator('section.template')
@@ -168,6 +168,7 @@ const walks = [
   {
     name: 'A variation that uses a part there is not is refused and says why, Escape keeps it, and Cmd+Z puts back the one before',
     async run(page) {
+      const answered = await reads(page)
       await settings(page)
       await part(page, 'ending').locator('summary').click()
       const box = part(page, 'ending').locator('li.variation:not(.add) textarea').first()
@@ -177,6 +178,9 @@ const walks = [
       await part(page, 'ending').locator('.field-error').filter({ hasText: 'uses #nope#, and there is no part of that name' }).waitFor()
       await box.focus()
       await box.press('Escape')
+      // Escape leaves the box, which asks the app again. Its no is in before
+      // Cmd+Z, or it could come after and show the error once more.
+      await answered(callPath('PutTemplatePart'), 2)
       if ((await box.inputValue()) !== '#nope# kennen zu lernen.') return `Escape left ${JSON.stringify(await box.inputValue())}`
       await box.focus()
       await bridge.menu(page, 'undo')

@@ -105,7 +105,9 @@ await walk('Enter adds the people, shows them under Connected on top, fills each
   // says so in red.
   await page.locator('main .prow b', { hasText: 'Greta Probe' }).waitFor()
   const missing = page.locator('main .prow', { hasText: 'neu-probe-73' }).locator('.sub')
-  expect(`the one not indexed said "${await missing.textContent()}"`, (await missing.textContent()) === 'Paste their LinkedIn page')
+  // The list may have been read while one profile was in and the other
+  // still on its way. It is read once more as the run ends.
+  await missing.and(page.getByText('Paste their LinkedIn page', { exact: true })).waitFor()
   expect('the one not indexed is not in red', await missing.evaluate((e) => e.classList.contains('bad')))
   const settled = await pressed(page).locator('.n').textContent()
   expect(`Connected counted "${settled}" once the run was done`, /^\d+$/.test(settled))

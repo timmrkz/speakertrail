@@ -186,22 +186,40 @@ func (e *Engine) log() *slog.Logger {
 
 // Recover ends the runs the app closed under, once, when it starts,
 // scores again everyone a rubric older than this one scored, so a change
-// to it reaches the people found before, and cuts the long tail, see
-// store.Data.CutLongTail.
+// to it reaches the people found before, takes the email addresses and
+// phone numbers out of what older builds saved, and cuts the long tail,
+// see store.Data.CutLongTail.
 func (e *Engine) Recover() error {
 	if err := e.rescore(); err != nil {
 		return err
 	}
-	cut := 0
+	cut, cleaned := 0, 0
 	defer func() {
+		if cleaned > 0 {
+			e.log().Info("email addresses and phone numbers were taken out", "people", cleaned)
+		}
 		if cut > 0 {
 			e.log().Info("the long tail was cut", "people", cut)
 		}
 	}()
 	return e.Store.Update(func(d *store.Data) error {
+		now := e.Store.Now()
+		for _, p := range d.People {
+			found := withoutContact(p)
+			// The text keeps the day it was read. It is another text now,
+			// so the language model judges them again.
+			if l := &p.LinkedIn; search.HasEmail(l.Text) {
+				d.SetProfileText(p, search.WithoutContact(l.Text), l.TextAt)
+				found = true
+			}
+			if found {
+				score(p, now)
+				cleaned++
+			}
+		}
 		// Whom the age, the fit or a newer rubric puts in the long tail
 		// since the app last ran, see store.Data.CutLongTail.
-		cut = d.CutLongTail(e.Store.Now())
+		cut = d.CutLongTail(now)
 		for _, r := range d.Runs {
 			if r.FinishedAt.IsZero() {
 				r.Ended, r.FinishedAt = "interrupted", r.StartedAt
@@ -214,6 +232,25 @@ func (e *Engine) Recover() error {
 		}
 		return nil
 	})
+}
+
+// withoutContact takes the email addresses and phone numbers out of the
+// name, the headline and the roles of someone saved by a build that
+// cleaned only their profile text (#260), and says whether there were any.
+// It looks at every start, since such a build may have run in between. A
+// name that is the handle of their link stays, since its digits are the
+// link's, and so does one that would be left empty.
+func withoutContact(p *store.Person) bool {
+	found := false
+	l := &p.LinkedIn
+	for _, line := range []*string{&p.Name, &p.Headline, &l.Headline, &l.Roles, &l.AgeReason} {
+		clean := search.LineWithoutContact(*line)
+		if clean == *line || line == &p.Name && (clean == "" || p.Name == l.Handle) {
+			continue
+		}
+		*line, found = clean, true
+	}
+	return found
 }
 
 // CloseIfIdle says whether no run goes, and when none does, starts none

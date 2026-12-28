@@ -16,7 +16,7 @@ import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
 import { chromium } from 'playwright'
-import { argsOf, bridge } from './bridge.mjs'
+import { argsOf, bridge, url } from './bridge.mjs'
 
 const traces = resolve(process.env.WALKTRACES || fileURLToPath(new URL('../../../.build/walk-traces', import.meta.url)))
 const file = basename(process.argv[1] ?? 'walk', '.mjs')
@@ -33,9 +33,13 @@ browser.newContext = async (options) => {
 }
 
 // What the pages of each open context asked, and what every page of the
-// walk running now threw, a page it closed too.
+// walk running now threw, a page it closed too. strayed is what they
+// asked of any other host than the bridge: the window shows what the app
+// has, and one that waits on another host stays blank while that does not
+// answer, as it did on Google Fonts (#245).
 const records = new Map()
 let threw = []
+let strayed = []
 
 // Neither a film of the screen nor Playwright's snapshots of the page
 // before and after every call: in FrameFairy they made its walks 15 % and
@@ -43,6 +47,10 @@ let threw = []
 async function recorded(context) {
   await context.tracing.start({ screenshots: false, snapshots: false, title: walking })
   context.on('weberror', (e) => threw.push(e.error().message))
+  context.on('request', (r) => {
+    const { protocol, origin } = new URL(r.url())
+    if (protocol.startsWith('http') && origin !== new URL(url).origin) strayed.push(r.url())
+  })
   records.set(context, hearRequests(context))
   context.on('close', () => records.delete(context))
 }
@@ -111,12 +119,13 @@ process.once('SIGTERM', async () => {
 // browserWalk walks fn, which opens the pages it needs in the browser it
 // is handed. fn gives what went wrong, or throws it, and nothing when all
 // is well. What a page threw is wrong too, unless throws says it is meant
-// to. after runs once the pages are closed, to let go of what the walk
+// to, and so is asking another host for anything. after runs once the pages are closed, to let go of what the walk
 // held. ONLY=words walks only those whose name holds the words.
 export async function browserWalk(name, fn, { throws = '', after } = {}) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return
   walking = name
   threw = []
+  strayed = []
   let wrong
   try {
     wrong = await fn(browser)
@@ -127,6 +136,7 @@ export async function browserWalk(name, fn, { throws = '', after } = {}) {
   }
   const unmeant = threw.filter((m) => !throws || !m.includes(throws))
   if (!wrong && unmeant.length) wrong = `the page threw: ${unmeant.join(', ')}`
+  if (!wrong && strayed.length) wrong = `the page asked another host: ${[...new Set(strayed)].join(', ')}`
   console.log(`${wrong ? 'FAIL' : 'ok  '}\t${name}${wrong ? `\n\t${wrong.split('\n').join('\n\t')}` : ''}`)
   if (wrong) {
     failed++

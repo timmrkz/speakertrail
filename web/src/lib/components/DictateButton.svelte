@@ -45,10 +45,9 @@
 </script>
 
 <button
-  class="btn icon dictate"
+  class={['btn icon dictate', { listening: d.listening }]}
   type="button"
   {onmousedown}
-  class:listening={d.listening}
   onclick={onpress}
   aria-disabled={off}
   aria-label={d.listening ? 'Stop' : d.hearing ? 'Writing' : 'Dictate'}

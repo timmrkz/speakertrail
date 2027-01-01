@@ -19,6 +19,7 @@
   // reached with :global.
   import { Select } from 'bits-ui'
   import { tick } from 'svelte'
+  import { fromAction } from 'svelte/attachments'
   import { said } from '../said'
   import Icon, { type IconName } from './Icon.svelte'
 
@@ -134,16 +135,13 @@
     {...props}
     bind:this={button}
     type="button"
-    class="pick"
-    class:right={align === 'right'}
-    class:warn={tone === 'warn'}
-    class:err={tone === 'err'}
+    class={['pick', { right: align === 'right', warn: tone === 'warn', err: tone === 'err' }]}
     aria-label={label}
     {title}
     {id}
   >
     <span class="said">
-      <span class:unpicked>{shown}</span>
+      <span class={{ unpicked }}>{shown}</span>
     </span>
     <span class="updown"><Icon name="pick" size={12} /></span>
   </button>
@@ -174,21 +172,21 @@
       {#snippet child({ props, wrapperProps, open })}
         {#if open}
           <div {...wrapperProps}>
-            <div {...props} class="pick-list" use:onPicked>
+            <div {...props} class="pick-list" {@attach fromAction(onPicked)}>
               {#each options as option, i (option.value)}
                 {#if option.group && option.group !== options[i - 1]?.group}
-                  <div class="pick-group" class:first={i === 0}>{option.group}</div>
+                  <div class={['pick-group', { first: i === 0 }]}>{option.group}</div>
                 {/if}
                 <Select.Item value={option.value} label={option.label}>
                   {#snippet child({ props: item, selected })}
-                    <div {...item} class="pick-row" class:right={fromRight}
+                    <div {...item} class={['pick-row', { right: fromRight }]}
                       data-chosen={option.value === value ? '' : undefined} title={option.label}>
                       {#if fromRight}
                         <span class="what">{option.label}</span>
                         <span class="tick">{#if selected}<Icon name="check" size={12} />{/if}</span>
                       {:else}
                         {#if option.mark}
-                          <span class="tick marked" class:faint={option.mark.faint} title={option.mark.title}>
+                          <span class={['tick marked', { faint: option.mark.faint }]} title={option.mark.title}>
                             <Icon name={option.mark.icon} size={12} />
                           </span>
                         {:else}
@@ -196,7 +194,7 @@
                         {/if}
                         <span class="what">{option.label}</span>
                         {#if option.detail}
-                          <span class="detail" class:warn={option.warn}>{option.detail}</span>
+                          <span class={['detail', { warn: option.warn }]}>{option.detail}</span>
                         {/if}
                       {/if}
                     </div>

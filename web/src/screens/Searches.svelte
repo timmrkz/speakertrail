@@ -171,12 +171,12 @@
     {:else}
       <ul class="list">
         {#each shown as s (s.id)}
-          <li class="search" class:paused={s.status === 'retired'} data-id={s.id}>
+          <li class={['search', { paused: s.status === 'retired' }]} data-id={s.id}>
             <span class="what">
               <b class="ellipsis">{s.query}</b>
               <span class="ellipsis sub">{#if s.people_connected}<span class="connected">{s.people_connected} connected</span>{' · '}{/if}{line(s)}</span>
               {#if s.health === 'error' || s.health === 'warning'}
-                <span class="ellipsis note" class:bad={s.health === 'error'} title={s.health_note}>{s.health_note}</span>
+                <span class={['ellipsis note', { bad: s.health === 'error' }]} title={s.health_note}>{s.health_note}</span>
               {/if}
             </span>
             <button class="btn sm quiet toggle" type="button" onclick={() => toggle(s)} disabled={busy === s.id}

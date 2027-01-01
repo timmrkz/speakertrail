@@ -45,7 +45,7 @@
   const roll = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180
 </script>
 
-<span class="split" class:whole={!other}>
+<span class={['split', { whole: !other }]}>
   {@render children()}
   {#if now && other}
     <button class="btn icon flip" type="button" aria-label="{now.label}. Switch to {other.label}" title="{now.label}. A click switches to {other.label}"

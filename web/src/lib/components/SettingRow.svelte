@@ -73,7 +73,7 @@
   })
 </script>
 
-<form class="setting" class:long class:bare onsubmit={save} novalidate bind:this={row}>
+<form class={['setting', { long, bare }]} onsubmit={save} novalidate bind:this={row}>
   {#if !bare}
     <div class="info">
       <label for={id} class="desc">{setting.description || setting.key}</label>

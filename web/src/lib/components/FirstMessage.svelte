@@ -13,6 +13,7 @@
   // and fill and stops it, so nothing on the page moves as a draft
   // starts and ends (Tim, 4 December 2026). See internal/draft and
   // docs/api.md, Drafts.
+  import { fromAction } from 'svelte/attachments'
   import { fit, fitNow } from '../fit'
   import { api, type DraftJob, type PersonDetail } from '../api'
   import { draftWatch, underWay } from '../drafts.svelte'
@@ -228,10 +229,10 @@
   </div>
   <div class="box">
     <textarea id="message-text-{person.id}" class="textarea" {rows} value={shown} readonly={busy}
-      bind:this={field} use:fit use:pasteAsShown aria-busy={busy} oninput={(e) => { box.text = e.currentTarget.value; box.typed(); if (problem && job) putAway = job.id }} onblur={box.save}
+      bind:this={field} {@attach fromAction(fit)} {@attach fromAction(pasteAsShown)} aria-busy={busy} oninput={(e) => { box.text = e.currentTarget.value; box.typed(); if (problem && job) putAway = job.id }} onblur={box.save}
       onkeydown={(e) => stepOut(e, `person-row-${person.id}`)}></textarea>
     {#if box.text && !busy}
-      <button class="btn icon copy" class:copied type="button" onclick={copy} aria-label={copied ? 'Copied' : 'Copy'}
+      <button class={['btn icon copy', { copied }]} type="button" onclick={copy} aria-label={copied ? 'Copied' : 'Copy'}
         title={copied ? 'Copied' : 'Copy the whole message'}>
         <Icon name={copied ? 'check' : 'copy'} />
       </button>

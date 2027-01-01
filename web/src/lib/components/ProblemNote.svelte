@@ -31,7 +31,7 @@
 </script>
 
 {#if of.text}
-  <p class="field-error problem" class:over {id} role="alert">
+  <p class={['field-error problem', { over }]} {id} role="alert">
     {#if children}{@render children()}{:else}{of.text}{/if}{#if of.report}{' '}<button class="report" type="button" disabled={reporting.open} title={reportTitle()} onclick={reportIt}>Report</button>{/if}
   </p>
 {/if}

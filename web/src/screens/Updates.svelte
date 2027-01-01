@@ -183,7 +183,7 @@
 
       <!-- Where things stand, and the one thing to do about it. -->
       {#snippet act()}
-        {@const ready = update.phase === 'ready' && updates.turning === null}
+        {const ready = $derived(update.phase === 'ready' && updates.turning === null)}
         {#if ready || (!update.off && following)}
           <Split {ways} value={updates.turning ?? update.mode} onturn={turn} disabled={restarting}>
             {#if ready}
@@ -201,7 +201,7 @@
           </Split>
         {/if}
       {/snippet}
-      <div class="item status" class:told={!!detail} aria-live="polite">
+      <div class={['item status', { told: detail }]} aria-live="polite">
         <!-- A dot is work, running or waiting to be picked up, and grey
              while nothing happens. Something that needs a look is the
              triangle. Work on a pull request in conflict keeps its dot, in
@@ -212,8 +212,11 @@
           {:else if standing.mark === 'warn' || standing.mark === 'err'}
             <Icon name="alert" />
           {:else}
-            <span class="dot" class:busy={standing.mark === 'look'} class:ready={standing.mark === 'new'}
-              class:warn={update.standing.conflict && (standing.mark === 'look' || standing.mark === 'new')}></span>
+            <span class={['dot', {
+              busy: standing.mark === 'look',
+              ready: standing.mark === 'new',
+              warn: update.standing.conflict && (standing.mark === 'look' || standing.mark === 'new'),
+            }]}></span>
           {/if}
         </span>
         <div class="words">
@@ -228,7 +231,7 @@
           <div class="said">
             <div class="detail">
               <code title="What the system said">{detail}</code>
-              <button class="btn quiet copy" class:copied type="button" title={copied ? 'Copied' : 'Copy what the system said, for a report'}
+              <button class={['btn quiet copy', { copied }]} type="button" title={copied ? 'Copied' : 'Copy what the system said, for a report'}
                 aria-label={copied ? 'Copied' : 'Copy what the system said'} onclick={() => copyDetail(detail)}>
                 <Icon name={copied ? 'check' : 'copy'} size={14} />
               </button>

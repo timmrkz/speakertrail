@@ -1,6 +1,7 @@
 <script lang="ts">
   import { sheet } from '../sheet'
   import type { Snippet } from 'svelte'
+  import { fromAction } from 'svelte/attachments'
   import Icon from './Icon.svelte'
 
   // A panel that slides in from the right, over the window.
@@ -26,7 +27,7 @@
 </script>
 
 <div class="scrim" onclick={onclose} aria-hidden="true"></div>
-<div class="sheet" data-personal={personal ? '' : undefined} role="dialog" aria-modal="true" aria-label={label} tabindex="-1" use:sheet={{ on: true, close: onclose }}>
+<div class="sheet" data-personal={personal ? '' : undefined} role="dialog" aria-modal="true" aria-label={label} tabindex="-1" {@attach fromAction(sheet, () => ({ on: true, close: onclose }))}>
   <div class="bar sheet-bar">
     <div class="head-body">{@render head?.()}</div>
     <button class="btn quiet icon close flush-end" type="button" onclick={onclose} aria-label="Close" title="Close (Esc)"><Icon name="close" /></button>

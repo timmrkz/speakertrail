@@ -167,11 +167,11 @@
   <TitleBar {title} />
   <Landing lit={held > 0} />
 
-  <div class="body" class:kept={sidebar.pinned}>
+  <div class={['body', { kept: sidebar.pinned }]}>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <aside
       bind:this={sidebar.aside}
-      class:open={sidebar.open}
+      class={{ open: sidebar.open }}
       aria-label="Sidebar"
       onpointerleave={(e) => sidebar.pointerLeft(e)}
       onfocusin={(e) => sidebar.focusIn(e)}

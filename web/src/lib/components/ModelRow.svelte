@@ -234,9 +234,9 @@
       </span>
       <div class="info">
         <span class="desc">{pick ? pick.head : (model?.title ?? heading)}</span>
-        <span class="line small" class:warn={line.tone === 'warn'} class:error={line.tone === 'err'} title={line.text}>{line.text}</span>
+        <span class={['line small', { warn: line.tone === 'warn', error: line.tone === 'err' }]} title={line.text}>{line.text}</span>
       </div>
-      <div class="actions" class:picks={!!pick}>
+      <div class={['actions', { picks: pick }]}>
         {#if running}
           <!-- The download carries the beam and the fill in the one control
                that can do something about it. -->

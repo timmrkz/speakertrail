@@ -8,6 +8,7 @@
   // this, so the two never drift apart. The name stands in the row of the
   // cross above it, which the pane and the sheet draw, so onname tells
   // them the name.
+  import { fromAction } from 'svelte/attachments'
   import { tick, untrack } from 'svelte'
   import { api, ApiError, Review, type PersonDetail } from '../lib/api'
   import { Load } from '../lib/load.svelte'
@@ -374,14 +375,14 @@
     </EmptyState>
   </div>
 {:else if person.data}
-  {@const p = person.data}
+  {const p = $derived(person.data)}
   <article class="person" data-personal aria-label={p.name}>
     <!-- One row of what Tim does with a person, in the order he does it:
          connect, then open LinkedIn to send the first message. -->
     {#snippet row()}
       <div class="top">
         <div class="actions">
-          <button class="btn connect good" class:primary={!p.connected} type="button"
+          <button class={['btn connect good', { primary: !p.connected }]} type="button"
             aria-pressed={p.connected} aria-busy={drafting || connecting !== null} disabled={connecting !== null || stopping} onclick={toggleConnected}
             title={drafting
               ? stopping ? 'Stopping the draft' : 'Writing their first message. Click to stop it. They stay connected'
@@ -404,7 +405,7 @@
               title={p.snoozed_until ? `Snoozed until ${fmtUntil(p.snoozed_until, true)}, then back under New. Bring them back sooner here` : 'Out of reach for now? Snooze them until later. They wait under Snoozed and come back to New on their day'} />
           {/if}
           {#if profile}
-            {@const rejected = profile.review === 'rejected'}
+            {const rejected = $derived(profile.review === 'rejected')}
             <button class="btn icon bad" type="button" aria-pressed={rejected} aria-busy={pressing !== null} disabled={reviewing} onclick={toggleRejected}
               title={pressing ? (pressing === 'rejected' ? 'Rejecting this profile as not this person' : 'Taking back the reject') : rejected ? (p.rejected_because || p.judgement?.rejected ? `${p.rejected_because ? `Rejected automatically: ${p.rejected_because}` : 'Rejected by the language model as not for the podcast'}. Click to take it back, and the app never rejects them again` : 'Rejected as not this person. Click again to take it back') : "Not this person. The LinkedIn profile the search found is someone else's"}
               aria-label="Not this person">
@@ -445,12 +446,12 @@
           <span class="small note-state" aria-live="polite">{notes.state === 'saving' ? 'Saving' : notes.state === 'saved' ? 'Saved' : notes.state === 'error' ? 'Not saved' : ''}</span>
         </div>
         <div class="box">
-          <textarea id="notes-{p.id}" class="textarea notes" rows="2" bind:this={notesField} bind:value={notes.text} readonly={waits} use:fit use:pasteAsShown
+          <textarea id="notes-{p.id}" class="textarea notes" rows="2" bind:this={notesField} bind:value={notes.text} readonly={waits} {@attach fromAction(fit)} {@attach fromAction(pasteAsShown)}
             oninput={notesTyped} onbeforeinput={(e) => dictate.spacing(e)} onblur={notes.save}
             oncompositionstart={dictate.compose} oncompositionend={dictate.composed}
             onkeydown={(e) => stepOut(e, `person-row-${p.id}`)}
             placeholder={dictate.listening ? '' : 'Where you met, what to ask'}></textarea>
-          <span class="mic" class:on={dictate.listening || dictate.hearing}>
+          <span class={['mic', { on: dictate.listening || dictate.hearing }]}>
             <DictateButton d={dictate} off={dictate.hearing} what="Say your notes." onpress={() => { if (!dictate.hearing) void dictate.press() }} onmousedown={stay} />
           </span>
           <!-- What the microphone does not hear, and why a dictation
@@ -484,7 +485,7 @@
                    (Tim, 23 December 2026). The keyboard brings a link past
                    the cut into view, a half cut one too, which the browser
                    leaves as it is, and leaving it brings the first back. -->
-              <ul class="found" class:ellipsis={!fitOpen} aria-label="Found by"
+              <ul class={['found', { ellipsis: !fitOpen }]} aria-label="Found by"
                 onfocusin={(e) => { const link = e.target as HTMLElement; if (link.matches(':focus-visible')) link.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }}
                 onfocusout={(e) => (e.currentTarget.scrollLeft = 0)}>
                 {#each p.sightings as s (s.source_id)}
@@ -497,7 +498,7 @@
             {#each p.fit_parts as f (f.key)}
               <li class="part">
                 <span class="pts num" aria-hidden="true">{f.points < 0 ? '−' : '+'}{Math.abs(f.points)}</span>
-                <b class="part-label" class:for={f.mark === 'for'} class:against={f.mark === 'against'}>{f.label}<span class="sr-only">, {f.points} points</span></b>
+                <b class={['part-label', { for: f.mark === 'for', against: f.mark === 'against' }]}>{f.label}<span class="sr-only">, {f.points} points</span></b>
                 {#if fitOpen}
                   <ul class="why">
                     {#each f.lines as l, i (i)}
@@ -507,7 +508,7 @@
                     {/each}
                   </ul>
                 {:else}
-                  <span class="short" class:ellipsis={f.key !== 'who'} title={f.key === 'who' ? undefined : f.why}>{f.why}</span>
+                  <span class={['short', { ellipsis: f.key !== 'who' }]} title={f.key === 'who' ? undefined : f.why}>{f.why}</span>
                 {/if}
               </li>
             {/each}

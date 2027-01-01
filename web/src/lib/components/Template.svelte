@@ -6,6 +6,7 @@
   // change and says what is wrong, the window only shows it. See
   // internal/store/template.go and docs/api.md, First message template.
   import { onDestroy, tick, untrack } from 'svelte'
+  import { fromAction } from 'svelte/attachments'
   import { api, type FirstMessageTemplate, type TemplatePart } from '../api'
   import { plural } from '../format'
   import { bringIntoView, undoHistory } from '../history.svelte'
@@ -321,9 +322,9 @@
                    the app answers for another. -->
               {#each part.variations as v, i (i)}
                 <li class="variation">
-                  <textarea class="input text" rows="1" value={v} use:grow={v} placeholder="Empty, leaves {part.name} out"
+                  <textarea class="input text" rows="1" value={v} {@attach fromAction(grow, () => v)} placeholder="Empty, leaves {part.name} out"
                     aria-label="Variation {i + 1} of {part.name}" spellcheck="false"
-                    use:onGone={(value) => edited(part.name, i, value)}
+                    {@attach fromAction(onGone, () => (value: string) => edited(part.name, i, value))}
                     oninput={() => corrected(part.name)} onblur={(e) => edited(part.name, i, e.currentTarget.value)} onkeydown={stepOut}></textarea>
                   <button class="btn icon quiet" type="button" aria-label="Remove variation {i + 1} of {part.name}"
                     title="Remove this variation" onclick={() => removeVariation(part.name, i)}>
@@ -337,7 +338,7 @@
               <li class="variation add">
                 <textarea class="input text" rows="1" placeholder="A new variation" aria-label="New variation of {part.name}"
                   title="Paste or type a variation. It is added when you paste it, press Enter or leave the box. Shift and Enter starts a new line"
-                  spellcheck="false" use:onGone={() => void add(part.name)} use:grow={adding[part.name] ?? ''} value={adding[part.name] ?? ''}
+                  spellcheck="false" {@attach fromAction(onGone, () => () => void add(part.name))} {@attach fromAction(grow, () => adding[part.name] ?? '')} value={adding[part.name] ?? ''}
                   oninput={(e) => newInput(part.name, e)} onkeydown={(e) => newKey(part.name, e)} onblur={() => newLeft(part.name)}></textarea>
                 <span class="room" aria-hidden="true"></span>
               </li>

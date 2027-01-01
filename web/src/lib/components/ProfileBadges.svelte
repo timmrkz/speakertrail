@@ -12,7 +12,7 @@
 {#if profiles.length}
   <span class="badges">
     {#each profiles as p (p.id)}
-      <span class="plat" class:ok={p.review === 'confirmed'} class:no={p.review === 'rejected'} title="{PLATFORM_LABEL[p.platform]}, {REVIEW[p.review]}">
+      <span class={['plat', { ok: p.review === 'confirmed', no: p.review === 'rejected' }]} title="{PLATFORM_LABEL[p.platform]}, {REVIEW[p.review]}">
         {PLATFORM_SHORT[p.platform]}<span class="sr-only">, {PLATFORM_LABEL[p.platform]} {REVIEW[p.review]}</span>
       </span>
     {/each}

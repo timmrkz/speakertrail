@@ -13,7 +13,7 @@ require (
 	github.com/klauspost/compress v1.21.0
 	github.com/rs/zerolog v1.35.1
 	github.com/spf13/afero v1.16.1
-	github.com/wailsapp/wails/v3 v3.1.0
+	github.com/wailsapp/wails/v3 v3.2.0
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0

@@ -191,6 +191,9 @@ const walks = [
       await start.locator(':scope > .beam > .fill').waitFor()
       const wrong = await measured(page, start, 'the run')
       await start.click()
+      // The run has ended once the button offers the next, so the walk
+      // after this one never finds it still going.
+      await start.filter({ hasText: 'Run' }).waitFor()
       return wrong
     },
   },

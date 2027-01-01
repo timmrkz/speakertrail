@@ -167,7 +167,7 @@
 </section>
 
 {#if asking}
-  {@const made = st?.backups.find((b) => b.name === asking)?.made}
+  {const made = $derived(st?.backups.find((b) => b.name === asking)?.made)}
   <Confirm title={made ? `Restore the backup of ${fmtDateTime(made)}?` : 'Restore this backup?'} oncancel={cancel}>
     <p>
       {#if about}

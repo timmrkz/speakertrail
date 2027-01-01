@@ -127,7 +127,7 @@
 <!-- One round, one line until it is opened, the same on the page and in
      the sheet. -->
 {#snippet row(r: Round)}
-  <details class="round" class:back={!!r.taken_back} open={open === r.n && !r.taken_back} data-round={r.n}>
+  <details class={['round', { back: r.taken_back }]} open={open === r.n && !r.taken_back} data-round={r.n}>
     <summary class="out" title={fmtDateTime(r.at)}>
       <span class="turn" aria-hidden="true"><Icon name="chevron" size={14} /></span>
       <b class="tab">Round {r.n}</b>
@@ -206,7 +206,7 @@
       </button>
     {/if}
     {#if rounds.data}
-      {@const now = rounds.data.points_now}
+      {const now = $derived(rounds.data.points_now)}
       <div class="now" bind:this={pointsRow}>
         <span class="what">
           <b>Points</b>
@@ -235,7 +235,7 @@
 {/if}
 
 {#if asking}
-  {@const r = asking}
+  {const r = $derived(asking)}
   <Confirm title={`Take back round ${r.n}?`} oncancel={() => (asking = null)}>
     <p>
       The searches it added go, and so do those made from them in other cities. Those that found people stay,

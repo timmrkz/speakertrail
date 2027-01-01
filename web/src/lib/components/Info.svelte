@@ -3,6 +3,7 @@
   // instead of a line of help on screen at all times. Ported from
   // FrameFairy's Info.svelte, in Speaker Trail's tokens.
   import type { Snippet } from 'svelte'
+  import { fromAction } from 'svelte/attachments'
   import Icon from './Icon.svelte'
   import { placeBubble, widths, type Place } from '../bubble'
 
@@ -94,14 +95,9 @@
 {#if shown}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <span
-    class="bubble"
-    class:placed={!!at}
-    class:above={at?.where === 'above'}
-    class:beside={at?.where === 'beside'}
-    class:toleft={side === 'right'}
-    class:scroll={at?.scroll}
+    class={['bubble', { placed: at, above: at?.where === 'above', beside: at?.where === 'beside', toleft: side === 'right', scroll: at?.scroll }]}
     bind:this={bubble}
-    use:loose
+    {@attach fromAction(loose)}
     style="top: {at?.top ?? 0}px; left: {at?.left ?? 0}px; width: {at?.width ?? widths[0]}px"
     onpointerenter={() => (nearBubble = true)}
     onpointerleave={() => (nearBubble = false)}>{@render children()}</span>

@@ -11,7 +11,7 @@
   }: { icon?: IconName; title: string; text?: string; tone?: 'plain' | 'bad'; children?: Snippet } = $props()
 </script>
 
-<div class="empty" class:bad={tone === 'bad'} role={tone === 'bad' ? 'alert' : undefined}>
+<div class={['empty', { bad: tone === 'bad' }]} role={tone === 'bad' ? 'alert' : undefined}>
   <div class="mark"><Icon name={icon} size={22} /></div>
   <h2>{title}</h2>
   {#if text}<p>{text}</p>{/if}

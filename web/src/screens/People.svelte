@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments'
   import { cubicOut } from 'svelte/easing'
   import { tick, untrack } from 'svelte'
   import { api, PeopleFilter, type JudgeCount, type LinkAct, type LinksFound, type MatchIn, type PeopleList, type Person, type PersonDetail as Detail } from '../lib/api'
@@ -662,13 +663,13 @@
 <svelte:window onkeydown={keydown} />
 <svelte:document onpaste={paste} />
 
-<div class="people" class:wide class:open={wide && openId !== null} class:dragging bind:this={peopleEl} bind:clientWidth={width}
+<div class={['people', { wide, open: wide && openId !== null, dragging }]} bind:this={peopleEl} bind:clientWidth={width}
   style:--detail-w="{percent}%" style:--over-w="{overPx}px">
   <section class="list-pane" aria-label="People">
     <div class="controls">
       <div class="toolbar tight">
         <SearchInput bind:value={q} placeholder="Search or paste LinkedIn links" label="Search people" title="Search names, work, profiles and your notes, or paste LinkedIn links" onsearch={setQuery} onenter={enter} />
-        <button class="btn start" class:soft={!going || mode !== 'run'} type="button" onclick={act}
+        <button class={['btn start', { soft: !going || mode !== 'run' }]} type="button" onclick={act}
           disabled={runWatch.busy !== '' || mode === 'none'}
           title={runTitle} aria-label={runLabel}>
           {#if runWatch.working}<Busy fraction={runShare(going)} />{/if}
@@ -704,7 +705,7 @@
           title={empty.title}
           text={empty.text}>
           {#if empty.show}
-            {@const show = empty.show}
+            {const show = $derived(empty.show)}
             <button class="btn" type="button" onclick={() => pickFilter(show)}>Show under {filters.find((f) => f.value === show)?.label}</button>
           {:else if query || filter !== 'new'}
             <button class="btn" type="button" onclick={() => ((q = ''), setQuery(''), pickFilter(PeopleFilter.FilterNew))}>Show New</button>
@@ -718,17 +719,17 @@
           {#if g.day}
             <div class="day" role="separator" aria-label="{plural(g.day, 'day')} ago" title="Found {g.day === 1 ? '24 to 48 hours' : `${g.day} to ${g.day + 1} days`} ago">{plural(g.day, 'day')}</div>
           {/if}
-          <ul class="list rows" data-personal class:stale={people.loading} aria-label="{plural(g.people.length, 'person', 'people')}">
+          <ul class={['list rows', { stale: people.loading }]} data-personal aria-label="{plural(g.people.length, 'person', 'people')}">
             {#each g.people as p (p.id)}
               <li>
-                <a class="prow" class:reading={p.read === 'reading' || judgeJob?.person_id === p.id} id="person-row-{p.id}" href="/app/people/{p.id}" aria-current={openId === p.id ? 'true' : undefined}>
+                <a class={['prow', { reading: p.read === 'reading' || judgeJob?.person_id === p.id }]} id="person-row-{p.id}" href="/app/people/{p.id}" aria-current={openId === p.id ? 'true' : undefined}>
                   {#if p.read === 'reading'}<Busy fraction={readFill(p)} />{:else if judgeJob?.person_id === p.id}<Busy />{/if}
                   <span class="who">
                     <b class="ellipsis">{p.name}</b>
                     {#if isNew(p)}<span class="dot new" title="Came in with this run"></span><span class="sr-only">, new</span>{/if}
                     </span>
                   {#if !p.read}<span class="fit {p.fit_level} num" title="Fit {p.fit_score} of 100. The person says why"><span class="sr-only">, fit </span>{p.fit_score}</span>{/if}
-                  <span class="ellipsis sub" class:bad={p.read === 'not_indexed' || p.read === 'failed'} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? (p.linkedin?.age_from_model ? 'The language model estimated the age from the LinkedIn profile' : p.linkedin?.age_at_least ? 'The LinkedIn profile shows only how old they are at least, so they may well be older' : 'The age is a guess from the LinkedIn profile') : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{:else if p.back_from_rejected && !p.read}<span class="back">Back from Rejected</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title={verdictTitle(p.judgement, p.rejected_because)}>{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={p.rejected_because ? `${NO_TEXT}. Rejected automatically: ${p.rejected_because}` : NO_TEXT}>Not judged</span>{' · '}{:else if p.rejected_because && !p.read}<span class="verdict none" title="Rejected automatically: {p.rejected_because}. Judge under Rejected has the language model estimate their age">Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
+                  <span class={['ellipsis sub', { bad: p.read === 'not_indexed' || p.read === 'failed' }]} title={p.read === 'not_indexed' ? PASTE_HINT : p.read ? line(p) : p.match ? `Found in ${MATCH_TITLE[p.match.in]}: ${p.match.before}${p.match.hit}${p.match.after}` : age(p) ? (p.linkedin?.age_from_model ? 'The language model estimated the age from the LinkedIn profile' : p.linkedin?.age_at_least ? 'The LinkedIn profile shows only how old they are at least, so they may well be older' : 'The age is a guess from the LinkedIn profile') : undefined}>{#if p.connected && !p.read}<span class="connected">Connected</span>{' · '}{:else if p.snoozed_until && !p.read}<span class="snoozed" title="Snoozed until {fmtUntil(p.snoozed_until, true)}">Until {fmtUntil(p.snoozed_until)}</span>{' · '}{:else if p.back && !p.read}<span class="back">Back from snooze</span>{' · '}{:else if p.back_from_rejected && !p.read}<span class="back">Back from Rejected</span>{' · '}{/if}{#if p.judgement && !p.read}<span class="verdict {p.judgement.verdict}" title={verdictTitle(p.judgement, p.rejected_because)}>{p.judgement.label}</span>{' · '}{:else if p.not_judged && !p.read}<span class="verdict none" title={p.rejected_because ? `${NO_TEXT}. Rejected automatically: ${p.rejected_because}` : NO_TEXT}>Not judged</span>{' · '}{:else if p.rejected_because && !p.read}<span class="verdict none" title="Rejected automatically: {p.rejected_because}. Judge under Rejected has the language model estimate their age">Not judged</span>{' · '}{/if}{#if p.match && !p.read}{MATCH_IN[p.match.in]}: {p.match.before}<mark>{p.match.hit}</mark>{p.match.after}{:else}{line(p)}{/if}</span>
                 </a>
               </li>
             {/each}
@@ -743,8 +744,8 @@
        The next person after a reject opens in it, without opening it
        again. -->
   {#if openId !== null}
-    <section class="detail-pane" class:over={!wide} class:sheet={covers} in:grow out:shrink bind:this={pane}
-      use:sheet={{ on: covers, close: () => navigate('/app/people'), home: openId !== null ? `person-row-${openId}` : undefined }}
+    <section class={['detail-pane', { over: !wide, sheet: covers }]} in:grow out:shrink bind:this={pane}
+      {@attach fromAction(sheet, () => ({ on: covers, close: () => navigate('/app/people'), home: openId !== null ? `person-row-${openId}` : undefined }))}
       role={covers ? 'dialog' : undefined} aria-modal={covers ? 'true' : undefined}
       aria-label={covers ? openName || 'Person' : 'Person'} data-personal={covers ? '' : undefined}>
       {#if wide}
@@ -766,7 +767,7 @@
       </div>
       <div class="detail-body">
         {#key openId}
-          <div class="one" use:fresh>
+          <div class="one" {@attach fromAction(fresh)}>
             <PersonDetail id={openId} initial={handed ?? undefined} onmoved={moved} onname={(id, name) => (named = { id, name })} />
           </div>
         {/key}

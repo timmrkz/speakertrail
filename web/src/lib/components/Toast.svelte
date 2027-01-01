@@ -18,7 +18,7 @@
 
 <div class="toast-region" role="status" aria-live="polite">
   {#if toast.message}
-    <div class="toast" class:bad={toast.tone === 'bad'}>
+    <div class={['toast', { bad: toast.tone === 'bad' }]}>
       <span>{toast.message}</span>
       {#if toast.action}
         <!-- The action is taken before the toast goes: hiding it empties

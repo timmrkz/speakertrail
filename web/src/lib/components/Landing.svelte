@@ -9,7 +9,7 @@
      file is held over it, so this is lit for exactly as long as a drop
      would take something, and nothing here has to follow the drag.
      Ported from FrameFairy's Landing.svelte. -->
-<div class="landing" class:lit aria-hidden="true"></div>
+<div class={['landing', { lit }]} aria-hidden="true"></div>
 
 <style>
   /* A frame round the whole window with a gap to its edge, so its corners
